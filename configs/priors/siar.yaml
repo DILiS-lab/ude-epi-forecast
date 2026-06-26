@@ -1,0 +1,17 @@
+latent_dim: 4          # S I A R  (I=symptomatic, A=asymptomatic)
+flow_dim: 4            # incidence_p, incidence_notp, recovery_I, recovery_A
+alpha_derivs: [1, 0, 0, 0]
+alpha_flow:   [1, 0, 0, 0]
+alpha_zero:   [0, 0, 0, 0]
+init_strategy:
+  _target_: src.models.model_utils.initial_conditions.seir_random_normal  # [I0_raw, A0_raw] → [S, I, A, eps=R]
+  _partial_: true
+z0_constraint: compartment_flow_early
+pred_start: 1
+pred_end: 4            # sum(dI+dA+dR) = incidence_p + incidence_notp = total incidence ✓
+pred_flow_index: 0     # symptomatic incidence (incidence_p)
+
+prior:
+  _target_: src.priors.siar.PriorSiar
+  _recursive_: false
+  # No beta_model — SIAR uses constant learned beta_I and beta_A (beta_I_raw, beta_A_raw)

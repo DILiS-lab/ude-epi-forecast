@@ -1,0 +1,31 @@
+# yml config file that implements 
+# the following  parameters
+
+# explicit adaptive step ode solver 
+
+# solver_name: "Tsit5" 
+# sol = diffeqsolve
+# (
+# terms, solver, t0,t1,dt0, y0, saveat, stepsize_controller
+# )
+
+#_target_ : diffrax.diffeqsolve
+#_partial_: true 
+solver:
+  _target_: diffrax.Tsit5
+
+stepsize_controller:   # must match diffeqsolve
+  _target_ : diffrax.PIDController
+  rtol : 1e-3
+  atol : 1e-6
+
+saveat:
+  _target_: diffrax.SaveAt
+  ts: null
+
+# max number of steps for the ode solver
+max_steps: 100000
+
+
+# initial guess for the time incremenet
+dt0: 0.1

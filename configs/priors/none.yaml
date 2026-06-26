@@ -1,0 +1,2 @@
+# Placeholder priors config for models that don't use a mechanical prior (e.g. pure MLP).
+# No prior fields are defined — referencing ${priors.*} in any model config will error.

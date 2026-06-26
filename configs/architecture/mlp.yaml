@@ -1,0 +1,53 @@
+# yaml config file for pure MLP neural ODE baseline
+
+name: mlp
+family: node
+
+mlp:
+  _target_: equinox.nn.MLP
+
+  in_size: 2
+  out_size: 1
+
+  width_size: 64
+  depth: 3
+  activation:  ### both work
+    _target_: jax.nn.tanh
+    _partial_: true
+  # activation:
+  #   _target_: hydra.utils.get_method
+  #   path: jax.nn.tanh
+
+
+
+readout:
+  _target_: equinox.nn.Linear   # or MLP
+  in_features:  ${architecture.mlp.out_size}
+  out_features: 1
+  use_bias : true
+
+
+
+
+
+model:
+  _target_: src.models.mlp.MlpNode
+  nn_cfg: ${architecture.mlp}
+
+  _recursive_: false
+  autonomous: false   # non-autonomous scalar NODE: input = [t, x]
+  integration: ${solvers}
+
+  init_strategy:
+    _target_: src.models.model_utils.initial_conditions.mlp_rand
+    _partial_: true
+
+  z0_constraint : positive
+
+  prediction:
+    # _target_: src.models.model_utils.prediction_maps.PredictStateIndex
+    # idx: 0
+    _target_: src.models.model_utils.prediction_maps.PredictionReadout
+    _recursive_: false
+    positivity: true
+    readout_cfg: ${architecture.readout}

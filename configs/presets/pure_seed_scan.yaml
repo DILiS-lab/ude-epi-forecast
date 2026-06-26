@@ -1,0 +1,40 @@
+# @package _global_
+# Seed stability check: pure SEIR prior vs pure MLP baseline, COVID wave 1.
+#  — check how often and when training collapses
+# to the degenerate flat-forecast solution (rel_rmse ~= 1.16) seen in kinetic_scan.
+# Run with:
+#   uv run python run_sweep_aggregate.py presets=pure_seed_scan
+preset_name: pure_seed_scan
+
+defaults:
+  - /architecture: pure_prior      # overridden by multirun sweeper
+  - /priors: seir
+  - /data: covid_counts_max
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+
+experiments:
+  seed: 0
+  lightweight: false
+  wandb:
+    enabled: true
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+training:
+  print_every: 0   # suppress epoch table
+  patience: ${training.num_epochs}   # disable early stopping — let all runs go to completion
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      architecture: choice(pure_prior, mlp)
+      experiments.seed: choice(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20)

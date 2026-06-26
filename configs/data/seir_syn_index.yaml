@@ -1,0 +1,22 @@
+name: seir_syn_index
+path: data/simbaml_synthetic/SEIR_0.csv
+
+col: "Infected"
+location: null
+
+# 600-day simulation; window 0..599
+window:
+  start_date: 0
+  end_date: 599
+
+time:
+  kind: "index"
+  time_col: "time_idx"
+  time_scaling: "max"
+
+population: 10000
+
+modelling_space:
+  observation_space: counts
+  N: ${data.population}
+  y_scaler: max

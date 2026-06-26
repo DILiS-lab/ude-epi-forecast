@@ -1,0 +1,61 @@
+# @package _global_
+# Alpha scan — derivs arm.
+# Sweeps which prior compartment derivative the NN corrects (alpha_derivs) x
+# interaction type x rolling origin x seed.
+#
+# Physically valid alpha_derivs choices for SEIR (4 compartments):
+#   [1,0,0,0]  correct dS
+#   [0,1,0,0]  correct dE
+#   [0,0,1,0]  correct dI
+#   [0,0,0,1]  correct dR
+#
+# Run with:
+#   uv run python run_forecast.py presets=alpha_scan_derivs
+
+preset_name: alpha_scan_derivs
+
+defaults:
+  - /architecture: ude_derivs
+  - /priors: seir
+  - /data: covid_counts_time_indices_max
+  - /experiments: forecast
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+
+data:
+  time:
+    kind: index
+  window:
+    start_date: 0
+    end_date: 98
+
+experiments:
+  mode: forecast
+  train_start: 0
+  horizon: 4
+
+  lightweight: false
+
+  wandb:
+    enabled: true
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+training:
+  patience: ${training.num_epochs}
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      priors.alpha_derivs: choice([1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1])
+      architecture.model.interaction_type: choice(perturbative,gating,additive,replacement)
+      experiments.train_end: range(5, 40, 5)
+      experiments.seed: 0

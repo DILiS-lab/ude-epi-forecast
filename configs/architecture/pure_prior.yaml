@@ -1,0 +1,26 @@
+# Pure prior run: ModularUDE with all-zero alpha → no NN instantiated.
+name: pure_prior
+family: ode
+
+model:
+  _target_: src.models.modular_ude.ModularUDE
+  nn_cfg: null
+  prior_cfg: ${priors.prior}
+
+  interaction_level: flow
+  interaction_type: perturbative
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictionPriorBaseFlow
+    flow_index: ${priors.pred_flow_index}
+
+  _recursive_: false
+
+  alpha: ${priors.alpha_zero}
+
+  nn_input_mode: full_state
+  autonomous: false
+  N_model: ${data.population}
+  integration: ${solvers}
+  init_strategy: ${priors.init_strategy}
+  z0_constraint: ${priors.z0_constraint}

@@ -1,0 +1,41 @@
+
+
+name: frac_holdout
+mode: frac_holdout
+
+
+train_fraction: 0.6
+start_date : ${data.window.start_date}
+end_date: ${data.window.end_date}
+
+
+
+seed: 0
+
+local_save:
+  enabled: true
+
+hydra:
+  output_subdir: hydra_config
+
+wandb:
+  enabled: true
+  mode: online  # online | offline | disabled — use offline on clusters with no internet on compute nodes, then `wandb sync` later
+
+mlflow:
+  enabled: true
+  experiment_name: ${experiments.name}
+  tracking_uri: sqlite:///mlflow.db   # local SQLite; use http://... for a remote server
+
+print:
+  enabled: true
+
+
+plotting:
+  master_panel : false
+  show: true
+  save_individual: true
+
+save_model: false   # set true to serialise trained weights to <run_dir>/<model>_seed<N>.eqx
+
+lightweight: false   # skip diagnostics, beta_traj, large arrays — set true for sweeps/multiruns

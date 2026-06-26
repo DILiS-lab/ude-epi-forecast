@@ -1,0 +1,382 @@
+"""
+Scripts for functions for unpacking a saved dataset after a run e.g. in a jupyter notebook
+
+loads a chosen experiment (path)
+
+note : can not use .item() on arrays since they are not size 1 objects
+       more tricky to do this with dictionary style data (cfg_ , ode_param)
+       need to store the Python "object" as a 0-dim Numpy array of dtype = object
+
+
+
+Note : could combine metadata loops - choosing not to for clarity
+"""
+from __future__ import annotations
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+import numpy as np
+import yaml
+import pandas as pd
+from omegaconf import OmegaConf, DictConfig
+
+
+
+def _project_root_from_this_file() -> Path:
+    # .../src/utils/load_run.py -> .../ (repo root)
+    return Path(__file__).resolve().parents[2]
+
+
+@dataclass(frozen=True)
+class LoadedRun:
+    """
+    A stored hydra run
+    """
+    run_dir : Path
+    arrays : dict[str, np.ndarray]
+    cfg : DictConfig
+    hydra_cfg : dict[str, Any]
+    overrides: list[str]
+
+
+def _read_yaml(path: Path) -> Any:
+    """
+    Converts yaml to path
+    """
+    with path.open("r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+
+def load_hydra_run(run_dir: Path, *, results_name: str = "*_results.npz")->LoadedRun:
+    """
+    Script to load a completed Hydra run
+    """
+    run_dir = Path(run_dir).expanduser().resolve()
+    results_path = find_results_file(run_dir, results_name)
+    hydra_dir = find_hydra_metadata_dir(run_dir)
+    cfg_path = hydra_dir / "config.yaml"
+    hydra_cfg_path = hydra_dir / "hydra.yaml"
+    overrides_path = hydra_dir / "overrides.yaml"
+
+    if not results_path.exists():
+        raise FileNotFoundError(f"Missing results file: {results_path}")
+    if not cfg_path.exists():
+        raise FileNotFoundError(f"Missing Hydra config snapshot: {cfg_path}")
+
+    # arrays
+    with np.load(results_path, allow_pickle=False) as npz:
+        arrays = {key: npz[key] for key in npz.files}
+
+    # configs
+    cfg = OmegaConf.load(cfg_path)  # DictConfig
+    hydra_cfg = _read_yaml(hydra_cfg_path) if hydra_cfg_path.exists() else {}
+    overrides = _read_yaml(overrides_path) if overrides_path.exists() else []
+    overrides = overrides if isinstance(overrides, list) else [str(overrides)]
+
+    return LoadedRun(
+        run_dir=run_dir,
+        arrays=arrays,
+        cfg=cfg,
+        hydra_cfg=hydra_cfg,
+        overrides=overrides,
+    )
+
+
+
+def find_results_file(run_dir: Path, results_name : str = "*_results.npz")->Path:
+    """
+    Inside a Hydra run directory find the files
+    <preset>_<model>_results.npz
+    """
+    run_dir = Path(run_dir).expanduser().resolve()
+    matches = sorted(run_dir.glob(results_name))
+
+    if len(matches) ==0:
+        raise FileNotFoundError(
+            f" Couldn't find results matching {results_name} in {run_dir}"
+        )
+
+    if len(matches) > 1:
+        raise RuntimeError(
+            f"Multiple result files found in one run directory {run_dir}: {matches}"
+        )
+    return matches[0]
+
+def find_hydra_metadata_dir(run_dir: Path) -> Path:
+    """
+    Find Hydra metadata directory inside one run.
+
+    Depending on Hydra config, metadata may be stored in:
+
+        hydra_config/
+        .hydra/
+    """
+    run_dir = Path(run_dir).expanduser().resolve()
+
+    candidates = [
+        run_dir / "hydra_config",
+        run_dir / ".hydra",
+    ]
+
+    for candidate in candidates:
+        if (candidate / "config.yaml").exists():
+            return candidate
+
+    raise FileNotFoundError(
+        f"No Hydra config.yaml found in {run_dir}. "
+        f"Tried: {[str(c / 'config.yaml') for c in candidates]}"
+    )
+
+
+
+def latest_run(outputs_dir: str | Path = "outputs") -> Path:
+    """
+    finds the latest Hydra run's Path
+    need to be careful could be .hydra/ or hydra_config/
+
+    e.g.
+         outputs/2026-05-07/12-00-00/
+            hydra_config/
+                config.yaml
+            default_mlp_results.npz
+
+    returns the path to the latest run
+    """
+    outputs_dir = Path(outputs_dir).expanduser()
+    if not outputs_dir.is_absolute():
+        outputs_dir = _project_root_from_this_file() / outputs_dir
+    outputs_dir = outputs_dir.resolve()
+
+    metadata_dirs: list[Path] = []
+
+    for metadata_name in (".hydra", "hydra_config"):
+        metadata_dirs.extend(
+            path for path in outputs_dir.rglob(metadata_name)
+            if path.is_dir()
+        )
+
+    if not metadata_dirs:
+        raise FileNotFoundError(f"No Hydra runs found under {outputs_dir}")
+
+    run_dirs = [metadata_dir.parent for metadata_dir in metadata_dirs]
+
+    latest_path = max(run_dirs, key=lambda path: path.stat().st_mtime)
+
+    return latest_path
+
+
+
+def load_aggregated(aggregate_dir: str | Path,
+                          )-> tuple[pd.DataFrame, dict[str,np.ndarray]]:
+    """
+    Load one aggregate hydra multirun directory
+
+    Our aggregrate function generates;
+
+    1) summary.csv - scalers
+    2) arrays.npz
+    """
+    aggregate_dir = Path(aggregate_dir).expanduser().resolve()
+
+    summary_path = aggregate_dir / "summary.csv"
+    arrays_path = aggregate_dir/ "arrays.npz"
+
+    if not summary_path.exists():
+        raise FileNotFoundError(f"Missing summary.csv: {summary_path}")
+
+    summary_df = pd.read_csv(summary_path)
+
+    arrays: dict[str, np.ndarray] = {}
+    if arrays_path.exists():
+        with np.load(arrays_path,allow_pickle=False) as npz_file:
+            for key in npz_file.files:
+                arrays[key] = npz_file[key]
+
+    else:
+        print(f"No arrays.npz found at: {arrays_path}")
+        print("Loaded summary.csv only.")
+
+    return summary_df, arrays
+
+
+
+
+def list_multirun_trajectory_counts(root: str | Path,
+                                       ) -> pd.DataFrame:
+    """
+    List multiruns under a root directory.
+
+    Expected structure:
+        root/
+            date/
+                time/
+                    0/
+                    1/
+                    2/
+
+    Returns:
+        [
+            [date, time, num_digit_numbered_dirs],
+            ...
+        ]
+    """
+    root = Path(root).expanduser().resolve()
+
+    if not root.exists():
+        raise FileNotFoundError(f"Directory does not exist: {root}")
+
+    if not root.is_dir():
+        raise NotADirectoryError(f"Path is not a directory: {root}")
+
+    rows = []
+
+    for date_dir in sorted(root.iterdir()):
+        if not date_dir.is_dir():
+            continue
+
+        for time_dir in sorted(date_dir.iterdir()):
+
+            if not time_dir.is_dir():
+                continue
+
+            sweep_variables = swept_names_from_multirun(time_dir)
+
+            num_trajectories = sum(
+                child.is_dir() and child.name.isdigit()
+                for child in time_dir.iterdir()
+            )
+
+            has_aggregate = any(
+                child.is_dir() and "aggregate" in child.name
+                for child in time_dir.iterdir()
+            )
+
+            model, preset = _extract_model_and_preset(time_dir)
+
+            rows.append({
+                "date" : date_dir.name,
+                "time" : time_dir.name,
+                "n_trajectories": num_trajectories,
+                "path": time_dir.relative_to(root.parent),
+                "has_aggregate": has_aggregate,
+                "model": model,
+                "preset": preset,
+                "sweep_variables": ", ".join(sweep_variables)
+                },)
+
+    df = pd.DataFrame(rows)
+
+    if len(df) == 0:
+        print(f"No multirun directories found under: {root}")
+
+
+
+    if len(df) > 0:
+        df = df.sort_values(
+            ["date", "time"],
+            ascending=[False, False],
+        ).reset_index(drop=True)
+
+    return df
+
+
+
+
+def _first_numbered_run_dir(multirun_dir: Path) -> Path | None:
+    """
+    Return the first numbered Hydra run dir inside one multirun directory.
+    """
+    run_dirs = [
+        child for child in multirun_dir.iterdir()
+        if child.is_dir() and child.name.isdigit()
+    ]
+
+    if len(run_dirs) == 0:
+        return None
+
+    return sorted(run_dirs, key=lambda path: int(path.name))[0]
+
+
+
+def _extract_model_and_preset(multirun_dir: Path) -> tuple[str | None, str | None]:
+    """
+    Extract model and preset metadata from the first successful run in a multirun.
+    """
+    run_dir = _first_numbered_run_dir(multirun_dir)
+
+    if run_dir is None:
+        return None, None
+
+    try:
+        hydra_dir = find_hydra_metadata_dir(run_dir)
+        cfg = OmegaConf.load(hydra_dir / "config.yaml")
+
+        overrides_path = hydra_dir / "overrides.yaml"
+        overrides = _read_yaml(overrides_path) if overrides_path.exists() else []
+        overrides = overrides if isinstance(overrides, list) else [str(overrides)]
+
+    except FileNotFoundError:
+        return "unknown" , "unknown"
+
+    model = "unknown"
+    preset = "unknown"
+
+    if hasattr(cfg, "architecture") and hasattr(cfg.architecture, "name"):
+        model = str(cfg.architecture.name)
+
+    for override in overrides:
+        override = str(override)
+
+        if override.startswith("models="):
+            model = override.split("=", 1)[1]
+
+        if override.startswith("presets="):
+            preset = override.split("=", 1)[1]
+
+    return model, preset
+
+
+
+def swept_names_from_multirun(multirun_directory: str | Path) -> list[str]:
+    """
+    Return the short names of variables swept in a Hydra multirun.
+
+    Example:
+        experiments.seed=0,1,2
+        models.mlp.width_size=32,64
+
+    returns:
+        ["seed", "width_size"]
+    """
+    multirun_directory = Path(multirun_directory).expanduser().resolve()
+    multirun_yaml = multirun_directory / "multirun.yaml"
+
+    if not multirun_yaml.exists():
+        return ""
+
+    sweep_cfg = OmegaConf.load(multirun_yaml)
+    task_overrides = list(sweep_cfg.hydra.overrides.task)
+
+    swept_names: list[str] = []
+
+    for override in task_overrides:
+        if "=" not in override:
+            continue
+
+        key, value = override.split("=", maxsplit=1)
+
+        # Hydra sweep values usually appear as comma-separated values.
+        # so if the values don't have it this wasn't the variable that was swept
+        # but some other ride like don't show plots or something
+        if "," not in value:
+            continue
+
+        # Keep only the last part:
+        #   experiments.seed -> seed
+        #   models.mlp.width_size -> width_size
+        short_name = key.split(".")[-1]
+
+        swept_names.append(short_name)
+
+    return swept_names

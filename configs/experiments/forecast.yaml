@@ -1,0 +1,56 @@
+# Configuration
+# yml file to run the experiment using neural ode
+#
+# "forecast" experiment mode: train on a fixed window [train_start, train_end],
+# then forecast `horizon` days beyond train_end.
+# See frac_holdout.yaml for the other mode (fractional train/test split of the
+# whole dataset). cfg.experiments.mode is read by _compute_split() in
+# src/data/experiment_setup.py to build the train/forecast masks.
+
+
+name: forecast   # name of this experiments-config variant -> used as mlflow.experiment_name (${experiments.name}) below
+
+
+
+mode: forecast   # "forecast" (this file) or "frac_holdout" — branches _compute_split()
+
+horizon : 7  # days to forecast PAST train_end. forecast_end = train_end + horizon (forecast mode only)
+train_start : 2020-02-20   # left edge of the training window (date or index, depending on data.time.kind)
+train_end  : 2020-03-13    # right edge of training window / forecast origin.
+                            # Trains on [train_start, train_end], forecasts (train_end, train_end+horizon].
+                            # Often swept, e.g. rolling_origin_test.yaml's `experiments.train_end: range(...)`.
+
+seed: 0 # seed for key   # PRNG seed for model init / training stochasticity (swept in seed-scan presets)
+
+local_save:
+  enabled: true   # write *_results.npz + config to the run dir (src/utils/save_run.py) —
+                  # required for later local aggregation via hydra_aggregators/local_aggregator.py
+
+hydra:
+  output_subdir: hydra   # NOTE: overridden by configs/config.yaml's `hydra.output_subdir: hydra_config`
+                          # (merged later via _self_), so this has no effect via the normal
+                          # `presets=...` entry point. local_aggregator/load_run look for
+                          # ".hydra" or "hydra_config", not "hydra".
+
+wandb:
+  mode: disabled #online  # online | offline | disabled — use offline on clusters with no internet on compute nodes, then `wandb sync` later
+
+mlflow:
+  enabled: false
+  experiment_name: ${experiments.name}   # groups runs under "forecast" in MLflow; presets often
+                                          # override this directly (e.g. experiments.mlflow.experiment_name: rolling_origin)
+  tracking_uri: sqlite:///mlflow.db   # local SQLite store (mlflow.db written to the run's working dir)
+
+print:
+  enabled: true   # per-epoch console table during training — set false for sweeps to avoid log spam
+
+plotting:
+  master_panel: true   # combined multi-panel summary figure
+  show: true            # calls plt.show() — must be false for headless/cluster runs
+  save_individual: false # also save each sub-plot separately
+
+save_model: false   # set true to serialise trained weights to <run_dir>/<model>_seed<N>.eqx
+
+lightweight: true   # skip diagnostics, beta_traj, large arrays — set true for SOME sweeps/multiruns
+                      # NOTE: rolling_origin_test.yaml needs this false, since it relies on
+                      # preds_raw/y_raw/ts_raw being saved.

@@ -1,0 +1,9 @@
+# @package _global_
+architecture:
+  node:
+    transform_cfg: null
+#null
+
+# models:
+#   node:
+#     transform_cfg: null

@@ -1,0 +1,54 @@
+# Flow/Process UDE: NN modulates individual prior flows.
+# interaction_type (perturbative / gating / additive / replacement).
+name: ude_flow
+family: ude
+
+mlp:
+  _target_: equinox.nn.MLP
+  in_size: ${add:${priors.latent_dim}, 1}
+  out_size: 1
+  use_final_bias: false
+  width_size: 64
+  depth: 2
+
+  activation:
+    _target_: hydra.utils.get_method
+    path: jax.nn.tanh
+
+
+model:
+  _target_: src.models.modular_ude.ModularUDE
+  nn_cfg: ${architecture.mlp}
+  prior_cfg: ${priors.prior}
+
+
+
+  interaction_level: flow
+  interaction_type: perturbative
+
+
+
+
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictionPriorBaseFlow
+    flow_index: ${priors.pred_flow_index}
+    # NOTE this is for measurement / prediction / observation map
+    # this is not for NN contribution
+
+  _recursive_: false
+
+
+  ## prior agnostic
+  alpha: ${priors.alpha_flow}   # length = flow_dim
+
+
+
+
+
+  nn_input_mode: full_state
+  autonomous: false
+  N_model: ${data.population}
+  integration: ${solvers}
+  init_strategy: ${priors.init_strategy}
+  z0_constraint: ${priors.z0_constraint}

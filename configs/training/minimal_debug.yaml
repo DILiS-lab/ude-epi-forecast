@@ -1,0 +1,28 @@
+# Minimal for consistency checks
+
+name: minimal_debug
+
+num_epochs : 100
+print_every: 200
+diag_every: 200
+patience: 1000
+early_stop_tol : 1e-9
+
+loss: mse
+
+optimizer:
+  _target_: optax.adam
+  learning_rate:
+    _target_: optax.cosine_decay_schedule
+    init_value: 1e-3
+    decay_steps: ${training.num_epochs}
+
+  #learning_rate_start : 1e-3
+  #learning_rate_end : 1e-4
+
+strategy:
+  _target_: src.training.training_strategies.standard
+  _partial_: true
+
+logging:
+  debug : true

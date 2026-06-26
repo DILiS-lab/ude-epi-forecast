@@ -1,0 +1,15 @@
+# @package _global_
+architecture:
+  node:
+    transform_cfg:
+      _target_: src.models.log_transform.LogTransform
+
+# #_target_: src.models.log_transform.LogTransform
+
+# #  models:
+# #   node:
+# #     transform_cfg:
+# #       _target_: src.models.log_transform.LogTransform
+
+
+#_target_: src.models.log_transform.LogTransform

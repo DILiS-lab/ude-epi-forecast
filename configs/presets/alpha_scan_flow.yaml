@@ -1,0 +1,60 @@
+# @package _global_
+# Alpha scan — flow arm.
+# Sweeps which prior flow the NN corrects (alpha_flow) x interaction type x
+# rolling origin x seed.
+#
+# Physically valid alpha_flow choices for SEIR (3 flows):
+#   [1,0,0]  correct incidence    (S->E)
+#   [0,1,0]  correct progression  (E->I)
+#   [0,0,1]  correct recovery     (I->R)  — include/exclude as needed
+#
+# Run with:
+#   uv run python run_forecast.py presets=alpha_scan_flow
+
+preset_name: alpha_scan_flow
+
+defaults:
+  - /architecture: ude_flow
+  - /priors: seir
+  - /data: covid_counts_time_indices_max
+  - /experiments: forecast
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+
+data:
+  time:
+    kind: index
+  window:
+    start_date: 0
+    end_date: 98
+
+experiments:
+  mode: forecast
+  train_start: 0
+  horizon: 4
+
+  lightweight: false
+
+  wandb:
+    enabled: true
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+training:
+  patience: ${training.num_epochs}
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      priors.alpha_flow: choice([1,0,0],[0,1,0],[0,0,1])
+      architecture.model.interaction_type: choice(perturbative,gating,additive,replacement)
+      experiments.train_end: range(5, 40, 5)
+      experiments.seed: 0

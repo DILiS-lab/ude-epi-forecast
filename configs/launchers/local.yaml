@@ -1,0 +1,11 @@
+# @package _global_
+# Sequential local launcher — one run at a time.
+# Use for single runs (basic_run, testing, etc.)
+# MLflow is safe here: no concurrent DB writes.
+defaults:
+  - override /hydra/launcher: basic
+
+hydra:
+  job:
+    env_set:
+      JAX_PLATFORMS: "cpu"

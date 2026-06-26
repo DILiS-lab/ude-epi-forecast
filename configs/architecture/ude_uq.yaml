@@ -1,0 +1,44 @@
+# Flow UDE with probabilistic prediction for uncertainty quantification.
+# Prediction map: HeteroscedasticFlowPrediction — physics mean from prior base flow,
+# log_var from a small MLP conditioned on flow magnitude (heteroscedastic).
+# Use with: loss=nll, prior=seir (or any prior with pred_flow_index defined).
+
+name: probabilistic_ude
+family: ude
+
+mlp:
+  _target_: equinox.nn.MLP
+  in_size: ${add:${priors.latent_dim}, 1}
+  out_size: 1
+  use_final_bias: false
+  width_size: 64
+  depth: 2
+
+  activation:
+    _target_: hydra.utils.get_method
+    path: jax.nn.tanh
+
+
+model:
+  _target_: src.models.modular_ude.ModularUDE
+  nn_cfg: ${architecture.mlp}
+  prior_cfg: ${priors.prior}
+
+  interaction_level: flow
+  interaction_type: perturbative
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.HeteroscedasticFlowPrediction
+    flow_index: ${priors.pred_flow_index}
+    # key injected at construction from BaseODE via ModularUDE
+
+  _recursive_: false
+
+  alpha: ${priors.alpha_flow}
+
+  nn_input_mode: full_state
+  autonomous: false
+  N_model: ${data.population}
+  integration: ${solvers}
+  init_strategy: ${priors.init_strategy}
+  z0_constraint: ${priors.z0_constraint}

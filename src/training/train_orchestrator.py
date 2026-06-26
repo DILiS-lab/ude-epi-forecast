@@ -1,0 +1,76 @@
+"""
+Orchestrator for training.
+
+train_orchestrator
+    -> builds loss_fn, optimizer, opt_state, strategy_fn
+    -> calls training_runner(..., strategy_fn=strategy_fn, ...)
+
+training_runner
+    -> runs epoch loop
+    -> calls strategy_fn each epoch
+    -> calls train_step
+"""
+# Responsibilities:
+# - takes training factory outputs to runtime data
+# - execute training strategy and finalize training
+from __future__ import annotations
+import time
+from typing import Optional, Any
+from omegaconf import DictConfig
+import hydra
+import equinox as eqx
+# local imports
+from src.training.train_runner import training_runner
+from src.training.loss_functions import loss_factory
+from src.data.model_input import SeriesData
+
+
+def train_orchestrator(
+    cfg: DictConfig,
+    model_input: SeriesData,
+    model: eqx.Module,
+    *,
+    key=None,
+    log_callback=None,
+    args: Optional[Any]= None,
+    ):
+    """
+    Orchestrator: uses factory outputs and executes the training loop.
+    """
+    # string → registry lookup; DictConfig with _target_ → hydra instantiate (e.g. CombinedLoss)
+    loss_cfg = cfg.training.loss
+    if isinstance(loss_cfg, str):
+        loss_fn = loss_factory(loss_cfg)
+    else:
+        loss_fn = hydra.utils.instantiate(loss_cfg)
+    optimizer = hydra.utils.instantiate(cfg.training.optimizer)
+    opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
+
+    strat_fn = hydra.utils.instantiate(cfg.training.strategy)
+    start_time = time.time()
+
+    model, history = training_runner(
+        model=model,
+        model_input=model_input,
+        cfg=cfg,  # training printing
+        # train_cfg=cfg.training,
+        opt_state=opt_state,
+        optimizer=optimizer,
+        loss_fn=loss_fn,
+        strategy_fn=strat_fn,
+        log_callback=log_callback,
+        key=key,
+        args=args,
+    )
+
+    # finalize training
+    tot_time = time.time() - start_time
+    print()
+    print(f"Training finished in {tot_time:.2f}s  [{cfg.training.name}]")
+    loss_history = history.get("train/loss", []) if history is not None else []
+    if loss_history:
+        loss_name = str(cfg.training.loss) if isinstance(cfg.training.loss, str) else type(loss_fn).__name__
+        print(f"Final training loss: {float(loss_history[-1]):.5f} ({loss_name})")
+
+    print()
+    return model, history

@@ -1,0 +1,19 @@
+# @package _global_
+# Parallel local launcher — runs jobs concurrently via joblib.
+# Use for sweeps and multiruns.
+# MLflow disabled: SQLite can't handle concurrent writes from parallel jobs.
+# W&B service disabled: joblib workers race for ports causing ServicePollForTokenError.
+defaults:
+  - override /hydra/launcher: joblib
+
+experiments:
+  mlflow:
+    enabled: false
+
+hydra:
+  launcher:
+    n_jobs: 4
+  job:
+    env_set:
+      WANDB_DISABLE_SERVICE: "true"
+      JAX_PLATFORMS: "cpu"

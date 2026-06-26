@@ -1,0 +1,38 @@
+
+
+#  Dataset
+name: seir_syn
+path: data/simbaml_synthetic/SEIR_0.csv
+# may want to eventually make a data folder
+col: "Infected"
+location : null
+
+
+# Window on Dataset
+window :
+  start_date : "2020-02-20"
+  end_date   : "2021-10-1"
+
+
+
+# Type of time ( indices versus days )
+time:
+  kind: "dates" # versus indices
+  time_col: "day_idx"  # name in the dataset not the type
+  time_scaling: "max"
+
+
+# population needed for some priors
+population: 10000 # from the dataset in simbaML
+
+
+modelling_space:
+  # type: counts /  fractions
+  observation_space : counts # counts versus fractions
+  N : ${data.population}   # population , required for fractions
+
+  # observation scaling
+
+  y_scaler: max
+
+

@@ -1,0 +1,68 @@
+# @package _global_
+preset_name : basic_slurm_allegro_test
+
+defaults:
+  - /architecture: mlp # #ude_flow # ude_derivs # flow_prod
+  - /priors: seir
+  - /data: covid_counts_max
+  - /experiments: forecast #frac_holdout # forecast
+  - /solvers: tsit5
+  - /training: minimal_debug
+  - /launchers: local_parallel # slurm
+
+
+
+
+
+# model options;
+# ude_derivs, ude_flow, mlp_uq, ude_uq, mlp, flow_prod,  pure_prior
+
+
+
+# prior options;
+# -si, sis, sir, sirs, sird, siar, seis
+# -seir, seiar, seirs, sird, sirv
+# - seir_const
+
+# data options;
+# covid_counts_max,
+
+
+
+# training options
+#  curriculum,  two_stage,  adaptive_curriculum ,
+#   standard , short, standard_uncertainty
+
+
+
+# launchers options;
+# -local, slurm
+
+# experiments options;
+# -frac_holdout, forecast
+
+
+experiments:
+  lightweight: false   # if true not trajectories stored, no norms, no epidemio
+  wandb:
+    enabled: false
+  local_save:
+    enabled: false
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+
+
+
+training:
+  patience: ${training.num_epochs}   # disable early stopping — let all runs go to completion
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      experiments.seed: choice(4, 5, 6)

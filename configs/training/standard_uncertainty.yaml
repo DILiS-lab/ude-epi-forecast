@@ -1,0 +1,28 @@
+# Standard training for uncertainty quantification with NLL loss.
+# NLL jointly optimises mean and variance — needs slightly more patience
+# than MSE since the model is learning two quantities simultaneously.
+
+name: standard_uncertainty
+
+num_epochs: 6000
+print_every: 500
+diag_every: 1000
+patience: 5000
+early_stop_tol: 1e-9
+
+loss: nll
+
+optimizer:
+  _target_: optax.adam
+  learning_rate:
+    _target_: optax.exponential_decay
+    init_value: 3e-3    # slightly lower than standard — NLL landscape is steeper
+    transition_steps: 1
+    decay_rate: 0.9995
+
+strategy:
+  _target_: src.training.training_strategies.standard
+  _partial_: true
+
+logging:
+  debug: true

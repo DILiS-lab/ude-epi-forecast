@@ -1,0 +1,616 @@
+"""
+Plotting script for aggregated data
+"""
+from __future__ import annotations 
+from pathlib import Path
+from typing import Any, Optional
+from datetime import datetime
+import numpy as np
+import pandas as pd 
+import matplotlib.pyplot as plt
+
+def _require_array(
+    arrays: dict[str, np.ndarray],
+    key: str,) -> np.ndarray:
+    """
+    Just a test to make sure the array exists
+    """
+    if key not in arrays:
+        available = list(arrays.keys())
+        raise KeyError(
+            f"Missing array key {key!r}. Available keys: {available}"
+        )
+
+    return np.asarray(arrays[key])
+
+
+def plot_train_loss_ensemble(
+        arrays: dict[str, np.ndarray],
+        show: bool = True,
+        save_path: Optional[str | Path]= None,
+) -> None:
+    """
+    We want to plot the ensemble training curves
+
+    should be (n_runs, n_epochs) 
+    original key was train/loss
+    in aggregation we have train_loss
+    """
+    losses = _require_array(arrays, "train_loss")
+
+    if losses.ndim == 1:
+        losses = losses[None, :]
+
+    fig, ax = plt.subplots(figsize = (7,4))
+    
+    for run_idx in range(losses.shape[0]):
+        ax.plot(losses[run_idx], linewidth=1.0, alpha = 0.7)
+
+    ax.set_title("Training loss across runs")
+    ax.set_xlabel("Epoch")
+    ax.set_ylabel("Loss")
+
+
+    if np.all(losses > 0):
+        ax.set_yscale("log")
+
+    ax.grid(True)
+    fig.tight_layout()
+
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+    
+
+def plot_metric_hist(
+    summary_df: pd.DataFrame,
+    *,
+    metric_col: str = "forecast_rel_rmse",
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> None:
+    """
+    Histogram of one scalar metric from summary.csv.
+    """
+    if metric_col not in summary_df.columns:
+        raise KeyError(
+            f"Missing column {metric_col!r}. "
+            f"Available columns: {list(summary_df.columns)}"
+        )
+
+    values = summary_df[metric_col].dropna().to_numpy()
+
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.hist(values)
+
+    ax.set_title(f"Distribution of {metric_col}")
+    ax.set_xlabel(metric_col)
+    ax.set_ylabel("Count")
+    ax.grid(True)
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+
+_PALETTE = [
+    "#2196F3", "#E91E63", "#FF9800",
+    "#4CAF50", "#9C27B0", "#00BCD4",
+]
+
+
+def plot_trajectory_comparison(
+    summary_df: pd.DataFrame,
+    arrays: dict[str, np.ndarray],
+    *,
+    group_col: str = "model",
+    metric_col: str = "forecast_rel_rmse",
+    colors: dict[str, str] | None = None,
+    labels: dict[str, str] | None = None,
+    title: str | None = None,
+    y_label: str = "new cases",
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> None:
+    """
+    Observed vs predicted trajectories, grouped by group_col (e.g. 'model' or 'prior').
+
+    Multiple runs per group (seeds) are drawn as thin semi-transparent lines;
+    the median across seeds is drawn as a thicker line.
+    """
+    ts    = _require_array(arrays, "ts_raw")
+    y_obs = _require_array(arrays, "y_raw")
+    preds = _require_array(arrays, "preds_raw")    # (n_runs, T)
+
+    if preds.ndim == 1:
+        preds = preds[None, :]
+
+    groups = summary_df[group_col].unique()
+    color_map = colors or {g: _PALETTE[i % len(_PALETTE)] for i, g in enumerate(groups)}
+    label_map = labels or {}
+
+    split_t = None
+    if "time_split_time" in summary_df.columns:
+        split_t = float(summary_df["time_split_time"].dropna().iloc[0])
+
+    fig, ax = plt.subplots(figsize=(12, 4))
+    ax.plot(ts, y_obs, color="black", linewidth=2.5, label="Observed", zorder=5)
+
+    for group in groups:
+        mask        = summary_df[group_col] == group
+        idxs        = summary_df[mask].index.tolist()
+        color       = color_map.get(group, "grey")
+        lbl         = label_map.get(group, str(group))
+        group_preds = preds[idxs]                      # (n_seeds, T)
+        median_pred = np.median(group_preds, axis=0)
+
+        for pred in group_preds:
+            ax.plot(ts, pred, color=color, linewidth=1.0, alpha=0.35, linestyle="--")
+
+        med_metric = float(np.median(summary_df.loc[mask, metric_col].dropna()))
+        ax.plot(ts, median_pred, color=color, linewidth=2.2, linestyle="--",
+                label=f"{lbl}  ({metric_col.split('/')[-1]}={med_metric:.2f})")
+
+    if split_t is not None:
+        ax.axvline(split_t, color="black", linestyle=":", linewidth=1.8,
+                   label="forecast start")
+        ax.axvspan(ts[0], split_t, alpha=0.05, color="steelblue")
+        ax.axvspan(split_t, ts[-1], alpha=0.05, color="orange")
+
+    ax.set_xlabel("Day")
+    ax.set_ylabel(y_label)
+    ax.set_title(title or f"Observed vs predicted — grouped by {group_col}")
+    ax.legend(fontsize=9)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+
+def plot_metric_by_group(
+    summary_df: pd.DataFrame,
+    *,
+    group_col: str = "model",
+    metric_col: str = "forecast_rel_rmse",
+    colors: dict[str, str] | None = None,
+    labels: dict[str, str] | None = None,
+    title: str | None = None,
+    sort_by_median: bool = True,
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> None:
+    """
+    Bar (median) + scatter (individual seeds) of metric_col grouped by group_col.
+    Useful for comparing priors or model variants across seeds.
+    """
+    groups = summary_df[group_col].dropna().unique().tolist()
+    color_map = colors or {g: _PALETTE[i % len(_PALETTE)] for i, g in enumerate(groups)}
+    label_map = labels or {}
+
+    medians = {
+        g: float(np.median(summary_df[summary_df[group_col] == g][metric_col].dropna()))
+        for g in groups
+    }
+    if sort_by_median:
+        groups = sorted(groups, key=lambda g: medians[g])
+
+    fig, ax = plt.subplots(figsize=(max(6, len(groups) * 1.4), 4))
+
+    for i, group in enumerate(groups):
+        vals  = summary_df[summary_df[group_col] == group][metric_col].dropna().tolist()
+        color = color_map.get(group, "grey")
+        lbl   = label_map.get(group, str(group))
+
+        ax.bar(i, medians[group], color=color, alpha=0.6, width=0.5, label=lbl)
+        ax.scatter([i] * len(vals), vals, color=color, s=40,
+                   zorder=4, edgecolors="white", linewidths=0.5)
+
+    ax.set_xticks(range(len(groups)))
+    ax.set_xticklabels(
+        [label_map.get(g, str(g)) for g in groups],
+        rotation=30, ha="right"
+    )
+    ax.set_ylabel(metric_col)
+    ax.set_title(title or f"{metric_col} by {group_col}  (bar=median, dots=seeds)")
+    ax.grid(axis="y", alpha=0.3)
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+
+def plot_trajectory_grid(
+    summary_df: pd.DataFrame,
+    arrays: dict[str, np.ndarray],
+    *,
+    row_col: str = "strategy",
+    color_col: str = "loss",
+    metric_col: str = "forecast_rel_rmse",
+    colors: dict[str, str] | None = None,
+    labels: dict[str, str] | None = None,
+    title: str | None = None,
+    y_label: str = "new cases",
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> None:
+    """
+    Grid of trajectory plots: one subplot per unique value of row_col,
+    trajectories colored by color_col. Thin lines = individual seeds,
+    thick dashed = median across seeds.
+    """
+    ts    = _require_array(arrays, "ts_raw")
+    y_obs = _require_array(arrays, "y_raw")
+    preds = _require_array(arrays, "preds_raw")
+    if preds.ndim == 1:
+        preds = preds[None, :]
+
+    row_vals   = summary_df[row_col].dropna().unique().tolist()
+    color_vals = summary_df[color_col].dropna().unique().tolist()
+    color_map  = colors or {c: _PALETTE[i % len(_PALETTE)] for i, c in enumerate(color_vals)}
+    label_map  = labels or {}
+
+    split_t = None
+    if "time_split_time" in summary_df.columns:
+        split_t = float(summary_df["time_split_time"].dropna().iloc[0])
+
+    n = len(row_vals)
+    fig, axes = plt.subplots(1, n, figsize=(5 * n, 4), sharey=True)
+    if n == 1:
+        axes = [axes]
+
+    for ax, row_val in zip(axes, row_vals):
+        ax.plot(ts, y_obs, color="black", linewidth=2.0, label="Observed", zorder=5)
+
+        for color_val in color_vals:
+            mask  = (summary_df[row_col] == row_val) & (summary_df[color_col] == color_val)
+            idxs  = summary_df[mask].index.tolist()
+            if not idxs:
+                continue
+            color = color_map.get(color_val, "grey")
+            lbl   = label_map.get(color_val, str(color_val))
+
+            group_preds = preds[idxs]
+            median_pred = np.median(group_preds, axis=0)
+            med_metric  = float(np.median(summary_df.loc[mask, metric_col].dropna()))
+
+            for pred in group_preds:
+                ax.plot(ts, pred, color=color, linewidth=0.8, alpha=0.35, linestyle="--")
+            ax.plot(ts, median_pred, color=color, linewidth=2.0, linestyle="--",
+                    label=f"{lbl} ({med_metric:.2f})")
+
+        if split_t is not None:
+            ax.axvline(split_t, color="black", linestyle=":", linewidth=1.5)
+            ax.axvspan(ts[0], split_t, alpha=0.05, color="steelblue")
+            ax.axvspan(split_t, ts[-1], alpha=0.05, color="orange")
+
+        ax.set_title(label_map.get(row_val, str(row_val)))
+        ax.set_xlabel("Day")
+        ax.legend(fontsize=8)
+        ax.grid(alpha=0.3)
+
+    axes[0].set_ylabel(y_label)
+    fig.suptitle(title or f"Trajectories by {color_col}  |  one panel per {row_col}", y=1.02)
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+
+def plot_metric_scatter(
+    summary_df: pd.DataFrame,
+    *,
+    x_col: str,
+    y_col: str = "forecast_rel_rmse",
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> None:
+    """
+    Scatter plot of a hyperparameter/config column against a metric.
+
+    Example:
+        x_col = "width_size"
+        y_col = "forecast_rel_rmse"
+    """
+    for col in (x_col, y_col):
+        if col not in summary_df.columns:
+            raise KeyError(
+                f"Missing column {col!r}. "
+                f"Available columns: {list(summary_df.columns)}"
+            )
+
+    fig, ax = plt.subplots(figsize=(6, 4))
+
+    ax.scatter(summary_df[x_col], summary_df[y_col])
+
+    ax.set_title(f"{y_col} vs {x_col}")
+    ax.set_xlabel(x_col)
+    ax.set_ylabel(y_col)
+    ax.grid(True)
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+
+def plot_latent_states_ensemble(
+    arrays: dict[str, np.ndarray],
+    *,
+    state_names: list[str] | None = None,
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> None:
+    """
+    Fan plot of renormalised compartment trajectories across seeds.
+    compartments_raw: (n_runs, T, D).
+    Renormalisation is per-run per-compartment (matches plot_compartments_renorm).
+    """
+    comps = _require_array(arrays, "compartments_raw")
+    ts    = _require_array(arrays, "ts_raw")
+
+    if comps.ndim == 2:
+        comps = comps[None]
+    n_runs, _, D = comps.shape
+
+    if state_names is None:
+        state_names = [f"z{i}" for i in range(D)]
+
+    max_vals   = np.abs(comps).max(axis=1, keepdims=True) + 1e-10
+    comps_norm = comps / max_vals
+
+    fig, axes = plt.subplots(1, D, figsize=(4 * D, 4), sharey=True)
+    if D == 1:
+        axes = [axes]
+
+    for i, (ax, name) in enumerate(zip(axes, state_names)):
+        color = _PALETTE[i % len(_PALETTE)]
+        for r in range(n_runs):
+            ax.plot(ts, comps_norm[r, :, i], color=color, alpha=0.35, linewidth=0.9)
+        median = np.median(comps_norm[:, :, i], axis=0)
+        ax.plot(ts, median, color=color, linewidth=2.2, label="median")
+        ax.set_title(name)
+        ax.set_xlabel("Time")
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=8)
+
+    axes[0].set_ylabel("Re-normalised state")
+    fig.suptitle(f"Latent state ensemble  (n={n_runs})")
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+
+def plot_correction_ensemble(
+    arrays: dict[str, np.ndarray],
+    *,
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> None:
+    """
+    Fan plot of m_theta(t) across seeds.
+    correction_traj: (n_runs, T, n_active).
+    correction_active_idx: (n_active,) — which flow each column corresponds to.
+    """
+    corr = _require_array(arrays, "correction_traj")
+    ts   = _require_array(arrays, "ts_raw")
+
+    if corr.ndim == 2:
+        corr = corr[None]
+    n_runs, _, n_active = corr.shape
+
+    active_idx = None
+    if "correction_active_idx" in arrays:
+        active_idx = np.asarray(arrays["correction_active_idx"]).ravel()
+
+    fig, axes = plt.subplots(1, n_active, figsize=(4 * n_active, 4), sharey=False)
+    if n_active == 1:
+        axes = [axes]
+
+    for k, ax in enumerate(axes):
+        flow_label = f"flow {int(active_idx[k])}" if active_idx is not None else f"correction {k}"
+        color = _PALETTE[k % len(_PALETTE)]
+        for r in range(n_runs):
+            ax.plot(ts, corr[r, :, k], color=color, alpha=0.35, linewidth=0.9)
+        median = np.median(corr[:, :, k], axis=0)
+        ax.plot(ts, median, color=color, linewidth=2.2, label="median")
+        ax.axhline(0.0, color="black", linestyle="--", linewidth=0.8)
+        ax.set_title(f"$m_\\theta(t)$: {flow_label}")
+        ax.set_xlabel("Time")
+        ax.set_ylabel("Correction")
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=8)
+
+    fig.suptitle(f"Correction ensemble  (n={n_runs})")
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+
+def plot_parcoords_scan(
+    summary_df: pd.DataFrame,
+    *,
+    dims: list[str] = ["width_size", "depth", "seed"],
+    color_col: str = "forecast_rel_rmse",
+    colorscale: str = "Viridis",
+    title: str | None = None,
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+):
+    """
+    Parallel-coordinates plot for hyperparameter scans, e.g.
+    width_size / depth / seed vs forecast_rel_rmse.
+
+    Requires plotly (notebook/conda env, not a hard project dependency).
+    save_path with a ".html" suffix writes an interactive figure;
+    any other suffix is exported as a static image via kaleido.
+    """
+    import plotly.graph_objects as go
+
+    for col in (*dims, color_col):
+        if col not in summary_df.columns:
+            raise KeyError(
+                f"Missing column {col!r}. "
+                f"Available columns: {list(summary_df.columns)}"
+            )
+
+    fig = go.Figure(data=go.Parcoords(
+        line=dict(
+            color=summary_df[color_col],
+            colorscale=colorscale,
+            showscale=True,
+            colorbar=dict(title=color_col),
+        ),
+        dimensions=[dict(label=d, values=summary_df[d]) for d in dims],
+    ))
+    fig.update_layout(title=title or f"{', '.join(dims)} vs {color_col}")
+
+    if save_path is not None:
+        save_path = Path(save_path)
+        if save_path.suffix == ".html":
+            fig.write_html(str(save_path))
+        else:
+            fig.write_image(str(save_path))
+
+    if show:
+        fig.show()
+
+    return fig
+
+
+def plot_rolling_origin_trajectories(
+    multirun_dir: str | Path,
+    *,
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+    title: str | None = None,
+    figsize: tuple[float, float] = (12, 5),
+) -> plt.Figure:
+    """
+    Plot all rolling-origin prediction trajectories from a local Hydra multirun.
+
+    For each run:
+      - full prediction trajectory (train + forecast window) coloured by train_end
+      - vertical dashed line at the forecast origin (train_end)
+      - shaded band over the forecast window
+
+    Observed data is shown once as a solid black line.
+    Colourmap runs light→dark with increasing train_end.
+    """
+    from hydra_aggregators.local_aggregator import scan_multirun_subdirs, load_one_run
+
+    multirun_dir = Path(multirun_dir).expanduser().resolve()
+    run_dirs = scan_multirun_subdirs(multirun_dir)
+
+    # --- collect runs --------------------------------------------------
+    runs: list[dict] = []
+    for run_dir in run_dirs:
+        try:
+            cfg, arrays, _, _choices = load_one_run(run_dir)
+        except FileNotFoundError:
+            continue
+        if "ts_raw" not in arrays or "preds_raw" not in arrays:
+            continue
+        runs.append({
+            "ts":       np.asarray(arrays["ts_raw"]),
+            "preds":    np.asarray(arrays["preds_raw"]),
+            "y_obs":    np.asarray(arrays["y_raw"]),
+            "origin":   float(arrays.get("time/split_time", arrays.get("num_train", 0))),
+            "fc_end":   float(arrays.get("time/forecast_end", arrays["ts_raw"][-1])),
+        })
+
+    if not runs:
+        raise RuntimeError(f"No successful runs found in {multirun_dir}")
+
+    runs.sort(key=lambda r: r["origin"])
+    origins = np.array([r["origin"] for r in runs])
+    cmap = plt.get_cmap("plasma")
+    norm = plt.Normalize(vmin=origins.min(), vmax=origins.max())
+
+    # --- plot ----------------------------------------------------------
+    fig, ax = plt.subplots(figsize=figsize)
+
+    # observed data — use the longest run's y_obs (all runs share the same series)
+    longest = max(runs, key=lambda r: len(r["y_obs"]))
+    ax.plot(longest["ts"], longest["y_obs"],
+            color="black", lw=1.8, label="Observed", zorder=5)
+
+    for r in runs:
+        colour = cmap(norm(r["origin"]))
+        ts, preds = r["ts"], r["preds"]
+        origin, fc_end = r["origin"], r["fc_end"]
+
+        train_mask    = ts <= origin
+        forecast_mask = (ts > origin) & (ts <= fc_end)
+
+        # training fit — faint
+        ax.plot(ts[train_mask], preds[train_mask],
+                color=colour, lw=1.0, alpha=0.35)
+        # forecast — full colour, thicker
+        ax.plot(ts[forecast_mask], preds[forecast_mask],
+                color=colour, lw=2.0, alpha=0.85)
+
+        # forecast origin line
+        ax.axvline(origin, color=colour, lw=0.7, linestyle="--", alpha=0.5)
+
+        # shaded forecast band
+        if forecast_mask.any():
+            ax.axvspan(origin, fc_end, color=colour, alpha=0.05)
+
+    sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
+    sm.set_array([])
+    fig.colorbar(sm, ax=ax, label="Forecast origin (train_end)")
+
+    ax.set_xlabel("Time index")
+    ax.set_ylabel("New cases")
+    ax.set_title(title or "Rolling origin trajectories")
+    ax.legend(loc="upper left")
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+        plt.close(fig)
+        return None
+    else:
+        plt.close(fig)
+
+    return fig

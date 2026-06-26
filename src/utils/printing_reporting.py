@@ -1,0 +1,480 @@
+"""
+Utility functions for printing and reporting to terminal
+"""
+from typing import Any, cast
+from collections.abc import Mapping
+import math
+import traceback
+import numpy as np
+import jax
+from jaxtyping import Array
+import equinox as eqx
+from omegaconf import DictConfig
+from src.data.model_input import SeriesData
+from src.data.data_structures import ExpData
+from src.models.base_ode import BaseODE
+
+def get_kinetic_parameter_names(model: BaseODE)->list[str]:
+    """
+    pulls names from prior
+    property in mechanical base class
+    """
+    if hasattr(model, "prior") and hasattr(model.prior, "kinetic_parameter_names"):
+        return list(model.prior.kinetic_parameter_names)
+    return []
+
+def get_kinetic_parameters(model: BaseODE) -> dict[str, Any]:
+    """
+    pull kinetric parameters from prior
+    """
+    if hasattr(model, "prior") and hasattr(model.prior, "kinetic_parameters"):
+        return model.prior.kinetic_parameters
+    return {}
+
+
+def print_header(model: Any) -> None:
+    """
+    prints header for node & ncde simulations in terminal
+    """
+    # Guaranteed
+    columns = ["Epoch", "MSE", "RMSE", "Elapsed"]
+    # column widths
+    widths = [6, 13, 13, 10]
+    separator = "------|-------------|--------------|----------"
+
+    if hasattr(model, "prior"):
+        param_names = get_kinetic_parameter_names(model)
+        for name in param_names:
+            columns.append(name)
+            widths.append(10)
+
+    header = " | ".join(f"{name:>{w}}" for name, w in zip(columns, widths))
+    separator = "-|-".join("-" * w for w in widths)
+    print(header)
+    print(separator)
+
+
+
+
+def print_update(model: Any,
+                 metrics: dict[str, float],
+                 elapsed: float) -> None:
+    """
+    print live results to terminal
+    """
+    loss  = float(metrics.get("train/loss", float("nan")))
+    rmse  = float(metrics.get("train/rmse", float("nan")))
+    epoch = int(metrics.get("train/epoch", -1))
+
+    values = [
+        f"{epoch:6d}",
+        f"{loss:13.3e}",
+        f"{'—':>13}" if math.isnan(rmse) else f"{rmse:13.3e}",
+        f"{elapsed:10.2f}",
+    ]
+
+    # check for kinetic parameters
+    if hasattr(model, "prior"):
+        param_names = get_kinetic_parameter_names(model)
+        for name in param_names:
+            key = f"model/{name}"
+            if key in metrics:
+                values.append(f"{float(metrics[key]):10.5f}")
+    print(" | ".join(values))
+
+
+def get_initial_cond(model: Any,
+                     )-> tuple[str, np.ndarray] | tuple[None, None]:
+    """
+    needed for compatibility with ncde and node
+    """
+    if hasattr(model,"y0"):
+        return "y0" , np.asarray(model.y0)
+    if hasattr(model,"x0"):
+        return "x0", np.asarray(model.x0)
+    if hasattr(model,"z0"):
+        return "z0", np.asarray(model.z0)
+    return None, None
+
+
+
+def get_initial_latent_state(model: Any)-> np.ndarray | None:
+    """
+    needed for compatibility with ncde and node
+    """
+    if hasattr(model,"y0"):
+        return np.asarray(model.y0)
+    if hasattr(model,"z0"):
+        return np.asarray(model.z0)
+    if hasattr(model,"x0") and hasattr(model,"encoder"):
+        return np.asarray(model.encoder(model.x0))
+    return None
+
+
+
+
+
+
+
+
+
+
+
+
+def print_initial_diags(cfg: DictConfig,
+                        model: Any,
+                        model_input: SeriesData,
+                        exp_data: ExpData,
+                        )->None:
+    """
+    Basic testing and reporting to temrinal
+    """
+
+
+    #----------------------------------------------------#
+    # Header for chosen run
+    #----------------------------------------------------#
+
+    data_name = str(cfg.data.name)
+    model_name = str(cfg.architecture.name)
+    training_name = str(cfg.training.name)
+    preset = str(getattr(cfg, "preset_name","None"))
+    try:
+        from hydra.core.hydra_config import HydraConfig
+        _hcfg      = HydraConfig.get()
+        prior_name   = _hcfg.runtime.choices.get("priors", "")
+        launcher_name = _hcfg.runtime.choices.get("launchers", "local")
+    except Exception:  # pylint: disable=broad-except
+        prior_name    = ""
+        launcher_name = "local"
+    wandb_on  = bool(getattr(getattr(cfg.experiments, "wandb",  None), "enabled", False))
+    mlflow_on = bool(getattr(getattr(cfg.experiments, "mlflow", None), "enabled", False))
+    from datetime import date
+    rows = [
+        ("model",    model_name),
+        ("prior",    prior_name),
+        ("data",     data_name),
+        ("training", training_name),
+        ("launcher", launcher_name),
+        ("preset",   preset),
+        ("date",     date.today().strftime("%d-%m-%Y")),
+    ]
+    col_w  = max(len(v) for _, v in rows)
+    label_w = max(len(k) for k, _ in rows)
+    sep = "-" * (label_w + col_w + 5)
+    print()
+    print()
+    print("Running")
+    print(sep)
+    for key, val in rows:
+        print(f"  {key:<{label_w}} : {val}")
+    print(sep)
+    print(f"  {'✓' if wandb_on  else '✗'} Weights & Biases logging")
+    print(f"  {'✓' if mlflow_on else '✗'} MLflow logging")
+    print(sep)
+    print()
+
+    # helper functions
+    def arr(x: Any) -> str:
+        return np.array2string(np.asarray(x), precision=4)
+
+    def norm(x: Any) -> float:
+        return float(np.linalg.norm(np.asarray(x)))
+
+    # f string formatting
+    fmt = ".4e"
+
+
+    #----------------------------------------------------#
+    # Data analysis
+    #----------------------------------------------------#
+
+    ts_scaled = model_input.ts
+    y_scaled = model_input.y
+
+    ts_raw = exp_data.raw.ts_raw
+    y_raw = exp_data.raw.y_raw
+    print()
+    print("Data dimensions")
+    print("-" * 30)
+    print(f"ts_raw[:5] = {arr(ts_raw[:5])}")
+    print(f"ts_scaled[:5] = {arr(ts_scaled[:5])}")
+    print(f"observed_raw[:5] = {arr(y_raw[:5])}")
+    print(f"observed_scaled[:5] = {arr(y_scaled[:5])}")
+    print(f"scaler   = {type(exp_data.target_scaler).__name__}")
+    if hasattr(exp_data.target_scaler, "max_val"):
+        print(f"y_scale (max_val) = {float(exp_data.target_scaler.max_val)}")
+    print(f"t_scale = {float(exp_data.t_scale)}")
+    print("-" * 30)
+    print()
+
+    print()
+    print("Model parameters")
+    print("-" * 30)
+
+
+    #----------------------------------------------------#
+    # Inititial condition
+    # e.g. y0 for NODE or z0 for NCDE
+    #----------------------------------------------------#
+    init_name, init_obj = get_initial_cond(model)
+
+    if init_obj is not None:
+        print(f"{init_name}_initial = {arr(init_obj)}")
+        print()
+
+    #----------------------------------------------------#
+    # Prior kinetic parameters
+    #----------------------------------------------------#
+    if hasattr(model, "prior"):
+        params = get_kinetic_parameters(model)
+        t_scale = float(getattr(model.prior, "t_scale", None) or
+                        getattr(model,       "t_scale", 1.0))
+        col_w = 10
+        header = f"{'Parameter':<12} {'Scaled (1/t_s)':>{col_w}}   {'Physical (/day)':>{col_w}}"
+        print(header)
+        print("-" * len(header))
+        for name, value in params.items():
+            v = float(value)
+            print(f"{name:<12} {v:{col_w}.5f}   {v / t_scale:{col_w}.5f}")
+        if "beta" in params and "gamma" in params and float(params["gamma"]) > 0:
+            r0 = float(params["beta"]) / float(params["gamma"])
+            print(f"{'R0':<12} {r0:{col_w}.3f}   {'(dimensionless)':>{col_w}}")
+        print(f"t_scale = {t_scale:.1f} days")
+
+    if hasattr(model, "N"):
+        print(f"model.N = {float(model.N):{fmt}}")
+
+
+    #----------------------------------------------------#
+    # Alpha : NN-Prior coupling parameters
+    #----------------------------------------------------#
+    if hasattr(model, "alpha_nn"):
+        print(f"alpha_nn    = {float(model.alpha_nn):.4f}")
+    if hasattr(model, "alpha_prior"):
+        print(f"alpha_prior = {float(model.alpha_prior):.4f}")
+    if hasattr(model, "alpha"):
+        alpha = np.asarray(model.alpha)
+        print(f"alpha = {alpha}")
+
+
+    #----------------------------------------------------#
+    # Trainable parameter counting
+    #----------------------------------------------------#
+    n_params = count_parameters(model)
+    print()
+    print("Trainable parameters")
+    print("-" * 30)
+    print(f"Model has {n_params} trainable parameters")
+    if hasattr(model, "nn_raw"):
+        n_params_nn = count_parameters(model.nn_raw)
+        print(f"Neural network has {n_params_nn:,} trainable parameters")
+    if hasattr(model, "prior"):
+         n_params_prior = count_parameters(model.prior)
+         print(f"Prior has {n_params_prior} trainable parameters")
+
+    print("-" * 30)
+    print()
+    print()
+
+
+    #----------------------------------------------------#
+    # Model initial solution
+    #----------------------------------------------------#
+
+    print("Model initial solution")
+    print("-" * 30)
+    try:
+        pred0 = model(model_input=model_input)
+        print("✓ Initial solve + pred succeeded")
+        print()
+
+    except Exception:
+        print("✗ Initial solve failed:")
+        traceback.print_exc()
+
+
+    #----------------------------------------------------#
+    # Vector field quantities
+    #----------------------------------------------------#
+    # getattr for "get object"
+    prior_fn = getattr(model, "prior_term", None)
+    nn_fn = getattr(model, "nn_term", None)
+    prior0 = None
+    nn0 = None
+    prior_contrib0 = None
+    nn_contrib0 = None
+    t0 = float(ts_scaled[0]) # note scaled time
+    init_latent_state = np.asarray(get_initial_latent_state(model))
+    if callable(prior_fn) and init_latent_state is not None:
+        prior0 = cast(Array, prior_fn(t0, init_latent_state, None))
+        alpha_prior = getattr(model, "alpha_prior", None)
+
+
+        if alpha_prior is not None:
+            alpha_prior_f = float(alpha_prior)
+            prior_contrib0 = alpha_prior_f * prior0
+            print(f"alpha_prior * prior = {arr(prior_contrib0)}")
+        else:
+            print(f"prior = {arr(prior0)}")
+
+    if callable(nn_fn) and init_latent_state is not None:
+        nn0 = cast(Array, nn_fn(t0, init_latent_state, None))
+        alpha_nn = getattr(model, "alpha_nn", None)
+        if alpha_nn is not None:
+            alpha_nn_f = float(alpha_nn)
+            nn_contrib0 = alpha_nn_f * nn0
+            print(f"alpha_nn * nn = {arr(nn_contrib0)}")
+        else:
+            print(f"nn = {arr(nn0)}")
+
+
+    #----------------------------------------------------#
+    # Norms at training time  = 0
+    #----------------------------------------------------#
+    print()
+    if prior0 is not None:
+        print(f"||prior0|| = {norm(prior0):{fmt}}")
+    if nn0 is not None:
+        print(f"||nn0|| = {norm(nn0):{fmt}}")
+    if prior_contrib0 is not None:
+        print(f"||alpha_prior * prior0|| = {norm(prior_contrib0):{fmt}}")
+    if nn_contrib0 is not None:
+        print(f"||alpha_nn * nn0|| = {norm(nn_contrib0):{fmt}}")
+    if (
+    prior_contrib0 is not None and nn_contrib0 is not None
+    and hasattr(model, "alpha_prior") and float(model.alpha_prior) > 0.0):
+        ratio0 = norm(nn_contrib0) / (norm(prior_contrib0) + 1e-12)
+        print(f"||nn/prior|| = ratio0 = {ratio0:{fmt}}")
+
+    print()
+    return
+
+
+
+
+
+
+
+def print_final_diags(model: Any,
+                      analysis: Mapping[str, Any],
+                     )->None:
+    """
+    Print final results
+    """
+    init_name, init_obj = get_initial_cond(model)
+    z0 = np.asarray(get_initial_latent_state(model))
+
+    print()
+    print("Final trained model parameters")
+    print("-" * 30)
+    if init_obj is not None:
+        print(f"Final {init_name}: {np.array2string(init_obj, precision=3)}")
+        print()
+
+    if hasattr(model, "encoder") and hasattr(model, "x0"):
+        if z0 is not None:
+            print(f"Final z0: {np.array2string(z0, precision=3)}")
+    if hasattr(model, "prior"):
+        params = get_kinetic_parameters(model)
+        t_scale = float(getattr(model.prior, "t_scale", None) or
+                        getattr(model,       "t_scale", 1.0))
+        col_w = 10
+        header = f"{'Parameter':<12} {'Scaled (1/t_s)':>{col_w}}   {'Physical (/day)':>{col_w}}"
+        print(header)
+        print("-" * len(header))
+        for name, value in params.items():
+            v = float(value)
+            print(f"{name:<12} {v:{col_w}.5f}   {v / t_scale:{col_w}.5f}")
+        if "beta" in params and "gamma" in params and float(params["gamma"]) > 0:
+            r0 = float(params["beta"]) / float(params["gamma"])
+            print(f"{'R0':<12} {r0:{col_w}.3f}   {'(dimensionless)':>{col_w}}")
+        print(f"t_scale = {t_scale:.1f} days")
+
+    print()
+
+
+    #----------------------------------------------------#
+    # Infection peak — training vs forecast side by side
+    #----------------------------------------------------#
+    label = analysis["col"].replace("_", " ")
+
+    def _peak_lines(prefix: str) -> tuple[str, str, str]:
+        diff_mag = float(analysis.get(f"{prefix}/diff_mag", float("nan")))
+        rel_diff = float(analysis.get(f"{prefix}/rel_diff", float("nan")))
+        diff_idx = int(analysis.get(f"{prefix}/diff_idx", 0))
+        timing   = "late" if diff_idx > 0 else "early" if diff_idx < 0 else "on-time"
+        line1 = f"Peak diff      = {diff_mag:.1f} [{label}]"
+        line2 = f"Relative error = {rel_diff * 100:.1f} %"
+        line3 = f"Timing         = {abs(diff_idx)} [idx] {timing}"
+        return line1, line2, line3
+
+    def _scalar_lines(prefix: str) -> list[str]:
+        metric_order = ["mse", "mae", "rmse", "rel_rmse"]
+        lines = []
+        for name in metric_order:
+            val = analysis.get(f"{prefix}/{name}", float("nan"))
+            val = float(val)
+            if name == "mse":
+                lines.append(f"{name:<10} = {val:.3e} [({label})^2]")
+            elif "rel" in name:
+                lines.append(f"{name:<10} = {val:.3e}")
+            else:
+                lines.append(f"{name:<10} = {val:.3e} [{label}]")
+        return lines
+
+    def _two_col_block(title: str, left_lines: list[str], right_lines: list[str]) -> None:
+        col = 42
+        sep = "-" * (col * 2 + 3)
+        print(title)
+        print(sep)
+        print(f"  {'On training':<{col}}  On forecast")
+        print(sep)
+        for l, r in zip(left_lines, right_lines):
+            print(f"  {l:<{col}}  {r}")
+        print(sep)
+        print()
+
+    tr_peak = list(_peak_lines("train_peak"))
+    fc_peak = list(_peak_lines("forecast_peak"))
+    tr_obs_mag = float(analysis.get("train_peak/obs_mag",    float("nan")))
+    fc_obs_mag = float(analysis.get("forecast_peak/obs_mag", float("nan")))
+    if np.isnan(tr_obs_mag) or np.isnan(fc_obs_mag):
+        peak_loc = ""
+    elif tr_obs_mag >= fc_obs_mag:
+        peak_loc = "  (peak in training)"
+    else:
+        peak_loc = "  (peak in forecast)"
+    _two_col_block(f"Infection peak analysis of data and predictions{peak_loc}",
+                   tr_peak, fc_peak)
+
+    #----------------------------------------------------#
+    #  Scalar error metrics — training vs forecast
+    #----------------------------------------------------#
+    tr_scalar = _scalar_lines("train")
+    fc_scalar = _scalar_lines("forecast")
+    if any(not np.isnan(float(analysis.get(f"forecast/{m}", float("nan"))))
+           for m in ["mse", "mae", "rmse"]):
+        _two_col_block("Scalar error metrics", tr_scalar, fc_scalar)
+
+    print()
+    return
+
+
+
+def count_parameters(model: eqx.Module) -> int:
+    """
+    Counts the number of trainable parameters (leaves)
+    """
+    leaves = eqx.filter(model, eqx.is_array)
+    return sum(x.size for x in jax.tree_util.tree_leaves(leaves))
+
+
+def count_params_per_obj(model: eqx.Module, attr:str) -> int:
+    """
+    count sub parts e.g. count_params_per_obj(model, "prior")
+    """
+    sub = getattr(model, attr)
+    if not hasattr(model, attr):
+        return 0
+    return count_parameters(sub)

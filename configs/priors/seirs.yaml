@@ -1,0 +1,17 @@
+latent_dim: 4          # S E I R
+flow_dim: 4            # incidence, progression, waning_immun, recovery
+alpha_derivs: [1, 0, 0, 0]
+alpha_flow:   [1, 0, 0, 0]
+alpha_zero:   [0, 0, 0, 0]
+init_strategy:
+  _target_: src.models.model_utils.initial_conditions.seir_random_normal  # [E0, I0] → [S, E, I, eps=R]
+  _partial_: true
+z0_constraint: compartment_flow_early
+pred_start: 2
+pred_end: 4            # note: sum(dI+dR) = progression - waning ≠ incidence; use pred_flow_index for ude_constructor
+pred_flow_index: 1     # E→I progression (observed new cases)
+
+prior:
+  _target_: src.priors.seirs.PriorSeirs
+  _recursive_: false
+  # No beta_model — SEIRS uses constant learned beta (beta_raw)

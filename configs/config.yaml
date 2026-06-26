@@ -1,0 +1,33 @@
+# This is the Hydra primary config (entry point for all runs)
+#
+# Hydra composes the final config by merging a list of
+# sub-configs ("defaults: list").
+# Since a normal experiment/simulation is compilation of settings
+# we use presets to allow for easier reporduciblity, also
+# allows for more focused sweeping
+
+# Can swap the entire setup from the command line:
+#
+# python run_forecast.py                          # uses presets/basic_run.yaml
+# python run_forecast.py presets=rolling_origin_test  # swaps in that preset
+#
+# How the composition works:
+#
+#   defaults:
+#     - presets: basic_run   <- loads configs/presets/basic_run.yaml first.
+#                               That file has its OWN defaults list which pulls in
+#                               /models, /data, /experiments, /training, etc.
+#                               "presets" is the config group (= the folder name).
+#                               "basic_run" is the value (= the yaml file to load).
+#
+#     - _self_               <- merges THIS file's own keys AFTER the preset.
+#                               Anything written directly below in this file
+#                               will override what the preset loaded.
+#                               Placing _self_ last means this file has final say.
+
+defaults:
+  - presets: basic_run
+  - _self_
+
+hydra:
+  output_subdir: hydra_config

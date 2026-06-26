@@ -1,0 +1,30 @@
+# @package _global_
+defaults:
+  - override /hydra/launcher: submitit_slurm
+
+# Cluster-side overrides: disable anything that requires a display or local file store.
+experiments:
+  mlflow:
+    enabled: false
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+
+hydra:
+  sweep:
+    dir: multirun/${now:%Y-%m-%d}/${preset_name}_${now:%H-%M-%S}
+  launcher:
+    partition: small
+    timeout_min: 120
+    cpus_per_task: 1
+    mem_gb: 4
+    nodes: 1
+    tasks_per_node: 1
+    additional_parameters:
+      account: dilis
+    setup:
+      - source /data/scratch/mc7316fu/neural_ode/.venv/bin/activate
+      - export JAX_PLATFORMS=cpu
+      - export XLA_FLAGS="--xla_cpu_multi_thread_eigen=true"
+      - export MPLBACKEND=Agg

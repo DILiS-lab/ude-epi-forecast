@@ -1,0 +1,69 @@
+# State UDE: NN modulates the assembled dz/dt vector directly.
+# interaction_type is swept in the preset (perturbative / gating / additive / replacement).
+name: ude_derivs
+family: ude
+
+mlp:
+  _target_: equinox.nn.MLP         #### constructable / class
+  in_size: ${add:${priors.latent_dim}, 1}
+  out_size: 1
+  use_final_bias: false
+  width_size: 64      # neurons per hidden layer
+  depth: 2            # number of hidden layers
+
+  activation:
+    _target_: hydra.utils.get_method
+    path: jax.nn.tanh
+
+  # final_activation :
+  #   _target_: hydra.utils.get_method
+  #   path : jax.nn.softplus
+
+
+
+model:
+  _target_: src.models.modular_ude.ModularUDE
+  nn_cfg: ${architecture.mlp}
+  prior_cfg: ${priors.prior}
+
+  interaction_level: deriv
+  interaction_type: additive
+
+  ## choice of alpha must match the type of interaction level
+  # flow / derivs
+  alpha: ${priors.alpha_derivs}   # length = latent_dim
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictionPriorBaseFlow
+    flow_index: ${priors.pred_flow_index}
+    #_target_: src.models.prediction_maps.PredictInfectionIncidence
+    # _target_: src.models.model_utils.prediction_maps.PredictStateIndex
+    # idx: 2
+    # _target_: src.models.model_utils.prediction_maps.PredictLatentDerivativeSum
+    # start: ${priors.pred_start}
+    # end: ${priors.pred_end}
+
+  _recursive_: false
+
+
+
+  nn_input_mode: full_state
+  autonomous: false
+  N_model: ${data.population}
+  integration: ${solvers}
+  init_strategy: ${priors.init_strategy}
+  z0_constraint: ${priors.z0_constraint}
+
+
+
+### OLD
+# prior:
+#   #_target_: src.priors.seir.PriorSeir
+#   _target_: src.priors.prior_factory.build_prior
+#   choice : seir
+#   _recursive_ : false
+
+#   beta_model:
+#     #_target_: src.priors.kinetic_params.GeneralizedLogistic
+#     _target_: src.priors.kinetic_params.build_kinetic_func
+#     choice : generalized_logistic #rand # generalized_logistic   # rand

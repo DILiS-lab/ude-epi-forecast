@@ -1,0 +1,137 @@
+# @package _global_
+
+
+
+#----------------------------------
+# Rolling-origin forecast test.
+#--------------------------------
+
+
+
+# have several windows
+
+# dataset  window   xxx{yyyy}xxx
+# training window   yyy[ttt]yyy    train_start-----train_end
+# forecast window    ttt(ff)xxxx    train_end+1----forecast_end
+
+
+# full "image"
+# x,x,x,x  {  y,y,y,y, [t,t,t,](f,f,f)  y,y,y  } x,x,x,x,x
+
+# x,x,x,x, {  y,y,y,y }
+
+
+# e.g.  covid
+# y = wave1 covid,
+# x \neq wave1 ,
+# t : day10-day20,    train_end = day20
+# f : day21-day25
+
+
+
+# Slides the forecast ORIGIN (train_end) across COVID wave 1, refitting from
+# scratch at each origin
+# want a sweep : each origin(train_end) is a fresh run
+#  and forecasts a fixed horizon from each
+
+
+
+
+# Run with:
+#   uv run python run_forecast.py presets=rolling_origin_test
+
+
+preset_name: rolling_origin_test
+
+defaults:
+  - /architecture: pure_prior
+  - /priors: sir            # overridden by the multirun sweeper below
+  - /data: covid_counts_time_indices_max
+  - /experiments: forecast  #  (train_start, train_end, horizon)
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local_parallel
+
+
+
+# ---------------------------------------------------------------------------
+# Data: use integer/index time so the forecast origin is just a day-number.
+# 100-day first wave -> indices 0..99 (day 0 = 2020-02-20, day 99 = 2020-05-29).
+# ---------------------------------------------------------------------------
+
+
+data:
+  time:
+    kind: index
+  # ts becomes arange(100); train_start/train_end are integers.
+  # Override window with index bounds so _dataset_subset doesn't see date strings.
+  window:
+    start_date: 0   # dataset_idx is 0-based (np.arange); full CSV = 0..98
+    end_date: 98
+
+
+
+
+# ---------------------------------------------------------------------------
+# Forecast split: EXPANDING window. train_start is pinned at 0; only train_end
+# (the origin) slides, so each origin trains on all history up to that day.
+# horizon is FIXED
+# ---------------------------------------------------------------------------
+
+
+
+experiments:
+  mode: forecast
+  train_start: 0      # fixed left edge -> expanding training window
+  horizon: 4          # max lead; the 7-day forecast is the first 7 points of this
+
+  lightweight: false  # MUST stay false: need preds_raw / y_raw / ts_raw stored
+                      # so the 7-day score can be sliced out of the 14-day forecast
+
+  wandb:
+    enabled: false    # local test — aggregate from disk, don't spam W&B with the sweep
+
+  local_save:
+    enabled: true  ## must have local save to aggregate
+
+
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+
+  mlflow:
+    experiment_name: rolling_origin
+
+
+
+
+# must have early stopping disabled, so every run does the same number of steps. (aggregation)
+
+training:
+  num_epochs: 600
+  patience: ${training.num_epochs}  # disable early stopping
+  print_every: 100
+
+
+
+
+
+
+
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      priors: sir # choice(si, sis, sir, seir, sird, sirv)
+
+      # Forecast origins as INTEGER day-numbers (rising -> peak -> decline -> tail).
+      # Latest origin must be <= 85 so that origin + 14-day horizon lands on day 99.
+      experiments.train_end: range(25, 86, 20) # -> 25, 45, 65, 85
+
+
+      experiments.seed: 4 # choice(4, 5)

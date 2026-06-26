@@ -1,0 +1,35 @@
+# Coarse-staged curriculum: data revealed in fixed blocks [start_n, start_n+step, ..., train_total].
+# Optimizer resets at each stage boundary; plateau_growth stops a stage once loss plateaus
+# for grow_patience epochs at the stage cap. Each stage trains on a fixed-size window.
+name: curriculum   # must be "curriculum" for the runner to activate curriculum mode
+
+num_epochs: 3000
+start_n_train: 20         # first stage cap; stages = [20, 30, 40, 50] for ~50pt training set
+step_n_train: 10
+initial_n_train: 20       # each stage opens at its cap — no within-stage growth needed
+print_every: 500
+diag_every: 500
+patience: 5000             # must exceed grow_patience × n_growth_steps to give real learning time
+early_stop_tol: 1e-7
+grow_tol: 1e-6
+
+loss: mse
+
+
+
+optimizer:
+  _target_: optax.adam
+  learning_rate:
+    _target_: optax.exponential_decay
+    init_value: 5e-3
+    transition_steps: 1
+    decay_rate: 0.9995
+
+strategy:
+  _target_: src.training.training_strategies.plateau_growth
+  _partial_: true
+  grow_patience: 400   # epochs of no improvement before revealing more data
+  grow_step: 5         # points to reveal each growth step
+
+logging:
+  debug: true

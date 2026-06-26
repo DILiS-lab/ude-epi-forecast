@@ -1,0 +1,22 @@
+latent_dim: 2          # S I
+flow_dim: 2            # incidence, recovery
+alpha_derivs: [1, 0]
+alpha_flow:   [1, 0]   # correct incidence flow only; leave recovery unmodified
+alpha_zero:   [0, 0]
+pred_start: 1
+pred_end: 2            # sum(dI) = incidence - recovery ≠ gross incidence
+                       # NOTE: PredictLatentDerivativeSum gives net dI, not S->I flow
+                       # Use pred_flow_index with PredictionPriorBaseFlow (ude_constructor) instead
+pred_flow_index: 0     # S -> I incidence (correct for ude_constructor)
+
+init_strategy:
+  _target_: src.models.model_utils.initial_conditions.si_rand
+  _partial_: true
+z0_constraint: si_compartment
+
+prior:
+  _target_: src.priors.sis.PriorSis
+  _recursive_: false
+
+  beta_model:
+    _target_: src.priors.kinetic_params.GeneralizedLogistic

@@ -1,0 +1,41 @@
+
+# Preprocessing before training
+#  Dataset
+### name convention <dataset>_<observation-type>_<target-scaling>
+name: covid_counts_max
+path: data/covid/small_covid_data.csv
+
+col:   "new_cases"  # "new_cases_7d_average"
+location : null
+
+
+
+# Window on Dataset
+## note : this is not train/test split , this is for windows of data
+# dataset start = 20/02/2020
+# dataset end =  29/05/2020
+window :
+  start_date : "2020-02-20"
+  end_date   : "2020-07-29"
+
+# Type of time ( indices versus days )
+time:
+  kind: "index"
+  time_col: "dataset_idx"  # added by load_and_preprocess
+  time_scaling: "max" #"none" #"max"
+
+
+# population needed for some priors
+population : 83166710
+
+
+
+modelling_space:
+  # type: counts /  fractions
+  observation_space : counts # counts versus fractions
+  N:  ${data.population} # required for fractions
+  population: ${data.population}
+
+  # observation scaling
+  # src.data.scalings.MaxScaler
+  y_scaler: max

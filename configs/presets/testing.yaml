@@ -1,0 +1,20 @@
+# @package _global_
+preset_name : testing
+
+defaults:
+  - /architecture: mlp #ude_flow #ude_derivs # ude_flow #prior
+  #- /priors: seir_fixed_constant
+  - /data: covid_counts_max
+  - /experiments: frac_holdout # forecast
+  - /solvers: tsit5
+  - /training: short #short # standard # minimal_debug # adaptive_curriculum # standard # adaptive_curriculum # curriculum
+
+
+experiments:
+  wandb:
+    enabled:  false # false
+  local_save:
+    enabled: false # false
+  plotting:
+    master_panel : false #true
+    show: false #true

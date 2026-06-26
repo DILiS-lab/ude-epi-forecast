@@ -1,0 +1,33 @@
+# Standard training run
+
+name: standard
+
+num_epochs : 5000
+print_every: 1000
+diag_every: 500
+patience : 800
+early_stop_tol : 1e-6
+
+loss: mse
+
+
+# optimizer:
+#   _target_: optax.adam
+#   learning_rate:
+#     _target_: optax.cosine_decay_schedule
+#     init_value: 3e-3
+#     decay_steps: ${training.num_epochs}
+
+optimizer:
+  _target_: optax.adam
+  learning_rate:
+    _target_: optax.exponential_decay
+    init_value: 5e-3 # 2e-2
+    transition_steps : 1
+    decay_rate : 0.9995
+    #decay_steps: ${training.num_epochs}
+
+
+strategy:
+  _target_: src.training.training_strategies.standard
+  _partial_: true  # for callable strat_fn

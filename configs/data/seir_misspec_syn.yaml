@@ -1,0 +1,20 @@
+name: seir_misspec_syn
+path: data/synthetic_seir/SEIR_misspec_0.csv
+col: "Infected"
+location: null
+
+window:
+  start_date: "2020-02-20"
+  end_date:   "2020-12-15"
+
+time:
+  kind: "dates"
+  time_col: "day_idx"
+  time_scaling: "max"
+
+population: 10000
+
+modelling_space:
+  observation_space: counts
+  N: ${data.population}
+  y_scaler: max

@@ -1,0 +1,41 @@
+# @package _global_
+# Misspecification demo: SEIR synthetic data, SIR prior vs derivs UDE vs flow UDE.
+# Sweep is encoded below — just run:
+#   uv run python run_forecast.py presets=misspec_demo
+# Then aggregate with:
+#   uv run python hydra_aggregators/local_aggregator.py multirun/YYYY-MM-DD/HH-MM-SS --name misspec
+preset_name: misspec_demo
+
+defaults:
+  - /architecture: ude_flow
+  - /priors: sir    ### can change here and re run
+  - /data: seir_misspec_syn
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+
+
+
+
+experiments:
+  seed: 0
+  wandb:
+    enabled: true
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: false
+    save_individual: true
+
+  mlflow:
+    experiment_name: rolling_origin
+
+training:
+  patience: ${training.num_epochs}  # disable early stopping — let all models run to completion
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      architecture: choice(prior, ude_flow, ude_derivs)

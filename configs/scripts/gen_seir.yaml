@@ -1,0 +1,29 @@
+# @package _global_
+# Config for generate_seir_synthetic.py
+# Override any field on the CLI, e.g.:
+#   priors=seir_beta_logistic
+#   population.N=50000
+#   output_dir=data/synthetic_seir
+
+defaults:
+  - /priors: seir_fixed_constant
+  - _self_
+
+seed: 0
+t_scale: 1.0
+n_days: 300
+start_date: "2020-02-20"
+
+population:
+  N: 10000
+  S0: 9940
+  E0: 50
+  I0: 10
+  R0: 0
+
+output_dir: "data/synthetic_seir"
+
+hydra:
+  run:
+    dir: "."
+  output_subdir: null

@@ -1,0 +1,40 @@
+# @package _global_
+# Training scheme comparison: flow UDE + SEIR prior, COVID wave 1.
+# Sweeps loss function × training strategy.
+# 3 losses × 4 strategies × 3 seeds = 36 runs.
+# Run with (parallel):
+#   OMP_NUM_THREADS=4 uv run python run_forecast.py presets=training_scan hydra/launcher=joblib hydra.launcher.n_jobs=2
+preset_name: training_scan
+
+defaults:
+  - /architecture: ude_flow
+  - /priors: seir
+  - /data: covid_counts_max
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard    # overridden by multirun sweeper
+
+experiments:
+  seed: 1
+  lightweight: false
+  wandb:
+    enabled: true
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+training:
+  print_every: 0   # suppress epoch table
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      training: choice(standard, two_stage, curriculum, adaptive_curriculum)
+      training.loss: choice(mse, mae, rmse)
+      experiments.seed: choice(4, 5, 6)

@@ -1,0 +1,43 @@
+program: run_forecast.py
+method: grid
+
+command:
+  - ${env}
+  - python
+  - ${program}
+  - ${args_no_hyphens}
+
+metric:
+  name: forecast/rel_rmse
+  goal: minimize
+
+parameters:
+  presets:
+    value: mlp_forecast
+
+  experiments.seed:
+    values: [0, 1, 2]
+
+  experiments.horizon:
+    values: [3, 5, 7, 10, 14, 21]
+  # Based on parallel coordinates analysis:
+  # depth 1 consistently underperforms
+  # depth 2-3 is the sweet spot, 4 worth including
+  models.mlp.depth:
+    values: [1, 2, 3, 4, 5]
+
+  # Wider is better in the sweet-spot depth range
+  models.mlp.width_size:
+    values: [8,16, 32, 64, 128,136]
+
+  experiments.wandb.enabled:
+    value: true
+
+  experiments.local_save.enabled:
+    value: true
+
+  experiments.plotting.show:
+    value: false
+
+  experiments.print.enabled:
+    value: false

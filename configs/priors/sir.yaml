@@ -1,0 +1,19 @@
+latent_dim: 3          # S I R
+flow_dim: 2            # incidence, recovery
+alpha_derivs: [1, 0, 0]       # correct dS (incidence-driven)
+alpha_flow:   [1, 0]          # correct incidence flow
+alpha_zero:   [0, 0]
+init_strategy:
+  _target_: src.models.model_utils.initial_conditions.sir_rand
+  _partial_: true
+z0_constraint: compartment_flow_early
+pred_start: 1
+pred_end: 3
+pred_flow_index: 0    # S -> I incidence
+
+prior:
+  _target_: src.priors.sir.PriorSir
+  _recursive_ : false
+
+  beta_model:
+    _target_: src.priors.kinetic_params.GeneralizedLogistic

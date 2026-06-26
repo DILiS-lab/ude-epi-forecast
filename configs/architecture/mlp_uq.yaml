@@ -1,0 +1,42 @@
+# MLP NODE with probabilistic output for uncertainty quantification.
+# The readout outputs 2 channels: mean + log_var.
+# Use with: loss=nll  (standard_uncertainty.yaml)
+
+name: mlp_uq
+family: node
+
+mlp:
+  _target_: equinox.nn.MLP
+  in_size: 2          # (t, z) non-autonomous scalar state
+  out_size: 1         # latent dim — dynamics dz/dt
+  width_size: 64
+  depth: 3
+  activation:
+    _target_: hydra.utils.get_method
+    path: jax.nn.tanh
+
+readout:
+  _target_: equinox.nn.Linear
+  in_features: ${architecture.mlp.out_size}   # latent dim
+  out_features: 2                        # channel 0 = mean_raw, channel 1 = log_var
+  use_bias: true
+
+model:
+  _target_: src.models.mlp.MlpNode
+  nn_cfg: ${architecture.mlp}
+
+  _recursive_: false
+  alpha_nn: 0.1
+  autonomous: false
+  integration: ${solvers}
+
+  init_strategy:
+    _target_: src.models.model_utils.initial_conditions.mlp_rand
+    _partial_: true
+  z0_constraint: positive
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.ProbabilisticReadout
+    _recursive_: false
+    positivity: true   # softplus on mean — appropriate for count data
+    readout_cfg: ${architecture.readout}
