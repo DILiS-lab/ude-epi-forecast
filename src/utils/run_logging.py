@@ -17,6 +17,35 @@ import src.utils.printing_reporting as print_rep
 LogCallback = Callable[[dict[str, Any]], None]
 
 
+class Tee:
+    """
+    Splits writes across two streams simultaneously.
+
+    Used in run_forecast.py to redirect sys.stdout and sys.stderr so that
+    terminal output is also captured in the Hydra run log file:
+
+        sys.stdout = Tee(sys.__stdout__, log_file)
+        sys.stderr = Tee(sys.__stderr__, log_file)
+
+    __getattr__ falls through to the original stream so file-like attributes
+    (e.g. fileno, encoding) still work for libraries that inspect sys.stdout.
+    """
+    def __init__(self, original, log_file):
+        self._original = original
+        self._log_file = log_file
+
+    def write(self, msg):
+        self._original.write(msg)
+        self._log_file.write(msg)
+
+    def flush(self):
+        self._original.flush()
+        self._log_file.flush()
+
+    def __getattr__(self, attr):
+        return getattr(self._original, attr)
+
+
 def _flatten_dict(d: dict, prefix: str = "", sep: str = "/") -> dict:
     out = {}
     for k, v in d.items():

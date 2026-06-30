@@ -1,0 +1,22 @@
+# @package _global_
+# Config for gen_synth_from_prior.py
+# Override any field on the CLI, e.g.:
+#   priors=sir z0=[9900,90,10]
+#   N=50000 n_days=200
+
+defaults:
+  - /priors: seir
+  - _self_
+
+seed: 0
+t_scale: 1.0
+n_days: 300
+start_date: "2020-02-20"
+
+N: 10000
+z0: [9940, 50, 10, 0]
+
+hydra:
+  run:
+    dir: "."
+  output_subdir: null

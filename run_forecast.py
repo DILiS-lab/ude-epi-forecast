@@ -31,8 +31,7 @@ from hydra.utils import instantiate
 from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig, OmegaConf
 # local
-from src.data import load_and_preprocess, build_exp_data
-from src.data.model_input import build_model_data
+from src.data import load_preprocess, build_exp_data
 from src.utils.post_run_analysis import build_run_analysis
 from src.utils.plotting import plot_master_panel
 from src.utils.save_run import save_run
@@ -40,7 +39,7 @@ import src.utils.printing_reporting as pr
 import src.utils.run_logging as log
 from src.training.train_orchestrator import train_orchestrator
 from src.training.training_utils import save_model
-from src.data.data_structures import Tee
+from src.utils.run_logging import Tee
 logging.getLogger("jax._src.xla_bridge").setLevel(logging.ERROR)
 
 # for configs, specifically good for NCDEs e.g. hidden_dim + control_dim
@@ -88,12 +87,12 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     #  Preprocessing and data handling
     #--------------------------------------------------#
 
-    raw, metadata = load_and_preprocess(cfg.data)
+    raw, dates = load_preprocess(cfg.data)
 
     # split & scale
-    exp_data = build_exp_data(cfg,raw,metadata)
+    exp_data = build_exp_data(cfg, raw, dates)
 
-    train_input = build_model_data(cfg, exp_data.training, "train")
+    train_input = exp_data.training
 
 
 

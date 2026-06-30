@@ -43,7 +43,6 @@ f^{i} * m^{i}_{theta_{i}}, and then assembles the rhs of the differential equati
 
 
 
-
 The initial condition for integration is handled as:
 
 z0_raw   -------->  z0_free_raw    ------->  z0
@@ -54,22 +53,13 @@ entries
 
 
 
-
-
-
-Requires BaseODE class
-
--  z0, initial condition ( + constraint + transform)
--  integration ( stepsize, dt0, )
+Requires BaseODE class which gives
+-  z0, initial condition ( constraint + transform)
+-  integration ( stepsize, dt0 )
 - solve
 - vector field
 - prediction
 _ __call__
--  _rhs ( finite tests)
--  _resolve_ts_zs
-
-
-
 
 """
 # pylint: disable=trailing-whitespace
@@ -84,7 +74,7 @@ import jax.numpy as jnp
 from jaxtyping import Float, Array
 import equinox as eqx
 # local imports
-from src.data.model_input import SeriesData
+from src.data.data_structures import SeriesData
 from src.data.data_scalings import DataScaler
 from src.models.base_ode import BaseODE
 from src.priors.base_mechanical_prior import CompartmentModelBase
@@ -93,7 +83,7 @@ from src.models.model_utils.nn_utils import make_nn_input, scale_final_layer_wei
 NNFn = Callable[[Float[Array, "..."]], Float[Array, "..."]]
 
 
-class ModularUDE(BaseODE):
+class UDE(BaseODE):
     """
     UDE with config-driven interaction level and type.
     Inherits prior, nn_raw, active_idx, active_alpha from BaseUDE.
@@ -140,12 +130,11 @@ class ModularUDE(BaseODE):
         N_model: float,
         # ude parameters
         alpha: tuple,
+        interaction_level: str,
+        interaction_type: str ,
         nn_input_mode: str = "full_state",
         autonomous: bool = False,
-        transform_cfg: Optional[DictConfig] = None,
-        interaction_level: str = "flow",
-        interaction_type: str  = "perturbative",
-    ):
+        transform_cfg: Optional[DictConfig] = None,):
         key_model, key_z0, key_pred = jax.random.split(key, 3)
         key_nn, key_prior = jax.random.split(key_model, 2)
 
@@ -170,7 +159,7 @@ class ModularUDE(BaseODE):
 
 
         #--------------------------------------------#
-        # Mechanical prior
+        # Compartment prior
         #--------------------------------------------#
         self.prior = hydra.utils.instantiate(prior_cfg,
                                              N=self.N,   # scaled
@@ -183,15 +172,14 @@ class ModularUDE(BaseODE):
         #  NN coupling
         #--------------------------------------------#
         self.nn_input_mode = str(nn_input_mode)
-
-        # in config tuple alpha = [1.0 , 0.0 , ... ]
-        # 1.0 => modulate the flow
-        # 0.0 => do not correct the flow
+        # in config :  alpha = [1.0 , 0.0 , ... ]
+        # 1.0 => modulate the object
+        # 0.0 => do not correct the object
         # calc active modulation indices, split keys for instantiating nn's
         self.active_alpha, self.active_idx = self._init_active_correct(alpha)
         keys = jax.random.split(key_nn, len(self.active_idx))
 
-        # instantiate nns for modulation of compartment flows
+        # instantiate nns
         self.nn_raw = tuple(hydra.utils.instantiate(nn_cfg, key=k) for k in keys)
         self.nn_raw = tuple(scale_final_layer_weights(nn, 1e-4) for nn in self.nn_raw)
 
@@ -228,11 +216,6 @@ class ModularUDE(BaseODE):
         construct active indices based on alpha
         """
         alpha = tuple(float(a) for a in alpha)
-
-        # n_flows = int(self.prior.num_flows)
-        # if alpha.shape != (n_flows,):
-        #     raise ValueError(f"alpha must have shape ({n_flows},), got {alpha.shape}")
-
         active_idx = tuple(i for i, a in enumerate(alpha) if abs(float(a)) > 1e-12)
         active_alpha = tuple(float(alpha[i]) for i in active_idx)
         return active_alpha, active_idx
@@ -250,8 +233,7 @@ class ModularUDE(BaseODE):
                     alpha_idx: tuple[int, ...],
                     ):
         """
-        Apply NN interaction to obj at the active indices on compartment models e.g. SEIR.
-        We use multiply possibilities for the string spelling in the config
+        Apply NN interaction to obj at the active indices on compartment models
 
         interaction_level:
           "flow"/"flows"   — obj is a list of scalar flows; assembled via prior.derivs
@@ -260,10 +242,9 @@ class ModularUDE(BaseODE):
         interaction_type:
           "perturbative"   — obj[i]  * (1 + alpha_i * nn_i)
           "gating"         — obj[i]  * nn_i
-          "additive"/"add" — obj[i]  + alpha_i * nn_i
+          "additive"       — obj[i]  + alpha_i * nn_i
           "replacement"    — obj[i]  = nn_i
         """
-
         int_type  = self.interaction_type   # how
         int_level = self.interaction_level  # where
 
@@ -274,6 +255,7 @@ class ModularUDE(BaseODE):
                 scaled = alpha_i * jnp.squeeze(nn_i)
 
                 if int_type == "perturbative":
+                    # F[i]  * (1 + alpha_i * nn_i)
                     output = output.at[idx].mul(1.0 + scaled)
 
                 elif int_type == "gating":
@@ -289,19 +271,21 @@ class ModularUDE(BaseODE):
 
 
 
-        elif int_level == "flow":
+        elif int_level == "flow": # or process
             output = list(obj)
 
             for idx, nn_i, alpha_i in zip(alpha_idx, nn, active_alpha):
                 scaled = alpha_i * jnp.squeeze(nn_i)
 
                 if int_type == "perturbative":
+                    # f[i]  * (1 + alpha_i * nn_i)
                     output[idx] = obj[idx] * (1.0 + scaled)
 
                 elif int_type == "gating":
                     output[idx] = obj[idx] * jnp.squeeze(nn_i)
 
                 elif int_type == "additive":
+                    # f[i]  * (1 + alpha_i * nn_i)
                     output[idx] = obj[idx] + scaled
 
                 elif int_type == "replacement":
@@ -310,8 +294,7 @@ class ModularUDE(BaseODE):
                     raise ValueError(f"Unknown interaction type: {int_type!r}")
         else:
             raise ValueError(
-                f"Unknown interaction level: {int_level!r}. Expected 'flow' or 'deriv'."
-            )
+                f"Unknown interaction level: {int_level!r}. Expected 'flow' / 'deriv'.")
 
         return output
 
@@ -335,6 +318,9 @@ class ModularUDE(BaseODE):
                      z: Float[Array, "D"],
                      args: Optional[Any] = None,
                      ) -> Float[Array, "D"]:
+        """
+        assembles the vector field
+        """
         if self.transform is None:
             z_phys = z
         else:
@@ -351,6 +337,27 @@ class ModularUDE(BaseODE):
 
 
 
+    def modulated_flows(self,
+                        t: Float[Array, ""],
+                        z: Float[Array, "D"],
+                        args: Optional[Any] = None,
+                        ):
+        """
+        NN-modulated flows for flow-level UDEs; falls back to prior.base_flows
+        for deriv-level UDEs. Used by prediction maps to reflect full UDE output.
+        """
+        if self.interaction_level != "flow":
+            return self.prior.base_flows(t, z, args)
+        x = make_nn_input(t, z, self.autonomous, self.nn_input_mode)
+        nn_outs = tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
+        flows = list(self.prior.base_flows(t, z, args))
+        return self.interaction(flows, nn_outs, self.active_alpha, self.active_idx)
+
+
+
+
+
+
     def physical_rhs(self,
                      t: Float[Array, ""],
                      z: Float[Array, "D"],
@@ -362,30 +369,15 @@ class ModularUDE(BaseODE):
         Returns in physical time, not scaled time
         In BaseUDE the output from this method is multiplied by t_scale.
 
-        Uses one NN per object, not multiple outputs from one NN
+        Uses one NN per object,
         len(nn_raw) = len(active_idx)
-
         """
-        x = make_nn_input(t, z, self.autonomous, self.nn_input_mode)
-
-
-        nn_outs = tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
-        # need to squeeze since eqx.nn.MLP returns (1,)
-
         if self.interaction_level == "flow":
-            # pull base flows from ode , comes as a tuple,
-            # e.g. for SEIR (incidence, progression, recovery)
-            flows = list(self.prior.base_flows(t, z, args))
-            ## modifications
-            mod = self.interaction(flows, nn_outs, self.active_alpha, self.active_idx)
+            mod = self.modulated_flows(t, z, args)
+            return self.prior.rhs(t, z, args, *mod)
 
-            # flows unpacked as positional args to match prior.rhs signature
-            # takes in modified flows ( base modified with NN)
-            assembled = self.prior.rhs(t, z, args, *mod)
-            return assembled
-
-
-        else:   # vector field / derivs/ "state" level
+        else:   # deriv level — NN corrects assembled dz/dt components
+            x = make_nn_input(t, z, self.autonomous, self.nn_input_mode)
+            nn_outs = tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
             dzdt = self.prior.derivs(t, z, args)
-            assembled = self.interaction(dzdt, nn_outs, self.active_alpha, self.active_idx)
-            return assembled
+            return self.interaction(dzdt, nn_outs, self.active_alpha, self.active_idx)

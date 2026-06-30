@@ -8,16 +8,13 @@ every model gets at least two constructors : data & rand
 New initial conditions should be added to the registry to be used in the builder
 """
 from __future__ import annotations
-from typing import Optional
-# from collections.abc import Callable
 import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
-from src.data.model_input import SeriesData
+from src.data.data_structures import SeriesData
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace
 
-# InitialCondBuilder = Callable[..., Float[Array, "..."]]
 
 #-----------------------------------------#
 # MLP
@@ -104,6 +101,7 @@ def sir_rand(model_input: SeriesData,
     """
     uses data for scale for random initial guess
     """
+    del model_input
     N = N_model
     eps = 1e-10
     I0_max_frac = 1e-3
@@ -149,7 +147,7 @@ def seir_data(model_input: SeriesData,
     """
     Generates an initial value for y0 using the data
     """
-    del key
+    del key, N_model
     y=model_input.y
     eps = 1e-10
     # r0_init_frac  = eps # assume start of outbreak
@@ -174,6 +172,7 @@ def seir_random_uniform(model_input: SeriesData,
     """
     Generates an initial random value for y0
     """
+    del model_input
     N = N_model
     eps = 1e-10
     key_E0, key_I0 = jax.random.split(key,2)
@@ -203,7 +202,7 @@ def seir_random_normal(model_input: SeriesData,
     Initialisation from random values sampled in a normal distribution
     a scale factor is substracted, this is from fitting observation
     """
-    del model_input
+    del model_input, N_model
     key_E0, key_I0 = jax.random.split(key,2)
     factor = 10.0
     E0_raw = jax.random.normal(key_E0) - factor
@@ -214,30 +213,13 @@ def seir_random_normal(model_input: SeriesData,
 
 
 
-
-def seird_random_normal(model_input: SeriesData,
-                        key: jax.Array,
-                        N_model: float = 1.0,) -> Float[Array, "3"]:
-    """
-    3 free params [E0, I0, R0] for SEIRD (latent_dim=5).
-    compartment_flow_early maps these to [S0, E0, I0, R0, eps=D0].
-    """
-    del model_input
-    key_E, key_I, key_R = jax.random.split(key, 3)
-    factor = 10.0
-    E0_raw = jax.random.normal(key_E) - factor
-    I0_raw = jax.random.normal(key_I) - factor
-    R0_raw = jax.random.normal(key_R) - factor
-    return jnp.stack([E0_raw, I0_raw, R0_raw])
-
-
 def seir_data_informed(model_input: SeriesData,
                        key: jax.Array,
                        N_model: float = 1.0,) -> Float[Array, "4"]:
     """
     temporarily use gamma_guess , sigma_guess - will be replaced by parameter estimation
     """
-    del key
+    del key, N_model
     y=model_input.y
     eps = 1e-10
     cases0_safe = jnp.maximum(float(y[0]), eps)
@@ -264,10 +246,9 @@ def seiar_syn_data(model_input: SeriesData,
     """
     uses data for initial guess
     """
-    y=model_input.y
-    del key
+    del key, N_model
     eps = 1e-10
-    obs0_safe = jnp.maximum(y[0], eps)
+    obs0_safe = jnp.maximum(model_input.y[0], eps)
 
     sigma_guess    = 1.0
     gamma_I_guess  = 1.0   # recovery rate [/time unit]
@@ -285,33 +266,22 @@ def seiar_syn_data(model_input: SeriesData,
     return y0_initial_raw
 
 
-#-----------------------------------------#
-# NCDE
-#-----------------------------------------#
-def ncde_initial(model_input: SeriesData,
-                 key: Optional[jax.Array] = None,
-                 N_model: float = 1.0,) -> Float[Array, "2"]:
-    """
-    need a constructor because of the pattern in runner
-    Initial raw x0 for NCDE control vector.
-
-    For scalar y and explicit time channel:
-        x0 = [t0, y0]
-    """
-    del key
-    x0 = model_input.xs[0]
-    return x0
-
 
 #-----------------------------------------#
-# NSDE
+# SEIRD
 #-----------------------------------------#
-def nsde_random_normal(model_input: SeriesData,
-                       key: jax.Array,
-                       hidden_dim: int,
-                       N_model: float = 1.0) -> Float[Array, "H"]:
+
+def seird_random_normal(model_input: SeriesData,
+                        key: jax.Array,
+                        N_model: float = 1.0,) -> Float[Array, "3"]:
     """
-    sort of similar to MLP
+    3 free params [E0, I0, R0] for SEIRD (latent_dim=5).
+    compartment_flow_early maps these to [S0, E0, I0, R0, eps=D0].
     """
-    del N_model, model_input
-    return jax.random.normal(key, shape=(hidden_dim,)) * 0.01
+    del model_input, N_model
+    key_E, key_I, key_R = jax.random.split(key, 3)
+    factor = 10.0
+    E0_raw = jax.random.normal(key_E) - factor
+    I0_raw = jax.random.normal(key_I) - factor
+    R0_raw = jax.random.normal(key_R) - factor
+    return jnp.stack([E0_raw, I0_raw, R0_raw])

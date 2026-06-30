@@ -45,7 +45,7 @@
 \newcommand\nn{\nonumber}
 \newcommand \R{\mathbb{R}}
 
-\title{Neural Differential Equations for Time-Series Modelling}
+\title{Neural Differential Equations for Epidemiology}
 \author{Mia Conlon}
 
 
@@ -215,39 +215,6 @@ See Section~\ref{sec:repo_model} for further details on the implementation in ou
 
 
 
-%
-%
-%
-% \subsection{Neural controlled differential equations}
-% In a \emph{neural controlled differential equation} (NCDE), the dynamics are
-% driven by an external signal derived from the data. Rather than evolving
-% autonomously in time, the system is controlled by a path.
-% Formally, a \emph{control path} is a function
-% \[
-% X : I \to \mathbb{R}^d
-% \]
-% of bounded variation (or a rough path in the rough path formulation),
-% driving a controlled differential equation
-%
-% The dynamics are given by
-% \begin{equation}
-% dz_t = f_\theta(t, z_t)\, dX_t,
-% \end{equation}
-% where \(F_\theta\) is now a matrix-valued function and \(dX_t\) denotes the
-% increment of the control path.
-%
-% Equivalently, this can be written in integral form as
-% \begin{equation}
-% z(t) = z_0 + \int_0^t f_\theta(s, z(s)) \, dX_s.
-% \end{equation}
-%
-% The control path \(X\) encodes the input signal, allowing the latent dynamics to
-% be driven directly by the observed data rather than by time alone, further information can be found in \cite{kidger2022phdthesis}.
-%
-
-
-
-
 
 
 \section{Theory Results}
@@ -272,42 +239,6 @@ We first discuss the relevant spaces.
 
 
 
-
-\subsubsection{Multiplicative scaling on the observed data}
-We scale the observations $y$ by a multiplicative scalar e.g. \texttt{MaxScaler} in \texttt{src/data/data\_scalings.py} :
-\begin{equation}
-	y \mapsto \tilde{y} = \frac{y}{c} , \qquad c > 0  ,
-\end{equation}
-We focus on SIR system:
-\begin{equation}
-	\frac{dS}{dt} = - \frac{\beta}{N} S I , \qquad \frac{dI}{dt} = \frac{\beta}{N} S I - \gamma I , \qquad \frac{dR}{dt} = \gamma I .
-	\label{eq:SIR}
-\end{equation}
- Under a multiplicative transformation, the latent states scale as
-\begin{equation}
-	\tilde{S} = \frac{S}{c} , \qquad \tilde{I} = \frac{I}{c} , \qquad \tilde{R} = \frac{R}{c} \,,
-\end{equation}
-and the derivatives of these latent states are
-\begin{equation}
-	\frac{d \tilde{S}}{dt} = \frac{1}{c} \frac{dS}{dt} , \qquad
-	\frac{d \tilde{I}}{dt} = \frac{1}{c} \frac{dI}{dt}, \qquad
-	\frac{d \tilde{R}}{dt} = \frac{1}{c} \frac{dR}{dt} \ .
-\end{equation}
-We can then substitute this into $F_{\text{SIR}}$
-\begin{align}
-	\frac{d \tilde{S}}{dt} & =- \frac{ \beta }{\tilde{N}} \tilde{S}\tilde{I}  \\
-	\frac{d \tilde{I}}{dt} & = \frac{\beta}{\tilde{N}} \tilde{S} \tilde{I} - \gamma \tilde{I}  \\
-	\frac{d \tilde{R}}{dt} & = \gamma \tilde{I} ,
-\end{align}
-where $ \tilde{N} = \frac{N}{c}$.
- Now we resubstitute the original variables
- \begin{align}
-	 \frac{1}{c} \frac{dS}{dt} & = - \frac{1}{c} \frac{\beta  }{N} S I , \\
-	 \frac{1}{c} \frac{dI}{dt} &  = \phantom{-} \frac{1}{c} (\frac{\beta}{N} SI - \gamma I), \\
-	 \frac{1}{c} \frac{dR}{dt} &  = \phantom{-} \frac{1}{c}  \gamma I .
-\end{align}
-So we can see the common factor of $c^{-1}$, and hence as long as we handle $\tilde{N}$ correctly, the equations are invariant.
-We note that this does not work for \texttt{StandardScaler}.
 
 \subsubsection{Log transformation on priors}
 We want to understand how to implement the log transform on any mechanical prior and how this affects the UDE.

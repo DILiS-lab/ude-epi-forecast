@@ -6,15 +6,15 @@ name: short
 num_epochs : 2000
 print_every: 200
 diag_every: 500
+patience: 5000
 
-# loss: mse
+loss: mse
 
-## from Claude
-loss:
-  _target_: src.training.loss_functions.CombinedLoss
-  terms:
-    - {fn: mse,                 weight: 1.0}
-    - {fn: compartment_simplex, weight: 0.00}
+# loss:
+#   _target_: src.training.loss_functions.CombinedLoss
+#   terms:
+#     - {fn: mse,                 weight: 1.0}
+#     - {fn: compartment_simplex, weight: 0.00}
 # loss_fn:
 #   _target_: src.training.loss_functions.mse_loss
 #   _partial_ : true

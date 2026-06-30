@@ -1,11 +1,9 @@
 """
-Base class for all differential equations (ODE, NODE, UDE, NCDE, NSDE)
+Base class for all ODE/UDE models.
 
-Contains common interfaces:
-    -integration
-    -initial condition
-    -solving
-    -prediction map
+Holds shared infrastructure (solver, predictor, time/population scalings,
+constraints) and trainable initial conditions with an optional latent transform.
+Subclass and implement vector_field().
 """
 # pylint: disable=trailing-whitespace
 # pylint: disable=unused-argument
@@ -20,19 +18,19 @@ from jaxtyping import Float, Array
 import diffrax as dfx
 import equinox as eqx
 # local imports
-from src.data.model_input import SeriesData
+from src.data.data_structures import SeriesData
 from src.data.data_scalings import DataScaler
 from src.models.model_utils.z0_constraints import z0_constraints_factory
-from src.models.model_utils.model_transform import ModelTransform
+from src.models.model_utils.model_transform import ModelTransform, IdentityTransform
 
 PredictorFn = Callable[..., Float[Array, "T"]]
 
 
-class BaseDiffEq(eqx.Module):
+class BaseODE(eqx.Module):
     """
-    Abstract base for all neural differential equations.
-    Holds shared infrastructure: solver, predictor, time/population scalings, constraints_fn.
-    Subclass with BaseODE (trainable z0_free) or NCDE variants (encoder-based z0).
+    Base for all ODE/UDE models: solver infrastructure, trainable z0_free,
+    and an optional latent-space transform.
+    Subclass and implement vector_field().
     """
     # data scalings
     t_scale: float = eqx.field(static=True)
@@ -58,73 +56,6 @@ class BaseDiffEq(eqx.Module):
     # args
     default_args: Any = eqx.field(static=True)
 
-    def __init__(self,
-                *,
-                integration: DictConfig,
-                prediction: DictConfig,
-                t_scale: float,
-                N_model: float,
-                target_scaler: DataScaler,
-                z0_constraint: str,
-                key_pred: Optional[jax.Array],
-                autonomous: bool = False,
-                 ):
-        self.autonomous = bool(autonomous)
-        self.default_args = None
-        self.predictor = hydra.utils.instantiate(prediction, key=key_pred)
-        self.t_scale = float(t_scale)
-        self.target_scaler = target_scaler
-        self.N = float(N_model)
-        self.dt0 = float(integration.dt0)
-        self.max_steps = int(integration.max_steps)
-        self.solver = hydra.utils.instantiate(integration.solver)
-        self.step_control = hydra.utils.instantiate(integration.stepsize_controller)
-        self.constraints_fn = z0_constraints_factory(z0_constraint)
-
-    @property
-    @abstractmethod
-    def z0(self) -> Float[Array, "..."]:
-        raise NotImplementedError
-
-    @abstractmethod
-    def vector_field(self,
-                     t: Any,
-                     z: Float[Array, "D"],
-                     args: Optional[Any] = None,
-                     ) -> Float[Array, "D"]:
-        raise NotImplementedError
-
-    @abstractmethod
-    def solve(self,
-              *,
-              model_input: SeriesData,
-              args: Optional[Any] = None,
-              ) -> dfx.Solution:
-        raise NotImplementedError
-
-    def prediction(self,
-                   ts: Float[Array, "T"],
-                   zs: Float[Array, "T D"],
-                   args: Optional[Any] = None,
-                   ) -> Float[Array, "T"]:
-        return self.predictor(ts, zs, self, args)
-
-    @eqx.filter_jit
-    def __call__(self,
-                 *,
-                 model_input: SeriesData,
-                 args: Optional[Any] = None,
-                 ) -> Float[Array, "T"]:
-        sol = self.solve(model_input=model_input, args=args)
-        ts = cast(Float[Array, "T"], sol.ts)
-        zs = cast(Float[Array, "T D"], sol.ys)
-        return self.prediction(ts, zs, args)
-
-
-class BaseODE(BaseDiffEq):
-    """
-    ODE/UDE base: adds trainable z0_free with constraints and optional latent transform.
-    """
     # trainable latent initial state
     z0_free: Float[Array, "..."]
     # optional latent-space transform
@@ -144,16 +75,17 @@ class BaseODE(BaseDiffEq):
                  transform_cfg: Optional[DictConfig] = None,
                  key_pred: Optional[jax.Array] = None,
                  ):
-        super().__init__(
-            integration=integration,
-            prediction=prediction,
-            t_scale=t_scale,
-            N_model=N_model,
-            target_scaler=target_scaler,
-            z0_constraint=z0_constraint,
-            autonomous=autonomous,
-            key_pred=key_pred,
-        )
+        self.autonomous = bool(autonomous)
+        self.default_args = None
+        self.predictor = hydra.utils.instantiate(prediction, key=key_pred)
+        self.t_scale = float(t_scale)
+        self.target_scaler = target_scaler
+        self.N = float(N_model)
+        self.dt0 = float(integration.dt0)
+        self.max_steps = int(integration.max_steps)
+        self.solver = hydra.utils.instantiate(integration.solver)
+        self.step_control = hydra.utils.instantiate(integration.stepsize_controller)
+        self.constraints_fn = z0_constraints_factory(z0_constraint)
 
         resolved = None
         if transform_cfg is not None:
@@ -166,10 +98,7 @@ class BaseODE(BaseDiffEq):
 
     @property
     def z0(self) -> Float[Array, "D"]:
-        """
-        Enforces constraints on y0 e.g. mass conservation.
-        Encodes into transformed latent space if a transform is configured.
-        """
+        """Enforces constraints; encodes into latent space if a transform is configured."""
         z0_phys = self.constraints_fn(self.z0_free, self.N, self.target_scaler)
         z0_phys = jnp.asarray(z0_phys, dtype=jnp.float32)
         if self.transform is None:
@@ -217,8 +146,7 @@ class BaseODE(BaseDiffEq):
                    zs: Float[Array, "T D"],
                    args: Optional[Any] = None,
                    ) -> Float[Array, "T"]:
-        """
-        Optional latent transform then calls the predictor."""
+        """Optional latent transform then calls the predictor."""
         if self.transform is None:
             zs_phys = zs
         else:
@@ -227,3 +155,14 @@ class BaseODE(BaseDiffEq):
         if isinstance(preds, tuple):
             return preds   # UQ: preserve (mean, log_var) — don't collapse to array
         return preds
+
+    @eqx.filter_jit
+    def __call__(self,
+                 *,
+                 model_input: SeriesData,
+                 args: Optional[Any] = None,
+                 ) -> Float[Array, "T"]:
+        sol = self.solve(model_input=model_input, args=args)
+        ts = cast(Float[Array, "T"], sol.ts)
+        zs = cast(Float[Array, "T D"], sol.ys)
+        return self.prediction(ts, zs, args)

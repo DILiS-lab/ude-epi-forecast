@@ -15,28 +15,34 @@ mlp:
     _target_: hydra.utils.get_method
     path: jax.nn.tanh
 
-readout:
-  _target_: equinox.nn.Linear
-  in_features: ${architecture.mlp.out_size}   # latent dim
-  out_features: 2                        # channel 0 = mean_raw, channel 1 = log_var
-  use_bias: true
 
 model:
   _target_: src.models.mlp.MlpNode
   nn_cfg: ${architecture.mlp}
 
   _recursive_: false
-  alpha_nn: 0.1
+  alpha_nn: 0.1 # scale
   autonomous: false
   integration: ${solvers}
 
   init_strategy:
     _target_: src.models.model_utils.initial_conditions.mlp_rand
     _partial_: true
+
+
   z0_constraint: positive
 
   prediction:
-    _target_: src.models.model_utils.prediction_maps.ProbabilisticReadout
+    _target_: src.models.model_utils.prediction_maps.HeteroscedasticReadout
     _recursive_: false
     positivity: true   # softplus on mean — appropriate for count data
     readout_cfg: ${architecture.readout}
+
+
+
+
+readout:
+  _target_: equinox.nn.Linear
+  in_features: ${architecture.mlp.out_size}   # latent dim
+  out_features: 2                        # channel 0 = mean_raw, channel 1 = log_var
+  use_bias: true

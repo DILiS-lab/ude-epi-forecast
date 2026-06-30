@@ -67,7 +67,7 @@ def test_rhs_guard2_output_dz_is_finite(name, make_prior):
     """Mirror of BaseODE._rhs guard 2: derivative dz from vector_field must be finite."""
     prior, z = make_prior()
     t = jnp.array(0.0, dtype=jnp.float32)
-    dz = prior.rhs(t, z)
+    dz = prior.derivs(t, z)
     assert jnp.all(jnp.isfinite(dz)), f"[{name}] Non-finite dz"
 
 
@@ -76,7 +76,7 @@ def test_rhs_dz_has_correct_shape(name, make_prior):
     """dz must have the same shape as z (required for ODE integration)."""
     prior, z = make_prior()
     t = jnp.array(0.0, dtype=jnp.float32)
-    dz = prior.rhs(t, z)
+    dz = prior.derivs(t, z)
     assert dz.shape == z.shape, f"[{name}] shape mismatch: dz {dz.shape} vs z {z.shape}"
 
 

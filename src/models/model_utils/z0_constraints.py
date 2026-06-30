@@ -103,11 +103,11 @@ z0_CONSTRAINT_REGISTRY: dict[str, z0Constraint] = {
 
 def z0_constraints_factory(choice: str) -> z0Constraint:
     """
-    Returns constraint function from a string identifier in config  
+    Returns constraint function from a string identifier in config
     """
     constraint_choice = str(choice).lower()
 
     if constraint_choice not in z0_CONSTRAINT_REGISTRY:
         raise ValueError(f" unknown choice of initial conditions {constraint_choice}")
-    
+
     return z0_CONSTRAINT_REGISTRY[constraint_choice]

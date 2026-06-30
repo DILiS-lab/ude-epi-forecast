@@ -2,8 +2,6 @@
 Module to collect preprocessing functions
 utilises pandas to act on large datasets
 
-Preprocessing pipeline
-
 1) load data
 2) pull metadata
 3) construct observation space e.g. fractions of population or population counts
@@ -14,88 +12,46 @@ from typing import Literal, Any, Optional
 import numpy as np
 import pandas as pd
 from omegaconf import DictConfig
-from src.data.data_structures import RawTimeSeries,  DatasetMetaData
+from src.data.data_structures import RawTimeSeries
 # pylint: disable=invalid-name
 
-def load_and_preprocess(data_cfg: DictConfig,
-                        ) -> tuple[RawTimeSeries, DatasetMetaData]:
+def load_preprocess(data_cfg: DictConfig,
+                    ) -> tuple[RawTimeSeries, np.ndarray | None]:
     """
-    Wrapper for preprocessing orchestrator
-       modelling_space =  y_scaler ( observation_space )
-       observation_space : counts # counts versus fractions
+    Load and preprocess a dataset from config.
+    Returns RawTimeSeries and an optional dates array.
     """
-    ### load dataframe
-    df = pd.read_csv(data_cfg.path)
-    df = df.assign(dataset_idx=np.arange(len(df)))
-    tsd, meta = preprocessing_orchestrator(data_cfg, df)
-    return tsd, meta
-
-
-def preprocessing_orchestrator(
-                        data_cfg: DictConfig,
-                        df: pd.DataFrame,
-                        ) -> tuple[RawTimeSeries,DatasetMetaData]:
-    """
-    Orchestrator for branching possibilities in dataset, modelling, scaling choices
-       modelling_space =  y_scaler ( observation_space )
-       observation_space : counts # counts versus fractions
-    """
-    col = str(data_cfg.col)   # e.g. " new_cases "
+    col = str(data_cfg.col)
     time_col = getattr(data_cfg.time, "time_col", getattr(data_cfg.time, "date_col", None))
     time_kind = str(getattr(data_cfg.time, "kind", "date")).lower()
 
+    df = pd.read_csv(data_cfg.path)
+    df = df.assign(dataset_idx=np.arange(len(df)))
 
-
-    # config consistency checks
     _data_config_check(data_cfg, df)
 
+    df, _, _ = _dataset_subset(data_cfg, df)
 
-    # Take a subset of dataset
-    df, start, end = _dataset_subset(data_cfg, df)
-    start = _normalize_time_value(data_cfg, start)
-    end  = _normalize_time_value(data_cfg, end)
-
-
-    ### clean by dropping *(for now)
     df_clean = _dataframe_cleaning(data_cfg, df)
     dates = df_clean[time_col].to_numpy()
     if time_kind in ("date", "dates"):
         dates = pd.to_datetime(dates).to_numpy(dtype="datetime64[ns]")
-    # array([start_date, ..., end_date])
 
+    y_series, ts_raw = _build_raw_series(df_clean, col, time_col, time_kind)
 
-    ### build raw time series : y and t
-    y_series, ts_raw = _build_raw_series(df_clean,
-                                         col,
-                                         time_col,
-                                         time_kind)
-
-
-
-    ### convert observation_space ( counts versus fractions)
     if data_cfg.modelling_space.observation_space == "fractions":
-        # observation space ( goes into model )
         N = float(data_cfg.population)
         y_model = _convert_to_fractions(y_series, N)
     else:
         y_model = y_series
 
-
     tsd = RawTimeSeries(
-        ts_raw = np.asarray(ts_raw),
-        # observed data
-        y_raw = np.asarray(y_series),
-        y_model = np.asarray(y_model),
-        )
+        ts_raw=np.asarray(ts_raw),
+        y_raw=np.asarray(y_series),
+        y_model=np.asarray(y_model),
+    )
 
-    meta = DatasetMetaData(
-        dates = dates,
-        col = str(col),
-        dataset_start = start,
-        dataset_end = end
-        )
-
-    return tsd, meta
+    return tsd, dates
 
 
 
@@ -224,16 +180,6 @@ def _build_raw_series(df: pd.DataFrame,
 
 
 
-def _convert_time_bounds(time_kind, start, end):
-    if time_kind in ("date", "dates"):
-        start = pd.to_datetime(start)
-        end   = pd.to_datetime(end)
-    elif time_kind in ("numeric", "index"):
-        start = float(start)
-        end   = float(end)
-    else:
-        raise ValueError(...)
-    return start, end
 
 
 
@@ -242,20 +188,14 @@ def _dataframe_cleaning(data_cfg: DictConfig, df: pd.DataFrame) -> pd.DataFrame:
     """
     Basic dataframe cleaning
     """
-    # missing data policy - via hydra / factory
-    col = data_cfg.col
-    time_col = data_cfg.time.time_col
-
-    # if covid data set clear empty column
-    if data_cfg.path == "data/covid/small_covid_data.csv":
-        df = df.drop(columns=["Unnamed: 0"], errors="ignore")
+    df = df.drop(columns=["Unnamed: 0"], errors="ignore")
 
     # sort
-    df = df.sort_values(time_col)
+    df = df.sort_values(data_cfg.time.time_col)
 
     ### currently just drop
     # generalise to interpolation etc
-    df = df.dropna(subset = [col]).copy()
+    df = df.dropna(subset = [data_cfg.col]).copy()
     if len(df) < int(2):
         raise ValueError("Window too small after cleaning")
 

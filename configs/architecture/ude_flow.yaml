@@ -17,7 +17,7 @@ mlp:
 
 
 model:
-  _target_: src.models.modular_ude.ModularUDE
+  _target_: src.models.ude.UDE
   nn_cfg: ${architecture.mlp}
   prior_cfg: ${priors.prior}
 
@@ -31,15 +31,13 @@ model:
 
 
   prediction:
-    _target_: src.models.model_utils.prediction_maps.PredictionPriorBaseFlow
+    _target_: src.models.model_utils.prediction_maps.PredictFlow
     flow_index: ${priors.pred_flow_index}
-    # NOTE this is for measurement / prediction / observation map
-    # this is not for NN contribution
 
   _recursive_: false
 
 
-  ## prior agnostic
+  ## set up this way to have the architecture prior agnostic
   alpha: ${priors.alpha_flow}   # length = flow_dim
 
 

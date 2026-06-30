@@ -22,7 +22,7 @@ mlp:
 
 
 model:
-  _target_: src.models.modular_ude.ModularUDE
+  _target_: src.models.ude.UDE
   nn_cfg: ${architecture.mlp}
   prior_cfg: ${priors.prior}
 
@@ -34,12 +34,11 @@ model:
   alpha: ${priors.alpha_derivs}   # length = latent_dim
 
   prediction:
-    _target_: src.models.model_utils.prediction_maps.PredictionPriorBaseFlow
+    _target_: src.models.model_utils.prediction_maps.PredictPriorFlow
     flow_index: ${priors.pred_flow_index}
-    #_target_: src.models.prediction_maps.PredictInfectionIncidence
-    # _target_: src.models.model_utils.prediction_maps.PredictStateIndex
+    # _target_: src.models.model_utils.prediction_maps.PredictState
     # idx: 2
-    # _target_: src.models.model_utils.prediction_maps.PredictLatentDerivativeSum
+    # _target_: src.models.model_utils.prediction_maps.PredictDerivSum
     # start: ${priors.pred_start}
     # end: ${priors.pred_end}
 

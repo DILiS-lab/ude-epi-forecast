@@ -47,6 +47,9 @@ dev = [
     "pytest>=9.0.3",
 ]
 
+[tool.pylint.master]
+init-hook = 'import sys; sys.path.insert(0, ".")'
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

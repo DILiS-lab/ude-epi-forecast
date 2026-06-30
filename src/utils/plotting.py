@@ -74,11 +74,7 @@ def plot_master_panel(*,
     #----------------------------------------#
     # 3) State trajectories
     #----------------------------------------#
-    if model_family == "ncde":
-        plot_ncde_latents(ax_three, analysis)
-        #plot_ncde_diagnostics(ax_state, analysis)
-
-    elif model_name == "mlp":
+    if model_name == "mlp":
         plot_dataset_subsets(ax_three, cfg, exp_data)
     else:
         #plot_compartments_normalised(ax_state, cfg,model,analysis)
@@ -93,9 +89,7 @@ def plot_master_panel(*,
     # 4)
     #----------------------------------------#
 
-    if model_family == "ncde":
-        plot_ncde_diagnostics(ax_four, analysis)
-    elif model_family in ("mlp","node"):
+    if model_family in ("mlp","node"):
         plot_residual(ax_four, analysis)
     else:
         plot_flow_components(ax_four,analysis,flow_idx=0)
@@ -108,9 +102,7 @@ def plot_master_panel(*,
     # 5 norms on final trajectory
     #----------------------------------------#
 
-    if model_family == "ncde":
-        plot_ncde_forecast_diagnostics(ax_five, analysis)
-    elif model_name == "mlp":
+    if model_name == "mlp":
         plot_test_fit(
             ax_five,
             cfg,
@@ -716,142 +708,6 @@ def plot_flow_components(ax,
 
 
 
-def plot_ncde_diagnostics(ax, analysis):
-    """
-    Plot final-trajectory diagnostics for an NCDE.
-    """
-    diagnostics = extract_diagnostics(
-        analysis,
-        prefixes=("diagnostics_train/",),
-    )
-
-
-    ts = np.asarray(analysis["ts_raw"])[: analysis["num_train"]]
-    keys = ["vf_norm", "dz_norm", "z_norm", "dX_dt_norm"]
-
-
-    has_any = False
-
-    for key in keys:
-        if key in diagnostics:
-            ax.plot(ts, diagnostics[key], label=key)
-            has_any = True
-
-    if has_any:
-        ax.set_title("NCDE train diagnostics")
-        ax.set_xlabel("Time")
-        ax.set_ylabel("Norm")
-        ax.set_yscale("log")
-        ax.grid(True)
-        ax.legend(fontsize=8)
-    else:
-        ax.set_title("NCDE train diagnostics")
-        ax.text(0.5, 0.5, "No NCDE diagnostics", ha="center", va="center",
-                transform=ax.transAxes)
-
-
-def plot_ncde_latents(ax, analysis: dict[str, Any]) -> None:
-    """
-    Plot NCDE latent states over train + forecast.
-    """
-    ts_raw = np.asarray(analysis["ts_raw"])
-    _, zs = get_solution_arrays(analysis)
-
-    n_train = int(analysis["num_train"])
-
-    for i in range(zs.shape[1]):
-        ax.plot(ts_raw, zs[:, i], label=f"z{i}")
-
-    ax.axvline(
-        ts_raw[n_train - 1],
-        color="black",
-        linestyle="--",
-        linewidth=1.5,
-        label="forecast start",
-    )
-
-    ax.set_title("NCDE latent states")
-    ax.set_xlabel("Time")
-    ax.set_ylabel("Latent state")
-    ax.grid(True)
-    ax.legend(fontsize=8)
-
-
-def plot_ncde_channel_norms(ax, analysis):
-    """
-    NCDE channel norms
-    """
-    diagnostics = extract_diagnostics(
-        analysis,
-        prefixes=("diagnostics_train/",),
-    )
-    channel_norms = diagnostics.get("channel_norms", None)
-    # channel_norms = np.asarray(diagnostics["channel_norms"]) if "channel_norms" in diagnostics else None
-
-    if channel_norms is None:
-        ax.set_title("NCDE channel norms")
-        ax.text(
-            0.5, 0.5,
-            "No channel norms available",
-            ha="center",
-            va="center",
-            transform=ax.transAxes,
-        )
-        ax.set_xticks([])
-        ax.set_yticks([])
-        return
-
-    n_train = int(analysis["num_train"])
-    ts = np.asarray(analysis["ts_raw"])[:n_train]
-
-    if channel_norms.ndim == 1:
-        channel_norms = channel_norms[:, None]
-
-    n_channels = channel_norms.shape[1]
-    for j in range(n_channels):
-        ax.plot(ts, channel_norms[:, j], label=f"channel {j}")
-
-    ax.set_title("NCDE channel norms")
-    ax.set_xlabel("Time")
-    ax.set_ylabel("Norm")
-    ax.set_yscale("log")
-    ax.grid(True)
-    ax.legend()
-
-
-def plot_ncde_forecast_diagnostics(ax, analysis: dict[str, Any]) -> None:
-    """
-    Plot NODE forecast diagnostics after the NCDE encoding window.
-    """
-    diagnostics = extract_diagnostics(
-        analysis,
-        prefixes=("diagnostics_forecast/",),
-    )
-
-    n_train = int(analysis["num_train"])
-    ts = np.asarray(analysis["ts_raw"])[n_train:]
-
-    keys = ["forecast/node_rhs_norm", "forecast/z_norm", "node_rhs_norm", "z_norm"]
-    plotted = False
-
-    for key in keys:
-        if key in diagnostics:
-            label = key.replace("forecast/", "")
-            ax.plot(ts, diagnostics[key], label=label)
-            plotted = True
-
-    if plotted:
-        ax.set_title("NODE forecast diagnostics")
-        ax.set_xlabel("Time")
-        ax.set_ylabel("Norm")
-        ax.set_yscale("log")
-        ax.grid(True)
-        ax.legend(fontsize=8)
-    else:
-        ax.set_title("NODE forecast diagnostics")
-        ax.text(0.5, 0.5, "No forecast diagnostics", ha="center", va="center",
-                transform=ax.transAxes)
-
 
 
 def extract_diagnostics(
@@ -894,7 +750,6 @@ def get_solution_arrays(analysis: dict[str, Any]) -> tuple[np.ndarray, np.ndarra
     """
     Return ts, ys from either:
         Diffrax Solution
-        NCDE solution dict {"ts": ..., "ys": ...}
     """
     sol = analysis["sol"]
 

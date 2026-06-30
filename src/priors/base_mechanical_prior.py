@@ -1,5 +1,5 @@
 """
-Base class for mechanicistic priors also known as compartment models e.g. SEIR
+Base class for mechanicistic priors also known as compartment models
 
 https://en.wikipedia.org/wiki/Compartmental_models_(epidemiology)
 
@@ -9,8 +9,6 @@ Priors must be in the form
 """
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace
-# pylint: disable=unused-argument
-# pylint: disable=arguments-differ
 from typing import Optional, Any
 from abc import abstractmethod
 import jax
@@ -22,10 +20,9 @@ from omegaconf import DictConfig
 
 FlowTuple = tuple[Float[Array, ""], ...]
 
-
 class CompartmentModelBase(eqx.Module):
     """
-    Base class for compartment model priors (e.g. SIR, SEIR, Lotka-Volterra).
+    Base class for compartment model priors (e.g. SIR, SEIR).
     """
     N: float = eqx.field(static=True)
     t_scale: float = eqx.field(static=True)
@@ -48,8 +45,7 @@ class CompartmentModelBase(eqx.Module):
                              key: jax.Array) -> eqx.Module:
         """
         Hydra-instantiate a kinetic parameter (e.g. BoundedConstant,
-        GeneralizedLogistic) from its config, or pass through an
-        already-constructed eqx.Module unchanged.
+        GeneralizedLogistic) from its config
         """
         if isinstance(cfg_or_module, DictConfig):
             return hydra.utils.instantiate(cfg_or_module, t_scale=t_scale, key=key)
@@ -65,7 +61,7 @@ class CompartmentModelBase(eqx.Module):
         """
         kinetic parameters of the prior.
         Example:
-            SIR  -> {"beta": ..., "gamma": ...}
+            SIR:  {"beta": ..., "gamma": ...}
         """
         raise NotImplementedError
 
@@ -96,8 +92,7 @@ class CompartmentModelBase(eqx.Module):
             *flows: FlowTuple,
             ) -> Float[Array, "D"]:# pylint: disable=arguments-differ
         """
-        Each mechanical prior's ode system should use the flows method
-
+        Each prior should use the flows method
         NOTE: the unpacking of *flows is done explicitly in the subclasses
         """
         raise NotImplementedError("Subclass must implement rhs()")

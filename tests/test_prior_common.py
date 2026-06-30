@@ -51,7 +51,7 @@ PRIOR_CASES = [
 def test_prior_rhs_is_finite_and_has_correct_shape(name, make_prior):
     prior, z = make_prior()
 
-    dz = prior.rhs(jnp.array(0.0), z)
+    dz = prior.derivs(jnp.array(0.0), z)
 
     assert dz.shape == z.shape
     assert bool(jnp.all(jnp.isfinite(dz)))
@@ -61,7 +61,7 @@ def test_prior_rhs_is_finite_and_has_correct_shape(name, make_prior):
 def test_prior_rhs_conserves_population(name, make_prior):
     prior, z = make_prior()
 
-    dz = prior.rhs(jnp.array(0.0), z)
+    dz = prior.derivs(jnp.array(0.0), z)
 
     np.testing.assert_allclose(
         np.asarray(jnp.sum(dz)),

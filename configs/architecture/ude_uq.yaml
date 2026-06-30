@@ -1,7 +1,7 @@
 # Flow UDE with probabilistic prediction for uncertainty quantification.
-# Prediction map: HeteroscedasticFlowPrediction — physics mean from prior base flow,
-# log_var from a small MLP conditioned on flow magnitude (heteroscedastic).
-# Use with: loss=nll, prior=seir (or any prior with pred_flow_index defined).
+# Prediction map: HeteroscedasticFlow — modulated flow mean,
+# log_var from a small MLP conditioned on full latent state (heteroscedastic).
+# Use with: loss=nll.
 
 name: probabilistic_ude
 family: ude
@@ -20,7 +20,7 @@ mlp:
 
 
 model:
-  _target_: src.models.modular_ude.ModularUDE
+  _target_: src.models.ude.UDE
   nn_cfg: ${architecture.mlp}
   prior_cfg: ${priors.prior}
 
@@ -28,9 +28,10 @@ model:
   interaction_type: perturbative
 
   prediction:
-    _target_: src.models.model_utils.prediction_maps.HeteroscedasticFlowPrediction
+    #_target_: src.models.model_utils.prediction_maps.HeteroscedasticPriorFlow
+    _target_: src.models.model_utils.prediction_maps.HeteroscedasticFlow
     flow_index: ${priors.pred_flow_index}
-    # key injected at construction from BaseODE via ModularUDE
+    latent_dim: ${priors.latent_dim}
 
   _recursive_: false
 

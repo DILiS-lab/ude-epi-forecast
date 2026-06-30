@@ -22,7 +22,7 @@ import equinox as eqx
 # local imports
 from src.training.train_runner import training_runner
 from src.training.loss_functions import loss_factory
-from src.data.model_input import SeriesData
+from src.data.data_structures import SeriesData
 
 
 def train_orchestrator(
@@ -30,7 +30,6 @@ def train_orchestrator(
     model_input: SeriesData,
     model: eqx.Module,
     *,
-    key=None,
     log_callback=None,
     args: Optional[Any]= None,
     ):
@@ -59,7 +58,6 @@ def train_orchestrator(
         loss_fn=loss_fn,
         strategy_fn=strat_fn,
         log_callback=log_callback,
-        key=key,
         args=args,
     )
 

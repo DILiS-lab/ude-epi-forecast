@@ -45,9 +45,9 @@ model:
   z0_constraint : positive
 
   prediction:
-    # _target_: src.models.model_utils.prediction_maps.PredictStateIndex
+    # _target_: src.models.model_utils.prediction_maps.PredictState
     # idx: 0
-    _target_: src.models.model_utils.prediction_maps.PredictionReadout
+    _target_: src.models.model_utils.prediction_maps.PredictReadout
     _recursive_: false
     positivity: true
     readout_cfg: ${architecture.readout}

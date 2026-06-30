@@ -1,11 +1,39 @@
 """
-This is a collection of prediction maps to be used with nodes and ncdes
+Prediction maps for UDE and NODE models.
+These map the latent state trajectory z(t) to an observable (e.g. incidence).
 
-Note : model generally has type Any, if we specify eqx.Module then we get warnings in pylint
-for prediction maps requiring a prior we specify the model type as BaseUDE
+Deterministic
+    PredictState          — latent state by index
+    PredictDerivSum       — sum of dz/dt components
+    PredictReadout        — fully learned MLP readout from latent state
+    PredictPriorFlow      — prior base flow by index
+    PredictFlow           — modulated flow by index (UDE flow-level only)
+
+Heteroscedastic  (return (mean, log_var); use with nll loss)
+    HeteroscedasticReadout    — fully learned mean + log_var from latent state
+    HeteroscedasticPriorFlow  — prior base flow mean, state-conditioned log_var
+    HeteroscedasticFlow       — modulated flow mean, state-conditioned log_var (UDE flow-level only)
+
+Choosing a prediction map by interaction_level
+----------------------------------------------
+interaction_level=flow:
+    The NN multiplies or adds directly to individual flows (e.g. β*S*I/N * m_θ).
+    Use PredictFlow / HeteroscedasticFlow — these call model.modulated_flows which
+    applies the NN correction.  PredictPriorFlow here drops the correction entirely.
+
+interaction_level=deriv:
+    The NN corrects assembled dz/dt components (e.g. dE/dt + m_θ(t,z)).
+    Individual flows are never touched by the NN, so PredictPriorFlow is valid:
+    it evaluates prior.base_flows at NN-improved states z(t), meaning the
+    correction enters indirectly through a better trajectory.  PredictFlow
+    does not exist at this level (no modulated_flows method).
+
+pure_prior (alpha=0):
+    NN is inactive; PredictPriorFlow is exact.
+
+Note: model typed as Any to avoid pylint warnings.
 """
 from __future__ import annotations
-from abc import abstractmethod
 from typing import Any, Optional
 import jax
 import jax.numpy as jnp
@@ -15,16 +43,14 @@ import equinox as eqx
 from omegaconf import DictConfig
 from src.models.base_ode import BaseODE
 
-### abstract base class
+### Base class
 class PredictionMap(eqx.Module):
     """
     Defines a base contract for all prediction maps
 
     ts : time series shape (T,)
     zs : latent states ( T, D)
-    returns predictions
     """
-    @abstractmethod
     def __call__(
         self,
         ts: Float[Array, "T"],
@@ -35,25 +61,17 @@ class PredictionMap(eqx.Module):
         raise NotImplementedError
 
 
-    def plot_label(self, model: Any)-> str:
+    def plot_label(self, _model: Any) -> str:
         """
-        Each prediction map should include a label for plotting
+        Each map must include a label for automated plot
         """
-        del model
         return self.__class__.__name__
 
 
 
-class PredictStateIndex(PredictionMap):
+class PredictState(PredictionMap):
     """
-    Generic predictor object for using latent states for prediction
-    e.g. idx = 1 , SIR predict : I = Infected
-    e.g. idx = 1 , SEIR predict : E = Exposed
-
-    #--- in config
-    #predictor:
-    #_target_: src.models.prediction_map.PredictStateIndex
-    #  idx: 1
+    Uses latent states for prediction
     """
     idx: int = eqx.field(static=True)
 
@@ -66,81 +84,22 @@ class PredictStateIndex(PredictionMap):
                  zs: Float[Array,"T D"],
                  model: Any,
                  args: Optional[Any] = None,
+
                  ) -> Float[Array,"T"]:
         del ts, model, args
         return zs[:, self.idx]
-    def plot_label(self, model: Any) -> str:
-        """
-        for putting choice on plot
-        """
-        del model
+    def plot_label(self, _model: Any) -> str:
         return f"latent state z[{self.idx}]"
 
 
-class PredictInfectionIncidence(PredictionMap):
+class PredictDerivSum(PredictionMap):
     """
-    SIR  S -> I transitions
-    SEIR S -> E
-
-    #--- in config
-    #predictor:
-    #_target_: src.models.prediction_map.PredictInfectionIncidence
+    incidence e.g. SEIR; start=2 , end=4
     """
-    def __init__(self, key: Optional[jax.Array] = None):
-        del key
+    start: int = eqx.field(static=True)
+    end:   int = eqx.field(static=True)
 
-    def __call__(self,
-                ts: Float[Array,"T"],
-                zs: Float[Array,"T D"],
-                model: BaseODE,
-                args: Optional[Any]=None,
-                ) -> Float[Array,"T"]:
-        flow_fn = getattr(model, "modulated_flows", None)
-        if flow_fn is None:
-            flow_fn = model.prior.base_flows
-        flows = jax.vmap(
-            lambda t, z: jnp.stack(flow_fn(t, z, args)))(ts, zs)
-
-        # for SIR, SEIR - 0
-        incidence = flows[: , 0]
-        return incidence
-
-    def plot_label(self, model: BaseODE) -> str:
-        """
-        prior aware flow name
-        """
-        names = model.prior.state_names
-        return f"{names[0]}→{names[1]} flow"
-
-
-
-
-
-
-class PredictLatentDerivativeSum(PredictionMap):
-    """
-    S --T_(SE)--> E --T_(EI)--> I --T_(IR)--> R
-
-
-    # trained flows
-    incidence_tr   = incidence   * nn_SE
-    progression_tr = progression * nn_EI
-    recovery_tr    = recovery    * nn_IR
-
-    # SEIR equations
-    dS = - incidence_tr
-    dE =   incidence_tr    - progression_tr
-    dI =   progression_tr  - recovery_tr
-    dR =   recovery_tr
-
-    incidence SEIR ; start=2 , end=4
-    """
-    # which derivs to add up
-    # chosen 2 - sum(dI, dR)
-    start: int = eqx.field(static=True, default=2)
-    end:   int = eqx.field(static=True, default=4)
-
-    def __init__(self, start: int = 2, end: int = 4, key: Optional[jax.Array] = None):
+    def __init__(self, start: int, end: int, key: Optional[jax.Array] = None):
         del key
         self.start = start
         self.end   = end
@@ -151,8 +110,6 @@ class PredictLatentDerivativeSum(PredictionMap):
                  model: BaseODE,
                  args: Optional[Any]= None,
                  ) -> Float[Array,"T"]:
-
-        # state dim
         latent_dim = zs.shape[1]
 
         # safeguards
@@ -170,23 +127,19 @@ class PredictLatentDerivativeSum(PredictionMap):
         deriv_sum = chosen_derivs.sum(axis=1)
         return deriv_sum
 
-    def plot_label(self, model: BaseODE,) -> str:
-        """
-        plotting label
-        """
-        del model
+    def plot_label(self, _model: BaseODE) -> str:
         return f"sum(dz[{self.start}:{self.end}])"
 
 
 
-class PredictionReadout(PredictionMap):
+class PredictReadout(PredictionMap):
     """
     learned map from latent
     """
     readout: eqx.Module
     positivity: bool = eqx.field(static=True, default=True)
 
-    def __init__(self, readout_cfg: DictConfig, positivity: bool = True, key: Optional[jax.Array] = None):
+    def __init__(self, readout_cfg: DictConfig, key: jax.Array, positivity: bool = True):
         self.positivity = positivity
         self.readout = hydra.utils.instantiate(readout_cfg, key=key)
 
@@ -206,22 +159,19 @@ class PredictionReadout(PredictionMap):
         preds = jnp.squeeze(preds, axis=-1)   # (T,)
         return preds
 
-    def plot_label(self, model: Any) -> str:
-        """
-        plot label
-        """
-        del model
+    def plot_label(self, _model: Any) -> str:
         return "readout"
 
 
-class PredictionPriorBaseFlow(PredictionMap):
+class PredictPriorFlow(PredictionMap):
     """
-    For studying covid with mechanical models the new_cases is
-    propoiritional to the first flow
+    Prior base flow by index (e.g. S→I incidence in SEIR).
 
-    SIR flow0 S -> I
-    SEIR flow1 E-> I
-    SEIAR flow1 E-I
+    At interaction_level=flow: reads the unmodulated flow — NN correction is absent.
+        Use PredictFlow if you want the NN-corrected flow.
+    At interaction_level=deriv: reads the prior flow at NN-corrected states z(t).
+        The NN never touches individual flows, so this is the correct prediction map.
+    Pure prior (alpha=0): exact by definition.
     """
     flow_index: int = eqx.field(static=True)
 
@@ -236,16 +186,45 @@ class PredictionPriorBaseFlow(PredictionMap):
         model: Any,
         args: Optional[Any] = None,
     )-> Float[Array, "T"]:
-
         flows = jax.vmap(
             lambda t, z: jnp.stack(model.prior.base_flows(t, z, args))
         )(ts, zs)
         chosen_flow = flows[:, self.flow_index]
         return chosen_flow * model.t_scale
 
-    def plot_label(self, model: Any) -> str:
-        del model
+    def plot_label(self, _model: Any) -> str:
         return f"base_flow {self.flow_index}"
+
+
+class PredictFlow(PredictionMap):
+    """
+    Modulated flow prediction for UDE models.
+    Calls model.modulated_flows — raises AttributeError if the model does not expose it.
+    Use PredictPriorFlow for pure-prior or non-UDE models.
+    """
+    flow_index: int = eqx.field(static=True)
+
+    def __init__(self, flow_index: int, key: Optional[jax.Array] = None):
+        del key
+        self.flow_index = flow_index
+
+    def __call__(
+        self,
+        ts: Float[Array, "T"],
+        zs: Float[Array, "T D"],
+        model: Any,
+        args: Optional[Any] = None,
+    ) -> Float[Array, "T"]:
+        if not hasattr(model, "modulated_flows"):
+            raise AttributeError(
+                f"{type(model).__name__} has no modulated_flows")
+        flows = jax.vmap(
+            lambda t, z: jnp.stack(model.modulated_flows(t, z, args))
+        )(ts, zs)
+        return flows[:, self.flow_index] * model.t_scale
+
+    def plot_label(self, _model: Any) -> str:
+        return f"modulated_flow {self.flow_index}"
 
 
 
@@ -253,15 +232,15 @@ class PredictionPriorBaseFlow(PredictionMap):
 class HeteroscedasticReadout(PredictionMap):
     """
     Heteroscedastic: fully learned mean and log_var from the latent state.
-    No physics in the head — the MLP readout over zs predicts both.
+    Requires :  nll_loss in src/training/loss_functions.py.
+    two channel output
         channel 0 → mean   (softplus applied for positivity)
         channel 1 → log_var (unconstrained)
-    Returns (mean, log_var) — compatible with nll_loss in loss_functions.py.
     """
     readout: eqx.Module
     positivity: bool = eqx.field(static=True, default=True)
 
-    def __init__(self, readout_cfg: DictConfig, positivity: bool = True, key: Optional[jax.Array] = None):
+    def __init__(self, readout_cfg: DictConfig, key: jax.Array, positivity: bool = True):
         self.positivity = positivity
         self.readout = hydra.utils.instantiate(readout_cfg, key=key)
 
@@ -279,73 +258,30 @@ class HeteroscedasticReadout(PredictionMap):
         mean = jax.nn.softplus(mean_raw) if self.positivity else mean_raw
         return mean, log_var
 
-    def plot_label(self, model: Any) -> str:
-        del model
+    def plot_label(self, _model: Any) -> str:
         return "heteroscedastic readout (mean ± σ)"
 
 
-class HeteroscedasticFlowPrediction(PredictionMap):
+class HeteroscedasticPriorFlow(PredictionMap):
     """
-    Heteroscedastic: physics mean (prior base flow), MLP-predicted log_var.
-    log_var conditioned on scalar flow magnitude only — simple but limited:
-    two timesteps with the same flow magnitude look identical regardless of
-    compartment state. Prefer HeteroscedasticFlowStatePrediction.
-    """
-    flow_index:  int = eqx.field(static=True)
-    log_var_net: eqx.Module
+    Heteroscedastic: prior base flow mean, state-conditioned log_var.
 
-    def __init__(self, flow_index: int, key: Optional[jax.Array] = None):
-        self.flow_index = flow_index
-        self.log_var_net = eqx.nn.MLP(
-            in_size=1, out_size=1,
-            width_size=16, depth=1,
-            key=key,
-        )
+    Same interaction_level semantics as PredictPriorFlow — see that class.
+    Two timesteps with identical flow magnitude but different compartment compositions
+    (e.g. same incidence during rise vs fall) receive different uncertainty estimates.
 
-    def __call__(
-        self,
-        ts:    Float[Array, "T"],
-        zs:    Float[Array, "T D"],
-        model: Any,
-        args:  Optional[Any] = None,
-    ) -> tuple[Float[Array, "T"], Float[Array, "T"]]:
-        flows = jax.vmap(
-            lambda t, z: jnp.stack(model.prior.base_flows(t, z, args))
-        )(ts, zs)
-        mean    = flows[:, self.flow_index] * model.t_scale
-        log_var = jax.vmap(lambda m: self.log_var_net(m[None]).squeeze())(mean)
-        return mean, log_var
-
-    def plot_label(self, model: Any) -> str:
-        del model
-        return f"base_flow {self.flow_index} (heteroscedastic)"
-
-
-class HeteroscedasticFlowStatePrediction(PredictionMap):
-    """
-    Heteroscedastic: physics mean (prior base flow), MLP-predicted log_var
-    conditioned on the full latent state z = (S, E, I, R, ...).
-
-
-
-
-    Strictly more expressive than HeteroscedasticFlowPrediction: two timesteps
-    with the same flow magnitude but different compartment states (e.g. same
-    incidence during rise vs fall) receive different uncertainty estimates.
-
-    mean    = prior.base_flows[flow_index](t, z) * t_scale   — physics
-    log_var = MLP(z)                                          — state-conditioned
+    mean    = prior.base_flows[flow_index](t, z) * t_scale   — from ODE prior
+    log_var = MLP(z)                                         — learned, state-conditioned
     """
     flow_index:  int = eqx.field(static=True)
     log_var_net: eqx.Module
 
-    def __init__(
-        self,
-        flow_index: int,
-        latent_dim: int,
-        key: Optional[jax.Array],
-        width_size: int = 16,
-        depth: int = 1,
+    def __init__(self,
+                flow_index: int,
+                latent_dim: int,
+                key: jax.Array,
+                width_size: int = 16,
+                depth: int = 1,
     ):
         self.flow_index = flow_index
         self.log_var_net = eqx.nn.MLP(
@@ -365,9 +301,54 @@ class HeteroscedasticFlowStatePrediction(PredictionMap):
             lambda t, z: jnp.stack(model.prior.base_flows(t, z, args))
         )(ts, zs)
         mean    = flows[:, self.flow_index] * model.t_scale
-        log_var = jax.vmap(lambda z: self.log_var_net(z).squeeze())(zs)
+        log_var = jax.vmap(lambda z: self.log_var_net(z / model.N).squeeze())(zs)
         return mean, log_var
 
-    def plot_label(self, model: Any) -> str:
-        del model
+    def plot_label(self, _model: Any) -> str:
         return f"base_flow {self.flow_index} (heteroscedastic, full latent)"
+
+
+class HeteroscedasticFlow(PredictionMap):
+    """
+    Heteroscedastic UDE prediction: modulated flow mean, state-conditioned log_var.
+
+    mean    = modulated_flows[flow_index](t, z) * t_scale   — UDE physics + NN
+    log_var = MLP(z)                                         — state-conditioned
+    """
+    flow_index:  int = eqx.field(static=True)
+    log_var_net: eqx.Module
+
+    def __init__(self,
+                flow_index: int,
+                latent_dim: int,
+                key: jax.Array,
+                width_size: int = 16,
+                depth: int = 1,
+    ):
+        self.flow_index = flow_index
+        self.log_var_net = eqx.nn.MLP(
+            in_size=latent_dim, out_size=1,
+            width_size=width_size, depth=depth,
+            key=key,
+        )
+
+    def __call__(
+        self,
+        ts:    Float[Array, "T"],
+        zs:    Float[Array, "T D"],
+        model: Any,
+        args:  Optional[Any] = None,
+    ) -> tuple[Float[Array, "T"], Float[Array, "T"]]:
+        if not hasattr(model, "modulated_flows"):
+            raise AttributeError(
+                f"{type(model).__name__} has no modulated_flows")
+        flow_fn = model.modulated_flows
+        flows = jax.vmap(
+            lambda t, z: jnp.stack(flow_fn(t, z, args))
+        )(ts, zs)
+        mean    = flows[:, self.flow_index] * model.t_scale
+        log_var = jax.vmap(lambda z: self.log_var_net(z / model.N).squeeze())(zs)
+        return mean, log_var
+
+    def plot_label(self, _model: Any) -> str:
+        return f"modulated_flow {self.flow_index} heteroscedastic"

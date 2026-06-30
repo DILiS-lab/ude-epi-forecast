@@ -13,6 +13,9 @@ __pycache__/
 # VSCode
 .vscode/
 
+# Claude Code local settings (personal machine paths)
+.claude/settings.local.json
+
 # Hydra outputs
 outputs/
 multirun/
@@ -33,11 +36,7 @@ mlruns/
 venv/
 env/
 
-# Archive
-src/archive/
 
-# Generated reports
-repository_audit.md
 
 
 # LaTeX build artifacts

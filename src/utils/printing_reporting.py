@@ -10,7 +10,7 @@ import jax
 from jaxtyping import Array
 import equinox as eqx
 from omegaconf import DictConfig
-from src.data.model_input import SeriesData
+from src.data.data_structures import SeriesData
 from src.data.data_structures import ExpData
 from src.models.base_ode import BaseODE
 
@@ -32,15 +32,22 @@ def get_kinetic_parameters(model: BaseODE) -> dict[str, Any]:
     return {}
 
 
-def print_header(model: Any) -> None:
+MSE_LOSSES = {"mse", "rmse", "rel_rmse", "huber", "log_mse", "mae"}
+
+def print_header(model: Any, loss_name: str = "loss") -> None:
     """
-    prints header for node & ncde simulations in terminal
+    prints header for node simulations in terminal
     """
-    # Guaranteed
-    columns = ["Epoch", "MSE", "RMSE", "Elapsed"]
-    # column widths
-    widths = [6, 13, 13, 10]
-    separator = "------|-------------|--------------|----------"
+    loss_col = loss_name.upper()
+    show_rmse = loss_name.lower() in MSE_LOSSES
+
+    columns = ["Epoch", loss_col]
+    widths   = [6, 13]
+    if show_rmse:
+        columns.append("RMSE")
+        widths.append(13)
+    columns.append("Elapsed")
+    widths.append(10)
 
     if hasattr(model, "prior"):
         param_names = get_kinetic_parameter_names(model)
@@ -58,20 +65,22 @@ def print_header(model: Any) -> None:
 
 def print_update(model: Any,
                  metrics: dict[str, float],
-                 elapsed: float) -> None:
+                 elapsed: float,
+                 loss_name: str = "loss") -> None:
     """
     print live results to terminal
     """
     loss  = float(metrics.get("train/loss", float("nan")))
-    rmse  = float(metrics.get("train/rmse", float("nan")))
     epoch = int(metrics.get("train/epoch", -1))
 
     values = [
         f"{epoch:6d}",
         f"{loss:13.3e}",
-        f"{'—':>13}" if math.isnan(rmse) else f"{rmse:13.3e}",
-        f"{elapsed:10.2f}",
     ]
+    if loss_name.lower() in MSE_LOSSES:
+        rmse = float(metrics.get("train/rmse", float("nan")))
+        values.append(f"{'—':>13}" if math.isnan(rmse) else f"{rmse:13.3e}")
+    values.append(f"{elapsed:10.2f}")
 
     # check for kinetic parameters
     if hasattr(model, "prior"):
@@ -86,7 +95,6 @@ def print_update(model: Any,
 def get_initial_cond(model: Any,
                      )-> tuple[str, np.ndarray] | tuple[None, None]:
     """
-    needed for compatibility with ncde and node
     """
     if hasattr(model,"y0"):
         return "y0" , np.asarray(model.y0)
@@ -100,7 +108,6 @@ def get_initial_cond(model: Any,
 
 def get_initial_latent_state(model: Any)-> np.ndarray | None:
     """
-    needed for compatibility with ncde and node
     """
     if hasattr(model,"y0"):
         return np.asarray(model.y0)

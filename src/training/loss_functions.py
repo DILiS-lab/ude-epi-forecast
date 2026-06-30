@@ -3,7 +3,6 @@ Build loss functions for neural differential equation experiments
 
 Responsibilities:
 - Define loss functions that call the model
-
 """
 
 from __future__ import annotations
@@ -12,7 +11,7 @@ from collections.abc import Callable
 import jax.numpy as jnp
 from jaxtyping import Float, Array
 #local
-from src.data.model_input import SeriesData
+from src.data.data_structures import SeriesData
 
 LossFn = Callable[
     [Any, SeriesData, Optional[Any]],Float[Array, ""],
@@ -23,7 +22,7 @@ def mse_loss(model: Any,
             args: Optional[Any] = None,
             ) -> Float[Array,""]:
     """
-    Computes the mean squared error
+    Mean Squared Error
     """
     obs = model_input.y
     preds = model(model_input=model_input, args=args)
@@ -36,7 +35,7 @@ def mae_loss(model: Any,
              args: Optional[Any] = None,
              ) -> Float[Array, ""]:
     """
-    Computes the Mean Absolute Error
+    Mean Absolute Error
     """
     obs = model_input.y
     preds = model(model_input=model_input,args=args)
@@ -50,7 +49,7 @@ def rmse_loss(model: Any,
               args: Optional[Any] = None,
               ) -> Float[Array,""]:
     """
-    Computes the Root Mean Squared Error
+    Root Mean Squared Error
     """
     obs = model_input.y
     preds = model(model_input=model_input,args=args)
@@ -62,7 +61,7 @@ def rel_rmse_loss(model: Any,
               args: Optional[Any] = None,
               ) -> Float[Array,""]:
     """
-    Computes the relative root mean squared error
+    Relative root mean squared error
     """
     obs = model_input.y
     obs_mean = jnp.mean(obs)
@@ -79,7 +78,6 @@ def nll_loss(model: Any,
              ) -> Float[Array, ""]:
     """
     Gaussian negative log-likelihood for models that output (mean, log_var).
-    NLL = 0.5 * mean(log_var + (obs - mean)^2 * exp(-log_var))
     """
     obs = model_input.y
     mean, log_var = model(model_input=model_input, args=args)
@@ -92,12 +90,12 @@ def mape_loss(model: Any,
               args: Optional[Any] = None,
               ) -> Float[Array, ""]:
     """
-    Computes the Mean Absolute Percentage Error (MAPE).
+    Mean Absolute Percentage Error.
     Returns a value in [0, 100] where 100 = 100% error.
     """
+    eps = 1e-10
     obs = model_input.y
     preds = model(model_input=model_input, args=args)
-    eps = 1e-10
     mape = jnp.mean(jnp.abs((obs - preds) / (jnp.abs(obs) + eps))) * 100
     return mape
 
@@ -107,8 +105,8 @@ def poisson_nll_loss(model: Any,
                      args: Optional[Any] = None,
                      ) -> Float[Array, ""]:
     """
-    Poisson negative log-likelihood: mean(pred - obs * log(pred)).
-    pred is clipped to eps to avoid log(0).
+    Poisson negative log-likelihood
+    pred is clipped to avoid log(0).
     """
     eps = 1e-8
     obs   = model_input.y
@@ -147,10 +145,10 @@ def log_mse_loss(model: Any,
     MSE in log-space: mean((log(pred+eps) - log(obs+eps))^2).
     Good for time series that span orders of magnitude (e.g. epidemic I compartment).
     """
-    obs         = model_input.y
+    eps   = 1e-8
+    obs   = model_input.y
     preds = model(model_input=model_input, args=args)
-    eps         = 1e-8
-    log_mse     = jnp.mean((jnp.log(preds + eps) - jnp.log(obs + eps)) ** 2)
+    log_mse = jnp.mean((jnp.log(preds + eps) - jnp.log(obs + eps)) ** 2.0)
     return log_mse
 
 
@@ -160,17 +158,14 @@ def compartment_simplex_reg(
     args: Optional[Any] = None,
 ) -> Float[Array, ""]:
     """
-    Punish deviation from the population simplex: (z[i]) = N,
-    this is not forbidden just unfavoured
+    Punish deviation from the population simplex: (sum z[i]) = N,
     Intended for SIR / SEIR models that don't hard-enforce mass conservation
     (e.g.NN corrections to the derivs
-    Returns mean((sum(z_t) / N - 1)^2)
     """
-    sol = model.solve(model_input=model_input, args=args)
-    zs  = sol.ys                                    # (T, D)
-    N   = model.N
-    residuals = jnp.sum(zs, axis=-1) / N - 1.0     # (T,)
-    return jnp.mean(residuals ** 2)
+    N = model.N
+    sol = model.solve(model_input=model_input, args=args)                            # (T, D)
+    residuals = jnp.sum(sol.ys, axis=-1) / N - 1.0     # (T,)
+    return jnp.mean(residuals ** 2.0)
 
 
 LOSS_REGISTRY: dict[str, LossFn] = {
@@ -202,9 +197,6 @@ def loss_factory(loss_choice: str = "mse") -> LossFn:
 
 class CombinedLoss:
     """
-    NOTE: From Claude
-
-
     Weighted sum of loss functions / regularisers.
 
     Each term is a dict with keys:

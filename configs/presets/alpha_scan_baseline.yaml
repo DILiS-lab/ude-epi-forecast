@@ -51,9 +51,7 @@ training:
 hydra:
   job:
     env_set:
-      PYTHONUNBUFFERED: "1"
       WANDB_SILENT: "true"
-      JAX_PLATFORMS: "cpu"   # stops JAX probing for TPU/GPU
   mode: MULTIRUN
   sweeper:
     params:

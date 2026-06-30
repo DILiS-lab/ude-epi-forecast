@@ -4,7 +4,7 @@ import jax.numpy as jnp
 import numpy as np
 from omegaconf import OmegaConf
 
-from hydra_aggregators.local_aggregator import scalar_or_nan, _select
+from src.utils.hydra_aggregator import scalar_or_nan, _select
 
 
 def test_scalar_or_nan_reads_scalar():

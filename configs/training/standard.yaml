@@ -10,6 +10,11 @@ early_stop_tol : 1e-6
 
 loss: mse
 
+# loss:
+#   _target_: src.training.loss_functions.CombinedLoss
+#   terms:
+#     - {fn: mse,                 weight: 1.0}
+#     - {fn: compartment_simplex, weight: 0.00}/
 
 # optimizer:
 #   _target_: optax.adam
@@ -25,7 +30,7 @@ optimizer:
     init_value: 5e-3 # 2e-2
     transition_steps : 1
     decay_rate : 0.9995
-    #decay_steps: ${training.num_epochs}
+
 
 
 strategy:

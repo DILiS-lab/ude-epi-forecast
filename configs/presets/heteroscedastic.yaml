@@ -1,0 +1,59 @@
+# @package _global_
+preset_name : basic_run
+
+defaults:
+  - /architecture: ude_uq #mlp_uq # ude_uq
+  - /priors: seir
+  - /data: covid_counts_max
+  - /experiments: frac_holdout #forecast
+  - /solvers: tsit5
+  - /training: standard_uncertainty
+  - /launchers: local
+
+
+
+
+
+### model options;
+# ude_derivs, ude_flow,  mlp, pure_prior
+# mlp_uq, ude_uq,  (require training=[standard_uncertainty] for  nll)
+
+
+
+### prior options;
+# -si, sis, sir, sirs, sird, siar, seis
+# -seir, seiar, seirs, sird,
+# - seir_const
+
+
+### data options;
+# covid_counts_max,
+
+
+### training options
+#  curriculum,  two_stage
+#   standard , short, standard_uncertainty
+
+
+### launchers options;
+# -local, slurm (cluster only)
+
+
+
+#### experiments options;
+# -frac_holdout, forecast
+
+
+
+
+experiments:
+  # train_start: 0
+  # train_end: 60 # 35 unstable  # 20 works
+  # horizon: 4
+  wandb:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: true

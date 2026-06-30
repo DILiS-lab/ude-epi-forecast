@@ -11,7 +11,7 @@ import optax
 import equinox as eqx
 import jax.tree_util as jtu
 import jax.numpy as jnp
-from src.data.model_input import SeriesData
+from src.data.data_structures import SeriesData
 from src.training.loss_functions import LossFn
 
 # This function is JITTED

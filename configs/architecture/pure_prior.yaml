@@ -3,7 +3,7 @@ name: pure_prior
 family: ode
 
 model:
-  _target_: src.models.modular_ude.ModularUDE
+  _target_: src.models.ude.UDE
   nn_cfg: null
   prior_cfg: ${priors.prior}
 
@@ -11,7 +11,7 @@ model:
   interaction_type: perturbative
 
   prediction:
-    _target_: src.models.model_utils.prediction_maps.PredictionPriorBaseFlow
+    _target_: src.models.model_utils.prediction_maps.PredictPriorFlow
     flow_index: ${priors.pred_flow_index}
 
   _recursive_: false

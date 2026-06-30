@@ -9,7 +9,7 @@ import equinox as eqx
 import jax.numpy as jnp
 import jax.tree_util as jtu
 from jaxtyping import Array, Float, PyTree
-from src.data.model_input import SeriesData
+from src.data.data_structures import SeriesData
 from src.models.base_ode import BaseODE
 from src.models.model_utils.model_diagnostics import compute_diags as _compute_diags
 
@@ -24,11 +24,13 @@ def save_model(model: eqx.Module, f_name: str) -> None:
 def calc_diagnostics(epoch: int,
                     model: BaseODE,
                     model_input: SeriesData,
+                    zs=None,
                     ) -> dict[str,float]:
     """
     Append scalar diagnostics to history.
+    zs: pre-computed trajectory from an explicit solve; avoids a redundant solve inside compute_diags.
     """
-    diagnostics = _compute_diags(model, model_input=model_input)
+    diagnostics = _compute_diags(model, model_input=model_input, zs=zs)
 
     out: dict[str, float] = {
         "diag/epoch": float(epoch),

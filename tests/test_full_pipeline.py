@@ -148,5 +148,54 @@ def test_testing_preset_outputs_finite_values(tmp_path):
         assert np.isfinite(val), f"{key} = {val} is not finite"
         assert val >= 0.0,       f"{key} = {val} is negative"
 
-    # prediction trajectory must be entirely finite (no NaN/inf from solver divergence)
-    assert np.all(np.isfinite(arrays["preds_raw"])), "preds_raw contains non-finite values"
+    # prediction trajectory (only present in non-lightweight mode)
+    if "preds_raw" in arrays:
+        assert np.all(np.isfinite(arrays["preds_raw"])), "preds_raw contains non-finite values"
+
+
+@pytest.mark.integration
+def test_smoke_ude_interactions(tmp_path):
+    """
+    Smoke test: all 8 UDE interaction_level x interaction_type combinations complete without crashing.
+
+    Runs smoke_ude_interactions.yaml in MULTIRUN mode (2 levels x 4 types = 8 jobs).
+    Each job trains for 5 epochs — enough to catch instantiation and forward-pass
+    bugs without waiting for convergence.
+    """
+    repo_root = Path(__file__).resolve().parents[1]
+
+    cmd = [
+        "uv", "run", "python", "run_forecast.py",
+        "presets=smoke_ude_interactions",
+
+        # redirect multirun output to pytest's tmp dir
+        f"hydra.sweep.dir={tmp_path}/smoke_sweep",
+
+        # tiny training
+        "training.num_epochs=5",
+        "training.patience=100",
+        "training.print_every=999999",
+
+        # silence external services (lightweight already set in preset)
+        "experiments.mlflow.enabled=false",
+        "experiments.print.enabled=false",
+    ]
+
+    result = subprocess.run(
+        cmd,
+        cwd=repo_root,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, (
+        f"Smoke sweep exited non-zero.\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
+    )
+    assert "✗ Run failed" not in result.stdout, (
+        f"At least one interaction combination crashed:\n{result.stdout}"
+    )
+    n_finished = result.stdout.count("✓ Run finished")
+    assert n_finished == 8, (
+        f"Expected 8 successful runs, got {n_finished}.\nSTDOUT:\n{result.stdout}"
+    )

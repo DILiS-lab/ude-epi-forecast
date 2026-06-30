@@ -1,0 +1,36 @@
+# @package _global_
+# Smoke test: sweeps all UDE interaction_level x interaction_type combinations.
+# 2 levels (flow, deriv) x 4 types (perturbative, gating, additive, replacement) = 8 runs.
+# Uses minimal training (100 epochs) — goal is to catch crashes, not fit well.
+#
+# Run with:
+#   uv run python run_forecast.py presets=smoke_ude_interactions
+
+preset_name: smoke_ude_interactions
+
+defaults:
+  - /architecture: ude_flow
+  - /priors: seir
+  - /data: covid_counts_max
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: minimal_debug
+  - /launchers: local
+
+
+experiments:
+  lightweight: true
+  wandb:
+    enabled: false
+  local_save:
+    enabled: false
+  plotting:
+    master_panel: false
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      ++model.interaction_level: flow,deriv
+      ++model.interaction_type: perturbative,gating,additive,replacement

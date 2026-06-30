@@ -534,7 +534,7 @@ def plot_rolling_origin_trajectories(
     Observed data is shown once as a solid black line.
     Colourmap runs light→dark with increasing train_end.
     """
-    from hydra_aggregators.local_aggregator import scan_multirun_subdirs, load_one_run
+    from src.utils.hydra_aggregator import scan_multirun_subdirs, load_one_run
 
     multirun_dir = Path(multirun_dir).expanduser().resolve()
     run_dirs = scan_multirun_subdirs(multirun_dir)

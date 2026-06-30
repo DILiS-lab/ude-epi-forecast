@@ -2,12 +2,13 @@
 
 Configurations are divided into the following core responsibilities 
 
+- architecture
 - data
 - experiments
 - launchers
-- models
 - presets
 - priors
+- scripts
 - solvers
 - training 
 
@@ -18,21 +19,29 @@ We make extensive use of  [Hydra](https://hydra.cc/) for configuration managemen
 Any config value can be overridden from the command line, and config groups (the directories below) can be swapped entirely, e.g.:
 
 ```bash
-uv run python run_forecast.py models=ude_flow priors=sirv training.num_epochs=500
+uv run python run_forecast.py architecture=ude_flow priors=sir training.num_epochs=500
 ```
 
-A `presets/` file bundles a full set of group choices (see `presets/basic_run.yaml` for the default combination). Sweeps over multiple group choices / params are run via `hydra.mode=MULTIRUN` (see `presets/prior_scan.yaml`, `presets/mlp_ude_seed_scan.yaml`).
+A `presets/` file bundles a full set of group choices (see `presets/basic_run.yaml` for the default combination). Sweeps over multiple group choices / params are run via `hydra.mode=MULTIRUN` (see `presets/prior_scan.yaml`).
 
 ## Config  Structure
 
 
 ```
 ├── config.yaml
+├── architecture
+│   ├── mlp.yaml
+│   ├── mlp_uq.yaml
+│   ├── pure_prior.yaml
+│   ├── ude_derivs.yaml
+│   ├── ude_flow.yaml
+│   └── ude_uq.yaml
 ├── data
 │   ├── covid_counts_max.yaml
 │   ├── covid_counts_time_indices_max.yaml
 │   ├── seir_misspec_syn.yaml
 │   ├── seir_syn.yaml
+│   ├── seir_syn_index.yaml
 │   └── sir_synthetic.yaml
 ├── experiments
 │   ├── forecast.yaml
@@ -40,30 +49,22 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 ├── launchers
 │   ├── local.yaml
 │   └── slurm.yaml
-├── models
-│   ├── mlp.yaml
-│   ├── mlp_uq.yaml
-│   ├── ncde_node.yaml
-│   ├── ncde_ude.yaml
-│   ├── pure_prior.yaml
-│   ├── ude_derivs.yaml
-│   ├── ude_flow.yaml
-│   └── ude_uq.yaml
 ├── presets
+│   ├── alpha_scan_baseline.yaml
+│   ├── alpha_scan_derivs.yaml
+│   ├── alpha_scan_flow.yaml
 │   ├── basic_run.yaml
 │   ├── basic_slurm_allegro_test.yaml
-│   ├── interaction_scan.yaml
-│   ├── misspec_demo.yaml
-│   ├── mlp_ude_seed_scan.yaml
 │   ├── prior_scan.yaml
-│   ├── rolling_origin_test.yaml
+│   ├── rolling_origin.yaml
 │   ├── testing.yaml
-│   └── training_scan.yaml
+│   └── ude_interaction_rolling_origin.yaml
 ├── priors
 │   ├── none.yaml
 │   ├── seiar.yaml
 │   ├── seir.yaml
-│   ├── seir_const.yaml
+│   ├── seir_beta_asym_gaussian.yaml
+│   ├── seir_beta_dub_logistic.yaml
 │   ├── seird.yaml
 │   ├── seirs.yaml
 │   ├── seis.yaml
@@ -72,15 +73,14 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 │   ├── sir.yaml
 │   ├── sird.yaml
 │   ├── sirs.yaml
-│   ├── sirv.yaml
 │   └── sis.yaml
+├── scripts
+│   └── gen_prior.yaml
 ├── solvers
 │   └── tsit5.yaml
 └── training
-    ├── adaptive_curriculum.yaml
     ├── curriculum.yaml
     ├── minimal_debug.yaml
-    ├── monte_carlo.yaml
     ├── short.yaml
     ├── standard.yaml
     ├── standard_uncertainty.yaml

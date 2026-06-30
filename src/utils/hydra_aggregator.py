@@ -52,7 +52,7 @@ from omegaconf import OmegaConf, DictConfig
 
 # local import
 from src.utils.load_run import _read_yaml
-from hydra_aggregators.plotting_aggregate import (
+from src.utils.plotting_aggregate import (
     plot_latent_states_ensemble,
     plot_correction_ensemble,
 )
@@ -898,7 +898,7 @@ if __name__ == "__main__":
     # Command line usage
     #
     # Example:
-    #   uv run python hydra_aggregators/local_aggregator.py \
+    #   uv run python src/utils/hydra_aggregator.py \
     #       multirun/2026-06-11/12-30-00
     #
     # This is intentionally separate from run_forecast.py:
@@ -913,7 +913,7 @@ if __name__ == "__main__":
     import argparse
     # allows the python file to take arguements from terminal
 
-    # python aggregators/local_aggregator.py multirun/YYYY-MM-DD/HH-MM-SS --name sweep
+    # python src/utils/hydra_aggregator.py multirun/YYYY-MM-DD/HH-MM-SS --name sweep
 
 
     # create a parser object

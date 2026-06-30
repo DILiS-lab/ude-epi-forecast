@@ -10,7 +10,7 @@ from jaxtyping import Float, Array
 import hydra
 import equinox as eqx
 from omegaconf import DictConfig
-from src.data.model_input import SeriesData
+from src.data.data_structures import SeriesData
 from src.data.data_scalings import DataScaler
 from src.models.base_ode import BaseODE
 from src.models.model_utils.nn_utils import make_nn_input

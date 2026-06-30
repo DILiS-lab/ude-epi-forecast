@@ -11,20 +11,17 @@ from omegaconf import DictConfig
 from src.data.preprocess import _normalize_time_value
 from src.data.data_scalings import DataScaler, scaler_factory
 import src.data.data_structures as data_st
-# pylint: disable=unused-variable
-
 
 def build_exp_data(cfg: DictConfig,
                     raw_time_series: data_st.RawTimeSeries,
-                    metadata: data_st.DatasetMetaData,
+                    dates: np.ndarray | None = None,
                     )->data_st.ExpData:
     """
     Data scaling and train_test split
-
-    Utilises ExpData custom dataclass to implement a hard data split
+    Utilises ExpData dataclass and implements a hard data split
     """
     # splitting struct on idx
-    split_struct = _compute_split(cfg, raw_time_series, metadata)
+    split_struct = _compute_split(cfg, raw_time_series, dates)
 
     # NOTE: t_scale is anchored to the last TRAINING timestep in forecast mode only.
     # In forecast mode the model shouldn't "know" the full dataset runs to day 99
@@ -45,29 +42,8 @@ def build_exp_data(cfg: DictConfig,
     y_train_raw = raw_time_series.y_model[split_struct.train_mask]
     y_train_scaled, target_scaler = _apply_target_scaling(cfg.data, y_train_raw)
 
-
-    # TODO : check downstream dependency, want to get rid of this
-    y_scale = float(getattr(target_scaler, "max_val", 1.0))
-
-
-    #-----------------#
-    # N
-    #-----------------#
-    # TODO : must decouple N=pop from data layer.
-    obs_space = str(cfg.data.modelling_space.observation_space).lower()
-    # NOTE : at the moment maybe only meaningful for max scaler
-    if obs_space == "fractions":
-        N_model = 1.0
-    elif obs_space == "counts":
-        # temporary old behaviour:
-        #y_scale = float(getattr(target_scaler, "max_val", 1.0))
-        population = np.asarray(cfg.data.population)
-        N_model = float(target_scaler.transform(population))
-        #N_model = float(cfg.data.N) / y_scale
-    else:
-        raise ValueError(f"Unknown latent/model space: {obs_space}")
-
-
+    # compute population in observation space
+    N_model = _compute_parameter_N(cfg, target_scaler)
 
     # Build our two windows : train & forecast
     y_forecast = raw_time_series.y_model[split_struct.forecast_mask]
@@ -79,7 +55,6 @@ def build_exp_data(cfg: DictConfig,
     train_window = data_st.SeriesData(
         ts = jnp.asarray(ts_scaled[split_struct.train_mask]),
         y  = jnp.asarray(y_train_scaled),
-        #N_scaled=N_model,
         )
 
 
@@ -87,8 +62,8 @@ def build_exp_data(cfg: DictConfig,
     forecast_window = data_st.SeriesData(
         ts = jnp.asarray(ts_scaled[split_struct.forecast_mask]),
         y  = jnp.asarray(y_forecast_scaled),
-        #N_scaled=N_model,
         )
+
 
     full_mask = split_struct.train_mask | split_struct.forecast_mask
     y_full = raw_time_series.y_model[full_mask]
@@ -96,25 +71,23 @@ def build_exp_data(cfg: DictConfig,
 
 
 
-
     full_window = data_st.SeriesData(
         ts=jnp.asarray(ts_scaled[full_mask]),
         y=jnp.asarray(y_full_scaled),
-        #N_scaled=N_model,
     )
+
+
 
     experiment_data = data_st.ExpData(
         training = train_window,     # class
         forecast = forecast_window,  # class
-        full_window = full_window, # class
-        data_meta=metadata,        # class
-        split_meta=split_struct,   # class
-        raw=raw_time_series,      # class
-        target_scaler=target_scaler,    # class
-        y_scale=float(y_scale),
-        t_scale=float(t_scale),
-        N_scaled= N_model,
-
+        full_window = full_window,   # class
+        split_meta=split_struct,     # class
+        raw=raw_time_series,         # class
+        target_scaler=target_scaler, # class
+        t_scale=t_scale,
+        N_scaled=N_model,
+        dates=dates,
     )
 
     return experiment_data
@@ -138,7 +111,7 @@ def build_exp_data(cfg: DictConfig,
 def _compute_split(
         cfg: DictConfig,
         raw: data_st.RawTimeSeries,
-        metadata: data_st.DatasetMetaData,
+        dates: np.ndarray | None = None,
         )->data_st.SplittingStruct:
         """
         There are two modes of splitting
@@ -155,7 +128,7 @@ def _compute_split(
             #[train_start , train_end]
             # forecast_end = train_end  +horizon
             ts = np.asarray(raw.ts_raw)
-            train_mask = _resolve_train_mask(cfg, ts, metadata.dates)
+            train_mask = _resolve_train_mask(cfg, ts, dates)
             n_train = int(train_mask.sum()) # True = 1
             horizon = int(cfg.experiments.horizon)
             t_end = ts[train_mask][-1]
@@ -228,6 +201,25 @@ def _resolve_train_mask(cfg: DictConfig,
 
 
 
+def _compute_parameter_N(cfg: DictConfig, target_scaler)-> float:
+    """
+    computes ode parameter N
+    """
+    obs_space = str(cfg.data.modelling_space.observation_space).lower()
+    # NOTE : at the moment maybe only meaningful for max scaler
+    if obs_space == "fractions":
+        N_model = 1.0
+    elif obs_space == "counts":
+        # temporary old behaviour:
+        #y_scale = float(getattr(target_scaler, "max_val", 1.0))
+        population = np.asarray(cfg.data.population)
+        N_model = target_scaler.transform(population)
+        #N_model = float(cfg.data.N) / y_scale
+    else:
+        raise ValueError(f"Unknown latent/model space: {obs_space}")
+    return float(N_model)
+
+
 
 
 
@@ -250,7 +242,7 @@ def _time_scaling(ts_raw: np.ndarray,
     else:
         raise ValueError(f"Unknown time_scaling: {time_scaling}")
 
-    return ts_scaled, t_scale
+    return ts_scaled, float(t_scale)
 
 
 def _apply_target_scaling(data_cfg: DictConfig,

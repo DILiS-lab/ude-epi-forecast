@@ -44,10 +44,6 @@ Types of Training
     - stages defines n_stage_cap
     - current_n_train = n_stage_cap
 
-3) Adaptive
-    - stage defines n_stage_cap
-    - current_n_train grows if loss plateaus
-
 """
 # import libraries
 from __future__ import annotations
@@ -59,17 +55,11 @@ from jaxtyping import Array, Float
 from omegaconf import DictConfig, OmegaConf
 
 # import local files
-import jax
-from src.data.window import slice_window, subsample_window
-from src.data.model_input import SeriesData
+from src.data.data_structures import SeriesData, slice_window
 from src.training.train_step import train_step
 from src.training import training_utils as tu
 import src.utils.printing_reporting as pr
 from src.utils import run_logging
-
-# recurrent types
-StratFn = Callable[..., dict[str, Any]]
-LossFn  = Callable[..., Float[Array, ""]]
 
 
 def training_runner(
@@ -78,10 +68,9 @@ def training_runner(
         cfg: DictConfig,
         opt_state: optax.OptState,
         optimizer: optax.GradientTransformation,
-        loss_fn: LossFn,
-        strategy_fn: StratFn,
+        loss_fn: Callable[..., Float[Array, ""]],
+        strategy_fn: Callable[..., dict[str, Any]],
         log_callback=None,
-        key=None,
         args:Optional[Any]= None,
 ) -> tuple[eqx.Module, dict[str, list[float]]]:
     """
@@ -101,9 +90,7 @@ def training_runner(
     train_total = int(model_input.ts.shape[0])
 
     # test for if curriculum or not
-    is_curriculum = str(train_cfg.name).lower() in ("curriculum", "adaptive_curriculum")
-
-
+    is_curriculum = str(train_cfg.name).lower() == "curriculum"
 
 
 
@@ -126,12 +113,7 @@ def training_runner(
         stage_indices = [None] # not curriculum
 
     global_epoch = 0
-    # starting window for stage 0 only; subsequent stages resume from where the previous stage ended.
-    # config key is "initial_n_train" ("adaptive_start_n_train" kept as fallback for old configs)
-    previous_n_train = int(
-        getattr(train_cfg, "initial_n_train",
-        getattr(train_cfg, "adaptive_start_n_train", 2))
-    )
+    previous_n_train = int(getattr(train_cfg, "initial_n_train", 2))
 
 
 
@@ -149,13 +131,6 @@ def training_runner(
         #-------------------------------#
         # initialise early stopping
         #-------------------------------#
-        # passes to strategy
-        # used to control curriculum advancement
-        growth_best_loss  = float("inf")
-        growth_no_improve = 0
-
-
-
         # early stopping within a stage
         stage_best_loss   = float("inf")
         stage_no_improve  = 0
@@ -174,27 +149,22 @@ def training_runner(
         # print only on global_epoch = 0, and only if any epoch rows will ever print
         print_enabled = bool(OmegaConf.select(cfg, "experiments.print.enabled", default=True))
         if print_enabled and train_cfg.print_every and int(train_cfg.print_every) < int(train_cfg.num_epochs) and global_epoch == 0:
-            pr.print_header(model)
+            pr.print_header(model, loss_name=str(train_cfg.loss))
 
 
         #--------------------------------------#
         #  Epoch Loop
         #--------------------------------------#
-        grow_tol  = float(getattr(train_cfg, "grow_tol", 1e-6))
-        # used for when plateau growth advances the curriculum window
-
         stage_tol = float(getattr(train_cfg, "early_stop_tol", 1e-9))
         # detects early stopping for the whole stage
 
 
         for local_epoch in range(int(train_cfg.num_epochs)):
-            # state for adaptive strategies
             current_state = {
                 "local_epoch": local_epoch,
                 "current_n_train": current_n_train,
                 "stage_cap": n_stage_cap,
                 "train_total": train_total,
-                "growth_no_improve": growth_no_improve,
                 }
 
 
@@ -209,15 +179,8 @@ def training_runner(
             )
 
             freeze = train_strategy.get("freeze", None)
-            reset_plateau = bool(train_strategy.get("reset_plateau", False))
-            stop_stage = bool(train_strategy.get("stop_stage", False))
 
-            # stop before doing a wasted gradient step
-            if stop_stage:
-                break
-
-            # adaptive: strategy may increase visible indces
-            # fixed: prefix is locked to stage cap
+            # strategy may override n_train
             n_train_raw = train_strategy.get("n_train", n_stage_cap)
             n_train_raw   = int(n_train_raw) if n_train_raw is not None else None
             n_train_epoch = int(n_train_raw) if n_train_raw is not None else None
@@ -247,22 +210,7 @@ def training_runner(
                 # full training data -> not curriculum
                 epoch_model_input = model_input
 
-            # observation dropout (irregular-sampling strategy)
-            subsample_n_drop = train_strategy.get("subsample_n_drop", None)
-            if subsample_n_drop is not None:
-                if type(model).__name__ in ("NcdeNode", "NcdeUde"):
-                    raise RuntimeError(
-                        "observation_dropout is not compatible with NCDE models — "
-                        "the control path requires contiguous time points."
-                    )
-                epoch_key = (
-                    jax.random.fold_in(key, global_epoch)
-                    if key is not None
-                    else jax.random.key(global_epoch)
-                )
-                epoch_model_input = subsample_window(
-                    epoch_model_input, epoch_key, int(subsample_n_drop)
-                )
+
 
 
             #----------------------------------------------#
@@ -270,7 +218,8 @@ def training_runner(
             #----------------------------------------------#
             # compute one step of standard gradient update
 
-            #### jitting boundary
+            #-----#
+            #  jitting boundary
             model, opt_state, train_loss = train_step(
                 model,
                 opt_state,
@@ -278,8 +227,9 @@ def training_runner(
                 loss_fn,
                 model_input=epoch_model_input,
                 freeze=freeze,
-                args=args # needed here since we call model
+                args=args # needed since we call model
             )
+            #----#
 
             # calculate metrics every epoch
             epoch_metrics = run_logging.compute_metrics(
@@ -292,7 +242,7 @@ def training_runner(
             if n_train_epoch is not None:
                 epoch_metrics["train/n_train"]   = int(n_train_epoch)
 
-            if n_stage_cap is not None: # adaptive
+            if n_stage_cap is not None:  # curriculum
                 epoch_metrics["train/stage"]     = int(stage_id)
                 epoch_metrics["train/stage_cap"] = int(n_stage_cap)
 
@@ -304,27 +254,12 @@ def training_runner(
             #-------------------------------------#
             # Early stopping & advancement counters
             #-------------------------------------#
-            # growth & advancement
-            if train_loss_epoch   < growth_best_loss - grow_tol:
-                growth_best_loss  = train_loss_epoch
-                growth_no_improve = 0
-            else:
-                growth_no_improve += 1
-
             # stage advancement
             if train_loss_epoch  < stage_best_loss - stage_tol:
                 stage_best_loss  = train_loss_epoch
                 stage_no_improve = 0
             else:
                 stage_no_improve +=1
-
-            # data just grew — reset both growth AND stage counters so the model
-            # gets a full patience budget on the expanded dataset
-            if reset_plateau:
-                growth_best_loss = float("inf")
-                growth_no_improve = 0
-                stage_best_loss  = float("inf")
-                stage_no_improve = 0
 
             # carry forward the latest chosen prefix
             if n_train_epoch is not None:
@@ -336,17 +271,19 @@ def training_runner(
             # printing in terminal
             if print_enabled and train_cfg.print_every and int(train_cfg.print_every) < int(train_cfg.num_epochs) and global_epoch % int(train_cfg.print_every) == 0:
                 elapsed = time.time() - start_train_time
-                pr.print_update(model, epoch_metrics, elapsed)
+                pr.print_update(model, epoch_metrics, elapsed, loss_name=str(train_cfg.loss))
 
 
 
 
             # calculate expensive diagnostics (norms) every "diag_every" number of epochs
             if train_cfg.diag_every and (global_epoch % int(train_cfg.diag_every)) == 0:
+                diag_sol = model.solve(model_input=epoch_model_input)
                 diagnostics = tu.calc_diagnostics(
                                     epoch=global_epoch,
                                     model=model,
-                                    model_input=epoch_model_input)
+                                    model_input=epoch_model_input,
+                                    zs=diag_sol.ys)
 
                 # Appends left onto the right (mutating function)
                 tu.append_to_store(diagnostics, history)
@@ -355,7 +292,7 @@ def training_runner(
                 if log_callback:
                     log_callback(diagnostics, step=global_epoch)
 
-            # log training progress for wandb
+            # log training progress for wandb & ml_flow
             # streamed during running
             if log_callback:
                 log_callback(epoch_metrics, step=global_epoch)

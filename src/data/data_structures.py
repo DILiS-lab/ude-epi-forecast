@@ -4,10 +4,9 @@ This keeps the logic of runtime parameters & model parameters separate and clear
 """
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Optional
 import numpy as np
 from jaxtyping import Array, Float
-import jax.numpy as jnp
 import equinox as eqx
 from src.data.data_scalings import DataScaler
 
@@ -34,20 +33,25 @@ class RawTimeSeries():
 
 
 
-@dataclass(frozen=True)
-class DatasetMetaData():
+class SeriesData(eqx.Module):
     """
-    Metadata of data set
-    May take a subset of the dataset e.g. {....}
+    A time window of observations: the base container passed to all models.
     """
-    col: str = ""  # str for chosen observation - pandas col label
-    dates: Optional[np.ndarray] = None
-    t0: Optional[Any] = None
-    dataset_start : Optional[Any] = None  # dataset subset - window
-    dataset_end   : Optional[Any] = None   # dataset subset
+    ts: Float[Array, "T"]
+    y: Float[Array, "T"]
 
 
 
+
+
+def slice_window(window: SeriesData,
+                 idx: slice) -> SeriesData:
+    """
+    """
+    return SeriesData(
+        ts=window.ts[idx],
+        y=window.y[idx],
+    )
 
 
 
@@ -94,86 +98,27 @@ class ExpData:
     training: SeriesData
     forecast: SeriesData
     full_window: SeriesData
-    data_meta: DatasetMetaData
     split_meta: SplittingStruct
     raw: RawTimeSeries
     target_scaler: DataScaler
-    y_scale: float
     t_scale: float
-    N_scaled: float = eqx.field(static=True) # ignore fully for autograd
+    N_scaled: float = eqx.field(static=True)
+    dates: Optional[np.ndarray] = None
 
     @property
     def full_mask(self) -> np.ndarray:
-        """
-        Useful in analysis
-        """
         train_mask = self.split_meta.train_mask
         forecast_mask = self.split_meta.forecast_mask
-        full_mask = train_mask | forecast_mask
-        return full_mask
+        return train_mask | forecast_mask
 
     @property
     def dates_full(self) -> np.ndarray | None:
-        """
-        useful for logging
-        """
-        if self.data_meta.dates is None:
+        if self.dates is None:
             return None
-        return self.data_meta.dates[self.full_mask]
+        return self.dates[self.full_mask]
 
     @property
     def split_date(self) -> str | None:
-        """
-        useful for logging
-        """
-        if self.data_meta.dates is None:
+        if self.dates is None:
             return None
-        split_date = str(
-            self.data_meta.dates[self.split_meta.train_mask][-1]
-            )
-        return split_date
-
-
-
-
-
-
-
-class SeriesData(eqx.Module):
-    """
-    A time window of observations: the base container passed to all models.
-    """
-    ts: Float[Array, "T"]
-    y: Float[Array, "T"]
-
-
-def merge_windows(w1: SeriesData, w2: SeriesData) -> SeriesData:
-    ts_tot = jnp.concatenate([w1.ts, w2.ts])
-    y_tot  = jnp.concatenate([w1.y,  w2.y])
-    return SeriesData(ts=ts_tot, y=y_tot)
-
-
-
-#--------------------------------------#
-# Utilities
-#--------------------------------------#
-
-class Tee:
-    """
-    Mirrors writes to two streams simultaneously — used to log stdout/stderr
-    to a file while keeping terminal output intact.
-    """
-    def __init__(self, original, log_file):
-        self._original = original
-        self._log_file = log_file
-
-    def write(self, msg):
-        self._original.write(msg)
-        self._log_file.write(msg)
-
-    def flush(self):
-        self._original.flush()
-        self._log_file.flush()
-
-    def __getattr__(self, attr):
-        return getattr(self._original, attr)
+        return str(self.dates[self.split_meta.train_mask][-1])

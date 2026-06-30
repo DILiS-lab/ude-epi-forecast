@@ -26,7 +26,7 @@ NOTE: there are two main aggregator functions
 
 
 The most recently created directory under multirun/ is used for aggregation.
-# see hydra_aggregators/local_aggreators.py for more details
+# see src/utils/hydra_aggregator.py for more details
 
 Example:
     uv run python run_multirun_aggregate.py presets=prior_scan
@@ -48,7 +48,7 @@ logging.getLogger("mlflow").setLevel(logging.WARNING)
 logging.getLogger("jax").setLevel(logging.WARNING)
 
 # local imports
-from hydra_aggregators.local_aggregator import CORE_SCALARS, aggregate_multirun, horizon_aggregator
+from src.utils.hydra_aggregator import CORE_SCALARS, aggregate_multirun, horizon_aggregator
 
 
 

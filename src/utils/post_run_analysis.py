@@ -21,12 +21,10 @@ import jax.numpy as jnp
 import numpy as np
 
 # local imports
-from src.data.model_input import build_model_data
 from src.utils.printing_reporting import count_parameters
 from src.data.data_structures import ExpData
 from src.models.model_utils.model_diagnostics import (
     compute_diags as _compute_diags,
-    forecast_node_diagnostics as _forecast_node_diagnostics,
 )
 
 
@@ -47,43 +45,26 @@ def build_run_analysis(cfg: DictConfig,
     # analysis and storage should be raw not scaled
     #------------------------------------------------------#
     target_scaler = exp_data.target_scaler
-    family = str(cfg.architecture.family).lower()
 
 
-    if  family == "ncde":
-        train_input = build_model_data(cfg,
-                                       exp_data.training,
-                                       phase = "train")
-        forecast_input = build_model_data(cfg,
-                                       exp_data.forecast,
-                                       phase = "forecast")
-        ## concatenated
-        preds, sol = model.forecast(train_input=train_input, forecast_input=forecast_input)
-        preds_raw = np.asarray(
-            target_scaler.inverse_transform(
-                preds))
 
 
-    else:  # NODE
-        full_input = build_model_data(
-            cfg,
-            exp_data.full_window,
-            phase="analysis")
+    full_input = exp_data.full_window
 
 
-        sol = model.solve(model_input=full_input)
-        raw_pred = model.prediction(sol.ts, sol.ys)
+    sol = model.solve(model_input=full_input)
+    raw_pred = model.prediction(sol.ts, sol.ys)
 
-        # UQ branch: ProbabilisticReadout returns (mean, log_var)
-        if isinstance(raw_pred, tuple):
-            mean_pred, log_var = raw_pred
-            preds_raw = np.asarray(target_scaler.inverse_transform(np.asarray(mean_pred)))
-            preds_std_raw = np.sqrt(np.exp(np.asarray(log_var))) * float(
-                getattr(target_scaler, "max_val", 1.0)
-            )
-        else:
-            preds_raw = np.asarray(target_scaler.inverse_transform(np.asarray(raw_pred)))
-            preds_std_raw = None
+    # UQ branch: ProbabilisticReadout returns (mean, log_var)
+    if isinstance(raw_pred, tuple):
+        mean_pred, log_var = raw_pred
+        preds_raw = np.asarray(target_scaler.inverse_transform(np.asarray(mean_pred)))
+        preds_std_raw = np.sqrt(np.exp(np.asarray(log_var))) * float(
+            getattr(target_scaler, "max_val", 1.0)
+        )
+    else:
+        preds_raw = np.asarray(target_scaler.inverse_transform(np.asarray(raw_pred)))
+        preds_std_raw = None
 
 
 
@@ -122,11 +103,9 @@ def build_run_analysis(cfg: DictConfig,
     # Diagnostics of trained model  (skipped in lightweight mode)
     #------------------------------------------------------#
     diagnostics = {} if lightweight else build_diagnostics(
-            cfg=cfg,
             exp_data=exp_data,
             model=model,
-            sol=sol,
-            train_input=train_input if family == "ncde" else None,)
+            sol=sol,)
 
     #-----------------------------------------------------#
     # Peak detection on each window
@@ -252,11 +231,10 @@ def build_run_analysis(cfg: DictConfig,
     #----------------------------------------------------#
     # Stored locally (goes to plotting, local save)
     #----------------------------------------------------#
-    analysis = {**common, **diagnostics}
+    analysis = {**common, **diagnostics, "col": cfg.data.col}
     if not lightweight:
         analysis.update({
             "ts_forecast_raw": ts_fore_raw,
-            "col": exp_data.data_meta.col,
             "sol": sol,
         })
 
@@ -326,61 +304,12 @@ def peak_detection(y_raw: np.ndarray,
 
 
 def build_diagnostics(*,
-                cfg: DictConfig,
                 exp_data: ExpData,
                 model: Any,
                 sol: Any,
-                train_input: Any | None = None,
             ) -> dict[str, Any]:
-    """
-    Build model diagnostics.
-
-    NODE/UDE:
-        diagnostics over the full train+forecast solution.
-
-    NCDE-NODE:
-        split diagnostics:
-            train window    : NCDE diagnostics using control signal
-            forecast window : NODE diagnostics without control signal
-    """
-    family = str(cfg.architecture.family).lower()
-
-    if family == "ncde":
-        if train_input is None:
-            train_input = build_model_data(
-                cfg,
-                exp_data.training,
-                phase="train",
-            )
-
-        diags_train = _compute_diags(
-            model,
-            model_input=train_input,
-            zs=sol["train_sol"].ys,
-        )
-
-        diags_fore = _forecast_node_diagnostics(
-            model,
-            ts=sol["forecast_sol"].ts,
-            zs=sol["forecast_sol"].ys,
-        )
-
-        return {
-            **{
-                f"diagnostics_train/{k}": np.asarray(v)
-                for k, v in diags_train.items()
-            },
-            **{
-                f"diagnostics_forecast/{k}": np.asarray(v)
-                for k, v in diags_fore.items()
-            },
-        }
-
-    diag_input = build_model_data(
-        cfg,
-        exp_data.full_window,
-        phase="analysis",
-    )
+    """Diagnostics over the full train+forecast solution."""
+    diag_input = exp_data.full_window
 
     diags = _compute_diags(
         model,
