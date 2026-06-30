@@ -1,5 +1,5 @@
 """
-Utility functions for all training strategies
+Utility functions for training
 """
 # Responsibilities:
 # - calculates heavy diagnostics during training,

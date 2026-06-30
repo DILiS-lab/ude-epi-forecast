@@ -152,20 +152,18 @@ class GeneralizedLogistic(KineticParameter):
 
 
 
-
-
 class AsymmetricGaussian(KineticParameter):
     """
     Asymmetric Gaussian bump for time-varying kinetic parameters.
 
-    β(t) = A + (K − A) · exp(−½ · ((t_scaled − M) / σ(t))²)
+    β(t) = A + (K  A) · exp(1/2 · ((t_scaled  M) / sigma(t))**2)
 
-    where σ(t) = σ_L if t_scaled < M else σ_R, allowing independent
+    where sigma(t) = sigma_L if t_scaled < M else sigma_R, allowing independent
     rise and fall speeds.  All parameters are bounded:
         A ∈ [lower, K]          — endemic floor
         K ∈ [lower, upper]      — peak value
         M ∈ [0, 1]              — peak time (normalised)
-        σ_L, σ_R ∈ [min_sigma, max_sigma]  — rise / fall width
+        sigma_L, sigma_R ∈ [min_sigma, max_sigma]  — rise / fall width
 
     #-------------------#
     In config use as:
@@ -242,7 +240,7 @@ class DoubleLogistic(KineticParameter):
     """
     Double logistic for time-varying kinetic parameters.
 
-    β(t) = A + (K − A) · σ(B_L·(t_scaled − M_L)) · (1 − σ(B_R·(t_scaled − M_R)))
+    β(t) = A + (K - A) ·sigma(B_L·(t_scaled-  M_L)) · (1 - sigma(B_R·(t_scaled -  M_R)))
 
     Independent rise (left sigmoid) and fall (right sigmoid), giving a
     flexible unimodal bump that can have flat tops, sharp onsets, and
@@ -329,7 +327,6 @@ class MLPKinetic(KineticParameter):
     """
     Time-dependent kinetic parameter via a small MLP: t -> scalar,
     bounded to (lower, upper) via a sigmoid output transform.
-
 
     #-------------------#
     In config use this as:

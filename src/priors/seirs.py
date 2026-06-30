@@ -5,9 +5,6 @@ Defines:
     - state space: (S, E, I, R)
     - flows: incidence, recovery
     - RHS construction via flows
-
-Used by:
-    - UDE / NODE models
 """
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace
@@ -20,20 +17,19 @@ from jaxtyping import Float, Array
 from src.priors.base_mechanical_prior import CompartmentModelBase
 
 # types
-FlowScalar = Float[Array, ""]
 FlowTuple = tuple[Float[Array, ""], ...]
 
 
 class PriorSeirs(CompartmentModelBase):
     """
-    General SEIRS prior 
+    General SEIRS prior
     """
     # SEIRS kinetic parameters
     beta_raw:  Float[Array, ""]
     gamma_raw: Float[Array, ""]
     sigma_raw: Float[Array, ""]
     omega_raw: Float[Array, ""]
-    
+
     def __init__(self,
                  N: float,
                  t_scale:float,
@@ -52,7 +48,7 @@ class PriorSeirs(CompartmentModelBase):
     @property
     def kinetic_parameters(self)-> dict[str, Float[Array, ""]]:
         """
-        Kinetic para dict to allow generic UDE constructors 
+        Kinetic para dict to allow generic UDE constructors
         """
         return {
         "beta": self.beta,
@@ -60,7 +56,7 @@ class PriorSeirs(CompartmentModelBase):
         "sigma": self.sigma,
         "omega" : self.omega,
     }
-    
+
 
     @property
     def beta(self) -> Float[Array, ""]:
@@ -70,58 +66,58 @@ class PriorSeirs(CompartmentModelBase):
         beta = jax.nn.softplus(self.beta_raw)
         #beta = jax.nn.sigmoid(self.beta_raw)
         return beta
-    
+
     @property
     def gamma(self) -> Float[Array, ""]:
         """
-        Ensures trainable gamma stays positive 
+        Ensures trainable gamma stays positive
         """
         gamma = jax.nn.softplus(self.gamma_raw)
         #gamma = jax.nn.sigmoid(self.gamma_raw)
         return gamma
-    
+
     @property
     def sigma(self) -> Float[Array, ""]:
         """
-        Ensures trainable sigma stays positive 
+        Ensures trainable sigma stays positive
         """
         sigma = jax.nn.softplus(self.sigma_raw)
         #sigma = jax.nn.sigmoid(self.sigma_raw)
         return sigma
-    
+
     @property
     def omega(self) -> Float[Array, ""]:
         """
-        Ensures trainable omega stays positive 
+        Ensures trainable omega stays positive
         """
         omega = jax.nn.softplus(self.omega_raw)
         #sigma = jax.nn.sigmoid(self.sigma_raw)
         return omega
-    
 
-    
-    def base_flows(self,  
+
+
+    def base_flows(self,
                 _t: Float[Array, ""],
                 z: Float[Array, "4"],
                 _args:Optional[Any] = None,
-                )->FlowTuple:  
+                )->FlowTuple:
         """
         outputs untrained SEIRS prior  compartment flows
         """
         S, E, I, R = z
-        incidence    = (self.beta/self.N)  * S * I 
+        incidence    = (self.beta/self.N)  * S * I
         progression  =  self.sigma     * E
         waning_immun =  self.omega     * R
         recovery     =  self.gamma     * I
-        return incidence, progression, waning_immun, recovery 
+        return incidence, progression, waning_immun, recovery
 
 
 
-    def rhs( self, 
+    def rhs( self,
                 _t: Float[Array, ""],
                 _z: Float[Array, "4"],
                 _args: Optional[Any],
-                incidence: Float[Array, ""],  
+                incidence: Float[Array, ""],
                 progression: Float[Array, ""],
                 waning_immun: Float[Array, ""],
                 recovery: Float[Array, ""],
@@ -134,19 +130,19 @@ class PriorSeirs(CompartmentModelBase):
         dI =   progression - recovery
         dR =   recovery    - waning_immun
         return jnp.stack([dS, dE, dI, dR])
-    
-    
+
+
     @property
     def state_names(self,)-> tuple[str, ...]:
         """
-        useful for plotting and logging 
+        useful for plotting and logging
         """
         return ("S","E","I","R" )
-    
-    
+
+
     @property
     def state_dim(self)->int:
         """
-        useful for automation of nn construction 
+        useful for automation of nn construction
         """
         return len(self.state_names)

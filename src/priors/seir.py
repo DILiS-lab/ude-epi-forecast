@@ -1,5 +1,5 @@
 """
-SEIR mechanical prior
+SEIR prior
 
 Defines:
     - state space: (S, E, I, R)
@@ -7,7 +7,6 @@ Defines:
     - RHS(derivs) construction via flows
     - state names : S,E,I,R
     - dim(latent) = 4
-
 """
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace

@@ -36,7 +36,6 @@ FlowTuple = tuple[Float[Array, ""], ...]
 class PriorSepiar(CompartmentModelBase):
     """
     General SEPIAR prior.
-
     """
     beta_I_model: eqx.Module
     beta_A_model: eqx.Module
@@ -136,16 +135,12 @@ class PriorSepiar(CompartmentModelBase):
 
 
 
-
-
-
-
     def base_flows(self,
                    t: Float[Array, ""],
                    z: Float[Array, "6"],
                    _args: Optional[Any] = None,
                    ) -> FlowTuple:
-        S, E, P, I ,A , R = z
+        S, E, P, I ,A , _ = z
 
         beta_P_t = self.beta_P_model(t)
         beta_I_t = self.beta_I_model(t)

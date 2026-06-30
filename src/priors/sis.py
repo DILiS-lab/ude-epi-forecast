@@ -25,7 +25,6 @@ from src.priors.base_mechanical_prior import CompartmentModelBase
 
 FlowTuple = tuple[Float[Array, ""], ...]
 
-
 class PriorSis(CompartmentModelBase):
     """
     General SIS prior.

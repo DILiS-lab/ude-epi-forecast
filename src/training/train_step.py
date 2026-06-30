@@ -14,7 +14,6 @@ import jax.numpy as jnp
 from src.data.data_structures import SeriesData
 from src.training.loss_functions import LossFn
 
-# This function is JITTED
 @eqx.filter_jit
 def train_step(model: eqx.Module,
                opt_state: optax.OptState,

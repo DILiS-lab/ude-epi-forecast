@@ -3,10 +3,10 @@ Collection of scaling objects for preprocessing data
 """
 from __future__ import annotations
 from typing import Self
+from abc import abstractmethod
 import numpy as np
 import jax.numpy as jnp
 import equinox as eqx
-from abc import abstractmethod
 
 class DataScaler(eqx.Module):
     """

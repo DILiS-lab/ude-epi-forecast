@@ -5,9 +5,6 @@ Defines:
     - state space: (S, I, R)
     - flows: incidence, recovery
     - RHS construction via flows
-
-Used by:
-    - UDE / NODE models
 """
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace

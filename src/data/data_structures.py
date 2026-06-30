@@ -60,11 +60,11 @@ def slice_window(window: SeriesData,
 #------------------------------------
 # input: RawTimeSeries
 # decide mode : forecast    v     holdout (%)
-# #           :  {---[ooo...ooo] xxxxx -----}   v   {  [oooooo] / xxxx }
-# construct training window  [oooo]
-# construct forecast window   xxxxx
+# #           :  {---[ttt...ttt] ffff -----}   v   {  [] / xxxx }
+# construct training window  [tttt]
+# construct forecast window   ffff
 # Return ExpData ;
-# (scaled training data, forecasting data, scaler, mask, y_scale, t_scale)
+
 
 
 

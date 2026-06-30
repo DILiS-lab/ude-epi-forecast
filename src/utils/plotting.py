@@ -390,26 +390,6 @@ def plot_test_fit(ax_fit,
 
 
 
-def plot_residual_hist(ax,
-                       analysis: dict[str, Any],
-                       )-> None:
-    """
-    Histogram of residuals: pred - obs
-    """
-    pred = analysis["preds_raw"]
-    observed = analysis["y_raw"]
-    residual = pred - observed
-
-    ax.hist(residual, bins=30)
-    ax.set_title("Residual distribution")
-    ax.set_xlabel("Error (pred - obs)")
-    ax.set_ylabel("Count")
-    ax.grid(True)
-
-
-
-
-
 def plot_training_loss(ax,
                        cfg: DictConfig,
                        history: dict[str, Any],

@@ -116,26 +116,6 @@ def poisson_nll_loss(model: Any,
     return nll
 
 
-def huber_loss(model: Any,
-               model_input: SeriesData,
-               args: Optional[Any] = None,
-               ) -> Float[Array, ""]:
-    """
-    Huber loss: quadratic for |r| <= delta, linear beyond.
-    https://en.wikipedia.org/wiki/Huber_loss
-    More robust to outliers than MSE
-    """
-    delta = 1.0
-    obs   = model_input.y
-    preds = model(model_input=model_input, args=args)
-    residuals = preds - obs
-    abs_res   = jnp.abs(residuals)
-    quadratic = 0.5 * residuals ** 2.0
-    linear = delta * (abs_res - 0.5 * delta)
-    huber  = jnp.where(abs_res <= delta, quadratic, linear)
-    loss = jnp.mean(huber)
-    return loss
-
 
 def log_mse_loss(model: Any,
                  model_input: SeriesData,
@@ -163,7 +143,7 @@ def compartment_simplex_reg(
     (e.g.NN corrections to the derivs
     """
     N = model.N
-    sol = model.solve(model_input=model_input, args=args)                            # (T, D)
+    sol = model.solve(model_input=model_input, args=args)  # (T, D)
     residuals = jnp.sum(sol.ys, axis=-1) / N - 1.0     # (T,)
     return jnp.mean(residuals ** 2.0)
 
@@ -176,7 +156,6 @@ LOSS_REGISTRY: dict[str, LossFn] = {
     "nll":                  nll_loss,
     "mape":                 mape_loss,
     "poisson_nll":          poisson_nll_loss,
-    "huber":                huber_loss,
     "log_mse":              log_mse_loss,
     "compartment_simplex":  compartment_simplex_reg,
 }

@@ -1,6 +1,5 @@
 """
-This module contains functions for logging results as well as simulation parameters
-on Weights and Biases and MLflow.
+Functions for logging result on Weights and Biases and MLflow.
 """
 from pathlib import Path
 from typing import Dict,Any
@@ -131,7 +130,6 @@ def init_wandb(cfg: DictConfig) -> LogCallback:
 
 
 
-
 def log_run_wandb(*,
                 cfg: DictConfig,
                 wandb_store: Mapping[str, Any],
@@ -186,18 +184,6 @@ def log_run_wandb(*,
                 ys=[observed_raw, preds_raw],
                 keys=["observed", "predicted"],
             )})
-
-
-        ### not useful!
-        # prediction_table = wandb.Table(
-        #     data=[
-        #         [float(t), float(o), float(p)]
-        #         for t, o, p in zip(ts_raw, observed_raw, preds_raw)
-        #     ],
-        #     columns=["t", "observed", "predicted"],)
-        # wandb.log({"forecast_table": prediction_table})
-
-
 
         # matplotlib master panel uploaded as image artifact
         if master_path.exists():

@@ -51,8 +51,7 @@ def train_orchestrator(
     model, history = training_runner(
         model=model,
         model_input=model_input,
-        cfg=cfg,  # training printing
-        # train_cfg=cfg.training,
+        cfg=cfg,
         opt_state=opt_state,
         optimizer=optimizer,
         loss_fn=loss_fn,

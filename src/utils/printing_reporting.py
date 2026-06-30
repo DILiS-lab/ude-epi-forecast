@@ -32,14 +32,14 @@ def get_kinetic_parameters(model: BaseODE) -> dict[str, Any]:
     return {}
 
 
-MSE_LOSSES = {"mse", "rmse", "rel_rmse", "huber", "log_mse", "mae"}
+LOSSES = {"mse", "rmse", "rel_rmse", "huber", "log_mse", "mae"}
 
 def print_header(model: Any, loss_name: str = "loss") -> None:
     """
     prints header for node simulations in terminal
     """
     loss_col = loss_name.upper()
-    show_rmse = loss_name.lower() in MSE_LOSSES
+    show_rmse = loss_name.lower() in LOSSES
 
     columns = ["Epoch", loss_col]
     widths   = [6, 13]
@@ -77,7 +77,7 @@ def print_update(model: Any,
         f"{epoch:6d}",
         f"{loss:13.3e}",
     ]
-    if loss_name.lower() in MSE_LOSSES:
+    if loss_name.lower() in LOSSES:
         rmse = float(metrics.get("train/rmse", float("nan")))
         values.append(f"{'—':>13}" if math.isnan(rmse) else f"{rmse:13.3e}")
     values.append(f"{elapsed:10.2f}")
@@ -92,29 +92,15 @@ def print_update(model: Any,
     print(" | ".join(values))
 
 
-def get_initial_cond(model: Any,
-                     )-> tuple[str, np.ndarray] | tuple[None, None]:
-    """
-    """
-    if hasattr(model,"y0"):
-        return "y0" , np.asarray(model.y0)
-    if hasattr(model,"x0"):
-        return "x0", np.asarray(model.x0)
-    if hasattr(model,"z0"):
+def get_initial_cond(model: Any) -> tuple[str, np.ndarray] | tuple[None, None]:
+    if hasattr(model, "z0"):
         return "z0", np.asarray(model.z0)
     return None, None
 
 
-
-def get_initial_latent_state(model: Any)-> np.ndarray | None:
-    """
-    """
-    if hasattr(model,"y0"):
-        return np.asarray(model.y0)
-    if hasattr(model,"z0"):
+def get_initial_latent_state(model: Any) -> np.ndarray | None:
+    if hasattr(model, "z0"):
         return np.asarray(model.z0)
-    if hasattr(model,"x0") and hasattr(model,"encoder"):
-        return np.asarray(model.encoder(model.x0))
     return None
 
 
@@ -370,7 +356,6 @@ def print_final_diags(model: Any,
     Print final results
     """
     init_name, init_obj = get_initial_cond(model)
-    z0 = np.asarray(get_initial_latent_state(model))
 
     print()
     print("Final trained model parameters")
@@ -379,9 +364,6 @@ def print_final_diags(model: Any,
         print(f"Final {init_name}: {np.array2string(init_obj, precision=3)}")
         print()
 
-    if hasattr(model, "encoder") and hasattr(model, "x0"):
-        if z0 is not None:
-            print(f"Final z0: {np.array2string(z0, precision=3)}")
     if hasattr(model, "prior"):
         params = get_kinetic_parameters(model)
         t_scale = float(getattr(model.prior, "t_scale", None) or
