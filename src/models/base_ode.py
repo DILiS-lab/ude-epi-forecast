@@ -21,7 +21,7 @@ import equinox as eqx
 from src.data.data_structures import SeriesData
 from src.data.data_scalings import DataScaler
 from src.models.model_utils.z0_constraints import z0_constraints_factory
-from src.models.model_utils.model_transform import ModelTransform, IdentityTransform
+from src.models.model_utils.model_transform import ModelTransform
 
 PredictorFn = Callable[..., Float[Array, "T"]]
 

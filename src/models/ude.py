@@ -193,7 +193,7 @@ class UDE(BaseODE):
                     obj,
                     nn: tuple,
                     active_alpha: tuple[float, ...],
-                    alpha_idx: tuple[int, ...],
+                    active_idx: tuple[int, ...],
                     ):
         """
         Apply NN interaction to obj at the active indices on compartment models
@@ -213,7 +213,7 @@ class UDE(BaseODE):
         if self.interaction_level == "deriv":
             output = obj
 
-            for idx, nn_i, alpha_i in zip(alpha_idx, nn, active_alpha):
+            for idx, nn_i, alpha_i in zip(active_idx, nn, active_alpha):
                 scaled = alpha_i * jnp.squeeze(nn_i)
 
                 if self.interaction_type == "perturbative":
@@ -228,6 +228,7 @@ class UDE(BaseODE):
                     output = output.at[idx].add(scaled)
 
                 elif self.interaction_type == "replacement":
+                    # due to jax immutability
                     output = output.at[idx].set(jnp.squeeze(nn_i))
                 else:
                     raise ValueError(f"Unknown interaction type: {self.interaction_type!r}")
@@ -237,7 +238,7 @@ class UDE(BaseODE):
         elif self.interaction_level == "flow": # or process
             output = list(obj)
 
-            for idx, nn_i, alpha_i in zip(alpha_idx, nn, active_alpha):
+            for idx, nn_i, alpha_i in zip(active_idx, nn, active_alpha):
                 scaled = alpha_i * jnp.squeeze(nn_i)
 
                 if self.interaction_type == "perturbative":
@@ -259,7 +260,7 @@ class UDE(BaseODE):
         elif self.interaction_level == "parameter":
             output = list(obj)
 
-            for idx, nn_i, alpha_i in zip(alpha_idx, nn, active_alpha):
+            for idx, nn_i, alpha_i in zip(active_idx, nn, active_alpha):
                 scaled = alpha_i * jnp.squeeze(nn_i)
 
                 if self.interaction_type == "perturbative":
@@ -286,6 +287,35 @@ class UDE(BaseODE):
 
         return output
 
+
+
+
+    def nn_ode_coupling(self, obj,  nn: tuple):
+        """
+        any level of the ode can be corrected the same so
+        we make a generic method for it
+        """
+        output = jnp.asarray(obj)
+
+        for idx, nn_i, alpha_i in zip(self.active_idx, nn, self.active_alpha):
+            scaled = alpha_i * jnp.squeeze(nn_i)
+
+            if self.interaction_type == "perturbative":
+                # f[i]  * (1 + alpha_i * nn_i)
+                output = output.at[idx].mul(1.0 + scaled)
+
+            elif self.interaction_type == "gating":
+                output = output.at[idx].mul(jnp.squeeze(nn_i))
+
+            elif self.interaction_type == "additive":
+                # f[i]  * (1 + alpha_i * nn_i)
+                output = output.at[idx].add(scaled)
+
+            elif self.interaction_type == "replacement":
+                output = output.at[idx].set(jnp.squeeze(nn_i))
+            else:
+                raise ValueError(f"Unknown interaction type: {self.interaction_type!r}")
+        return output
 
     def evaluate_correction(
         self,
@@ -363,13 +393,12 @@ class UDE(BaseODE):
                      args: Optional[Any] = None,
                      ) -> Float[Array, "D"]:
         """
-        This returns the assembled and modified rhs (vector field) of the UDE
+        This returns the assembled vector field of the UDE
 
         Returns in physical time, not scaled time
         In BaseUDE the output from this method is multiplied by t_scale.
 
-        Uses one NN per object,
-        len(nn_raw) = len(active_idx)
+        Uses one NN per object : len(nn_raw) = len(active_idx)
         """
         if self.interaction_level in ("flow", "parameter"):
             mod = self.modulated_flows(t, z, args)
