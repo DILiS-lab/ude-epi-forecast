@@ -14,7 +14,6 @@ Priors must be in the form
 from typing import Optional, Any
 from abc import abstractmethod
 import jax
-import jax.numpy as jnp
 from jaxtyping import Float, Array
 import equinox as eqx
 import hydra
@@ -74,10 +73,11 @@ class CompartmentModelBase(eqx.Module):
 
 
     @abstractmethod
-    def base_flows(self,
-                   t: Float[Array, ""],
-                   z: Float[Array, "D"],
-                   args: Optional[Any]=None,
+    def base_flows( self,
+                    t: Float[Array, ""],
+                    z: Float[Array, "D"],
+                    args: Optional[Any]=None,
+                    kinetic :Optional[tuple] = None,
                    ) -> FlowTuple:
         """
         Each mechnical prior must have flows defined between compartments
@@ -92,17 +92,10 @@ class CompartmentModelBase(eqx.Module):
             *flows: FlowTuple,
             ) -> Float[Array, "D"]:# pylint: disable=arguments-differ
         """
-        Each prior should use the flows method
         NOTE: the unpacking of *flows is done explicitly in the subclasses
         """
         raise NotImplementedError("Subclass must implement rhs()")
 
-    @property
-    def state_names(self) -> tuple[str, ...]:
-        """
-        generic fall back for names
-        """
-        return tuple(f"z{i}" for i in range(self.state_dim))
 
     @property
     def state_dim(self) -> int:
@@ -117,10 +110,11 @@ class CompartmentModelBase(eqx.Module):
                t: Float[Array, ""],
                z: Float[Array, "D"],
                args: Optional[Any]=None,
+               kinetic :Optional[tuple] = None,
                )->Float[Array, "D"]:
         """
         Integration-facing method. Assembles flows then constructs dz/dt.
         """
-        flows = self.base_flows(t, z, args)
+        flows = self.base_flows(t, z, args, kinetic)
         dz = self.rhs(t, z, args, *flows)
         return dz

@@ -87,23 +87,25 @@ class PriorSeiar(CompartmentModelBase):
                    t: Float[Array, ""],
                    z: Float[Array, "5"],
                    _args: Optional[Any] = None,
+                   kinetic: Optional[tuple] = None,
                    ) -> tuple[Float[Array, ""], ...]:
+        if kinetic is None:
+            kinetic = (self.beta_I_model(t), self.beta_A_model(t),
+                       self.gamma_I_model(t), self.gamma_A_model(t),
+                       self.prob_sym_model(t), self.sigma_model(t))
+        beta_I_t, beta_A_t, gamma_I_t, gamma_A_t, prob_sym, sigma_t = kinetic
         S, E, I, A, _ = z
-
-        beta_I_t = self.beta_I_model(t)
-        beta_A_t = self.beta_A_model(t)
-        prob_sym = self.prob_sym_model(t)
 
         incidence_I   = (beta_I_t / self.N) * S * I
         incidence_A   = (beta_A_t / self.N) * S * A
         incidence_tot =  incidence_I + incidence_A
 
-        incubation    =  self.sigma_model(t) * E
+        incubation    =  sigma_t * E
         incubat_p     =  prob_sym       * incubation
         incubat_notp  = (1.0 - prob_sym) * incubation
 
-        recovery_I    =  self.gamma_I_model(t) * I
-        recovery_A    =  self.gamma_A_model(t) * A
+        recovery_I    =  gamma_I_t * I
+        recovery_A    =  gamma_A_t * A
 
         return incidence_tot, incubat_p, incubat_notp, recovery_I, recovery_A
 

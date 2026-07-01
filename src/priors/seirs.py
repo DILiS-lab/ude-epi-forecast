@@ -76,15 +76,20 @@ class PriorSeirs(CompartmentModelBase):
                 t: Float[Array, ""],
                 z: Float[Array, "4"],
                 _args:Optional[Any] = None,
+                kinetic: Optional[tuple] = None,
                 )->tuple[Float[Array, ""], ...]:
         """
         outputs untrained SEIRS prior  compartment flows
         """
+        if kinetic is None:
+            kinetic = (self.beta_model(t), self.gamma_model(t),
+                       self.sigma_model(t), self.omega_model(t))
+        beta_t, gamma_t, sigma_t, omega_t = kinetic
         S, E, I, R = z
-        incidence    = (self.beta_model(t)/self.N)  * S * I
-        progression  =  self.sigma_model(t)     * E
-        waning_immun =  self.omega_model(t)     * R
-        recovery     =  self.gamma_model(t)     * I
+        incidence    = (beta_t/self.N)  * S * I
+        progression  =  sigma_t     * E
+        waning_immun =  omega_t     * R
+        recovery     =  gamma_t     * I
         return incidence, progression, waning_immun, recovery
 
 

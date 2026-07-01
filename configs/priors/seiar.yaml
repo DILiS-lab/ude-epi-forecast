@@ -1,7 +1,8 @@
 latent_dim: 5          # S E I A R
 flow_dim: 5            # incidence_tot, incubat_p, incubat_notp, recovery_I, recovery_A
-alpha_derivs: [1, 0, 0, 0, 0]   # correct dS (incidence-driven)
-alpha_flow:   [1, 0, 0, 0, 0]   # correct incidence_tot flow
+alpha_derivs:    [1, 0, 0, 0, 0]   # correct dS (incidence-driven)
+alpha_flow:      [1, 0, 0, 0, 0]   # correct incidence_tot flow
+alpha_parameter: [1, 0, 0, 0, 0, 0]   # correct beta_I (kinetic_parameter_names = beta_I, beta_A, gamma_I, gamma_A, prob_sym, sigma)
 alpha_zero:   [0, 0, 0, 0, 0]
 init_strategy:
   _target_: src.models.model_utils.initial_conditions.seiar_syn_data

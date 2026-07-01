@@ -63,9 +63,7 @@ _ __call__
 """
 # pylint: disable=trailing-whitespace
 # pylint: disable=invalid-name
-# pylint: disable=unused-argument
 from typing import Any, Optional
-from collections.abc import Mapping, Callable
 from omegaconf import DictConfig
 import hydra
 import jax
@@ -79,18 +77,11 @@ from src.models.base_ode import BaseODE
 from src.priors.base_compartment_model import CompartmentModelBase
 from src.models.model_utils.nn_utils import make_nn_input, scale_final_layer_weights
 
-NNFn = Callable[[Float[Array, "..."]], Float[Array, "..."]]
-
 
 class UDE(BaseODE):
     """
     UDE with config-driven interaction level and type.
-    Inherits prior, nn_raw, active_idx, active_alpha from BaseUDE.
-
-
-    This subclass introduces a UDE w
-    e.g.  additive correction to the first latent state.
-    e.g. alpha = [1.0, 0.0 ,...,] would construct: F^{(0)} = z[0] + NN
+    Inherits prior, nn_raw, active_idx, active_alpha from BaseODE.
     """
     prior: CompartmentModelBase
     nn_raw: tuple[eqx.Module, ...]
@@ -103,10 +94,6 @@ class UDE(BaseODE):
 
     # what does the NN see
     nn_input_mode: str = eqx.field(static=True) # time v full_states
-
-    # TODO : finish
-    # state_idx:Optional[tuple[int, ...]] = eqx.field(static=True,
-                                                    # default=None)
 
     # where does the NN correct
     active_idx:   tuple[int, ...]   = eqx.field(static=True)
@@ -185,28 +172,6 @@ class UDE(BaseODE):
 
 
 
-
-
-
-    @property
-    def kinetic_parameters(self) -> Mapping[str, Float[Array, ""]]:
-        """
-        pull kinetic parameters dict from prior
-        mapping since we just read from it
-        """
-        kinetic_dict = self.prior.kinetic_parameters
-        return kinetic_dict
-
-
-
-
-
-
-
-
-
-
-
     def _init_active_correct(
                         self,
                         alpha: tuple,
@@ -224,7 +189,6 @@ class UDE(BaseODE):
 
 
 
-
     def interaction(self,
                     obj,
                     nn: tuple,
@@ -234,70 +198,91 @@ class UDE(BaseODE):
         """
         Apply NN interaction to obj at the active indices on compartment models
 
-        interaction_level:
-          "flow"/"flows"   — obj is a list of scalar flows; assembled via prior.derivs
-          "state"/"derivs" — obj is a jnp.ndarray of shape (D,)
+        interaction_level: (  where )
+          "flow"       — obj is a list of scalar flows; assembled via prior.rhs
+          "deriv"      — obj is a jnp.ndarray of shape (D,)
+          "parameter"  — obj is a list of kinetic parameter values at time t;
+                         assembled via prior.base_flows(kinetic=...)
 
-        interaction_type:
+        interaction_type: (  how )
           "perturbative"   — obj[i]  * (1 + alpha_i * nn_i)
           "gating"         — obj[i]  * nn_i
           "additive"       — obj[i]  + alpha_i * nn_i
           "replacement"    — obj[i]  = nn_i
         """
-        int_type  = self.interaction_type   # how
-        int_level = self.interaction_level  # where
-
-
-        if int_level == "deriv":
+        if self.interaction_level == "deriv":
             output = obj
 
             for idx, nn_i, alpha_i in zip(alpha_idx, nn, active_alpha):
                 scaled = alpha_i * jnp.squeeze(nn_i)
 
-                if int_type == "perturbative":
+                if self.interaction_type == "perturbative":
                     # F[i]  * (1 + alpha_i * nn_i)
                     output = output.at[idx].mul(1.0 + scaled)
 
-                elif int_type == "gating":
+                elif self.interaction_type == "gating":
+                    # F[i] * nn_i
                     output = output.at[idx].mul(jnp.squeeze(nn_i))
 
-                elif int_type == "additive":
+                elif self.interaction_type == "additive":
                     output = output.at[idx].add(scaled)
 
-                elif int_type == "replacement":
+                elif self.interaction_type == "replacement":
                     output = output.at[idx].set(jnp.squeeze(nn_i))
                 else:
-                    raise ValueError(f"Unknown interaction type: {int_type!r}")
+                    raise ValueError(f"Unknown interaction type: {self.interaction_type!r}")
 
 
 
-        elif int_level == "flow": # or process
+        elif self.interaction_level == "flow": # or process
             output = list(obj)
 
             for idx, nn_i, alpha_i in zip(alpha_idx, nn, active_alpha):
                 scaled = alpha_i * jnp.squeeze(nn_i)
 
-                if int_type == "perturbative":
+                if self.interaction_type == "perturbative":
                     # f[i]  * (1 + alpha_i * nn_i)
                     output[idx] = obj[idx] * (1.0 + scaled)
 
-                elif int_type == "gating":
+                elif self.interaction_type == "gating":
                     output[idx] = obj[idx] * jnp.squeeze(nn_i)
 
-                elif int_type == "additive":
+                elif self.interaction_type == "additive":
                     # f[i]  * (1 + alpha_i * nn_i)
                     output[idx] = obj[idx] + scaled
 
-                elif int_type == "replacement":
+                elif self.interaction_type == "replacement":
                     output[idx] = jnp.squeeze(nn_i)
                 else:
-                    raise ValueError(f"Unknown interaction type: {int_type!r}")
+                    raise ValueError(f"Unknown interaction type: {self.interaction_type!r}")
 
-        elif int_level == "parameter":
-                raise ValueError("not implemented")
+        elif self.interaction_level == "parameter":
+            output = list(obj)
+
+            for idx, nn_i, alpha_i in zip(alpha_idx, nn, active_alpha):
+                scaled = alpha_i * jnp.squeeze(nn_i)
+
+                if self.interaction_type == "perturbative":
+                    # f[i]  * (1 + alpha_i * nn_i)
+                    output[idx] = obj[idx] * (1.0 + scaled)
+
+                elif self.interaction_type == "gating":
+                    output[idx] = obj[idx] * jnp.squeeze(nn_i)
+
+                elif self.interaction_type == "additive":
+                    # f[i]  * (1 + alpha_i * nn_i)
+                    output[idx] = obj[idx] + scaled
+
+                elif self.interaction_type == "replacement":
+                    output[idx] = jnp.squeeze(nn_i)
+                else:
+                    raise ValueError(f"Unknown interaction type: {self.interaction_type!r}")
+
+
         else:
             raise ValueError(
-                f"Unknown interaction level: {int_level!r}. Expected 'flow' / 'deriv'.")
+                f"Unknown interaction level: {self.interaction_level!r}. "
+                f"Expected 'flow' / 'deriv' / 'parameter'.")
 
         return output
 
@@ -308,11 +293,10 @@ class UDE(BaseODE):
         zs: Float[Array, "T D"],
     ) -> Float[Array, "T n_active"]:
         """
-        Evaluate m_theta(t) at each solved timestep. Columns match active_idx order.
+        Evaluate m_theta(t) at each solved timestep. Cols match active_idx order.
         """
         def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
-            x = make_nn_input(t, z, self.autonomous, self.nn_input_mode)
-            return jnp.stack([jnp.squeeze(nn(x)) for nn in self.nn_raw])
+            return jnp.stack(self._nn_outputs(t, z))
         return jax.vmap(_at)(ts, zs)
 
 
@@ -338,6 +322,15 @@ class UDE(BaseODE):
         return self.transform.pushforward(z_phys, dzdt)
 
 
+    def _nn_outputs(self,
+                     t: Float[Array, ""],
+                     z: Float[Array, "D"],
+                     ) -> tuple:
+        """
+        evaluation used by every interaction level.
+        """
+        x = make_nn_input(t, z, self.autonomous, self.nn_input_mode)
+        return tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
 
 
     def modulated_flows(self,
@@ -346,19 +339,22 @@ class UDE(BaseODE):
                         args: Optional[Any] = None,
                         ):
         """
-        NN-modulated flows for flow-level UDEs; falls back to prior.base_flows
-        for deriv-level UDEs. Used by prediction maps to reflect full UDE output.
+        NN-modulated flows for flow/parameter-level UDEs; falls back to
+        prior.base_flows for deriv-level UDEs. Used by prediction maps
         """
-        if self.interaction_level != "flow":
-            return self.prior.base_flows(t, z, args)
-        x = make_nn_input(t, z, self.autonomous, self.nn_input_mode)
-        nn_outs = tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
-        flows = list(self.prior.base_flows(t, z, args))
-        return self.interaction(flows, nn_outs, self.active_alpha, self.active_idx)
+        if self.interaction_level == "flow":
+            nn_outs = self._nn_outputs(t, z)
+            flows = list(self.prior.base_flows(t, z, args))
+            return self.interaction(flows, nn_outs, self.active_alpha, self.active_idx)
 
+        elif self.interaction_level == "parameter":
+            nn_outs = self._nn_outputs(t, z)
+            names = self.prior.kinetic_parameter_names
+            base_values = [getattr(self.prior, f"{n}_model")(t) for n in names]
+            corrected = self.interaction(base_values, nn_outs, self.active_alpha, self.active_idx)
+            return self.prior.base_flows(t, z, args, kinetic=tuple(corrected))
 
-
-
+        return self.prior.base_flows(t, z, args)   # deriv level: genuinely unmodified
 
 
     def physical_rhs(self,
@@ -375,12 +371,11 @@ class UDE(BaseODE):
         Uses one NN per object,
         len(nn_raw) = len(active_idx)
         """
-        if self.interaction_level == "flow":
+        if self.interaction_level in ("flow", "parameter"):
             mod = self.modulated_flows(t, z, args)
             return self.prior.rhs(t, z, args, *mod)
 
-        else:   # deriv level — NN corrects assembled dz/dt components
-            x = make_nn_input(t, z, self.autonomous, self.nn_input_mode)
-            nn_outs = tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
+        elif self.interaction_level == "deriv":  # deriv level — NN corrects assembled dz/dt components
+            nn_outs = self._nn_outputs(t, z)
             dzdt = self.prior.derivs(t, z, args)
             return self.interaction(dzdt, nn_outs, self.active_alpha, self.active_idx)

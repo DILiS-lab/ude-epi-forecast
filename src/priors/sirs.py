@@ -71,14 +71,18 @@ class PriorSirs(CompartmentModelBase):
                     t : Float[Array, ""],
                     z : Float[Array, "3"],
                     _args:Optional[Any]= None,
+                    kinetic: Optional[tuple] = None,
                     ) -> tuple[Float[Array, ""], ...]:
         """
         outputs untrained Sirs compartment flows
         """
+        if kinetic is None:
+            kinetic = (self.beta_model(t), self.gamma_model(t), self.omega_model(t))
+        beta_t, gamma_t, omega_t = kinetic
         S, I, R = z
-        incidence       = (self.beta_model(t)/self.N)  * S * I
-        recovery        =  self.gamma_model(t)     * I
-        waning_immunity =  self.omega_model(t)     * R
+        incidence       = (beta_t/self.N)  * S * I
+        recovery        =  gamma_t     * I
+        waning_immunity =  omega_t     * R
         return incidence, waning_immunity, recovery
 
 

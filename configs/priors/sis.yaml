@@ -1,7 +1,8 @@
 latent_dim: 2          # S I
 flow_dim: 2            # incidence, recovery
-alpha_derivs: [1, 0]
-alpha_flow:   [1, 0]   # correct incidence flow only; leave recovery unmodified
+alpha_derivs:    [1, 0]
+alpha_flow:      [1, 0]   # correct incidence flow only; leave recovery unmodified
+alpha_parameter: [1, 0]   # correct beta (kinetic_parameter_names = beta, gamma)
 alpha_zero:   [0, 0]
 pred_start: 1
 pred_end: 2            # sum(dI) = incidence - recovery ≠ gross incidence

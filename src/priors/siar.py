@@ -85,20 +85,24 @@ class PriorSiar(CompartmentModelBase):
                 t : Float[Array, ""],
                 z : Float[Array, "4"],
                 _args: Optional[Any]= None,
+                kinetic: Optional[tuple] = None,
                 )-> tuple[Float[Array, ""], ...]:
         """
         outputs SIAR prior compartment flows
         """
+        if kinetic is None:
+            kinetic = (self.beta_I_model(t), self.beta_A_model(t),
+                       self.gamma_I_model(t), self.gamma_A_model(t), self.prob_sym_model(t))
+        beta_I_t, beta_A_t, gamma_I_t, gamma_A_t, prob_sym = kinetic
         S,  I, A, _ = z
-        prob_sym       = self.prob_sym_model(t)
-        incidence_I    = (self.beta_I_model(t)/self.N)  * S * I
-        incidence_A    = (self.beta_A_model(t)/self.N)  * S * A
+        incidence_I    = (beta_I_t/self.N)  * S * I
+        incidence_A    = (beta_A_t/self.N)  * S * A
         incidence_tot  = (incidence_I + incidence_A)
         incidence_p    =  prob_sym      *  incidence_tot
         incidence_notp = (1.0-prob_sym) *  incidence_tot
 
-        recovery_I     =  self.gamma_I_model(t)  * I
-        recovery_A     =  self.gamma_A_model(t)  * A
+        recovery_I     =  gamma_I_t  * I
+        recovery_A     =  gamma_A_t  * A
 
         return incidence_p, incidence_notp,  recovery_I, recovery_A
 

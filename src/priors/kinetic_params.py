@@ -1,5 +1,5 @@
 """
-We have the following  parameterisations for kinetic parameters in mechanical priors
+We have the following  parameterisations for kinetic parameters in compartment priors
     1. Generalized logistic (with trainable parameters)
     2. bounded trainable constant (bounds supplied by config)
     3. random trainable
@@ -25,18 +25,10 @@ sigma_model:
     _target_: src.priors.kinetic_params.BoundedConstant
     lower: 0.02
     upper: 1.0
-
-
-this specifies the values/arrays for the kinetic parameters
-
 #------------------------------------------#
-
 """
-
-
 from __future__ import annotations
 from abc import abstractmethod
-from collections.abc import Callable
 import jax
 import jax.numpy as jnp
 import jax.nn as jnn
@@ -64,7 +56,6 @@ class KineticParameter(eqx.Module):
     @abstractmethod
     def __call__(self, _t: Float[Array, ""]) -> Float[Array, ""]:
         ...
-
 
 
 
@@ -144,7 +135,7 @@ class GeneralizedLogistic(KineticParameter):
         sign = self.sign
         t_scaled = t * self.t_scale
         exponent = sign * B * (t_scaled - M)
-        # log-space to avoid float32 overflow (B*(t_scale-M) can exceed ~88 for
+        # log-space to avoid float32 overflow (B*(t_scale-M) for
         # large train_end, causing exp→inf and NaN gradients in backprop)
         log_base = jnp.logaddexp(0.0, jnp.log(Q) + exponent)
         return K * jnp.exp(-log_base / v)
@@ -243,13 +234,12 @@ class DoubleLogistic(KineticParameter):
     β(t) = A + (K - A) ·sigma(B_L·(t_scaled-  M_L)) · (1 - sigma(B_R·(t_scaled -  M_R)))
 
     Independent rise (left sigmoid) and fall (right sigmoid), giving a
-    flexible unimodal bump that can have flat tops, sharp onsets, and
-    slow declines — or any asymmetric wave shape.  All parameters bounded.
+    flexible bump with asymmetric wave shape.  All paras bounded.
 
-        A  ∈ [lower, K]     — endemic floor
-        K  ∈ [lower, upper] — plateau / peak
-        M_L ∈ [0, 1]        — onset time (normalised)
-        M_R ∈ [0, 1]        — decline time (normalised), constrained ≥ M_L
+        A  - [lower, K]     — endemic floor
+        K  - [lower, upper] — plateau / peak
+        M_L - [0, 1]        — onset time (normalised)
+        M_R - [0, 1]        — decline time (normalised), constrained ≥ M_L
         B_L, B_R > 0        — rise / fall steepness
 
     #-------------------#
@@ -323,68 +313,12 @@ class DoubleLogistic(KineticParameter):
         return self.A + (self.K - self.A) * rise * fall
 
 
-class MLPKinetic(KineticParameter):
-    """
-    Time-dependent kinetic parameter via a small MLP: t -> scalar,
-    bounded to (lower, upper) via a sigmoid output transform.
-
-    #-------------------#
-    In config use this as:
-
-    X_model:
-        _target_: src.priors.kinetic_params.MLPKinetic
-        lower: 0.05
-        upper: 2.0
-        width_size: 16
-        depth: 2
-
-    #-------------------#
-    """
-    mlp: eqx.nn.MLP
-    lower: float = eqx.field(static=True)
-    upper: float = eqx.field(static=True)
-
-    def __init__(self,
-                 *,
-                 t_scale: float,
-                 key: jax.Array,
-                 lower: float,
-                 upper: float,
-                 width_size: int = 16,
-                 depth: int = 2,
-                 activation: Callable = jax.nn.tanh,
-                 ):
-        super().__init__(t_scale=t_scale, key=key)
-        self.mlp = eqx.nn.MLP(
-            in_size=1,
-            out_size=1,
-            width_size=width_size,
-            depth=depth,
-            activation=activation,
-            key=key,
-        )
-        self.lower = float(lower)
-        self.upper = float(upper)
-
-    def __call__(self, t: Float[Array, ""]) -> Float[Array, ""]:
-        t_scaled = jnp.atleast_1d(t)
-        raw = jnp.squeeze(self.mlp(t_scaled))
-        return self.lower + (self.upper - self.lower) * jax.nn.sigmoid(raw)
-
-
-
-
 
 class BoundedConstant(KineticParameter):
     """
     Trainable scalar bounded to (lower, upper) via a sigmoid transform.
 
-    Replaces the per-prior `*_raw` + sigmoid-affine property pattern
-
-    with a config-driven,
-    swappable kinetic parameter.
     #-------------------#
-
     Use this in a config as
 
     X_model:
@@ -430,7 +364,6 @@ class FixedConstant(KineticParameter):
     Non-trainable scalar, fixed to `value` from config.
 
     #------------------------#
-
     Use this in a config as
 
     X_model:
@@ -482,74 +415,3 @@ class BoundedBelowConstant(KineticParameter):
     def __call__(self, _t: Float[Array,""]) -> Float[Array,""]:
         parameter = jax.nn.softplus(self.value)
         return parameter
-
-
-
-
-class LockdownBeta(KineticParameter):
-    """
-    Lockdown 2-piecewise beta
-    constant before lockdown -> exponential decay
-
-    beta(t) = beta0                                       t < lockdown_index
-    beta(t) = beta0 * exp(-(t - t_l) / tau) + beta1      t >= lockdown_index
-
-    Matches Farooq & Bazaz (2020), Chaos Solitons Fractals 138:110148, Eq. 13.
-
-    Note: the switch at t_l is discontinuous
-
-    lockdown_index determines switch time
-
-    #-------------------#
-    Config usage:
-
-    beta_model:
-        _target_: src.priors.kinetic_params.LockdownBeta
-        lockdown_index: 50
-        lower: 0.05
-        upper: 2.0
-    #-------------------#
-    """
-    beta0_raw:      Float[Array, ""]
-    beta1_raw:      Float[Array, ""]
-    tau_raw:        Float[Array, ""]
-    lower:          float = eqx.field(static=True)
-    upper:          float = eqx.field(static=True)
-    lockdown_index: float = eqx.field(static=True)
-
-    def __init__(self,
-                 *,
-                 t_scale: float,
-                 key: jax.Array,
-                 lockdown_index: float,
-                 lower: float = 0.05,
-                 upper: float = 2.0,
-                 ):
-        super().__init__(t_scale=t_scale, key=key)
-        k0, k1, kt = jax.random.split(key, 3)
-        self.beta0_raw      = jax.random.normal(k0)
-        self.beta1_raw      = jax.random.normal(k1)
-        self.tau_raw        = jax.random.normal(kt)
-        self.lower          = float(lower)
-        self.upper          = float(upper)
-        self.lockdown_index = float(lockdown_index)
-
-    @property
-    def beta0(self) -> Float[Array, ""]:
-        beta0 = self.lower + (self.upper - self.lower) * jax.nn.sigmoid(self.beta0_raw)
-        return beta0
-
-    @property
-    def beta1(self) -> Float[Array, ""]:
-        beta1 = self.lower + (self.upper - self.lower) * jax.nn.sigmoid(self.beta1_raw)
-        return beta1
-
-    @property
-    def tau(self) -> Float[Array, ""]:
-        tau = jax.nn.softplus(self.tau_raw)
-        return tau
-
-    def __call__(self, t: Float[Array, ""]) -> Float[Array, ""]:
-        t_l = jnp.asarray(self.lockdown_index, dtype=jnp.float32)
-        beta_lockdown = self.beta0 * jnp.exp(-(t - t_l) / self.tau) + self.beta1
-        return jnp.where(t >= t_l, beta_lockdown, self.beta0) # disc

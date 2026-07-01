@@ -34,39 +34,34 @@ class PriorSepiar(CompartmentModelBase):
     Kinetic parameters determined by
     choices in config that calls function in
     src/priors/kinetic_params.py
-
-    NOTE: prob_sym is left as a raw sigmoid-transformed scalar (not a
-    KineticParameter *_model) since it is a probability, not a rate.
     """
-    beta_I_model:  eqx.Module
-    beta_A_model:  eqx.Module
-    beta_P_model:  eqx.Module
-    kappa_model:   eqx.Module
-    sigma_model:   eqx.Module
-    gamma_I_model: eqx.Module
-    gamma_A_model: eqx.Module
-
-    prob_sym_raw: Float[Array, ""]
+    beta_I_model:   eqx.Module
+    beta_A_model:   eqx.Module
+    beta_P_model:   eqx.Module
+    kappa_model:    eqx.Module
+    sigma_model:    eqx.Module
+    gamma_I_model:  eqx.Module
+    gamma_A_model:  eqx.Module
+    prob_sym_model: eqx.Module
 
     def __init__(self,
                 N: float,
                 t_scale: float,
                 key: jax.Array,
-                beta_I_model:  eqx.Module | None = None,
-                beta_A_model:  eqx.Module | None = None,
-                beta_P_model:  eqx.Module | None = None,
-                kappa_model:   eqx.Module | None = None,
-                sigma_model:   eqx.Module | None = None,
-                gamma_I_model: eqx.Module | None = None,
-                gamma_A_model: eqx.Module | None = None,
+                beta_I_model:   eqx.Module | None = None,
+                beta_A_model:   eqx.Module | None = None,
+                beta_P_model:   eqx.Module | None = None,
+                kappa_model:    eqx.Module | None = None,
+                sigma_model:    eqx.Module | None = None,
+                gamma_I_model:  eqx.Module | None = None,
+                gamma_A_model:  eqx.Module | None = None,
+                prob_sym_model: eqx.Module | None = None,
                  ):
         super().__init__(N=N, t_scale=t_scale)
 
         sigma_key, gamma_I_key, gamma_A_key,  prob_key, kappa_key, beta_I_key, beta_A_key, beta_P_key = (
             jax.random.split(key, 8)
         )
-
-        self.prob_sym_raw = jax.random.normal(prob_key)
 
         self.require_kinetic_models(
             "PriorSepiar",
@@ -77,15 +72,17 @@ class PriorSepiar(CompartmentModelBase):
             sigma_model=sigma_model,
             gamma_I_model=gamma_I_model,
             gamma_A_model=gamma_A_model,
+            prob_sym_model=prob_sym_model,
         )
 
-        self.beta_I_model  = self.instantiate_kinetic(beta_I_model,  self.t_scale, beta_I_key)
-        self.beta_A_model  = self.instantiate_kinetic(beta_A_model,  self.t_scale, beta_A_key)
-        self.beta_P_model  = self.instantiate_kinetic(beta_P_model,  self.t_scale, beta_P_key)
-        self.kappa_model   = self.instantiate_kinetic(kappa_model,   self.t_scale, kappa_key)
-        self.sigma_model   = self.instantiate_kinetic(sigma_model,   self.t_scale, sigma_key)
-        self.gamma_I_model = self.instantiate_kinetic(gamma_I_model, self.t_scale, gamma_I_key)
-        self.gamma_A_model = self.instantiate_kinetic(gamma_A_model, self.t_scale, gamma_A_key)
+        self.beta_I_model   = self.instantiate_kinetic(beta_I_model,   self.t_scale, beta_I_key)
+        self.beta_A_model   = self.instantiate_kinetic(beta_A_model,   self.t_scale, beta_A_key)
+        self.beta_P_model   = self.instantiate_kinetic(beta_P_model,   self.t_scale, beta_P_key)
+        self.kappa_model    = self.instantiate_kinetic(kappa_model,    self.t_scale, kappa_key)
+        self.sigma_model    = self.instantiate_kinetic(sigma_model,    self.t_scale, sigma_key)
+        self.gamma_I_model  = self.instantiate_kinetic(gamma_I_model,  self.t_scale, gamma_I_key)
+        self.gamma_A_model  = self.instantiate_kinetic(gamma_A_model,  self.t_scale, gamma_A_key)
+        self.prob_sym_model = self.instantiate_kinetic(prob_sym_model, self.t_scale, prob_key)
 
     @property
     def kinetic_parameters(self) -> dict[str, Float[Array, ""]]:
@@ -97,25 +94,22 @@ class PriorSepiar(CompartmentModelBase):
             "gamma_I":  self.gamma_I_model(t0),
             "gamma_A":  self.gamma_A_model(t0),
             "sigma"  :  self.sigma_model(t0),
-            "prob_sym": self.prob_sym,
+            "prob_sym": self.prob_sym_model(t0),
         }
-
-
-    @property
-    def prob_sym(self) -> Float[Array, ""]:
-        return jax.nn.sigmoid(self.prob_sym_raw)
 
 
     def base_flows(self,
                    t: Float[Array, ""],
                    z: Float[Array, "6"],
                    _args: Optional[Any] = None,
+                   kinetic: Optional[tuple] = None,
                    ) -> tuple[Float[Array, ""], ...]:
+        if kinetic is None:
+            kinetic = (self.beta_I_model(t), self.beta_A_model(t), self.beta_P_model(t),
+                       self.gamma_I_model(t), self.gamma_A_model(t), self.sigma_model(t),
+                       self.prob_sym_model(t))
+        beta_I_t, beta_A_t, beta_P_t, gamma_I_t, gamma_A_t, sigma_t, prob_sym_t = kinetic
         S, E, P, I ,A , _ = z
-
-        beta_P_t = self.beta_P_model(t)
-        beta_I_t = self.beta_I_model(t)
-        beta_A_t = self.beta_A_model(t)
 
         incidence_tot = (
               (beta_P_t / self.N) * S * P
@@ -123,18 +117,18 @@ class PriorSepiar(CompartmentModelBase):
             + (beta_A_t / self.N) * S * A
             )
 
-        latent_progression = self.sigma_model(t) * E
+        latent_progression = sigma_t * E
 
         symptomatic_progression = (
-            self.prob_sym * self.kappa_model(t) * P
+            prob_sym_t * self.kappa_model(t) * P
         )
 
         asymptomatic_progression = (
-            (1.0 - self.prob_sym) * self.kappa_model(t) * P
+            (1.0 - prob_sym_t) * self.kappa_model(t) * P
         )
 
-        recovery_I = self.gamma_I_model(t) * I
-        recovery_A = self.gamma_A_model(t) * A
+        recovery_I = gamma_I_t * I
+        recovery_A = gamma_A_t * A
 
         return (incidence_tot,  latent_progression,
                 symptomatic_progression ,asymptomatic_progression,

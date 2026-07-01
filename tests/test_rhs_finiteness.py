@@ -31,6 +31,7 @@ def _make_sir():
         t_scale=1.0,
         key=jax.random.PRNGKey(0),
         beta_model=_ConstantBeta(jnp.array(0.4)),
+        gamma_model=_ConstantBeta(jnp.array(0.2)),
     )
     z = jnp.array([0.8, 0.1, 0.1], dtype=jnp.float32)
     return prior, z

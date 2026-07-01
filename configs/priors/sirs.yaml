@@ -1,7 +1,8 @@
 latent_dim: 3          # S I R
 flow_dim: 3            # incidence, waning_immunity, recovery
-alpha_derivs: [1, 0, 0]
-alpha_flow:   [1, 0, 0]
+alpha_derivs:    [1, 0, 0]
+alpha_flow:      [1, 0, 0]
+alpha_parameter: [1, 0, 0]   # correct beta (kinetic_parameter_names = beta, gamma, omega)
 alpha_zero:   [0, 0, 0]
 init_strategy:
   _target_: src.models.model_utils.initial_conditions.sir_rand

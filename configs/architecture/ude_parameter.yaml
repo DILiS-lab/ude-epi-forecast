@@ -1,0 +1,44 @@
+# Parameter UDE: NN corrects a kinetic parameter (e.g. beta) at time t,
+# before it feeds into the prior's own, unmodified flow equations.
+# interaction_type is swept in the preset (perturbative / gating / additive / replacement).
+name: ude_parameter
+family: ude
+
+mlp:
+  _target_: equinox.nn.MLP
+  in_size: ${add:${priors.latent_dim}, 1}
+  out_size: 1
+  use_final_bias: false
+  width_size: 64
+  depth: 2
+
+  activation:
+    _target_: hydra.utils.get_method
+    path: jax.nn.tanh
+
+
+model:
+  _target_: src.models.ude.UDE
+  nn_cfg: ${architecture.mlp}
+  prior_cfg: ${priors.prior}
+
+  interaction_level: parameter
+  interaction_type: additive
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictFlow
+    flow_index: ${priors.pred_flow_index}
+
+  _recursive_: false
+
+  ## set up this way to have the architecture prior agnostic
+  ## length must equal len(prior.kinetic_parameter_names), NOT flow_dim/latent_dim
+  alpha: ${priors.alpha_parameter}
+
+
+  nn_input_mode: full_state
+  autonomous: false
+  N_model: ${data.population}
+  integration: ${solvers}
+  init_strategy: ${priors.init_strategy}
+  z0_constraint: ${priors.z0_constraint}

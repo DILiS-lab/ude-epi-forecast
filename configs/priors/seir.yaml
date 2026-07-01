@@ -3,9 +3,10 @@
 #
 latent_dim: 4          # S E I R
 flow_dim: 3            # incidence, progression, recovery
-alpha_derivs: [1, 0, 0, 0]   # correct dS (incidence-driven)
-alpha_flow:   [1, 0, 0]      # correct incidence flow
-alpha_zero:   [0, 0, 0]
+alpha_derivs:    [1, 0, 0, 0]   # correct dS (incidence-driven)
+alpha_flow:      [1, 0, 0]      # correct incidence flow
+alpha_parameter: [1, 0, 0]      # correct beta (kinetic_parameter_names = beta, gamma, sigma)
+alpha_zero:      [0, 0, 0]
 init_strategy:
   _target_: src.models.model_utils.initial_conditions.seir_random_normal
   _partial_: true
@@ -32,13 +33,6 @@ prior:
     _target_: src.priors.kinetic_params.GeneralizedLogistic
 
   # beta_model:
-  #   _target_: src.priors.kinetic_params.MLPKinetic
-  #   lower: 0.05
-  #   upper: 2.0
-  #   width_size: 16
-  #   depth: 2
-
-  # beta_model:
   #   _target_: src.priors.kinetic_params.BoundedConstant
   #   lower: 0.05
   #   upper: 2.0
@@ -60,12 +54,6 @@ prior:
   # gamma_model:
   #   _target_: src.priors.kinetic_params.GeneralizedLogistic
 
-  # gamma_model:
-  #   _target_: src.priors.kinetic_params.MLPKinetic
-  #   lower: 0.05
-  #   upper: 0.8
-  #   width_size: 16
-  #   depth: 2
 
   # gamma_model:
   #   _target_: src.priors.kinetic_params.FixedConstant
@@ -84,12 +72,6 @@ prior:
   # sigma_model:
   #   _target_: src.priors.kinetic_params.GeneralizedLogistic
 
-  # sigma_model:
-  #   _target_: src.priors.kinetic_params.MLPKinetic
-  #   lower: 0.02
-  #   upper: 1.0
-  #   width_size: 16
-  #   depth: 2
 
   # sigma_model:
   #   _target_: src.priors.kinetic_params.FixedConstant

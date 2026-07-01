@@ -1,5 +1,5 @@
 """
-SIR mechanical prior.
+SIR compartment prior.
 
 Defines:
     - state space: (S, I, R)
@@ -15,8 +15,6 @@ Compartments:
 """
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace
-# pylint: disable=unused-argument
-# pylint: disable=arguments-differ
 from typing import Optional, Any
 import jax
 import jax.numpy as jnp
@@ -27,11 +25,10 @@ from src.priors.base_compartment_model import CompartmentModelBase
 
 class PriorSir(CompartmentModelBase):
     """
-    General SIR prior
+    SIR prior
 
     Kinetic parameter parameterisation is determined by
-    choices in config that calls function in
-    src/priors/kinetic_params.py
+    config that calls function in src/priors/kinetic_params.py
     """
     beta_model:  eqx.Module
     gamma_model: eqx.Module
@@ -68,14 +65,17 @@ class PriorSir(CompartmentModelBase):
                 t: Float[Array, ""],
                 z: Float[Array, "3"],
                 _args: Optional[Any]=None,
+                kinetic: Optional[tuple] = None,
                 ) -> tuple[Float[Array, ""], ...]:
         """
         outputs untrained compartment flows
         """
+        if kinetic is None:
+            kinetic = (self.beta_model(t), self.gamma_model(t))
+        beta_t, gamma_t = kinetic
         S, I, _ = z
-        beta_t      = self.beta_model(t)
         incidence   = (beta_t/self.N)  * S * I
-        recovery    =  self.gamma_model(t) * I
+        recovery    =  gamma_t * I
         return incidence, recovery
 
 

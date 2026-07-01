@@ -67,12 +67,15 @@ class PriorSeis(CompartmentModelBase):
                    t: Float[Array, ""],
                    z: Float[Array, "3"],
                    _args: Optional[Any] = None,
+                   kinetic: Optional[tuple] = None,
                    ) -> tuple[Float[Array, ""], ...]:
+        if kinetic is None:
+            kinetic = (self.beta_model(t), self.gamma_model(t), self.sigma_model(t))
+        beta_t, gamma_t, sigma_t = kinetic
         S, E, I = z
-        beta_t      = self.beta_model(t)
         incidence   = (beta_t / self.N) * S * I
-        progression = self.sigma_model(t) * E
-        recovery    = self.gamma_model(t) * I
+        progression = sigma_t * E
+        recovery    = gamma_t * I
         return incidence, progression, recovery
 
     def rhs(self,

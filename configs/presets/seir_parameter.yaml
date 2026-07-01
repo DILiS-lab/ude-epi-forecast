@@ -1,0 +1,36 @@
+# SEIR parameter-level beta correction, sweeping interaction_type.
+# 3 runs: additive, gating, perturbative.
+#
+# Run with:
+#   uv run python run_forecast.py presets=seir_parameter
+
+preset_name: seir_parameter
+
+defaults:
+  - /architecture: ude_parameter
+  - /priors: seir
+  - /data: covid_counts_time_indices_max
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+
+data:
+  window:
+    start_date: 0
+    end_date: 98
+
+experiments:
+  wandb:
+    enabled: true
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: true
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      ++model.interaction_type: additive,gating,perturbative

@@ -16,8 +16,6 @@ Compartments:
 """
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace
-# pylint: disable=unused-argument
-# pylint: disable=arguments-differ
 from typing import Optional, Any
 import jax
 import jax.numpy as jnp
@@ -34,7 +32,7 @@ class PriorSeir(CompartmentModelBase):
     choices in config that calls function in
     src/priors/kinetic_params.py
     """
-    beta_model:  eqx.Module
+    beta_model : eqx.Module
     gamma_model: eqx.Module
     sigma_model: eqx.Module
 
@@ -74,14 +72,19 @@ class PriorSeir(CompartmentModelBase):
     def base_flows(self,
                     t: Float[Array, ""],
                     z: Float[Array, "4"],
-                    _args: Optional[Any]=None,) -> tuple[Float[Array, ""], ...]:
+                    _args: Optional[Any]=None,
+                    kinetic: Optional[tuple] = None,
+                    ) -> tuple[Float[Array, ""], ...]:
         """
         Returns untrained compartment flows
         """
+        if kinetic is None:
+            kinetic = (self.beta_model(t), self.gamma_model(t), self.sigma_model(t))
+        beta_t, gamma_t, sigma_t = kinetic
         S, E, I, _ = z
-        incidence   =  self.beta_model(t)  / self.N * S * I
-        progression =  self.sigma_model(t) * E
-        recovery    =  self.gamma_model(t) * I
+        incidence   =  beta_t  / self.N * S * I
+        progression =  sigma_t * E
+        recovery    =  gamma_t * I
         return incidence, progression, recovery
 
 
@@ -110,4 +113,3 @@ class PriorSeir(CompartmentModelBase):
         useful for plotting and logging
         """
         return ("S","E","I","R")
-

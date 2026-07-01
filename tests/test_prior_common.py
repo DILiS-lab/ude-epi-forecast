@@ -157,6 +157,7 @@ def make_sepiar():
         sigma_model=ConstantKineticPara(0.3),
         gamma_I_model=ConstantKineticPara(0.2),
         gamma_A_model=ConstantKineticPara(0.2),
+        prob_sym_model=ConstantKineticPara(0.4),
     )
     z = jnp.array([0.5, 0.15, 0.1, 0.1, 0.1, 0.05])
     return prior, z

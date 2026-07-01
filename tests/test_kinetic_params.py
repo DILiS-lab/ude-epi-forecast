@@ -16,8 +16,6 @@ from src.priors.kinetic_params import (
     BoundedConstant,
     FixedConstant,
     GeneralizedLogistic,
-    LockdownBeta,
-    MLPKinetic,
 )
 
 key = jax.random.PRNGKey(0) # seed = 0
@@ -40,12 +38,6 @@ def make_bounded_below():
 def make_gen_logistic():
     return GeneralizedLogistic(t_scale=1.0, key=key)
 
-def make_mlp_kinetic():
-    return MLPKinetic(lower=0.05, upper=2.0, t_scale=1.0, key=key)
-
-def make_lockdown():
-    return LockdownBeta(lockdown_index=50.0, lower=0.05, upper=2.0, t_scale=1.0, key=key)
-
 def _has_nonzero_grad(model):
     grad = eqx.filter_grad(lambda m: m(jnp.array(0.5)))(model)
     arrays = jax.tree_util.tree_leaves(eqx.filter(grad, eqx.is_array))
@@ -57,16 +49,12 @@ ALL_CLASSES = [
     ("BoundedConstant",      make_bounded),
     ("BoundedBelowConstant", make_bounded_below),
     ("GeneralizedLogistic",  make_gen_logistic),
-    ("MLPKinetic",           make_mlp_kinetic),
-    ("LockdownBeta",         make_lockdown),
 ]
 
 TRAINABLE_CLASSES = [
     ("BoundedConstant",      make_bounded),
     ("BoundedBelowConstant", make_bounded_below),
     ("GeneralizedLogistic",  make_gen_logistic),
-    ("MLPKinetic",           make_mlp_kinetic),
-    ("LockdownBeta",         make_lockdown),
 ]
 
 
@@ -173,16 +161,3 @@ def test_generalized_logistic_properties_positive():
     assert float(model.B) > 0
     assert float(model.Q) > 0
     assert float(model.v) > 0
-
-
-# ---------------------------------------------------------------------------
-# MLPKinetic
-# ---------------------------------------------------------------------------
-
-def test_mlp_kinetic_output_in_bounds():
-    # sigmoid output layer must keep predictions inside (lower, upper)
-    lower, upper = 0.05, 2.0
-    model = MLPKinetic(lower=lower, upper=upper, t_scale=1.0, key=key)
-    for t in time_values:
-        out = float(model(t))
-        assert lower < out < upper, f"MLPKinetic output {out} not in ({lower}, {upper})"

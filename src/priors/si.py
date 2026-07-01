@@ -55,9 +55,12 @@ class PriorSi(CompartmentModelBase):
                    t: Float[Array, ""],
                    z: Float[Array, "2"],
                    _args: Optional[Any] = None,
+                   kinetic: Optional[tuple] = None,
                    ) -> tuple[Float[Array, ""], ...]:
+        if kinetic is None:
+            kinetic = (self.beta_model(t),)
+        (beta_t,) = kinetic
         S, I = z
-        beta_t    = self.beta_model(t)
         incidence = (beta_t / self.N) * S * I
         return (incidence,)
 
