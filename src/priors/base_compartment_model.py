@@ -3,6 +3,8 @@ Base class for mechanicistic priors also known as compartment models
 
 https://en.wikipedia.org/wiki/Compartmental_models_(epidemiology)
 
+Models disease dynamics by breaking the population up into discrete compartments
+
 Priors must be in the form
 - derivs
 - base_flows
@@ -28,18 +30,6 @@ class CompartmentModelBase(eqx.Module):
     t_scale: float = eqx.field(static=True)
 
     @staticmethod
-    def inverse_softplus(x: float):
-        return jnp.log(jnp.expm1(x))
-
-    @staticmethod
-    def inverse_unit_interval(x: float):
-        return jnp.log(x / (1.0 - x))
-
-    @staticmethod
-    def unit_interval(x):
-        return jax.nn.sigmoid(x)
-
-    @staticmethod
     def instantiate_kinetic(cfg_or_module: "eqx.Module | DictConfig",
                              t_scale: float,
                              key: jax.Array) -> eqx.Module:
@@ -50,6 +40,16 @@ class CompartmentModelBase(eqx.Module):
         if isinstance(cfg_or_module, DictConfig):
             return hydra.utils.instantiate(cfg_or_module, t_scale=t_scale, key=key)
         return cfg_or_module
+
+    @staticmethod
+    def require_kinetic_models(prior_name: str, **models: "eqx.Module | DictConfig | None") -> None:
+        """
+        Raise if any of the given kinetic-parameter models are missing (None),
+        naming only the ones that are actually absent.
+        """
+        missing = [name for name, value in models.items() if value is None]
+        if missing:
+            raise ValueError(f"{prior_name} requires {', '.join(missing)} in prior_cfg")
 
     def __init__(self, N: float, t_scale: float):
         self.t_scale = float(t_scale)
@@ -110,7 +110,7 @@ class CompartmentModelBase(eqx.Module):
         useful for more automated construction
         since we need out_size = dim(state_space)
         """
-        raise NotImplementedError("must supply state dim")
+        return len(self.state_names)
 
 
     def derivs(self,

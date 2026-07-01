@@ -5,6 +5,11 @@ Defines:
     - state space: (S, I, R)
     - flows: incidence, recovery
     - RHS construction via flows
+
+Compartments:
+    S : susceptible
+    I : infected
+    R : removed (waning immunity returns to S)
 """
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace
@@ -14,88 +19,67 @@ from typing import Optional, Any
 import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
-from src.priors.base_mechanical_prior import CompartmentModelBase
+import equinox as eqx
+from src.priors.base_compartment_model import CompartmentModelBase
 
-
-# types
-FlowScalar = Float[Array, ""]
-FlowTuple = tuple[Float[Array, ""], ...]
 
 class PriorSirs(CompartmentModelBase):
     """
     General Sirs prior
     # omega ; waning immunity rate (R - S )
+
+    Kinetic parameter parameterisation is determined by
+    choices in config that calls function in
+    src/priors/kinetic_params.py
     """
-    # Sirs parameters
-    beta_raw:  Float[Array, ""]
-    gamma_raw: Float[Array, ""]
-    omega_raw: Float[Array,""]
+    beta_model:  eqx.Module
+    gamma_model: eqx.Module
+    omega_model: eqx.Module
 
     def __init__(self,
                  N: float,
                  t_scale: float,
-                 key: Optional[jax.Array] = None,
-                 beta_init : float = 0.15,
-                 gamma_init: float = 0.1,
-                 omega_init: float = 0.2):
+                 key: jax.Array,
+                 beta_model:  eqx.Module | None = None,
+                 gamma_model: eqx.Module | None = None,
+                 omega_model: eqx.Module | None = None,
+                 ):
         super().__init__(N=N, t_scale=t_scale)
-        self.beta_raw  = CompartmentModelBase.inverse_softplus(beta_init)
-        self.gamma_raw = CompartmentModelBase.inverse_softplus(gamma_init)
-        self.omega_raw = CompartmentModelBase.inverse_softplus(omega_init)
+        beta_key, gamma_key, omega_key = jax.random.split(key, 3)
+
+        self.require_kinetic_models(
+            "PriorSirs", beta_model=beta_model, gamma_model=gamma_model, omega_model=omega_model)
+
+        self.beta_model  = self.instantiate_kinetic(beta_model,  self.t_scale, beta_key)
+        self.gamma_model = self.instantiate_kinetic(gamma_model, self.t_scale, gamma_key)
+        self.omega_model = self.instantiate_kinetic(omega_model, self.t_scale, omega_key)
 
     @property
     def kinetic_parameters(self)-> dict[str, Float[Array, ""]]:
         """
         Kinetic para dict to allow generic UDE constructors
         """
+        t0 = jnp.asarray(0.0, dtype=jnp.float32)
         return {
-        "beta": self.beta,
-        "gamma": self.gamma,
-        "omega": self.omega,
+        "beta":  self.beta_model(t0),
+        "gamma": self.gamma_model(t0),
+        "omega": self.omega_model(t0),
     }
-
-    @property
-    def beta(self) -> Float[Array, ""]:
-        """
-        Ensures trainable beta stays positive
-        """
-        beta = jax.nn.softplus(self.beta_raw)
-        #beta = jax.nn.sigmoid(self.beta_raw)
-        return beta
-
-    @property
-    def gamma(self) -> Float[Array, ""]:
-        """
-        Ensures trainable gamma stays positive
-        """
-        gamma = jax.nn.softplus(self.gamma_raw)
-        #gamma = jax.nn.sigmoid(self.gamma_raw)
-        return gamma
-
-    @property
-    def omega(self) -> Float[Array, ""]:
-        """
-        Ensures trainable sigma stays positive
-        """
-        omega = jax.nn.softplus(self.omega_raw)
-        #omega = jax.nn.sigmoid(self.omega_raw)
-        return  omega
 
 
     def base_flows( self,
-                    _t : Float[Array, ""],
+                    t : Float[Array, ""],
                     z : Float[Array, "3"],
                     _args:Optional[Any]= None,
-                    ) -> FlowTuple:
+                    ) -> tuple[Float[Array, ""], ...]:
         """
         outputs untrained Sirs compartment flows
         """
         S, I, R = z
-        incidence       = (self.beta/self.N)  * S * I
-        recovery        =  self.gamma     * I
-        waning_immunity =  self.omega     * R
+        incidence       = (self.beta_model(t)/self.N)  * S * I
+        recovery        =  self.gamma_model(t)     * I
+        waning_immunity =  self.omega_model(t)     * R
         return incidence, waning_immunity, recovery
-
 
 
     def rhs( self,
@@ -121,10 +105,3 @@ class PriorSirs(CompartmentModelBase):
         useful for plotting and logging
         """
         return ("S","I","R")
-
-    @property
-    def state_dim(self)->int:
-        """
-        useful for automation of nn construction
-        """
-        return len(self.state_names)

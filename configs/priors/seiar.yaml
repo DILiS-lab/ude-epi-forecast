@@ -20,3 +20,23 @@ prior:
 
   beta_A_model:
     _target_: src.priors.kinetic_params.GeneralizedLogistic
+
+  gamma_I_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.01
+    upper: 0.5
+
+  gamma_A_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.01
+    upper: 0.5
+
+  sigma_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.0
+    upper: 1.0
+
+  prob_sym_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.0
+    upper: 1.0

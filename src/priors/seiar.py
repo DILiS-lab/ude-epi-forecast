@@ -5,6 +5,13 @@ Defines:
     - state space: (S, E, I, A, R)
     - flows: incidence, progression (symptomatic/asymptomatic), recovery
     - RHS construction via flows
+
+Compartments:
+    S : susceptible
+    E : exposed
+    I : infected (symptomatic)
+    A : infected (asymptomatic)
+    R : removed
 """
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace
@@ -15,12 +22,7 @@ import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
 import equinox as eqx
-import hydra
-from omegaconf import DictConfig
-from src.priors.base_mechanical_prior import CompartmentModelBase
-
-# types
-FlowTuple = tuple[Float[Array, ""], ...]
+from src.priors.base_compartment_model import CompartmentModelBase
 
 
 class PriorSeiar(CompartmentModelBase):
@@ -28,19 +30,23 @@ class PriorSeiar(CompartmentModelBase):
     General SEIAR prior.
     beta_I and beta_A are time-varying, parameterised by learned modules.
     """
-    beta_I_model: eqx.Module
-    beta_A_model: eqx.Module
-    gamma_I_raw:  Float[Array, ""]
-    gamma_A_raw:  Float[Array, ""]
-    sigma_raw:    Float[Array, ""]
-    prob_sym_raw: Float[Array, ""]
+    beta_I_model:   eqx.Module
+    beta_A_model:   eqx.Module
+    gamma_I_model:  eqx.Module
+    gamma_A_model:  eqx.Module
+    sigma_model:    eqx.Module
+    prob_sym_model: eqx.Module
 
     def __init__(self,
                  N: float,
                  t_scale: float,
                  key: jax.Array,
-                 beta_I_model: eqx.Module | None = None,
-                 beta_A_model: eqx.Module | None = None,
+                 beta_I_model:   eqx.Module | None = None,
+                 beta_A_model:   eqx.Module | None = None,
+                 gamma_I_model:  eqx.Module | None = None,
+                 gamma_A_model:  eqx.Module | None = None,
+                 sigma_model:    eqx.Module | None = None,
+                 prob_sym_model: eqx.Module | None = None,
                  ):
         super().__init__(N=N, t_scale=t_scale)
 
@@ -48,26 +54,22 @@ class PriorSeiar(CompartmentModelBase):
             jax.random.split(key, 6)
         )
 
-        self.sigma_raw    = jax.random.normal(sigma_key)
-        self.gamma_I_raw  = jax.random.normal(gamma_I_key)
-        self.gamma_A_raw  = jax.random.normal(gamma_A_key)
-        self.prob_sym_raw = jax.random.normal(prob_key)
+        self.require_kinetic_models(
+            "PriorSeiar",
+            beta_I_model=beta_I_model,
+            beta_A_model=beta_A_model,
+            gamma_I_model=gamma_I_model,
+            gamma_A_model=gamma_A_model,
+            sigma_model=sigma_model,
+            prob_sym_model=prob_sym_model,
+        )
 
-        if beta_I_model is not None:
-            self.beta_I_model = (
-                hydra.utils.instantiate(beta_I_model, t_scale=self.t_scale, key=beta_I_key)
-                if isinstance(beta_I_model, DictConfig) else beta_I_model
-            )
-        else:
-            raise ValueError("PriorSeiar requires a beta_I_model in prior_cfg")
-
-        if beta_A_model is not None:
-            self.beta_A_model = (
-                hydra.utils.instantiate(beta_A_model, t_scale=self.t_scale, key=beta_A_key)
-                if isinstance(beta_A_model, DictConfig) else beta_A_model
-            )
-        else:
-            raise ValueError("PriorSeiar requires a beta_A_model in prior_cfg")
+        self.beta_I_model   = self.instantiate_kinetic(beta_I_model,   self.t_scale, beta_I_key)
+        self.beta_A_model   = self.instantiate_kinetic(beta_A_model,   self.t_scale, beta_A_key)
+        self.gamma_I_model  = self.instantiate_kinetic(gamma_I_model,  self.t_scale, gamma_I_key)
+        self.gamma_A_model  = self.instantiate_kinetic(gamma_A_model,  self.t_scale, gamma_A_key)
+        self.sigma_model    = self.instantiate_kinetic(sigma_model,    self.t_scale, sigma_key)
+        self.prob_sym_model = self.instantiate_kinetic(prob_sym_model, self.t_scale, prob_key)
 
     @property
     def kinetic_parameters(self) -> dict[str, Float[Array, ""]]:
@@ -75,50 +77,33 @@ class PriorSeiar(CompartmentModelBase):
         return {
             "beta_I":   self.beta_I_model(t0),
             "beta_A":   self.beta_A_model(t0),
-            "gamma_I":  self.gamma_I,
-            "gamma_A":  self.gamma_A,
-            "prob_sym": self.prob_sym,
-            "sigma":    self.sigma,
+            "gamma_I":  self.gamma_I_model(t0),
+            "gamma_A":  self.gamma_A_model(t0),
+            "prob_sym": self.prob_sym_model(t0),
+            "sigma":    self.sigma_model(t0),
         }
-
-    @property
-    def gamma_I(self) -> Float[Array, ""]:
-        gamma_min, gamma_max = 0.01, 0.5
-        return gamma_min + (gamma_max - gamma_min) * jax.nn.sigmoid(self.gamma_I_raw)
-
-    @property
-    def gamma_A(self) -> Float[Array, ""]:
-        gamma_min, gamma_max = 0.01, 0.5
-        return gamma_min + (gamma_max - gamma_min) * jax.nn.sigmoid(self.gamma_A_raw)
-
-    @property
-    def sigma(self) -> Float[Array, ""]:
-        return jax.nn.sigmoid(self.sigma_raw)
-
-    @property
-    def prob_sym(self) -> Float[Array, ""]:
-        return jax.nn.sigmoid(self.prob_sym_raw)
 
     def base_flows(self,
                    t: Float[Array, ""],
                    z: Float[Array, "5"],
                    _args: Optional[Any] = None,
-                   ) -> FlowTuple:
+                   ) -> tuple[Float[Array, ""], ...]:
         S, E, I, A, _ = z
 
         beta_I_t = self.beta_I_model(t)
         beta_A_t = self.beta_A_model(t)
+        prob_sym = self.prob_sym_model(t)
 
         incidence_I   = (beta_I_t / self.N) * S * I
         incidence_A   = (beta_A_t / self.N) * S * A
         incidence_tot =  incidence_I + incidence_A
 
-        incubation    =  self.sigma * E
-        incubat_p     =  self.prob_sym       * incubation
-        incubat_notp  = (1.0 - self.prob_sym) * incubation
+        incubation    =  self.sigma_model(t) * E
+        incubat_p     =  prob_sym       * incubation
+        incubat_notp  = (1.0 - prob_sym) * incubation
 
-        recovery_I    =  self.gamma_I * I
-        recovery_A    =  self.gamma_A * A
+        recovery_I    =  self.gamma_I_model(t) * I
+        recovery_A    =  self.gamma_A_model(t) * A
 
         return incidence_tot, incubat_p, incubat_notp, recovery_I, recovery_A
 
@@ -143,7 +128,3 @@ class PriorSeiar(CompartmentModelBase):
     @property
     def state_names(self) -> tuple[str, ...]:
         return ("S", "E", "I", "A", "R")
-
-    @property
-    def state_dim(self) -> int:
-        return len(self.state_names)

@@ -1,12 +1,12 @@
 """
 Plotting script for aggregated data
 """
-from __future__ import annotations 
+from __future__ import annotations
 from pathlib import Path
 from typing import Any, Optional
 from datetime import datetime
 import numpy as np
-import pandas as pd 
+import pandas as pd
 import matplotlib.pyplot as plt
 
 def _require_array(
@@ -32,7 +32,7 @@ def plot_train_loss_ensemble(
     """
     We want to plot the ensemble training curves
 
-    should be (n_runs, n_epochs) 
+    should be (n_runs, n_epochs)
     original key was train/loss
     in aggregation we have train_loss
     """
@@ -42,7 +42,7 @@ def plot_train_loss_ensemble(
         losses = losses[None, :]
 
     fig, ax = plt.subplots(figsize = (7,4))
-    
+
     for run_idx in range(losses.shape[0]):
         ax.plot(losses[run_idx], linewidth=1.0, alpha = 0.7)
 
@@ -66,7 +66,7 @@ def plot_train_loss_ensemble(
     else:
         plt.close(fig)
 
-    
+
 
 def plot_metric_hist(
     summary_df: pd.DataFrame,

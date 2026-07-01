@@ -20,3 +20,7 @@ prior:
 
   beta_model:
     _target_: src.priors.kinetic_params.GeneralizedLogistic
+
+  # --- gamma_model: recovery rate, unbounded above (matches old softplus(gamma_raw)) ---
+  gamma_model:
+    _target_: src.priors.kinetic_params.BoundedBelowConstant

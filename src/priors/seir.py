@@ -7,6 +7,12 @@ Defines:
     - RHS(derivs) construction via flows
     - state names : S,E,I,R
     - dim(latent) = 4
+
+Compartments:
+    S : susceptible
+    E : exposed
+    I : infected
+    R : removed
 """
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace
@@ -17,18 +23,16 @@ import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
 import equinox as eqx
-from src.priors.base_mechanical_prior import CompartmentModelBase
+from src.priors.base_compartment_model import CompartmentModelBase
 
-# types
-FlowTuple = tuple[Float[Array, ""], ...]
 
 class PriorSeir(CompartmentModelBase):
     """
     SEIR prior
 
-    Kinetic parameter parameterisation is determinded by
+    Kinetic parameter parameterisation is determined by
     choices in config that calls function in
-    src/models/model_utils
+    src/priors/kinetic_params.py
     """
     beta_model:  eqx.Module
     gamma_model: eqx.Module
@@ -47,8 +51,8 @@ class PriorSeir(CompartmentModelBase):
 
         sigma_key, gamma_key, beta_key = jax.random.split(key,3)
 
-        if beta_model is None or gamma_model is None or sigma_model is None:
-            raise ValueError("PriorSeir requires beta_model, gamma_model and sigma_model in prior_cfg")
+        self.require_kinetic_models(
+            "PriorSeir", beta_model=beta_model, gamma_model=gamma_model, sigma_model=sigma_model)
 
         self.beta_model  = self.instantiate_kinetic(beta_model,  self.t_scale, beta_key)
         self.gamma_model = self.instantiate_kinetic(gamma_model, self.t_scale, gamma_key)
@@ -67,24 +71,10 @@ class PriorSeir(CompartmentModelBase):
             "sigma": self.sigma_model(t0),
         }
 
-
-    # Unused since base_flows now calls gamma_model(t)/sigma_model(t) directly.
-    # Kept as a t=0-snapshot accessor pattern in case useful later.
-    # @property
-    # def gamma(self) -> Float[Array, ""]:
-    #     t0 = jnp.asarray(0.0, dtype=jnp.float32)
-    #     return self.gamma_model(t0)
-    #
-    # @property
-    # def sigma(self) -> Float[Array, ""]:
-    #     t0 = jnp.asarray(0.0, dtype=jnp.float32)
-    #     return self.sigma_model(t0)
-
-
     def base_flows(self,
                     t: Float[Array, ""],
                     z: Float[Array, "4"],
-                    _args: Optional[Any]=None,) -> FlowTuple:
+                    _args: Optional[Any]=None,) -> tuple[Float[Array, ""], ...]:
         """
         Returns untrained compartment flows
         """
@@ -93,7 +83,6 @@ class PriorSeir(CompartmentModelBase):
         progression =  self.sigma_model(t) * E
         recovery    =  self.gamma_model(t) * I
         return incidence, progression, recovery
-
 
 
     def rhs(self,
@@ -122,10 +111,3 @@ class PriorSeir(CompartmentModelBase):
         """
         return ("S","E","I","R")
 
-
-    @property
-    def state_dim(self)->int:
-        """
-        useful for automation of nn construction
-        """
-        return len(self.state_names)

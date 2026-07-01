@@ -38,7 +38,7 @@ ude-epidemiology/
 │   │       └── model_diagnostics.py   ← node/ude diagnostics, nn_input_sensitivity
 │   │
 │   ├── priors/                ← Epidemiological compartment ODE priors
-│   │   ├── base_mechanical_prior.py   ← CompartmentModelBase (eqx.Module)
+│   │   ├── base_compartment_model.py   ← CompartmentModelBase (eqx.Module)
 │   │   ├── kinetic_params.py          ← BoundedConstant, GeneralizedLogistic, AsymmetricGaussian, DoubleLogistic, …
 │   │   └── sir.py  seir.py  seird.py  seirs.py  seis.py  seiar.py  si.py  siar.py  sird.py  sirs.py  sis.py  sepiar.py
 │   │
@@ -149,7 +149,7 @@ run_forecast.py
 │   │   ├── ude.UDE             (prior + NN correction, flow or deriv level)
 │   │   │   ├── model_utils.nn_utils.make_nn_input
 │   │   │   └── priors.*        (hydra-instantiated)
-│   │   │       └── base_mechanical_prior.CompartmentModelBase
+│   │   │       └── base_compartment_model.CompartmentModelBase
 │   │   │           └── priors.kinetic_params
 │   │   └── mlp.MlpNode         (pure-MLP NODE baseline)
 │   └── model_utils/

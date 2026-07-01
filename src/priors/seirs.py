@@ -5,6 +5,12 @@ Defines:
     - state space: (S, E, I, R)
     - flows: incidence, recovery
     - RHS construction via flows
+
+Compartments:
+    S : susceptible
+    E : exposed
+    I : infected
+    R : removed (waning immunity returns to S)
 """
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace
@@ -14,103 +20,72 @@ from typing import Optional, Any
 import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
-from src.priors.base_mechanical_prior import CompartmentModelBase
-
-# types
-FlowTuple = tuple[Float[Array, ""], ...]
+import equinox as eqx
+from src.priors.base_compartment_model import CompartmentModelBase
 
 
 class PriorSeirs(CompartmentModelBase):
     """
     General SEIRS prior
+
+    Kinetic parameter parameterisation is determined by
+    choices in config that calls function in
+    src/priors/kinetic_params.py
     """
-    # SEIRS kinetic parameters
-    beta_raw:  Float[Array, ""]
-    gamma_raw: Float[Array, ""]
-    sigma_raw: Float[Array, ""]
-    omega_raw: Float[Array, ""]
+    beta_model:  eqx.Module
+    gamma_model: eqx.Module
+    sigma_model: eqx.Module
+    omega_model: eqx.Module
 
     def __init__(self,
                  N: float,
-                 t_scale:float,
-                 key: Optional[jax.Array] = None,
-                 beta_init : float = 0.15,
-                 gamma_init: float = 0.1,
-                 sigma_init: float = 0.2,
-                 omega_init: float = 0.2,):
+                 t_scale: float,
+                 key: jax.Array,
+                 beta_model:  eqx.Module | None = None,
+                 gamma_model: eqx.Module | None = None,
+                 sigma_model: eqx.Module | None = None,
+                 omega_model: eqx.Module | None = None,
+                 ):
         super().__init__(N=N, t_scale=t_scale)
+        beta_key, gamma_key, sigma_key, omega_key = jax.random.split(key, 4)
 
-        self.beta_raw  = CompartmentModelBase.inverse_softplus(beta_init)
-        self.gamma_raw = CompartmentModelBase.inverse_softplus(gamma_init)
-        self.sigma_raw = CompartmentModelBase.inverse_softplus(sigma_init)
-        self.omega_raw = CompartmentModelBase.inverse_softplus(omega_init)
+        self.require_kinetic_models(
+            "PriorSeirs", beta_model=beta_model, gamma_model=gamma_model,
+            sigma_model=sigma_model, omega_model=omega_model)
+
+        self.beta_model  = self.instantiate_kinetic(beta_model,  self.t_scale, beta_key)
+        self.gamma_model = self.instantiate_kinetic(gamma_model, self.t_scale, gamma_key)
+        self.sigma_model = self.instantiate_kinetic(sigma_model, self.t_scale, sigma_key)
+        self.omega_model = self.instantiate_kinetic(omega_model, self.t_scale, omega_key)
 
     @property
     def kinetic_parameters(self)-> dict[str, Float[Array, ""]]:
         """
         Kinetic para dict to allow generic UDE constructors
         """
+        t0 = jnp.asarray(0.0, dtype=jnp.float32)
         return {
-        "beta": self.beta,
-        "gamma": self.gamma,
-        "sigma": self.sigma,
-        "omega" : self.omega,
+        "beta":  self.beta_model(t0),
+        "gamma": self.gamma_model(t0),
+        "sigma": self.sigma_model(t0),
+        "omega": self.omega_model(t0),
     }
 
 
-    @property
-    def beta(self) -> Float[Array, ""]:
-        """
-        Ensures trainable beta stays positive
-        """
-        beta = jax.nn.softplus(self.beta_raw)
-        #beta = jax.nn.sigmoid(self.beta_raw)
-        return beta
-
-    @property
-    def gamma(self) -> Float[Array, ""]:
-        """
-        Ensures trainable gamma stays positive
-        """
-        gamma = jax.nn.softplus(self.gamma_raw)
-        #gamma = jax.nn.sigmoid(self.gamma_raw)
-        return gamma
-
-    @property
-    def sigma(self) -> Float[Array, ""]:
-        """
-        Ensures trainable sigma stays positive
-        """
-        sigma = jax.nn.softplus(self.sigma_raw)
-        #sigma = jax.nn.sigmoid(self.sigma_raw)
-        return sigma
-
-    @property
-    def omega(self) -> Float[Array, ""]:
-        """
-        Ensures trainable omega stays positive
-        """
-        omega = jax.nn.softplus(self.omega_raw)
-        #sigma = jax.nn.sigmoid(self.sigma_raw)
-        return omega
-
-
-
     def base_flows(self,
-                _t: Float[Array, ""],
+                t: Float[Array, ""],
                 z: Float[Array, "4"],
                 _args:Optional[Any] = None,
-                )->FlowTuple:
+                )->tuple[Float[Array, ""], ...]:
         """
         outputs untrained SEIRS prior  compartment flows
         """
         S, E, I, R = z
-        incidence    = (self.beta/self.N)  * S * I
-        progression  =  self.sigma     * E
-        waning_immun =  self.omega     * R
-        recovery     =  self.gamma     * I
+        incidence    = (self.beta_model(t)/self.N)  * S * I
+        progression  =  self.sigma_model(t)     * E
+        waning_immun =  self.omega_model(t)     * R
+        recovery     =  self.gamma_model(t)     * I
         return incidence, progression, waning_immun, recovery
-
 
 
     def rhs( self,
@@ -139,10 +114,3 @@ class PriorSeirs(CompartmentModelBase):
         """
         return ("S","E","I","R" )
 
-
-    @property
-    def state_dim(self)->int:
-        """
-        useful for automation of nn construction
-        """
-        return len(self.state_names)

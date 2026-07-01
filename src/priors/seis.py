@@ -9,6 +9,11 @@ Defines:
     - dim(latent) = 3
 
 No immunity: recovered individuals return directly to S.
+
+Compartments:
+    S : susceptible
+    E : exposed
+    I : infected
 """
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace
@@ -19,67 +24,55 @@ import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
 import equinox as eqx
-import hydra
-from omegaconf import DictConfig
-from src.priors.base_mechanical_prior import CompartmentModelBase
+from src.priors.base_compartment_model import CompartmentModelBase
 
-FlowTuple = tuple[Float[Array, ""], ...]
 
 class PriorSeis(CompartmentModelBase):
     """
     General SEIS prior.
     beta is time-varying, parameterised by a learned module.
     """
-    beta_model: eqx.Module
-    gamma_raw: Float[Array, ""]
-    sigma_raw: Float[Array, ""]
+    beta_model:  eqx.Module
+    gamma_model: eqx.Module
+    sigma_model: eqx.Module
 
     def __init__(self,
                  N: float,
                  t_scale: float,
                  key: jax.Array,
-                 beta_model: eqx.Module | None = None,
+                 beta_model:  eqx.Module | None = None,
+                 gamma_model: eqx.Module | None = None,
+                 sigma_model: eqx.Module | None = None,
                  ):
         super().__init__(N=N, t_scale=t_scale)
         sigma_key, gamma_key, beta_key = jax.random.split(key, 3)
-        self.sigma_raw = jax.random.normal(sigma_key)
-        self.gamma_raw = jax.random.normal(gamma_key)
-        if beta_model is not None:
-            self.beta_model = (
-                hydra.utils.instantiate(beta_model, t_scale=self.t_scale, key=beta_key)
-                if isinstance(beta_model, DictConfig) else beta_model
-            )
-        else:
-            raise ValueError("PriorSeis requires a beta_model in prior_cfg")
+
+        self.require_kinetic_models(
+            "PriorSeis", beta_model=beta_model, gamma_model=gamma_model, sigma_model=sigma_model)
+
+        self.beta_model  = self.instantiate_kinetic(beta_model,  self.t_scale, beta_key)
+        self.gamma_model = self.instantiate_kinetic(gamma_model, self.t_scale, gamma_key)
+        self.sigma_model = self.instantiate_kinetic(sigma_model, self.t_scale, sigma_key)
 
     @property
     def kinetic_parameters(self) -> dict[str, Float[Array, ""]]:
         t0 = jnp.asarray(0.0, dtype=jnp.float32)
         return {
             "beta":  self.beta_model(t0),
-            "gamma": self.gamma,
-            "sigma": self.sigma,
+            "gamma": self.gamma_model(t0),
+            "sigma": self.sigma_model(t0),
         }
-
-    @property
-    def gamma(self) -> Float[Array, ""]:
-        gamma_min, gamma_max = 0.01, 0.5
-        return gamma_min + (gamma_max - gamma_min) * jax.nn.sigmoid(self.gamma_raw)
-
-    @property
-    def sigma(self) -> Float[Array, ""]:
-        return jax.nn.sigmoid(self.sigma_raw)
 
     def base_flows(self,
                    t: Float[Array, ""],
                    z: Float[Array, "3"],
                    _args: Optional[Any] = None,
-                   ) -> FlowTuple:
+                   ) -> tuple[Float[Array, ""], ...]:
         S, E, I = z
         beta_t      = self.beta_model(t)
         incidence   = (beta_t / self.N) * S * I
-        progression = self.sigma * E
-        recovery    = self.gamma * I
+        progression = self.sigma_model(t) * E
+        recovery    = self.gamma_model(t) * I
         return incidence, progression, recovery
 
     def rhs(self,
@@ -98,7 +91,3 @@ class PriorSeis(CompartmentModelBase):
     @property
     def state_names(self) -> tuple[str, ...]:
         return ("S", "E", "I")
-
-    @property
-    def state_dim(self) -> int:
-        return len(self.state_names)

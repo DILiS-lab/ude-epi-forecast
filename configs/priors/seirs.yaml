@@ -14,4 +14,16 @@ pred_flow_index: 1     # E→I progression (observed new cases)
 prior:
   _target_: src.priors.seirs.PriorSeirs
   _recursive_: false
-  # No beta_model — SEIRS uses constant learned beta (beta_raw)
+
+  # all rates unbounded-above trainable constants (matches old softplus(*_raw))
+  beta_model:
+    _target_: src.priors.kinetic_params.BoundedBelowConstant
+
+  gamma_model:
+    _target_: src.priors.kinetic_params.BoundedBelowConstant
+
+  sigma_model:
+    _target_: src.priors.kinetic_params.BoundedBelowConstant
+
+  omega_model:
+    _target_: src.priors.kinetic_params.BoundedBelowConstant

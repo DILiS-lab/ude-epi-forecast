@@ -52,7 +52,6 @@ entries
 
 
 
-
 Requires BaseODE class which gives
 -  z0, initial condition ( constraint + transform)
 -  integration ( stepsize, dt0 )
@@ -77,7 +76,7 @@ import equinox as eqx
 from src.data.data_structures import SeriesData
 from src.data.data_scalings import DataScaler
 from src.models.base_ode import BaseODE
-from src.priors.base_mechanical_prior import CompartmentModelBase
+from src.priors.base_compartment_model import CompartmentModelBase
 from src.models.model_utils.nn_utils import make_nn_input, scale_final_layer_weights
 
 NNFn = Callable[[Float[Array, "..."]], Float[Array, "..."]]
@@ -248,6 +247,7 @@ class UDE(BaseODE):
         int_type  = self.interaction_type   # how
         int_level = self.interaction_level  # where
 
+
         if int_level == "deriv":
             output = obj
 
@@ -292,6 +292,9 @@ class UDE(BaseODE):
                     output[idx] = jnp.squeeze(nn_i)
                 else:
                     raise ValueError(f"Unknown interaction type: {int_type!r}")
+
+        elif int_level == "parameter":
+                raise ValueError("not implemented")
         else:
             raise ValueError(
                 f"Unknown interaction level: {int_level!r}. Expected 'flow' / 'deriv'.")

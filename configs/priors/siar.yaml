@@ -14,4 +14,22 @@ pred_flow_index: 0     # symptomatic incidence (incidence_p)
 prior:
   _target_: src.priors.siar.PriorSiar
   _recursive_: false
-  # No beta_model — SIAR uses constant learned beta_I and beta_A (beta_I_raw, beta_A_raw)
+
+  # beta_I/beta_A/gamma_I/gamma_A unbounded-above (matches old softplus(*_raw))
+  beta_I_model:
+    _target_: src.priors.kinetic_params.BoundedBelowConstant
+
+  beta_A_model:
+    _target_: src.priors.kinetic_params.BoundedBelowConstant
+
+  gamma_I_model:
+    _target_: src.priors.kinetic_params.BoundedBelowConstant
+
+  gamma_A_model:
+    _target_: src.priors.kinetic_params.BoundedBelowConstant
+
+  # prob_sym: plain (0,1) bounded (matches old unit_interval(prob_sym_raw))
+  prob_sym_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.0
+    upper: 1.0

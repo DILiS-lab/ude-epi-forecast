@@ -9,6 +9,10 @@ Defines:
     - dim(latent) = 2
 
 No recovery: infected individuals remain infectious indefinitely.
+
+Compartments:
+    S : susceptible
+    I : infected
 """
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace
@@ -19,11 +23,8 @@ import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
 import equinox as eqx
-import hydra
-from omegaconf import DictConfig
-from src.priors.base_mechanical_prior import CompartmentModelBase
+from src.priors.base_compartment_model import CompartmentModelBase
 
-FlowTuple = tuple[Float[Array, ""], ...]
 
 
 class PriorSi(CompartmentModelBase):
@@ -40,13 +41,8 @@ class PriorSi(CompartmentModelBase):
                  beta_model: eqx.Module | None = None,
                  ):
         super().__init__(N=N, t_scale=t_scale)
-        if beta_model is not None:
-            self.beta_model = (
-                hydra.utils.instantiate(beta_model, t_scale=self.t_scale, key=key)
-                if isinstance(beta_model, DictConfig) else beta_model
-            )
-        else:
-            raise ValueError("PriorSi requires a beta_model in prior_cfg")
+        self.require_kinetic_models("PriorSi", beta_model=beta_model)
+        self.beta_model = self.instantiate_kinetic(beta_model, self.t_scale, key)
 
     @property
     def kinetic_parameters(self) -> dict[str, Float[Array, ""]]:
@@ -59,7 +55,7 @@ class PriorSi(CompartmentModelBase):
                    t: Float[Array, ""],
                    z: Float[Array, "2"],
                    _args: Optional[Any] = None,
-                   ) -> FlowTuple:
+                   ) -> tuple[Float[Array, ""], ...]:
         S, I = z
         beta_t    = self.beta_model(t)
         incidence = (beta_t / self.N) * S * I
@@ -78,7 +74,3 @@ class PriorSi(CompartmentModelBase):
     @property
     def state_names(self) -> tuple[str, ...]:
         return ("S", "I")
-
-    @property
-    def state_dim(self) -> int:
-        return len(self.state_names)

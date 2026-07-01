@@ -17,3 +17,15 @@ prior:
 
   beta_model:
     _target_: src.priors.kinetic_params.GeneralizedLogistic
+
+  # --- gamma_model: recovery rate (time-independent) ---
+  gamma_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.01
+    upper: 0.5
+
+  # --- sigma_model: progression rate, plain (0,1) bounded ---
+  sigma_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.0
+    upper: 1.0
