@@ -1,6 +1,6 @@
 # UDE Epidemiology Repository Audit
 
-> Audit of the `ude-epidemiology` repository as of 2026-06-27.
+> Audit of the `ude-epidemiology` repository as of 2026-07-01.
 
 ---
 
@@ -15,9 +15,9 @@ ude-epidemiology/
 │
 ├── configs/                   ← Hydra configuration tree
 │   ├── config.yaml            ← Root: delegates to preset
-│   ├── presets/               ← 9 end-to-end preset files
-│   ├── architecture/          ← Model architectures (7 variants incl. transforms)
-│   ├── priors/                ← Compartment model configs (14 priors)
+│   ├── presets/               ← 12 end-to-end preset files
+│   ├── architecture/          ← Model architectures (7 variants + 2 transforms)
+│   ├── priors/                ← Compartment model configs (12 priors)
 │   ├── training/              ← Optimizer / strategy configs
 │   ├── data/                  ← Dataset configs
 │   ├── experiments/           ← Experiment-mode configs (forecast, frac_holdout)
@@ -38,9 +38,12 @@ ude-epidemiology/
 │   │       └── model_diagnostics.py   ← node/ude diagnostics, nn_input_sensitivity
 │   │
 │   ├── priors/                ← Epidemiological compartment ODE priors
-│   │   ├── base_compartment_model.py   ← CompartmentModelBase (eqx.Module)
-│   │   ├── kinetic_params.py          ← BoundedConstant, GeneralizedLogistic, AsymmetricGaussian, DoubleLogistic, …
-│   │   └── sir.py  seir.py  seird.py  seirs.py  seis.py  seiar.py  si.py  siar.py  sird.py  sirs.py  sis.py  sepiar.py
+│   │   ├── base_compartment_model.py   ← CompartmentModelBase (eqx.Module); instantiate_kinetic,
+│   │   │                                  require_kinetic_models shared across all subclasses
+│   │   ├── kinetic_params.py          ← KineticParameter base + GeneralizedLogistic, AsymmetricGaussian,
+│   │   │                                  DoubleLogistic, BoundedConstant, FixedConstant, BoundedBelowConstant
+│   │   └── si.py  sir.py  sis.py  seis.py  sirs.py  seirs.py  siar.py  seiar.py  seir.py  sepiar.py
+│   │       (every kinetic parameter on every prior is a `*_model` field, config-swappable via kinetic_params.py)
 │   │
 │   ├── training/
 │   │   ├── train_orchestrator.py   ← Builds components, calls runner
@@ -76,7 +79,9 @@ ude-epidemiology/
 │   ├── test_sir.py                 ← Unit: SIR prior
 │   ├── test_scalers.py             ← Unit: scaler roundtrip
 │   ├── test_aggregation.py         ← Unit: aggregator helpers
-│   └── test_rhs_finiteness.py      ← Unit: prior rhs finiteness (SIR, SEIR)
+│   ├── test_rhs_finiteness.py      ← Unit: prior rhs finiteness (SIR, SEIR)
+│   └── test_ude_parameter_level.py ← Unit: UDE "parameter" interaction_level (round-trip,
+│                                       hand-computed corrections, gradient flow, all 4 interaction_types)
 │
 ├── scripts/
 │   └── gen_synth_from_prior.py     ← Generate synthetic data from a prior
@@ -113,7 +118,7 @@ MLflow + SQLite deadlocks under concurrent writes; disabling it at the launcher 
 | Module            | Responsibility                                                                         |
 | ----------------- | -------------------------------------------------------------------------------------- |
 | `src/models/`   | Neural DE classes —`BaseODE`, `UDE`, `MlpNode`                                  |
-| `src/priors/`   | 12 epidemiological compartment ODE priors (SI → SEPIAR) + kinetic parameter classes   |
+| `src/priors/`   | 10 epidemiological compartment ODE priors (SI → SEPIAR) + kinetic parameter classes   |
 | `src/training/` | Orchestrator → runner → JIT step → strategies → loss functions                     |
 | `src/data/`     | Two-layer pipeline: load/clean → split/scale; outputs`ExpData`                      |
 | `src/utils/`    | W&B/MLflow logging, matplotlib plotting,`.npz` saving, sweep aggregation             |
@@ -177,12 +182,19 @@ eqx.Module
     │                   ODETerm(vector_field), concrete prediction() with optional
     │                   transform decode. vector_field is abstract.
     │
-    ├── UDE             Prior ODE + NN correction (flow or deriv level).
-    │                   interaction_type: "perturbative"  f*(1+α·m_θ)
-    │                                     "gating"        f*m_θ
-    │                                     "additive"      f + α·m_θ
+    ├── UDE             Prior ODE + NN correction (flow, deriv, or parameter level).
+    │                   interaction_type: "perturbative"  obj*(1+α·m_θ)
+    │                                     "gating"        obj*m_θ
+    │                                     "additive"      obj + α·m_θ
     │                                     "replacement"   m_θ
-    │                   interaction_level: "flow" | "deriv"
+    │                   interaction_level: "flow" — corrects mechanistic flows before assembly
+    │                                     "deriv" — corrects assembled dz/dt directly
+    │                                     "parameter" — corrects a kinetic rate (e.g. beta)
+    │                                       before it feeds the flow equations
+    │                   All three levels share one `interaction()` method (obj cast to a
+    │                   jax array, corrected via .at[idx] functional updates) — the only
+    │                   per-level difference is what obj represents and how the corrected
+    │                   result gets used afterward.
     │
     └── MlpNode         Pure-MLP NODE baseline.
 ```
@@ -322,25 +334,44 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   │       └── vector_field(t, z)  [called at every internal solver step]
   │               transform.decode(z) → z_phys  [if log transform active]
   │               └── physical_rhs(t, z_phys)
-  │                     x = make_nn_input(t, z, autonomous, nn_input_mode)
-  │                       autonomous=True  → z
-  │                       "time"           → [t]
-  │                       "full_state"     → [t, z]
-  │                       "subset"         → [t, z[state_indices]]
-  │                     nn_outs = tuple(nn_i(x) for nn_i in nn_raw)
-  │                     ┌── if interaction_level == "flow":
-  │                     │     flows = prior.base_flows(t, z)
-  │                     │       → (β(t)/N·S·I,  σ(t)·E,  γ(t)·I)
-  │                     │     mod = interaction(flows, nn_outs, alpha, idx)
-  │                     │       perturbative: flow[i] * (1 + α_i · nn_i)
-  │                     │       gating:       flow[i] * nn_i
-  │                     │       additive:     flow[i] + α_i · nn_i
-  │                     │       replacement:  flow[i] = nn_i
-  │                     │     assembled = prior.derivs(t, z, *mod) → dz/dt
+  │                     _nn_outputs(t, z):
+  │                       x = make_nn_input(t, z, autonomous, nn_input_mode)
+  │                         autonomous=True  → z
+  │                         "time"           → [t]
+  │                         "full_state"     → [t, z]
+  │                         "subset"         → [t, z[state_indices]]
+  │                       nn_outs = tuple(squeeze(nn_i(x)) for nn_i in nn_raw)
+  │                     ┌── if interaction_level in ("flow", "parameter"):
+  │                     │     mod = modulated_flows(t, z)
+  │                     │       "flow":      obj = list(prior.base_flows(t, z))
+  │                     │                    corrected = interaction(obj, nn_outs)
+  │                     │                    return corrected                    (flow values)
+  │                     │       "parameter": names = prior.kinetic_parameter_names
+  │                     │                    obj = [getattr(prior, f"{n}_model")(t) for n in names
+  │                     │                           at active_idx]
+  │                     │                    corrected = interaction(obj, nn_outs)
+  │                     │                    return prior.base_flows(t, z, kinetic=tuple(corrected))
+  │                     │     assembled = prior.rhs(t, z, *mod) → dz/dt
   │                     └── elif interaction_level == "deriv":
-  │                           dzdt = prior.rhs(t, z)
-  │                           dzdt.at[idx].add / mul / set nn contribution
+  │                           dzdt = prior.derivs(t, z)
+  │                           assembled = interaction(dzdt, nn_outs)
+  │                     interaction(obj, nn):  [shared by all 3 levels]
+  │                       output = jnp.asarray(obj)
+  │                       for idx, nn_i, alpha_i in zip(active_idx, nn, active_alpha):
+  │                         perturbative: output.at[idx].mul(1 + alpha_i·nn_i)
+  │                         gating:       output.at[idx].mul(nn_i)
+  │                         additive:     output.at[idx].add(alpha_i·nn_i)
+  │                         replacement:  output.at[idx].set(nn_i)
   │                     return t_scale * assembled
+  │
+  ├── evaluate_correction(ts, zs)     → vmaps _nn_outputs over a solved trajectory;
+  │                                      m_theta(t) at each active index, shape (T, n_active)
+  ├── evaluate_base_values(ts, zs)    → same shape, the RAW/uncorrected value at each active
+  │                                      index (beta_model(t) / base_flows(t,z)[idx] / derivs(t,z)[idx]
+  │                                      depending on interaction_level) — pairs with evaluate_correction
+  │                                      for plotting "correction vs. the thing being corrected"
+  └── correction_labels               → human-readable name per active index (e.g. "beta",
+                                         state name for deriv level, "flow_i" for flow level)
   │
   └── prediction(ts, zs)
         transform.decode(zs) → zs_phys  [if transform active]
@@ -358,7 +389,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
 
 ### Bugs
 
-*(No known bugs as of 2026-06-27)*
+*(No known bugs as of 2026-07-01)*
 
 ---
 
@@ -374,28 +405,25 @@ def compute_diags(model, ...):
 
 The cycle is: `ude` → `training_utils` → `model_diagnostics` → `ude`. The lazy import is a working workaround but is a symptom that `model_diagnostics` has too much knowledge of concrete model classes.
 
-**A4 — Population `N` is coupled into the data layer** *(open)*
-`src/data/experiment_setup.py`
-
-`N_model` is derived inside `build_exp_data` from the target scaler and observation space config, then passed all the way to model constructors. The consequence: changing the scaling choice changes the value of `N` that the prior ODE sees. See TODO T1 for the planned fix.
-
 ---
 
 ### Dead Code
 
-*(None identified as of 2026-06-27)*
+*(None identified as of 2026-07-01)*
 
 ---
 
 ### Missing Tests
 
+**Total test suite: 86 tests across 9 files** (`tests/*.py`) — `test_aggregation.py` (5), `test_full_pipeline.py` (3, integration/subprocess), `test_kinetic_params.py` (22), `test_prior_common.py` (30), `test_rhs_finiteness.py` (9), `test_scalers.py` (1), `test_sir.py` (4), `test_training.py` (2), `test_ude_parameter_level.py` (10).
+
 | Area                                                                                     | Status                                                                                     |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Kinetic parameters (`FixedConstant`, `BoundedConstant`, `GeneralizedLogistic`, …) | **Partial** — 31 tests; `AsymmetricGaussian` + `DoubleLogistic` not yet covered |
-| `UDE` forward pass                                                                     | Open                                                                                       |
+| Kinetic parameters (`FixedConstant`, `BoundedConstant`, `GeneralizedLogistic`, …) | **Partial** — 22 tests across 4 classes; `AsymmetricGaussian` + `DoubleLogistic` not yet covered |
+| `UDE` forward pass                                                                     | **Resolved** — `test_ude_parameter_level.py` (round-trip, hand-computed corrections, gradient flow, all 4 interaction_types) |
 | Prediction maps                                                                          | Open                                                                                       |
 | Training strategies (`curriculum`, `two_stage_freeze`)                               | Open                                                                                       |
-| Prior coverage — SEIR in`test_prior_common.py`                                        | Open (commented out)                                                                       |
+| Prior coverage in`test_prior_common.py`                                                | **Resolved** — all 10 priors covered (was SEIR-only, commented out)                        |
 | Data pipeline (`load_preprocess`, `build_exp_data`)                                  | Open                                                                                       |
 | `z0_constraints` / `initial_conditions`                                              | Open                                                                                       |
 
@@ -417,7 +445,6 @@ The cycle is: `ude` → `training_utils` → `model_diagnostics` → `ude`. The 
 | #  | Issue                                                         | Location                 | Status                 |
 | -- | ------------------------------------------------------------- | ------------------------ | ---------------------- |
 | H2 | Circular import via lazy local`import` in `compute_diags` | `model_diagnostics.py` | Open                   |
-| H4 | Population`N` coupling in data layer                        | `experiment_setup.py`  | Planned — see TODO T1 |
 
 ---
 
@@ -425,10 +452,10 @@ The cycle is: `ude` → `training_utils` → `model_diagnostics` → `ude`. The 
 
 | #  | Gap                                                             | Status                                                                                                             |
 | -- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| M1 | `UDE` forward pass — no unit test                            | Open                                                                                                               |
-| M2 | Kinetic parameter classes                                       | **Partial** — `test_kinetic_params.py` covers 6 classes; `AsymmetricGaussian` + `DoubleLogistic` open |
+| M1 | `UDE` forward pass — no unit test                            | **Resolved** — `test_ude_parameter_level.py`                                                                 |
+| M2 | Kinetic parameter classes                                       | **Partial** — `test_kinetic_params.py` covers 4 classes; `AsymmetricGaussian` + `DoubleLogistic` open (`MLPKinetic`/`LockdownBeta` removed from the codebase, no longer a gap) |
 | M3 | Training strategies (`curriculum`, `two_stage_freeze`)      | Open                                                                                                               |
-| M4 | Prior coverage in`test_prior_common.py` — SEIR commented out | Open                                                                                                               |
+| M4 | Prior coverage in`test_prior_common.py`                        | **Resolved** — all 10 priors covered                                                                          |
 | M6 | `z0_constraints` and `initial_conditions` — no tests       | Open                                                                                                               |
 
 ---
@@ -438,45 +465,6 @@ The cycle is: `ude` → `training_utils` → `model_diagnostics` → `ude`. The 
 | #  | Issue                                              | Location           | Status |
 | -- | -------------------------------------------------- | ------------------ | ------ |
 | P4 | `compute_metrics` calls `model.z0` every epoch | `run_logging.py` | Open   |
-
----
-
----
-
-## Planned Refactors (TODO)
-
-### T1 — Move N to the prior; decouple from data layer
-
-**Motivation:**
-`N` (population size) is only meaningful for compartment models (SIR, SEIR, …). Currently it flows through the entire stack — data config → `experiment_setup.py` → `ExpData.N_scaled` → `run_forecast.py` → `BaseDiffEq.__init__` — even for models that don't need it. It is also coupled to the MaxScaler: `N_scaled = target_scaler.transform(population)`, meaning changing the scaler silently changes the value of N seen by the ODE.
-
-**Target design:**
-
-- N is a parameter of the **prior**, not the infrastructure
-- Compartment prior configs carry `N: ${data.population}` (Hydra interpolation)
-- `BaseODE.self.N` removed; `ExpData.N_scaled` removed; `experiment_setup.py` stops touching N entirely
-
-**Prerequisite — transform architecture:**
-For the prior to use raw `N` correctly, `physical_rhs` must always receive **physical (decoded) states**, not scaled states. This already holds when `self.transform` is set — `UDE.vector_field` calls `transform.decode(z)` before `physical_rhs`. The gap is the `transform is None` path, where z is passed through as-is. The fix is to default to `IdentityTransform()` instead of `None` — it already exists in `model_transform.py` and its `decode` is a no-op, so the `transform is None` branches disappear and `physical_rhs` always receives decoded states.
-
-**Concrete steps:**
-
-1. Add `N: ${data.population}` to each compartment prior config (`seir.yaml`, `sir.yaml`, `seird.yaml`, etc.)
-2. Verify each `CompartmentModelBase` subclass reads `self.N` from its own Hydra-instantiated config (most already do)
-3. Remove `N_model` / `N_scaled` from `experiment_setup.py`
-4. Remove `N_scaled` field from `ExpData` (`data_structures.py`)
-5. Remove `N_model` argument from `run_forecast.py` model construction call
-6. Remove `N` parameter from `BaseODE.__init__` and `self.N`
-7. Audit any remaining references to `self.N` outside of prior classes
-8. Default `transform` to `IdentityTransform()` instead of `None`; remove all `if self.transform is None` branches in `base_ode.py`, `ude.py`, and `model_diagnostics.py`
-
-**Separation of concerns after refactor:**
-
-| Concern                                | Owner                     |
-| -------------------------------------- | ------------------------- |
-| Coordinate change (latent ↔ physical) | `model_transform`       |
-| Physics, N, β, γ…                   | Prior                     |
-| Numerical range of training data       | Transform / data pipeline |
 
 ---
 
@@ -500,27 +488,27 @@ The following were removed during contraction to scope the repository to the epi
 
 **Models removed**
 
-- `src/models/ncde.py` — `NcdeNode` (Neural CDE encoder model)
-- `src/models/ncde_ude.py` — `NcdeUde` (NCDE + prior hybrid)
-- `src/models/nsde.py` — `NeuralStochasticEq` (SDE)
+- `src/models/ncde` — `NcdeNode`
+- `src/models/ncde_ude` — `NcdeUde`
+- `src/models/nsde` — `NeuralStochasticEq`
 
 **Priors removed**
 
-- `src/priors/lotka_volterra.py`
-- `src/priors/sirv.py`
-- `src/priors/sirvd.py`
-- `src/priors/tumor_immune.py`
-- `src/priors/brownian_diffusion.py`
-- `src/priors/neural_drift.py`
-- `src/priors/zero_diffusion.py`
-- `src/priors/zero_drift.py`
+- `src/priors/lotka_volterra`
+- `src/priors/sirv`
+- `src/priors/sirvd`
+- `src/priors/tumor_immune`
+- `src/priors/brownian_diffusion`
+- `src/priors/neural_drift`
+- `src/priors/zero_diffusion`
+- `src/priors/zero_drift`
 
 **Configs removed**
 
-- `configs/architecture/ncde_node.yaml`, `ncde_ude.yaml`, `nsde.yaml`, `ude_flow_state_uq.yaml`
-- `configs/priors/seir_beta_logistic.yaml`, `seir_beta_mlp.yaml`, `seir_bounded.yaml`, `seir_fixed_constant.yaml`, `sirv.yaml`
-- `configs/presets/mlp_ude_seed_scan.yaml`, `pure_seed_scan.yaml`, `training_scan.yaml`
+- `configs/architecture/ncde_node`, `ncde_ude`, `nsde`, `ude_flow_state_uq`
+- `configs/priors/seir_beta_logistic`, `seir_beta_mlp`, `seir_bounded`, `seir_fixed_constant`, `sirv`
+- `configs/presets/mlp_ude_seed_scan`, `pure_seed_scan`, `training_scan`
 
 **Notebooks & scripts removed**
 
-- `notebooks/kinetic_parameters_seeds.ipynb`, `model_misspecification.ipynb`, `sweep_analysis.ipynb`
+- `notebooks/kinetic_parameters_seeds`, `model_misspecification`, `sweep_analysis`

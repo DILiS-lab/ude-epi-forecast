@@ -16,8 +16,6 @@ Module to calculate useful quantities after training the model
 from __future__ import annotations
 from typing import Any
 from omegaconf import DictConfig
-import jax
-import jax.numpy as jnp
 import numpy as np
 
 # local imports
@@ -195,23 +193,15 @@ def build_run_analysis(cfg: DictConfig,
                 model.evaluate_correction(sol.ts, sol.ys)
             )
             common["correction_active_idx"] = np.asarray(model.active_idx)
+        if hasattr(model, "evaluate_base_values") and getattr(model, "active_idx", ()):
+            common["base_values_traj"] = np.asarray(
+                model.evaluate_base_values(sol.ts, sol.ys)
+            )
+            common["correction_labels"] = np.array(model.correction_labels)
 
     # mutation on common if MaxScaler was used on the data space
     if hasattr(exp_data.target_scaler, "max_val"):
         common["y_scale"] = float(exp_data.target_scaler.max_val)
-
-    # Beta trajectory: evaluate beta_model(t) across the full time window (skipped lightweight)
-    if not lightweight:
-        prior = getattr(model, "prior", None)
-        beta_model_fn = getattr(prior, "beta_model", None) if prior is not None else None
-        if beta_model_fn is not None:
-            try:
-                ts_scaled = np.asarray(sol.ts if hasattr(sol, "ts") else sol["ts"])
-                common["beta_traj"] = np.asarray(
-                    jax.vmap(beta_model_fn)(jnp.asarray(ts_scaled))
-                )
-            except Exception:  # pylint: disable=broad-except
-                pass
 
 
     #----------------------------------------------------#

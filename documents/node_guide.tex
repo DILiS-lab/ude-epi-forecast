@@ -270,8 +270,7 @@ Hence the dynamical system in log space evolves as
 \begin{equation}
 	\frac{du}{dt} = \text{exp}(-u) \odot F_{\text{prior}}( t, \text{exp}(u)) \, .
 \end{equation}
-This the general implementation of the log-transformed prior
-in code: the mechanistic vector field is evaluated in the physical state
+The mechanistic vector field is evaluated in the physical state
 $z=\exp(u)$, and then rescaled component wise by $1/z$.
 In the implementation we actually use a regularised inverse $1/(z_i + \varepsilon)$,
 with $\varepsilon = 10^{-8}$, to avoid division by zero when $z_i \to 0$.
@@ -287,8 +286,7 @@ so that $u_0$ always decodes to a valid physical state.
 
 
 
-We can apply this to the SIR  dynamical system (see Equation~\eqref{eq:SIR}).
-We define our coordinates in log space as
+We can apply this to the SIR  dynamical system, with coordinates in log space as
 \begin{equation}
 	S = \exp(u_{S}) , \qquad I = \exp(u_{I}) , \qquad R = \exp(u_{R}) .
 \end{equation}
@@ -435,7 +433,7 @@ src/
 
 
 \subsubsection{Configuration files}
-\href{https://hydra.cc/}{Hydra} requires the config file are yaml type.
+\href{https://hydra.cc/}{Hydra} requires the config files are yaml files.
 The configuration directory is structured as:
 \begin{itemize}
 	\setlength{\itemsep}{0.1pt}
@@ -446,7 +444,7 @@ The configuration directory is structured as:
 \item \texttt{data/} --- dataset definitions and preprocessing choices
 \item \texttt{experiments/} --- experiment-specific settings (forecasting setup), logging, wandb
 \item \texttt{launchers} --- local and slurm parallelisation
-\item \texttt{models/} --- model architectures (UDEs)
+\item \texttt{architecture/} --- model architectures (UDEs)
 \item \texttt{presets/} --- predefined experiment combinations (model + data + solver + training)
 \item \texttt{priors/} --- priors (SEIR)
 \item \texttt{solvers/} --- ODE solver configurations (e.g. Tsit5, step size control)
@@ -495,13 +493,12 @@ The training directory is structured as follows:
 	\setlength{\parskip}{0pt}
 	\setlength{\parsep}{0pt}
 
-\item \texttt{train\_orchestrator} --- top-level entry point for training; coordinates factory and runner
-\item \texttt{train\_factory} --- builds training components (loss function, optimizer, strategy) from config
+\item \texttt{train\_orchestrator} --- top-level entry point for training; builds components and coordinates runner
 \item \texttt{train\_runnner} --- implements the main training loop (epochs, logging, early stopping)
 \item \texttt{train\_step} --- single JIT-compiled optimisation step (forward + backward + update)
 \item \texttt{training\_strategies} --- defines training policies (standard, curriculum, freezing)
 \item \texttt{training\_utils} --- helper utilities (logging, diagnostics, slicing)
-\item \texttt{loss\_functions} --- loss definitions (MSE, RMSE, etc)
+\item \texttt{loss\_functions} --- loss definitions (MSE, etc)
 \end{itemize}
 \noindent
 The training pipeline follows a layered design:
@@ -544,7 +541,7 @@ configuration group:
 \toprule
 \textbf{Group} & \textbf{Selects} & \textbf{Example} \\
 \midrule
-\texttt{models}      & model architecture (UDE, MLP, NCDE, ...)            & \texttt{ude\_flow} \\
+\texttt{architecture}      & model architecture (UDE, MLP, NCDE, ...)            & \texttt{ude\_flow} \\
 \texttt{priors}      & prior (SIR/SEIR family)     							& \texttt{seir} \\
 \texttt{data}        & choice of data, scaling and preprocessing                  & \texttt{covid\_counts\_max} \\
 \texttt{experiments} & forecasting setup, logging, W\&B, plotting          & \texttt{frac\_holdout} \\
@@ -565,7 +562,7 @@ preset_name: basic_run
 \end{lstlisting}
 
 
-Here is an example preset using a pure MLP model with standard training on the
+Here is an example preset using a pure flow/processing correcting UDE with standard training on the
 COVID dataset (counts scaled using \texttt{MaxScaler}):
 \begin{lstlisting}
 	# @package _global_
@@ -593,10 +590,6 @@ COVID dataset (counts scaled using \texttt{MaxScaler}):
 Default preset (loaded automatically if none is given). one run: flow UDE
 with SEIR prior on COVID counts, standard training. \\
 
-\texttt{covid\_seir} &
-one flow-UDE run on COVID wave~1 data with a SEIR prior and a
-fraction-holdout split; the main reference experiment. \\
-
 \texttt{interaction\_scan} &
 Multirun sweep comparing how the NN couples to the prior ODE: 2 model
 variants (flow vs.\ derivs interaction) $\times$ 3 interaction types
@@ -615,7 +608,7 @@ models. \\
 Multirun sweep over loss functions $\times$ training strategies $\times$
 seeds (3 $\times$ 4 $\times$ 3 = 36 runs) for a flow UDE with SEIR prior. \\
 
-\texttt{rolling\_horizon\_test} &
+\texttt{rolling\_horizon} &
 Rolling-origin forecast evaluation: refits a pure-prior SIR model from
 scratch at several forecast origins across COVID wave~1 to test forecast
 stability over time. \\
@@ -624,8 +617,8 @@ stability over time. \\
 Lightweight single run (derivative-additive UDE, SIR prior, short training)
 for quickly testing or debugging the pipeline. \\
 
-\texttt{basic\_slurm\_allegro\_test} &
-Minimal multirun (3 seeds) used to validate the Slurm launcher
+\texttt{basic\_slurm\_allegro} &
+multirun used to validate the Slurm launcher
 configuration on the Allegro cluster. \\
 \bottomrule
 \end{tabular}
@@ -659,11 +652,11 @@ in the config file, see e.g. \texttt{pure.prior.yaml}.
 
 \paragraph{Base classes}
 We make frequent use of base classes e.g. \texttt{base\_ode}, \texttt{PredictionMap}, \texttt{base\_mechanical\_prior}.
-All ODEs and UDEs inherit from \texttt{base\_ode}
+All ODEs inherit from \texttt{base\_ode}
 , which handles
 numerical integration, scaling, and the solve--prediction map interface.
 
-All models share the following structure for the \texttt{\_\_call\_\_} method, which is in \texttt{base\_ode}.
+All models use the following \texttt{\_\_call\_\_} method, which is in \texttt{base\_ode}.
 \begin{lstlisting}
   @eqx.filter_jit
     def __call__(self,
@@ -682,15 +675,14 @@ All models share the following structure for the \texttt{\_\_call\_\_} method, w
         return jnp.asarray(preds, dtype=jnp.float32)
 \end{lstlisting}
 
-
- one fixed base class per family; $\texttt{base\_ode}, \texttt{base\_mechanical\_prior}$. These base classes are used to reduce unnecessary repetition. 
-
+These base classes are used to reduce unnecessary repetition. 
 
 
-\paragraph{Mechanical priors.}
-Mechanistic models (SI, SIS, SIR, SIRS, SIRD, SIAR, SEIS, SEIR, SEIRS, SEIRD SEIAR,  SEPIAR) are implemented as sub-classes of \texttt{CompartmentModelBase} in
-\texttt{src/priors/base\_mechanical\_prior} each has it's own script in \texttt{src/priors/}.
-These priors are structured essentially the same as we discussed in Section~\ref{sec:compartment}, they all have two key methods;
+
+\paragraph{Compartment models priors.}
+Compartment models (SI, SIS, SIR, SIRS, SIAR, SEIS, SEIR, SEIRS, SEIAR,  SEPIAR) are implemented as sub-classes of \\ \texttt{CompartmentModelBase} in
+\texttt{src/priors/base\_mechanical\_prior}. Each prior has it's own script in \texttt{src/priors/}.
+These priors are structured as discussed in Section~\ref{sec:compartment}, they all have two key methods;
 \begin{itemize}
 \item \texttt{base\_flows}: processes between compartments (e.g incidence)
 \item \texttt{derivs}: construction of the ODE system (e.g. $dS/dt$)
@@ -738,9 +730,9 @@ This allows a decoupling of the prediction layer from the models.
 \newpage
 \subsection{Using the repository}
 \label{sec:using}
-Our repository is designed for forecasting UDE. It incorporates the ability to do logging with Weights and Biases, MLflow. Sweeping through random seeds, models, priors, types of training etc etc can be Weights and Biases and Hydra.
-There are additional features such as uncertainity quantification under development.
-We have several prepared presets which are set up for our standard situations
+Our repository is designed for using UDEs for forecasting. It incorporates logging with Weights and Biases as well as MLflow. Sweeping through random seeds, models, priors, types of training etc can be Weights and Biases as well as Hydra.
+There are additional features such as uncertainty quantification.
+
 
 
 \paragraph{Running experiments.}

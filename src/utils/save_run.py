@@ -87,10 +87,11 @@ def save_run(*,
         "ts_raw",
         "y_raw",
         "ts_forecast_raw",
-        "beta_traj",
         "preds_std_raw",   # UQ: predictive std (only present when using a ProbabilisticReadout)
         "correction_traj",         # m_theta(t): NN correction evaluated along the trajectory
-        "correction_active_idx",   # which flows each correction column corresponds to
+        "correction_active_idx",   # which flows/params/derivs each correction column corresponds to
+        "base_values_traj",        # raw/uncorrected value at each active index, same shape as correction_traj
+        "correction_labels",       # human-readable name per active index (e.g. "beta", "flow_0")
     }
 
 

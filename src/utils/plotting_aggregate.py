@@ -464,6 +464,74 @@ def plot_correction_ensemble(
         plt.close(fig)
 
 
+def plot_correction_vs_base(
+    arrays: dict[str, np.ndarray],
+    *,
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> None:
+    """
+    Plots the NN correction m_theta(t) against the raw/uncorrected base value
+    it's correcting, one subplot per active index, on twin y-axes (base value
+    and correction are generally different scales/units).
+    correction_traj / base_values_traj: (n_runs, T, n_active).
+    correction_labels: (n_active,) — human-readable name per column (e.g. "beta").
+    """
+    corr = _require_array(arrays, "correction_traj")
+    base = _require_array(arrays, "base_values_traj")
+    ts   = _require_array(arrays, "ts_raw")
+
+    if corr.ndim == 2:
+        corr = corr[None]
+    if base.ndim == 2:
+        base = base[None]
+    n_runs, _, n_active = corr.shape
+
+    labels = None
+    if "correction_labels" in arrays:
+        labels = np.asarray(arrays["correction_labels"]).ravel()
+
+    fig, axes = plt.subplots(1, n_active, figsize=(4 * n_active, 4), sharey=False)
+    if n_active == 1:
+        axes = [axes]
+
+    for k, ax in enumerate(axes):
+        label = str(labels[k]) if labels is not None else f"correction {k}"
+        color_base = _PALETTE[k % len(_PALETTE)]
+        color_corr = _PALETTE[(k + 1) % len(_PALETTE)]
+
+        for r in range(n_runs):
+            ax.plot(ts, base[r, :, k], color=color_base, alpha=0.25, linewidth=0.8)
+        ax.plot(ts, np.median(base[:, :, k], axis=0), color=color_base, linewidth=2.2,
+                label="base (median)")
+        ax.set_ylabel("Base value", color=color_base)
+        ax.tick_params(axis="y", labelcolor=color_base)
+
+        ax_corr = ax.twinx()
+        for r in range(n_runs):
+            ax_corr.plot(ts, corr[r, :, k], color=color_corr, alpha=0.25,
+                         linewidth=0.8, linestyle="--")
+        ax_corr.plot(ts, np.median(corr[:, :, k], axis=0), color=color_corr, linewidth=2.2,
+                     linestyle="--", label="correction (median)")
+        ax_corr.axhline(0.0, color="black", linestyle=":", linewidth=0.8)
+        ax_corr.set_ylabel(r"Correction $m_\theta(t)$", color=color_corr)
+        ax_corr.tick_params(axis="y", labelcolor=color_corr)
+
+        ax.set_title(label)
+        ax.set_xlabel("Time")
+        ax.grid(alpha=0.3)
+
+    fig.suptitle(f"Correction vs. base value  (n={n_runs})")
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+
 def plot_parcoords_scan(
     summary_df: pd.DataFrame,
     *,
