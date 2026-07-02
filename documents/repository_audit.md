@@ -417,15 +417,15 @@ The cycle is: `ude` → `training_utils` → `model_diagnostics` → `ude`. The 
 
 **Total test suite: 86 tests across 9 files** (`tests/*.py`) — `test_aggregation.py` (5), `test_full_pipeline.py` (3, integration/subprocess), `test_kinetic_params.py` (22), `test_prior_common.py` (30), `test_rhs_finiteness.py` (9), `test_scalers.py` (1), `test_sir.py` (4), `test_training.py` (2), `test_ude_parameter_level.py` (10).
 
-| Area                                                                                     | Status                                                                                     |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Kinetic parameters (`FixedConstant`, `BoundedConstant`, `GeneralizedLogistic`, …) | **Partial** — 22 tests across 4 classes; `AsymmetricGaussian` + `DoubleLogistic` not yet covered |
+| Area                                                                                     | Status                                                                                                                                |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Kinetic parameters (`FixedConstant`, `BoundedConstant`, `GeneralizedLogistic`, …) | **Partial** — 22 tests across 4 classes; `AsymmetricGaussian` + `DoubleLogistic` not yet covered                           |
 | `UDE` forward pass                                                                     | **Resolved** — `test_ude_parameter_level.py` (round-trip, hand-computed corrections, gradient flow, all 4 interaction_types) |
-| Prediction maps                                                                          | Open                                                                                       |
-| Training strategies (`curriculum`, `two_stage_freeze`)                               | Open                                                                                       |
-| Prior coverage in`test_prior_common.py`                                                | **Resolved** — all 10 priors covered (was SEIR-only, commented out)                        |
-| Data pipeline (`load_preprocess`, `build_exp_data`)                                  | Open                                                                                       |
-| `z0_constraints` / `initial_conditions`                                              | Open                                                                                       |
+| Prediction maps                                                                          | Open                                                                                                                                  |
+| Training strategies (`curriculum`, `two_stage_freeze`)                               | Open                                                                                                                                  |
+| Prior coverage in`test_prior_common.py`                                                | **Resolved** — all 10 priors covered (was SEIR-only, commented out)                                                            |
+| Data pipeline (`load_preprocess`, `build_exp_data`)                                  | Open                                                                                                                                  |
+| `z0_constraints` / `initial_conditions`                                              | Open                                                                                                                                  |
 
 ---
 
@@ -442,21 +442,21 @@ The cycle is: `ude` → `training_utils` → `model_diagnostics` → `ude`. The 
 
 ### High — architectural debt
 
-| #  | Issue                                                         | Location                 | Status                 |
-| -- | ------------------------------------------------------------- | ------------------------ | ---------------------- |
-| H2 | Circular import via lazy local`import` in `compute_diags` | `model_diagnostics.py` | Open                   |
+| #  | Issue                                                         | Location                 | Status |
+| -- | ------------------------------------------------------------- | ------------------------ | ------ |
+| H2 | Circular import via lazy local`import` in `compute_diags` | `model_diagnostics.py` | Open   |
 
 ---
 
 ### Medium — test coverage gaps
 
-| #  | Gap                                                             | Status                                                                                                             |
-| -- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| M1 | `UDE` forward pass — no unit test                            | **Resolved** — `test_ude_parameter_level.py`                                                                 |
-| M2 | Kinetic parameter classes                                       | **Partial** — `test_kinetic_params.py` covers 4 classes; `AsymmetricGaussian` + `DoubleLogistic` open (`MLPKinetic`/`LockdownBeta` removed from the codebase, no longer a gap) |
-| M3 | Training strategies (`curriculum`, `two_stage_freeze`)      | Open                                                                                                               |
-| M4 | Prior coverage in`test_prior_common.py`                        | **Resolved** — all 10 priors covered                                                                          |
-| M6 | `z0_constraints` and `initial_conditions` — no tests       | Open                                                                                                               |
+| #  | Gap                                                        | Status                                                                                                                                                                                          |
+| -- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1 | `UDE` forward pass — no unit test                       | **Resolved** — `test_ude_parameter_level.py`                                                                                                                                           |
+| M2 | Kinetic parameter classes                                  | **Partial** — `test_kinetic_params.py` covers 4 classes; `AsymmetricGaussian` + `DoubleLogistic` open (`MLPKinetic`/`LockdownBeta` removed from the codebase, no longer a gap) |
+| M3 | Training strategies (`curriculum`, `two_stage_freeze`) | Open                                                                                                                                                                                            |
+| M4 | Prior coverage in`test_prior_common.py`                  | **Resolved** — all 10 priors covered                                                                                                                                                     |
+| M6 | `z0_constraints` and `initial_conditions` — no tests  | Open                                                                                                                                                                                            |
 
 ---
 
@@ -488,9 +488,9 @@ The following were removed during contraction to scope the repository to the epi
 
 **Models removed**
 
-- `src/models/ncde` — `NcdeNode`
-- `src/models/ncde_ude` — `NcdeUde`
-- `src/models/nsde` — `NeuralStochasticEq`
+- `src/models/ncde`
+- `src/models/ncde_ude`
+- `src/models/nsde`
 
 **Priors removed**
 

@@ -22,6 +22,7 @@ CLAUDE.md
 outputs/
 multirun/
 .hydra/
+saved_runs/
 
 # W&B
 wandb/

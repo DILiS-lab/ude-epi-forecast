@@ -175,7 +175,7 @@ class UDE(BaseODE):
         interaction_level: (  where )
           "flow"       — obj is a list of scalar flows; assembled via prior.rhs
           "deriv"      — obj is a jnp.ndarray of shape (D,)
-          "parameter"  — obj is a list of kinetic parameter values at time t;
+          "parameter"  — obj is a list of kinetic parameter values at time t
                          assembled via prior.base_flows(kinetic=...)
 
         interaction_type: (  how )
@@ -194,6 +194,7 @@ class UDE(BaseODE):
                 output = output.at[idx].mul(1.0 + scaled)
 
             elif self.interaction_type == "gating":
+                # f[i] * nn_i
                 output = output.at[idx].mul(jnp.squeeze(nn_i))
 
             elif self.interaction_type == "additive":
@@ -206,6 +207,10 @@ class UDE(BaseODE):
                 raise ValueError(f"Unknown interaction type: {self.interaction_type!r}")
         return output
 
+
+
+
+
     def evaluate_correction(
         self,
         ts: Float[Array, "T"],
@@ -217,6 +222,9 @@ class UDE(BaseODE):
         def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
             return jnp.stack(self._nn_outputs(t, z))
         return jax.vmap(_at)(ts, zs)
+
+
+
 
 
     def evaluate_base_values(
@@ -244,6 +252,8 @@ class UDE(BaseODE):
         return jax.vmap(_at)(ts, zs)
 
 
+
+
     @property
     def correction_labels(self) -> tuple[str, ...]:
         """
@@ -256,6 +266,9 @@ class UDE(BaseODE):
         elif self.interaction_level == "deriv":
             return tuple(self.prior.state_names[i] for i in self.active_idx)
         return tuple(f"flow_{i}" for i in self.active_idx)
+
+
+
 
 
     def vector_field(self,
