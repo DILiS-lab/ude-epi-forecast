@@ -1,0 +1,30 @@
+# Standard training + a soft mass-conservation penalty (compartment_simplex).
+# Used for the "repair" arm of the N-conservation experiment: a derivative-correcting
+# UDE that would otherwise let N = sum(z) drift is pulled back toward N by penalising
+# (sum(z)/N - 1)^2 along the trajectory.
+
+name: standard_conserving
+
+num_epochs : 5000
+print_every: 1000
+diag_every: 500
+patience : 800
+early_stop_tol : 1e-6
+
+loss:
+  _target_: src.training.loss_functions.CombinedLoss
+  terms:
+    - {fn: mse,                 weight: 1.0}
+    - {fn: compartment_simplex, weight: 1.0}   # tune weight to trade fit vs. conservation
+
+optimizer:
+  _target_: optax.adam
+  learning_rate:
+    _target_: optax.exponential_decay
+    init_value: 5e-3
+    transition_steps : 1
+    decay_rate : 0.9995
+
+strategy:
+  _target_: src.training.training_strategies.standard
+  _partial_: true  # for callable strat_fn

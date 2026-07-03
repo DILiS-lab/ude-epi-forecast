@@ -5,16 +5,19 @@
 #   N=50000 n_days=200
 
 defaults:
-  - /priors: seir
+  - /priors: sir_quad
   - _self_
 
 seed: 0
 t_scale: 1.0
-n_days: 300
+n_days: 100
 start_date: "2020-02-20"
+# Stable output filename (data/synth_from_this_repo/<out_name>.csv). Set null for a
+# timestamped name instead.
+out_name: "sir_quad_nconservation"
 
 N: 10000
-z0: [9940, 50, 10, 0]
+z0: [9999, 1, 0]
 
 hydra:
   run:

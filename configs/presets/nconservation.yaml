@@ -1,0 +1,67 @@
+# @package _global_
+# N-conservation failure-mode experiment (3-way comparison).
+#
+# Data: daily new cases from an SIR with an extra sigma/N * S * I^2 infection term
+# (configs/data/sir_quad_nconservation.yaml). All three UDE construction types train on
+# a PLAIN SIR prior with ADDITIVE corrections and must learn the missing term:
+#   - ude_flow      : NN adds to the incidence flow          (conserves N by construction)
+#   - ude_parameter : NN corrects beta(t)                    (conserves N by construction)
+#   - ude_derivs    : NN adds to dS and dI independently     (N NOT guaranteed -> drifts)
+#
+# architecture is swept as a config GROUP so interaction_level and its correctly-sized
+# alpha stay paired (ude_flow->alpha_flow, ude_derivs->alpha_derivs, ude_parameter->
+# alpha_parameter). interaction_type is pinned to additive for all arms.
+#
+# Run with:
+#   uv run python run_forecast.py -m presets=nconservation
+# (repair arm: presets=nconservation_repair)
+
+preset_name: nconservation
+
+defaults:
+  - /architecture: ude_flow
+  - /priors: sir_const
+  - /data: sir_quad_nconservation
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+
+# Derivative arm corrects dS AND dI with independent NNs (matches the true term's
+# support). Nothing couples them to be negatives, so N = S+I+R is free to drift --
+# the whole point of the experiment. (Ignored by the flow/parameter arms, which use
+# alpha_flow / alpha_parameter.)
+priors:
+  alpha_derivs: [1, 1, 0]
+
+experiments:
+  # Train only on the growth phase, cutting off just before the day-51 peak. This
+  # matches the early-outbreak forecasting theme and keeps the derivative correction
+  # gentle enough to stay integrable; the forecast (days 51-100) is where N-drift shows.
+  train_fraction: 0.5
+  wandb:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: false
+  lightweight: false   # keep compartments_raw + correction trajectories for N(t) analysis
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      architecture: pure_prior,ude_flow,ude_derivs,ude_parameter
+      # additive (q + alpha*NN): the paper's failure-mode construction (ẏ = Bφ + NN,
+      # β + NN, φ + NN). Numerically stable at every level and NN=0 recovers the
+      # mechanistic model exactly. (Perturbative q*(1+NN) is stable for flow/parameter
+      # but makes the derivative-level ODE explode -> solver max_steps blow-up.)
+      # NOTE: the model lives at cfg.architecture.model, so overrides must target
+      # architecture.model.* (a bare model.* override is silently ignored).
+      ++architecture.model.interaction_type: additive
+      # Non-negativity clamp: no-op for the conservative flow/parameter arms, but keeps
+      # the derivative arm's ODE integrable (its correction would otherwise drive a
+      # compartment negative and blow up the solve). N can still drift (clamp only
+      # enforces z>=0, not sum(z)=N).
+      ++architecture.model.clamp_state: "true"

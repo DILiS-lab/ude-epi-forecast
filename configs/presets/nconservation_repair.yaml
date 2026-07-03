@@ -1,0 +1,41 @@
+# @package _global_
+# N-conservation failure mode: the REPAIR arm.
+#
+# A derivative-correcting UDE (which breaks N-conservation in presets=nconservation)
+# is retrained with a soft mass-conservation penalty (training=standard_conserving,
+# which adds compartment_simplex = mean((sum(z)/N - 1)^2) to the loss). This shows the
+# drift can be pulled back toward the true N without changing the construction type.
+#
+# Run with:
+#   uv run python run_forecast.py presets=nconservation_repair
+
+preset_name: nconservation_repair
+
+defaults:
+  - /architecture: ude_derivs
+  - /priors: sir_const
+  - /data: sir_quad_nconservation
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard_conserving
+  - /launchers: local
+
+# The model lives under the architecture group (cfg.architecture.model).
+architecture:
+  model:
+    interaction_type: additive   # matches nconservation.yaml (perturbative deriv is unstable)
+    clamp_state: true            # keep the derivative arm's ODE integrable (z >= 0)
+
+priors:
+  alpha_derivs: [1, 1, 0]
+
+experiments:
+  train_fraction: 0.5   # train on growth phase only (cutoff just before the day-51 peak)
+  wandb:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: false
+  lightweight: false
