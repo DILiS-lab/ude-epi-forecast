@@ -19,7 +19,6 @@ uv run python run_forecast.py -m presets=nconservation
 uv run python run_forecast.py presets=nconservation_repair
 
 # 4. Collect all runs and build the figures in experiments/n_conservation/figures/
-#    Explicit paths only (no scanning outputs/multirun for "the newest" result).
 uv run python experiments/n_conservation/collect_and_plot.py \
     multirun/nconservation/*/nconservation_*_results.npz \
     outputs/nconservation_repair/nconservation_repair_*_results.npz
