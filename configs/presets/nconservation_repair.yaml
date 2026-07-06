@@ -17,7 +17,7 @@ defaults:
   - /data: sir_quad_nconservation
   - /experiments: frac_holdout
   - /solvers: tsit5
-  - /training: standard_conserving
+  - /training: standard
   - /launchers: local
 
 # The model lives under the architecture group (cfg.architecture.model).
@@ -25,6 +25,17 @@ architecture:
   model:
     interaction_type: additive   # matches nconservation.yaml (perturbative deriv is unstable)
     clamp_state: true            # keep the derivative arm's ODE integrable (z >= 0)
+
+# Same as configs/training/standard.yaml but with the loss swapped for a soft
+# mass-conservation penalty: adds compartment_simplex = mean((sum(z)/N - 1)^2) on
+# top of mse, so the trained model is pulled back toward N-conservation. Tune the
+# compartment_simplex weight to trade fit vs. conservation.
+training:
+  loss:
+    _target_: src.training.loss_functions.CombinedLoss
+    terms:
+      - {fn: mse,                 weight: 1.0}
+      - {fn: compartment_simplex, weight: 1.0}
 
 priors:
   alpha_derivs: [1, 1, 0]
@@ -39,3 +50,10 @@ experiments:
     master_panel: true
     show: false
   lightweight: false
+
+hydra:
+  # Fixed (non-timestamped) run dir, same reasoning as nconservation.yaml's
+  # hydra.sweep.dir: gives collect_and_plot.py an exact path instead of scanning
+  # outputs/ for the newest result. Re-running this preset overwrites the directory.
+  run:
+    dir: outputs/nconservation_repair
