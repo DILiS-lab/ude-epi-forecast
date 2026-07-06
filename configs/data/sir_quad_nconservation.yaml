@@ -9,7 +9,6 @@ path: data/synth_from_this_repo/sir_quad_nconservation.csv
 col: "new_cases"
 location: null
 
-# 100-day simulation; window over days 1..100
 window:
   start_date: 1
   end_date: 100
@@ -17,9 +16,6 @@ window:
 time:
   kind: "index"
   time_col: "time_idx"
-  # 'none' (t_scale=1): the observable is daily new cases (an incidence already in
-  # per-day units); scaling time by max would make PredictFlow's (flow * t_scale)
-  # inflate predictions ~100x and collapse the fitted epidemic to ~0.
   time_scaling: "none"
 
 population: 10000
