@@ -80,20 +80,20 @@ See [`run.sh`](run.sh) for the four steps it runs in order (regenerate data → 
 
 ## Results
 
-Train on the growth phase (days 1-50), forecast through the peak and decline (51-100). Conservation violation is `max|N(t)/N(0) - 1|` computed separately over each window; peak error is likewise reported for both the training window and the forecast.
+Train on the growth phase (days 1-50), forecast through the peak and decline (51-100). Conservation violation is `max|N(t)/N(0) - 1|` computed separately over each window; fit is mean absolute error (MAE) in daily new cases, likewise computed separately for the training window and the forecast.
 
-| construction                    | fit (train / forecast peak err) | N violation (train / forecast)    |
-| ------------------------------- | ------------------------------- | --------------------------------- |
-| pure SIR prior (no NN)          | −16.0% / −17.5%               | 2.4e-7 / 2.4e-7  (conserved)      |
-| process-correcting              | −0.3% / −1.0%                 | 2.4e-7 / 3.6e-7  (conserved)      |
-| parameter-correcting            | −0.2% / −0.9%                 | 3.0e-7 / 3.0e-7  (conserved)      |
-| derivative-correcting           | −0.1% /**+0.1%**         | **9.6% / 12.3%**  (drifted) |
-| derivative-correcting + penalty | −0.6% /**−2.5%**        | **2.4% / 4.8%**  (drifted)  |
+| construction                    | fit MAE, new cases/day (train / forecast) | N violation (train / forecast)    |
+| -------------------------------- | ------------------------------------------ | --------------------------------- |
+| pure SIR prior (no NN)          | 6.8 / 16.4                                | 2.4e-7 / 2.4e-7  (conserved)      |
+| process-correcting              | 0.45 / 4.7                                | 2.4e-7 / 3.6e-7  (conserved)      |
+| parameter-correcting            | 0.44 / 4.6                                | 3.0e-7 / 3.0e-7  (conserved)      |
+| derivative-correcting           | 0.44 /**18.7**                      | **9.6% / 12.3%**  (drifted) |
+| derivative-correcting + penalty | 0.76 /**17.9**                     | **2.4% / 4.8%**  (drifted)  |
 
-* The **pure SIR prior** baseline conserves N but structurally cannot represent the extra σSI²/N term, so it underfits the peak by ≈16% — motivating the need for correction.
-* **Rows 2 & 3:** The **process-correcting** and **parameter-correcting** UDEs supply that correction: they fit to within 1% (both train and forecast) and conserve N to ≈1e-7 in both windows.
-* **Row 4:** The **derivative-correcting** UDE now fits *both* windows well too (≤0.1% peak error) — a UDE construction, a perturbative interaction, an autonomous (S/I/R-only) NN input, no positivity clamp, and the full 5000-epoch training budget together give a much better fit than the original additive/full-state/clamped/early-stopped configuration ever did. But it still isn't mass-conserving: N drifts +9.6% by the end of training and +12.3% by day 100 — smaller in absolute terms than the old configuration's +336%, but the *same qualitative failure*, because nothing about the construction itself changed: two independent NNs on dS and dI, with nothing forcing them to cancel.
-* **Row 5:** Adding the `compartment_simplex` penalty to the derivative-correcting UDE (the repair run) roughly halves the drift in both windows (train: 9.6%→2.4%, forecast: 12.3%→4.8%) and gives the best forecast peak error of any UDE here (−2.5%). The penalty still isn't a fix for the construction — it's a training-time regulariser that happens to transfer reasonably well to the forecast window in this run — but it's a clearly effective mitigation.
+* The **pure SIR prior** baseline conserves N but structurally cannot represent the extra σSI²/N term: forecast MAE 16.4 new cases/day — motivating the need for correction.
+* **Rows 2 & 3:** The **process-correcting** and **parameter-correcting** UDEs supply that correction: forecast MAE drops to 4.6-4.7 (vs. 16.4 for the no-NN baseline), and they conserve N to ≈1e-7 in both windows.
+* **Row 4:** The **derivative-correcting** UDE fits the training window as well as the other two corrected UDEs (MAE 0.44), but its **forecast MAE (18.7) is worse than the pure SIR prior baseline's (16.4)** — despite having no NN correction at all, the baseline forecasts more accurately overall than the derivative-correcting UDE does. This is a more complete picture than a single peak-timing/-magnitude number would give: fig2 shows the derivative-correcting UDE's forecast visibly sitting above the true decline for most of the tail, not just missing at one point. And it still isn't mass-conserving: N drifts +9.6% by the end of training and +12.3% by day 100 — smaller in absolute terms than the original additive/full-state/clamped/early-stopped configuration's +336%, but the same qualitative failure, since nothing about the construction itself changed: two independent NNs on dS and dI, with nothing forcing them to cancel.
+* **Row 5:** Adding the `compartment_simplex` penalty to the derivative-correcting UDE (the repair run) roughly halves the drift in both windows (train: 9.6%→2.4%, forecast: 12.3%→4.8%), at the cost of a worse training fit (MAE 0.44→0.76). Its forecast MAE (17.9) barely improves on the unpenalised derivative-correcting UDE's (18.7) and is still far worse than process-/parameter-correcting (4.6-4.7). So the penalty is a real, effective mitigation for the conservation violation specifically, but it is **not** a fix for forecast accuracy — on that axis the derivative-level construction stays the worst UDE tested, penalty or not.
 
 ### fig1 — population conservation
 
@@ -105,7 +105,7 @@ Relative population drift $100\,(N(t)/N(0)-1)$ per UDE. Each UDE still trains it
 
 ![fig2_fit](figures/fig2_fit.png)
 
-Observed daily new cases vs. each UDE's prediction. Every UDE is visually close to the data (matching the small peak errors in the table above) where `pure_prior` alone clearly underfits the peak (≈16% low, blue). `ude_derivs` (red) sits slightly *above* the true decline through the tail (days 55-90) rather than the dramatic non-physical overshoot seen before; `ude_derivs` + penalty (purple) dips slightly *below* both the data and the other UDEs just before and at the peak, then tracks the decline closely. `ude_flow`/`ude_parameter` (orange/green) track the data almost exactly throughout.
+Observed daily new cases vs. each UDE's prediction. `pure_prior` (blue) clearly underfits the peak (≈16% low). `ude_flow`/`ude_parameter` (orange/green) track the data almost exactly throughout, matching their low forecast MAE (4.6-4.7) in the table. `ude_derivs` (red) sits visibly *above* the true decline for most of the tail (days 55-90) — not a dramatic non-physical overshoot, but a small, sustained bias in the same direction for 35+ days, which is exactly what racks up a forecast MAE (18.7) worse than the no-NN baseline despite the peak itself landing close to right. `ude_derivs` + penalty (purple) dips slightly *below* the data and the other UDEs just before and at the peak, then tracks the decline closely — visually better-behaved than the unpenalised red line, but its MAE (17.9) shows the improvement is smaller than it looks here.
 
 ### fig3 — learned NN correction
 
