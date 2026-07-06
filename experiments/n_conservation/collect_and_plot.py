@@ -56,6 +56,25 @@ def n_of_t(run: dict) -> np.ndarray:
     return np.asarray(run["compartments_raw"]).sum(axis=1)
 
 
+def physical_correction(run: dict, arm_base: str) -> tuple[np.ndarray, np.ndarray]:
+    """
+    correction_traj/base_values_traj are evaluated directly on the model's internal
+    N_model-scaled state (sol.ys), *not* physical units (unlike compartments_raw/
+    preds_raw, which go through target_scaler.inverse_transform). For flow- and
+    derivs-level arms the correction lives on that same compartment/flow scale, so it
+    converts the same way compartments_raw now does: multiply by y_scale (since
+    physical = scaled * y_scale, verified empirically against preds_raw). The
+    parameter arm's correction sits directly on beta (a physical per-day rate,
+    t_scale=1 in this experiment), so it needs no conversion.
+    """
+    corr = np.asarray(run["correction_traj"])
+    base = np.asarray(run["base_values_traj"])
+    if arm_base == "ude_parameter":
+        return corr, base
+    y_scale = float(np.asarray(run["y_scale"]).ravel()[0])
+    return corr * y_scale, base * y_scale
+
+
 def cutoff_time(runs: dict) -> float | None:
     """Train/forecast split time (end of training window), read from any run."""
     for r in runs.values():
@@ -82,11 +101,12 @@ def main(argv: list[str]) -> None:
     for p in paths:
         runs[arm_key(p)] = load(p)
 
-    # Each arm trains its own free initial condition, so the conserved reference is
-    # per-arm (N(0)); the compartments live in the model's internal scaled units, not
-    # physical counts. The meaningful, comparable quantity is therefore the RELATIVE
-    # deviation N(t)/N(0) - 1: ~0 for mass-conserving construction types, drifting for
-    # the derivative-correcting one.
+    # compartments_raw is now in true physical units (target_scaler.inverse_transform
+    # applied to sol.ys in post_run_analysis.py), so N(t) is a real population count.
+    # Each arm still trains its own free initial condition, so the conserved reference
+    # is per-arm (N(0)); we report the RELATIVE deviation N(t)/N(0) - 1 so every arm is
+    # compared against its own starting population: ~0 for mass-conserving construction
+    # types, drifting for the derivative-correcting one.
     print("Loaded arms (conservation violation = max|N(t)/N(0) - 1|):")
     for k, r in runs.items():
         Nt = n_of_t(r)
@@ -136,24 +156,25 @@ def main(argv: list[str]) -> None:
     fig.savefig(FIG_DIR / "fig2_fit.png", dpi=200)
     print(f"wrote {FIG_DIR / 'fig2_fit.png'}")
 
-    # --- fig 3: learned correction vs base quantity --------------------------
+    # --- fig 3: learned correction vs base quantity (physical units) ---------
     have_corr = [k for k in order if "correction_traj" in runs[k]]
     if have_corr:
         fig, axes = plt.subplots(1, len(have_corr), figsize=(5 * len(have_corr), 4), squeeze=False)
         for ax, k in zip(axes[0], have_corr):
             r = runs[k]
+            base_arm = k.replace("+repair", "")
             ts = np.asarray(r["ts_raw"])
-            corr = np.asarray(r["correction_traj"])
+            corr, _base_vals = physical_correction(r, base_arm)
             labels = [str(x) for x in np.asarray(r["correction_labels"]).ravel()]
             for j in range(corr.shape[1]):
                 ax.plot(ts, corr[:, j], label=f"NN correction [{labels[j] if j < len(labels) else j}]")
-            base = k.replace("+repair", "")
             add_cutoff(ax, cutoff)
-            ax.set_title(ARM_LABEL.get(base, base))
-            ax.set(xlabel="Time index", ylabel="learned correction")
+            ax.set_title(ARM_LABEL.get(base_arm, base_arm))
+            units = "per-day rate" if base_arm == "ude_parameter" else "people/day"
+            ax.set(xlabel="Time index", ylabel=f"learned correction ({units})")
             ax.legend(fontsize=7)
             ax.grid(True, alpha=0.4)
-        fig.suptitle("Learned NN corrections")
+        fig.suptitle("Learned NN corrections (physical units)")
         fig.tight_layout()
         fig.savefig(FIG_DIR / "fig3_correction.png", dpi=200)
         print(f"wrote {FIG_DIR / 'fig3_correction.png'}")
@@ -172,7 +193,7 @@ def main(argv: list[str]) -> None:
         base = k.replace("+repair", "")
         add_cutoff(ax, cutoff)
         ax.set_title(ARM_LABEL.get(base, base) + (" + penalty" if "repair" in k else ""))
-        ax.set(xlabel="Time index", ylabel="compartment (scaled)")
+        ax.set(xlabel="Time index", ylabel="people")
         ax.legend(fontsize=7)
         ax.grid(True, alpha=0.4)
     fig.suptitle("Compartment dynamics (dashed = total N)")
