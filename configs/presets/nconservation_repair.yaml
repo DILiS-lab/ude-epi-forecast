@@ -23,14 +23,20 @@ defaults:
 # The model lives under the architecture group (cfg.architecture.model).
 architecture:
   model:
-    interaction_type: additive   # matches nconservation.yaml (perturbative deriv is unstable)
-    clamp_state: true            # keep the derivative arm's ODE integrable (z >= 0)
+    interaction_type: perturbative   # matches nconservation.yaml
+    clamp_state: false           # non-negativity clamp turned OFF -- matches nconservation.yaml
+    autonomous: true             # NN sees only [S, I, R], not time -- matches nconservation.yaml
+  mlp:
+    in_size: ${priors.latent_dim}   # drop the +1 (was latent_dim + 1 for [t, z])
 
 # Same as configs/training/standard.yaml but with the loss swapped for a soft
 # mass-conservation penalty: adds compartment_simplex = mean((sum(z)/N - 1)^2) on
 # top of mse, so the trained model is pulled back toward N-conservation. Tune the
 # compartment_simplex weight to trade fit vs. conservation.
 training:
+  # Early stopping disabled: matches nconservation.yaml -- full num_epochs (5000)
+  # budget regardless of loss plateau.
+  patience: 1000000
   loss:
     _target_: src.training.loss_functions.CombinedLoss
     terms:

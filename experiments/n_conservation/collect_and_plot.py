@@ -25,6 +25,23 @@ import matplotlib.pyplot as plt
 ROOT = Path(__file__).resolve().parents[2]
 FIG_DIR = Path(__file__).resolve().parent / "figures"
 
+# This script lives two levels below the project root, so `src` isn't importable
+# without adding the root to sys.path (same fix as scripts/gen_synth_from_prior.py).
+sys.path.insert(0, str(ROOT))
+import jax                                     # noqa: E402
+import jax.numpy as jnp                        # noqa: E402
+import diffrax as dfx                          # noqa: E402
+from src.priors.sir_quad import PriorSirQuad   # noqa: E402
+from src.priors.kinetic_params import FixedConstant  # noqa: E402
+
+# Shared plot styling. No figure-level titles anywhere (axis titles only, and only
+# where multiple axes need to be told apart); no fontsize overrides (always default).
+FIG_HEIGHT = 4          # inches, every figure
+SINGLE_AXIS_WIDTH = 6   # inches, figures with exactly one axis (fig1, fig2)
+FIG3_WIDTH = 16         # inches
+FIG4_WIDTH = 20         # inches
+XLABEL = "Time (days)"
+
 # nice display order + labels keyed by architecture name
 ARM_ORDER = ["pure_prior", "ude_parameter", "ude_flow", "ude_derivs"]
 ARM_LABEL = {
@@ -58,21 +75,71 @@ def n_of_t(run: dict) -> np.ndarray:
 
 def physical_correction(run: dict, arm_base: str) -> tuple[np.ndarray, np.ndarray]:
     """
-    correction_traj/base_values_traj are evaluated directly on the model's internal
-    N_model-scaled state (sol.ys), *not* physical units (unlike compartments_raw/
-    preds_raw, which go through target_scaler.inverse_transform). For flow- and
-    derivs-level arms the correction lives on that same compartment/flow scale, so it
-    converts the same way compartments_raw now does: multiply by y_scale (since
-    physical = scaled * y_scale, verified empirically against preds_raw). The
-    parameter arm's correction sits directly on beta (a physical per-day rate,
-    t_scale=1 in this experiment), so it needs no conversion.
+    correction_traj is the raw NN output m_theta(t) -- under the perturbative
+    interaction (`q -> q*(1+alpha*NN)`, alpha=1 for every active index in this
+    experiment) that's a dimensionless *fraction*, not an absolute delta in the
+    base quantity's own units. The actual physical amount added is
+    base_physical * raw_NN (elementwise); base_values_traj/correction_traj
+    themselves are evaluated on the model's internal N_model-scaled state (sol.ys),
+    so base_values_traj needs the same y_scale conversion compartments_raw does
+    for flow/derivs levels (parameter-level base is already a physical per-day
+    rate, no scaling needed).
     """
-    corr = np.asarray(run["correction_traj"])
+    raw_nn = np.asarray(run["correction_traj"])
     base = np.asarray(run["base_values_traj"])
-    if arm_base == "ude_parameter":
-        return corr, base
-    y_scale = float(np.asarray(run["y_scale"]).ravel()[0])
-    return corr * y_scale, base * y_scale
+    if arm_base != "ude_parameter":
+        y_scale = float(np.asarray(run["y_scale"]).ravel()[0])
+        base = base * y_scale
+    return base * raw_nn, base
+
+
+def ground_truth_compartments(ts: np.ndarray) -> np.ndarray:
+    """
+    True S/I/R trajectory the synthetic data was generated from: SIR + the quadratic
+    sigma/N*S*I^2 term, integrated with the exact parameters in
+    configs/priors/sir_quad.yaml / configs/scripts/gen_prior.yaml
+    (N=10000, z0=[9999,1,0], beta=0.34, gamma=0.18, sigma=5e-5). Evaluated once, at
+    the same time points as the runs, and reused as a dotted reference line on every
+    fig4 axis.
+    """
+    key = jax.random.PRNGKey(0)
+    prior = PriorSirQuad(
+        N=10000.0, t_scale=1.0, key=key,
+        beta_model=FixedConstant(t_scale=1.0, key=key, value=0.34),
+        gamma_model=FixedConstant(t_scale=1.0, key=key, value=0.18),
+        sigma_model=FixedConstant(t_scale=1.0, key=key, value=0.00005),
+    )
+    ts_j = jnp.asarray(ts, dtype=jnp.float32)
+    sol = dfx.diffeqsolve(
+        dfx.ODETerm(prior.derivs), dfx.Tsit5(),
+        t0=float(ts_j[0]), t1=float(ts_j[-1]), dt0=0.5,
+        y0=jnp.array([9999.0, 1.0, 0.0], dtype=jnp.float32),
+        saveat=dfx.SaveAt(ts=ts_j),
+        stepsize_controller=dfx.PIDController(rtol=1e-6, atol=1e-8),
+        max_steps=100_000,
+    )
+    return np.asarray(sol.ys)
+
+
+def ground_truth_correction_targets(ts: np.ndarray, labels: list[str]) -> dict[str, np.ndarray]:
+    """
+    The exact correction each NN was supposed to learn, evaluated along the true
+    generator trajectory. The only thing missing from the plain-SIR prior is the
+    quadratic term quad(t) = (sigma/N) * S_true(t) * I_true(t)^2 (see
+    src/priors/sir_quad.py), which enters the true dynamics as
+        true incidence = base incidence + quad(t)
+        dS_true = base dS - quad(t),   dI_true = base dI + quad(t)
+    so the ideal target is +-quad(t) depending on which quantity a given UDE
+    corrects (flow_0/S/I), or, for the parameter-level UDE, the additive shift to
+    beta that reproduces the same true incidence: sigma * I_true(t) (solving
+    beta' * S*I/N = beta*S*I/N + quad(t) for beta' - beta).
+    """
+    truth = ground_truth_compartments(ts)
+    S_true, I_true = truth[:, 0], truth[:, 1]
+    sigma, N = 0.00005, 10000.0
+    quad = (sigma / N) * S_true * I_true**2
+    targets = {"flow_0": quad, "beta": sigma * I_true, "S": -quad, "I": quad}
+    return {lbl: targets[lbl] for lbl in labels if lbl in targets}
 
 
 def cutoff_time(runs: dict) -> float | None:
@@ -119,28 +186,26 @@ def main(argv: list[str]) -> None:
     cutoff = cutoff_time(runs)
 
     # --- fig 1: population conservation (relative deviation from N(0)) --------
-    fig, ax = plt.subplots(figsize=(8, 5))
+    fig, ax = plt.subplots(figsize=(SINGLE_AXIS_WIDTH, FIG_HEIGHT))
     for k in order:
         r = runs[k]
         ts = np.asarray(r["ts_raw"])
         Nt = n_of_t(r)
         rel = 100.0 * (Nt / Nt[0] - 1.0)
         base = k.replace("+repair", "")
-        lbl = ARM_LABEL.get(base, base) + (" + conservation penalty" if "repair" in k else "")
+        lbl = "deriv-correcting + penalty" if "repair" in k else ARM_LABEL.get(base, base)
         ax.plot(ts, rel, lw=2, label=lbl)
     ax.axhline(0.0, ls="--", c="k", lw=1.2, label="conserved (N constant)")
     add_cutoff(ax, cutoff)
-    ax.set(xlabel="Time index",
-           ylabel="Population drift  100·(N(t)/N(0) − 1)   [%]",
-           title="Population conservation across UDE construction types")
-    ax.legend(fontsize=8)
+    ax.set(xlabel=XLABEL, ylabel="Population drift  100·(N(t)/N(0) − 1)   [%]")
+    ax.legend()
     ax.grid(True, alpha=0.4)
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig1_conservation.png", dpi=200)
     print(f"wrote {FIG_DIR / 'fig1_conservation.png'}")
 
     # --- fig 2: fit to daily new cases ---------------------------------------
-    fig, ax = plt.subplots(figsize=(8, 5))
+    fig, ax = plt.subplots(figsize=(SINGLE_AXIS_WIDTH, FIG_HEIGHT))
     r0 = runs[order[0]]
     ax.plot(np.asarray(r0["ts_raw"]), np.asarray(r0["y_raw"]), "k.", ms=5, label="observed new cases")
     for k in order:
@@ -149,8 +214,8 @@ def main(argv: list[str]) -> None:
         lbl = ARM_LABEL.get(base, base) + (" + penalty" if "repair" in k else "")
         ax.plot(np.asarray(r["ts_raw"]), np.asarray(r["preds_raw"]), lw=2, label=lbl)
     add_cutoff(ax, cutoff)
-    ax.set(xlabel="Time index", ylabel="Daily new cases", title="Fit to daily new cases")
-    ax.legend(fontsize=8)
+    ax.set(xlabel=XLABEL, ylabel="Daily new cases")
+    ax.legend(loc="lower left")
     ax.grid(True, alpha=0.4)
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig2_fit.png", dpi=200)
@@ -159,44 +224,56 @@ def main(argv: list[str]) -> None:
     # --- fig 3: learned correction vs base quantity (physical units) ---------
     have_corr = [k for k in order if "correction_traj" in runs[k]]
     if have_corr:
-        fig, axes = plt.subplots(1, len(have_corr), figsize=(5 * len(have_corr), 4), squeeze=False)
+        fig, axes = plt.subplots(1, len(have_corr), figsize=(FIG3_WIDTH, FIG_HEIGHT), squeeze=False)
+        colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
         for ax, k in zip(axes[0], have_corr):
             r = runs[k]
             base_arm = k.replace("+repair", "")
             ts = np.asarray(r["ts_raw"])
             corr, _base_vals = physical_correction(r, base_arm)
             labels = [str(x) for x in np.asarray(r["correction_labels"]).ravel()]
+            targets = ground_truth_correction_targets(ts, labels)
             for j in range(corr.shape[1]):
-                ax.plot(ts, corr[:, j], label=f"NN correction [{labels[j] if j < len(labels) else j}]")
+                lbl = labels[j] if j < len(labels) else str(j)
+                ax.plot(ts, corr[:, j], color=colors[j], label=f"NN correction [{lbl}]")
+                if lbl in targets:
+                    ax.plot(ts, targets[lbl], ls=":", alpha=0.5, color=colors[j],
+                             label=f"[{lbl}] (true target)")
             add_cutoff(ax, cutoff)
             ax.set_title(ARM_LABEL.get(base_arm, base_arm))
             units = "per-day rate" if base_arm == "ude_parameter" else "people/day"
-            ax.set(xlabel="Time index", ylabel=f"learned correction ({units})")
-            ax.legend(fontsize=7)
+            ax.set(xlabel=XLABEL, ylabel=f"learned correction ({units})")
+            ax.legend()
             ax.grid(True, alpha=0.4)
-        fig.suptitle("Learned NN corrections (physical units)")
         fig.tight_layout()
         fig.savefig(FIG_DIR / "fig3_correction.png", dpi=200)
         print(f"wrote {FIG_DIR / 'fig3_correction.png'}")
 
     # --- fig 4: compartment dynamics S/I/R per arm ---------------------------
-    fig, axes = plt.subplots(1, len(order), figsize=(5 * len(order), 4), squeeze=False)
+    fig, axes = plt.subplots(1, len(order), figsize=(FIG4_WIDTH, FIG_HEIGHT),
+                              sharey=True, squeeze=False)
     state_names = ["S", "I", "R"]
-    for ax, k in zip(axes[0], order):
+    colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
+    truth = ground_truth_compartments(np.asarray(runs[order[0]]["ts_raw"]))
+    for i_ax, (ax, k) in enumerate(zip(axes[0], order)):
         r = runs[k]
         ts = np.asarray(r["ts_raw"])
         comp = np.asarray(r["compartments_raw"])
         for i in range(comp.shape[1]):
             name = state_names[i] if i < len(state_names) else f"z{i}"
-            ax.plot(ts, comp[:, i], lw=2, label=name)
-        ax.plot(ts, comp.sum(axis=1), "k--", lw=1.2, alpha=0.7, label="N")
+            ax.plot(ts, comp[:, i], lw=2, color=colors[i], label=name)
+        for i in range(truth.shape[1]):
+            name = state_names[i] if i < len(state_names) else f"z{i}"
+            ax.plot(ts, truth[:, i], ls=":", alpha=0.5, color=colors[i],
+                     label=f"{name} (true)")
+        ax.plot(ts, comp.sum(axis=1), ls="-", c="k", lw=1.2, alpha=0.7, label="N")
         base = k.replace("+repair", "")
         add_cutoff(ax, cutoff)
         ax.set_title(ARM_LABEL.get(base, base) + (" + penalty" if "repair" in k else ""))
-        ax.set(xlabel="Time index", ylabel="people")
-        ax.legend(fontsize=7)
+        ax.set(xlabel=XLABEL, ylabel="people")
+        if i_ax == 0:
+            ax.legend()
         ax.grid(True, alpha=0.4)
-    fig.suptitle("Compartment dynamics (dashed = total N)")
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig4_compartments.png", dpi=200)
     print(f"wrote {FIG_DIR / 'fig4_compartments.png'}")
