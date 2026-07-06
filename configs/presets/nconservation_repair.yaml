@@ -24,7 +24,6 @@ defaults:
 architecture:
   model:
     interaction_type: perturbative   # matches nconservation.yaml
-    clamp_state: false           # non-negativity clamp turned OFF -- matches nconservation.yaml
     autonomous: true             # NN sees only [S, I, R], not time -- matches nconservation.yaml
   mlp:
     in_size: ${priors.latent_dim}   # drop the +1 (was latent_dim + 1 for [t, z])

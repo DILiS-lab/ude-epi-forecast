@@ -72,11 +72,6 @@ class UDE(BaseODE):
     # what does the NN see
     nn_input_mode: str = eqx.field(static=True) # time v full_states
 
-    # clamp latent state to be non-negative before computing the vector field.
-    # Off by default; useful for derivative-level UDEs whose (unconstrained) NN
-    # correction can drive a compartment negative and blow up the ODE solve.
-    clamp_state: bool = eqx.field(static=True)
-
     # where does the NN correct
     active_idx:   tuple[int, ...]   = eqx.field(static=True)
     active_alpha: tuple[float, ...] = eqx.field(static=True)
@@ -102,7 +97,6 @@ class UDE(BaseODE):
         interaction_type: str ,
         nn_input_mode: str = "full_state",
         autonomous: bool = False,
-        clamp_state: bool = False,
         transform_cfg: Optional[DictConfig] = None,):
         key_model, key_z0, key_pred = jax.random.split(key, 3)
         key_nn, key_prior = jax.random.split(key_model, 2)
@@ -124,7 +118,6 @@ class UDE(BaseODE):
 
         self.interaction_level = str(interaction_level).lower()
         self.interaction_type  = str(interaction_type).lower()
-        self.clamp_state = str(clamp_state).strip().lower() in ("true", "1", "yes")
 
 
 
@@ -278,8 +271,6 @@ class UDE(BaseODE):
         else:
             z_phys = self.transform.decode(z)
 
-        if self.clamp_state:
-            z_phys = jnp.maximum(z_phys, 0.0)  # keep compartments non-negative
         dzdt = self.physical_rhs(t, z_phys, args)
         dzdt = self.t_scale * dzdt
 
