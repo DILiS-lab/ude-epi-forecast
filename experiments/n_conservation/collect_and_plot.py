@@ -8,12 +8,12 @@ loads the saved run `.npz`, recomputes N(t) = sum of compartments from `compartm
     fig1_conservation.png  - N(t) for every arm on one axis, vs the true (constant) N.
     fig2_fit.png           - observed daily new cases vs each arm's prediction.
     fig3_correction.png    - each arm's learned NN correction vs its base quantity.
+    fig4_compartments.png  - S/I/R (and total N) trajectories per arm.
 
 Usage:
-    # auto-discover the most recent nconservation* runs under outputs/ and multirun/
-    uv run python experiments/n_conservation/collect_and_plot.py
-
-    # or point at specific result files
+    # requires explicit result-file paths (see run.sh, which points at the fixed
+    # multirun/nconservation and outputs/nconservation_repair directories those
+    # presets write to):
     uv run python experiments/n_conservation/collect_and_plot.py path/to/a_results.npz ...
 """
 import sys
@@ -33,20 +33,6 @@ ARM_LABEL = {
     "ude_flow":      "process-correcting",
     "ude_derivs":    "derivative-correcting",
 }
-
-
-def discover_runs() -> list[Path]:
-    """Most-recent results .npz per (preset, architecture) under outputs/ and multirun/."""
-    candidates: list[Path] = []
-    for base in ("outputs", "multirun"):
-        candidates += list((ROOT / base).rglob("nconservation*_results.npz"))
-    # key by filename stem (preset_arch_results) -> keep newest by mtime
-    latest: dict[str, Path] = {}
-    for p in candidates:
-        key = p.name
-        if key not in latest or p.stat().st_mtime > latest[key].stat().st_mtime:
-            latest[key] = p
-    return sorted(latest.values())
 
 
 def arm_key(npz_path: Path) -> str:
@@ -87,10 +73,10 @@ def add_cutoff(ax, cutoff: float | None, label: bool = True) -> None:
 
 
 def main(argv: list[str]) -> None:
-    paths = [Path(a) for a in argv] or discover_runs()
-    if not paths:
-        print("No nconservation*_results.npz found. Run the presets first (see run.sh).")
+    if not argv:
+        print("Usage: collect_and_plot.py path/to/a_results.npz ... (see run.sh)")
         sys.exit(1)
+    paths = [Path(a).resolve() for a in argv]
 
     runs: dict[str, dict] = {}
     for p in paths:
