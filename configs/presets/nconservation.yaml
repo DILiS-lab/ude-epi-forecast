@@ -50,15 +50,11 @@ experiments:
 
 hydra:
   mode: MULTIRUN
+  sweep:
+    dir: multirun/nconservation
   sweeper:
     params:
       architecture: pure_prior,ude_flow,ude_derivs,ude_parameter
-      # additive (q + alpha*NN): the paper's failure-mode construction (ẏ = Bφ + NN,
-      # β + NN, φ + NN). Numerically stable at every level and NN=0 recovers the
-      # mechanistic model exactly. (Perturbative q*(1+NN) is stable for flow/parameter
-      # but makes the derivative-level ODE explode -> solver max_steps blow-up.)
-      # NOTE: the model lives at cfg.architecture.model, so overrides must target
-      # architecture.model.* (a bare model.* override is silently ignored).
       ++architecture.model.interaction_type: additive
       # Non-negativity clamp: no-op for the conservative flow/parameter arms, but keeps
       # the derivative arm's ODE integrable (its correction would otherwise drive a
