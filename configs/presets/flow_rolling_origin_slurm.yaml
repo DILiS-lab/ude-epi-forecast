@@ -18,7 +18,7 @@ defaults:
   - /experiments: forecast
   - /solvers: tsit5
   - /training: standard
-  - /launchers: slurm
+  - /launchers: slurm   # cluster
 
 data:
   time:
