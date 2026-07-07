@@ -55,7 +55,7 @@ ude-epidemiology/
 │   │
 │   ├── data/
 │   │   ├── data_loader.py          ← run_preprocessing(), load_dataset() convenience fns
-│   │   ├── preprocess.py           ← load_preprocess (CSV → RawTimeSeries + dates)
+│   │   ├── preprocess.py           ← load_preprocess (CSV → RawTimeSeries)
 │   │   ├── experiment_setup.py     ← build_exp_data (split + scale)
 │   │   ├── data_structures.py      ← RawTimeSeries, SeriesData, ExpData, SplittingStruct
 │   │   ├── data_scalings.py        ← MaxScaler, StandardScaler, IdentityScaler, …
@@ -133,7 +133,7 @@ MLflow + SQLite deadlocks under concurrent writes; disabling it at the launcher 
 ```
 run_forecast.py
 ├── src.data
-│   ├── preprocess          (load_preprocess → RawTimeSeries + dates)
+│   ├── preprocess          (load_preprocess → RawTimeSeries)
 │   ├── experiment_setup    (build_exp_data → ExpData)
 │   │   └── data_scalings   (scaler_factory)
 │   └── data_structures     (SeriesData, ExpData, RawTimeSeries, …)
@@ -259,8 +259,8 @@ main()  [hydra.main]
         │
         ├── 2. DATA PIPELINE
         │      load_preprocess(cfg.data)
-        │        → CSV → clean → subset → RawTimeSeries + dates
-        │      build_exp_data(cfg, raw, metadata)
+        │        → CSV → clean → window → RawTimeSeries
+        │      build_exp_data(cfg, raw)
         │        → time scaling (train_end / max)
         │        → target scaling (MaxScaler.fit on train y)
         │        → train_mask / forecast_mask
@@ -512,3 +512,20 @@ The following were removed during contraction to scope the repository to the epi
 **Notebooks & scripts removed**
 
 - `notebooks/kinetic_parameters_seeds`, `model_misspecification`, `sweep_analysis`
+
+**Runtime features removed** *(after the initial contraction, 2026-07-08)*
+
+These still exist in neural_ode but were removed here, so neural_ode is now the only one of
+the two repositories that has them:
+
+- **Calendar-date time handling.** neural_ode's data pipeline can treat a dataset's time
+  axis as calendar dates — `time.kind: "dates"`, a date-string column parsed with
+  `pd.to_datetime` into days-since-first-date, date-string `window` / `train_start` /
+  `train_end` bounds, and an `ExpData.dates` array with `dates_full` / `split_date`.
+  ude-epidemiology is index-only: `time.kind` is gone, and time is either an integer
+  `time_col` or the DataFrame row index (`time_col: null`).
+- **Lightweight running mode.** neural_ode has an `experiments.lightweight` flag that, for
+  large sweeps, skips post-run diagnostics, the stored trajectory / correction arrays,
+  per-timestep W&B logging, and plot uploads. ude-epidemiology always runs full-fidelity;
+  the flag was removed, and lean runs are instead managed via `diag_every` (diagnostic
+  frequency) plus the existing `plotting.*` / `wandb.enabled` / `mlflow.enabled` switches.
