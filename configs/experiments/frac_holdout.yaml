@@ -5,8 +5,8 @@ mode: frac_holdout
 
 
 train_fraction: 0.6
-start_date : ${data.window.start_date}
-end_date: ${data.window.end_date}
+start : ${data.window.start}
+end: ${data.window.end}
 
 
 

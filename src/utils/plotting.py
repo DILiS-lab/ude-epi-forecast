@@ -148,19 +148,12 @@ def plot_master_panel(*,
 
 
 
-def make_time_label(time_kind: str) -> str:
+def make_time_label(time_col) -> str:
     """
-    helper to pull label from dataset
+    Axis label for the index-based time axis: an explicit integer time column
+    gets "Time"; the row-index fallback gets "Time index".
     """
-    time_kind = time_kind.lower()
-
-    if time_kind in ["date", "dates"]:
-        return "Time (days)"
-    if time_kind == "index":
-        return "Time index"
-    if time_kind == "numeric":
-        return "Time"
-    return "Time"
+    return "Time index" if time_col in (None, "", "null") else "Time"
 
 
 def plot_dataset_subsets(ax,
@@ -174,7 +167,7 @@ def plot_dataset_subsets(ax,
     ts_all = np.asarray(exp_data.raw.ts_raw)
     train_mask = np.asarray(exp_data.split_meta.train_mask)
     forecast_mask = np.asarray(exp_data.split_meta.forecast_mask)
-    time_label = make_time_label(cfg.data.time.kind)
+    time_label = make_time_label(getattr(cfg.data.time, "time_col", None))
     ylabel = str(cfg.data.col)
 
     ax.plot(ts_all, y_all, color="black", linewidth=1.5, label="full dataset")
@@ -210,7 +203,7 @@ def plot_compartments( ax,
     mod_name = str(cfg.architecture.name).lower().replace(" ", "_")
     ts = analysis["ts_raw"]
     zs = np.asarray(analysis["sol"].ys)
-    time_label = make_time_label(cfg.data.time.kind)
+    time_label = make_time_label(getattr(cfg.data.time, "time_col", None))
 
     if zs.ndim == 1:
         zs = zs[:, None]
@@ -244,7 +237,7 @@ def plot_compartments_normalised(
     model_name = str(cfg.architecture.name).lower().replace(" ", "_")
     ts = analysis["ts_raw"]
     zs = np.asarray(analysis["sol"].ys)
-    time_label = make_time_label(cfg.data.time.kind)
+    time_label = make_time_label(getattr(cfg.data.time, "time_col", None))
 
     if zs.ndim == 1:
         zs = zs[:, None]
@@ -294,7 +287,7 @@ def plot_observed_predicted(ax_fit,
     pred = analysis["preds_raw"]
 
     ylabel = str(cfg.data.col)
-    time_label = make_time_label(cfg.data.time.kind)
+    time_label = make_time_label(getattr(cfg.data.time, "time_col", None))
 
     chossen_y = str(cfg.data.col).replace("_", " ")
     ax_fit.plot(ts, y, label="Obs", linewidth=2)
@@ -355,7 +348,7 @@ def plot_test_fit(ax_fit,
     """
     chosen_observation = str(cfg.data.col).replace("_", " ")
     n_train = analysis["num_train"]
-    time_label = make_time_label(cfg.data.time.kind)
+    time_label = make_time_label(getattr(cfg.data.time, "time_col", None))
 
     forecast_end_time = analysis["time/forecast_end"]
 

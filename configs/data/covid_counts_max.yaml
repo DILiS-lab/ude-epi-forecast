@@ -9,25 +9,19 @@ col:   "new_cases"  # "new_cases_7d_average"
 location : null
 
 
-
-# Window on Dataset
-## note : this is not train/test split , this is for windows of data
-# dataset start = 20/02/2020
-# dataset end =  29/05/2020
+# Window on the dataset (index-based; NOT the train/test split)
 window :
-  start_date : "2020-02-20"
-  end_date   : "2020-05-29"
+  start : 0
+  end   : 100000
 
-# Type of time ( indices versus days )
+# Time axis: name of an integer time column, or null to use the row index
 time:
-  kind: "dates" # versus indices
-  time_col: "day_idx"  # name in the dataset not the type
-  time_scaling: "max" #"none" #"none" #"max"
+  time_col: null
+  time_scaling: "max" #"none" #"max"
 
 
 # population needed for some priors
 population : 83166710
-
 
 
 modelling_space:

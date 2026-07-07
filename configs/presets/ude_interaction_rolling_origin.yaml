@@ -25,7 +25,7 @@ preset_name: rolling_origin_ude_analysis
 defaults:
   - /architecture: pure_prior
   - /priors: seir            # overridden by the multirun sweeper below
-  - /data: covid_counts_time_indices_max
+  - /data: covid_counts_max
   - /experiments: forecast  #  (train_start, train_end, horizon)
   - /solvers: tsit5
   - /training: standard
@@ -40,13 +40,10 @@ defaults:
 
 
 data:
-  time:
-    kind: index
-  # ts becomes arange(100); train_start/train_end are integers.
-  # Override window with index bounds so _dataset_subset doesn't see date strings.
+  # ts is the 0-based row index; train_start/train_end are integer indices.
   window:
-    start_date: 0   # dataset_idx is 0-based (np.arange); full CSV = 0..98
-    end_date: 98
+    start: 0   # row index is 0-based; full CSV = 0..98
+    end: 98
 
 
 

@@ -8,20 +8,18 @@ import numpy as np
 import jax.numpy as jnp
 from omegaconf import DictConfig
 # local imports
-from src.data.preprocess import _normalize_time_value
 from src.data.data_scalings import DataScaler, scaler_factory
 import src.data.data_structures as data_st
 
 def build_exp_data(cfg: DictConfig,
                     raw_time_series: data_st.RawTimeSeries,
-                    dates: np.ndarray | None = None,
                     )->data_st.ExpData:
     """
     Data scaling and train_test split
     Utilises ExpData dataclass and implements a hard data split
     """
     # splitting struct on idx
-    split_struct = _compute_split(cfg, raw_time_series, dates)
+    split_struct = _compute_split(cfg, raw_time_series)
 
     # NOTE: t_scale is anchored to the last TRAINING timestep in forecast mode only.
     # In forecast mode the model shouldn't "know" the full dataset runs to day 99
@@ -87,7 +85,6 @@ def build_exp_data(cfg: DictConfig,
         target_scaler=target_scaler, # class
         t_scale=t_scale,
         N_scaled=N_model,
-        dates=dates,
     )
 
     return experiment_data
@@ -111,7 +108,6 @@ def build_exp_data(cfg: DictConfig,
 def _compute_split(
         cfg: DictConfig,
         raw: data_st.RawTimeSeries,
-        dates: np.ndarray | None = None,
         )->data_st.SplittingStruct:
         """
         There are two modes of splitting
@@ -128,7 +124,7 @@ def _compute_split(
             #[train_start , train_end]
             # forecast_end = train_end  +horizon
             ts = np.asarray(raw.ts_raw)
-            train_mask = _resolve_train_mask(cfg, ts, dates)
+            train_mask = _resolve_train_mask(cfg, ts)
             n_train = int(train_mask.sum()) # True = 1
             horizon = int(cfg.experiments.horizon)
             t_end = ts[train_mask][-1]
@@ -177,25 +173,14 @@ def _compute_split(
 
 def _resolve_train_mask(cfg: DictConfig,
                         ts_raw: np.ndarray,
-                        dates: np.ndarray | None,
                         )-> np.ndarray: # boolean mask
     """
-    Returns a Boolean mask
+    Returns a Boolean mask for the training window [train_start, train_end]
+    (integer bounds on the index-based time axis).
     """
-    train_start = _normalize_time_value(cfg.data,
-                                         cfg.experiments.train_start)
-    train_end   = _normalize_time_value(cfg.data,
-                                        cfg.experiments.train_end)
-    time_kind = str(cfg.data.time.kind).strip().lower()
-    if time_kind in ("date", "dates"):
-        if dates is None:
-            raise ValueError("dates required for time_kind='date'")
-        mask = (dates >= train_start) & (dates <= train_end)
-    elif time_kind in ("numeric", "index"):
-        mask = (ts_raw >= train_start) & (ts_raw <= train_end)
-    else:
-        raise ValueError(f"Unknown time.kind: {time_kind}")
-    return mask
+    train_start = float(cfg.experiments.train_start)
+    train_end   = float(cfg.experiments.train_end)
+    return (ts_raw >= train_start) & (ts_raw <= train_end)
 
 
 

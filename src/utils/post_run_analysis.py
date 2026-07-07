@@ -173,7 +173,7 @@ def build_run_analysis(cfg: DictConfig,
         **window_meta,
         "num_train": n_train,
         "num_forecast": n_fore,
-        "meta/split_date": exp_data.split_date,
+        "meta/split_index": int(n_train - 1),
         "time/forecast_end": float(forecast_end),
         "time/split_time": float(split_time),
     }

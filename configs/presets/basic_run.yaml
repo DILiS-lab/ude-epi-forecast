@@ -4,7 +4,7 @@ preset_name : basic_run
 defaults:
   - /architecture: ude_flow
   - /priors: seir
-  - /data: covid_counts_time_indices_max
+  - /data: covid_counts_max
   - /experiments: frac_holdout #forecast
   - /solvers: tsit5
   - /training: standard
@@ -47,8 +47,8 @@ defaults:
 
 data:
   window:
-    start_date: 0
-    end_date: 98
+    start: 0
+    end: 98
 
 experiments:
   # train_start: 0

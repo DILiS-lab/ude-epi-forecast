@@ -14,11 +14,11 @@ name: forecast   # name of this experiments-config variant -> used as mlflow.exp
 
 mode: forecast   # "forecast" (this file) or "frac_holdout" — branches _compute_split()
 
-horizon : 7  # days to forecast PAST train_end. forecast_end = train_end + horizon (forecast mode only)
-train_start : 2020-02-20   # left edge of the training window (date or index, depending on data.time.kind)
-train_end  : 2020-03-13    # right edge of training window / forecast origin.
-                            # Trains on [train_start, train_end], forecasts (train_end, train_end+horizon].
-                            # Often swept, e.g. rolling_origin_test.yaml's `experiments.train_end: range(...)`.
+horizon : 7  # steps to forecast PAST train_end. forecast_end = train_end + horizon (forecast mode only)
+train_start : 0    # left edge of the training window (integer index on the time axis)
+train_end  : 22    # right edge of training window / forecast origin.
+                    # Trains on [train_start, train_end], forecasts (train_end, train_end+horizon].
+                    # Often swept, e.g. rolling_origin's `experiments.train_end: range(...)`.
 
 seed: 0 # seed for key   # PRNG seed for model init / training stochasticity (swept in seed-scan presets)
 

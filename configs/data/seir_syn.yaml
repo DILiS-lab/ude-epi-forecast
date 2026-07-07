@@ -1,5 +1,4 @@
 
-
 #  Dataset
 name: seir_syn
 path: data/simbaml_synthetic/SEIR_0.csv
@@ -8,19 +7,15 @@ col: "Infected"
 location : null
 
 
-# Window on Dataset
-# uses dataset_idx (positional, always 0..len(df)-1) rather than day_idx dates,
-# so this stays valid regardless of how much the underlying CSV gets trimmed
+# Window on the dataset (index-based; NOT the train/test split)
 window :
-  start_date : 0
-  end_date   : 100000
+  start : 0
+  end   : 100000
 
 
-
-# Type of time ( indices versus days )
+# Time axis: name of an integer time column, or null to use the row index
 time:
-  kind: "index" # versus dates
-  time_col: "dataset_idx"  # added by load_and_preprocess
+  time_col: null
   time_scaling: "max"
 
 
@@ -34,7 +29,4 @@ modelling_space:
   N : ${data.population}   # population , required for fractions
 
   # observation scaling
-
   y_scaler: max
-
-

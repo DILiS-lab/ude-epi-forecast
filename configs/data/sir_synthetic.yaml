@@ -1,5 +1,4 @@
 
-
 #  Dataset
 name: sir_synthetic
 path: data/simbaml_synthetic/SIR_full_0.csv
@@ -8,17 +7,15 @@ col: "Infected"
 location : null
 
 
-# Window on Dataset
+# Window on the dataset (index-based; NOT the train/test split)
 window :
-  start_date : "2020-02-20"
-  end_date   : "2020-05-29"
+  start : 0
+  end   : 100000
 
 
-
-# Type of time ( indices versus days )
+# Time axis: name of an integer time column, or null to use the row index
 time:
-  kind: "dates" # versus indices
-  time_col: "day_idx"  # name in the dataset not the type
+  time_col: null
   time_scaling: "max"
 
 
@@ -34,5 +31,3 @@ modelling_space:
   # observation scaling
   # src.data.scalings.MaxScaler
   y_scaler: max
-
-

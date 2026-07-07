@@ -4,18 +4,14 @@ path: data/simbaml_synthetic/SEIR_0.csv
 col: "Infected"
 location: null
 
-# uses dataset_idx (positional, always 0..len(df)-1) rather than the CSV's own
-# time_idx column, so this stays valid regardless of how much the underlying
-# CSV gets trimmed. end_date must be an explicit number -- a blank end_date
-# makes float(end) raise TypeError, which silently falls back to date-based
-# filtering on time_idx's numeric values (nonsense for this data).
+# Window on the dataset (index-based; NOT the train/test split)
 window:
-  start_date: 0
-  end_date: 100000
+  start: 0
+  end: 100000
 
+# Time axis: name of an integer time column, or null to use the row index
 time:
-  kind: "index"
-  time_col: "dataset_idx"
+  time_col: null
   time_scaling: "max"
 
 population: 10000

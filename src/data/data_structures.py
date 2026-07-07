@@ -4,7 +4,6 @@ This keeps the logic of runtime parameters & model parameters separate and clear
 """
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Optional
 import numpy as np
 from jaxtyping import Array, Float
 import equinox as eqx
@@ -103,22 +102,9 @@ class ExpData:
     target_scaler: DataScaler
     t_scale: float
     N_scaled: float = eqx.field(static=True)
-    dates: Optional[np.ndarray] = None
 
     @property
     def full_mask(self) -> np.ndarray:
         train_mask = self.split_meta.train_mask
         forecast_mask = self.split_meta.forecast_mask
         return train_mask | forecast_mask
-
-    @property
-    def dates_full(self) -> np.ndarray | None:
-        if self.dates is None:
-            return None
-        return self.dates[self.full_mask]
-
-    @property
-    def split_date(self) -> str | None:
-        if self.dates is None:
-            return None
-        return str(self.dates[self.split_meta.train_mask][-1])

@@ -31,8 +31,8 @@ def run_preprocessing(cfg: DictConfig) -> ExpData:
     t_scale, N_scaled, and the raw series — everything needed to rebuild a
     model skeleton for weight loading.
     """
-    raw, dates = load_preprocess(cfg.data)
-    exp_data = build_exp_data(cfg, raw, dates)
+    raw = load_preprocess(cfg.data)
+    exp_data = build_exp_data(cfg, raw)
     return exp_data
 
 

@@ -86,10 +86,10 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     #  Preprocessing and data handling
     #--------------------------------------------------#
 
-    raw, dates = load_preprocess(cfg.data)
+    raw = load_preprocess(cfg.data)
 
     # split & scale
-    exp_data = build_exp_data(cfg, raw, dates)
+    exp_data = build_exp_data(cfg, raw)
 
     train_input = exp_data.training
 
