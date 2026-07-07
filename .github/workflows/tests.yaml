@@ -1,0 +1,20 @@
+name: tests    # name on PR
+
+
+
+on: ## when?
+  pull_request:
+    branches: [main]   # PR onto main
+  push:
+    branches: [main]   # after landing on main
+
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4   # 1 clone repo at the PR commit
+      - uses: astral-sh/setup-uv@v5   # install UV
+      - run: uv sync   # sync libraries
+      - run: uv run pytest tests/ --ignore=tests/test_full_pipeline.py
+      ## run test suite except full_pipeline.py
