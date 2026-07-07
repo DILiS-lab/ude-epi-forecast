@@ -1,0 +1,7 @@
+# @package architecture.model
+# Correction NN sees state only. autonomous=true makes make_nn_input return z
+# directly, short-circuiting before nn_input_mode is read (see
+# src/models/model_utils/nn_utils.py) -- the value below is unused, kept only
+# so this file's shape matches t.yaml/tz.yaml.
+autonomous: true
+nn_input_mode: full_state

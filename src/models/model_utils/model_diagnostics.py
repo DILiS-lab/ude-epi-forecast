@@ -110,8 +110,18 @@ def ude_diagnostics(
         "prior_rhs_norm":  jnp.linalg.norm(prior_rhs_stack,  axis=1),
     })
 
+    diagnostics.update(
+        state_variation(zs, getattr(model.prior, "state_names", None))
+    )
+
+    correction = model.evaluate_correction(ts, zs)
+    diagnostics.update(
+        correction_variation(correction, model.correction_labels)
+    )
+
     def _nn_outs(t, z):
-        x = make_nn_input(t, z, model.autonomous, model.nn_input_mode)
+        z_in = z / model.N if getattr(model, "normalize_state", False) else z
+        x = make_nn_input(t, z_in, model.autonomous, model.nn_input_mode)
         return jnp.stack([jnp.squeeze(nn(x)) for nn in model.nn_raw])
 
     nn_outputs = jax.vmap(_nn_outs)(ts, zs)  # (T, n_active)
@@ -132,6 +142,12 @@ def ude_diagnostics(
             elif model.interaction_type == "additive":
                 modulator = alpha_i * nn_out
                 mod_flow  = base + modulator
+            elif model.interaction_type == "additive_interp":
+                # matches UDE.interaction: alpha_eff blends fixed-alpha (lambda=0)
+                # and alpha*base (lambda=1); modulator is the additive term.
+                alpha_eff = alpha_i * ((1.0 - model.interp_lambda) + model.interp_lambda * base)
+                modulator = alpha_eff * nn_out
+                mod_flow  = base + modulator
             else:  # replacement
                 modulator = nn_out
                 mod_flow  = nn_out
@@ -143,6 +159,39 @@ def ude_diagnostics(
             diagnostics[f"flow_{base_idx}_delta"]          = difference
             diagnostics[f"flow_{base_idx}_relative_delta"] = jnp.abs(difference) / (jnp.abs(base) + eps)
             diagnostics[f"flow_{base_idx}_ratio"]          = mod_flow / (base + eps)
+
+    elif model.interaction_level == "parameter":
+        kinetic_names = model.prior.kinetic_parameter_names
+        for nn_idx, param_idx in enumerate(model.active_idx):
+            name          = kinetic_names[param_idx]
+            kinetic_model = getattr(model.prior, f"{name}_model")
+            base          = jax.vmap(kinetic_model)(ts)
+            nn_out        = nn_outputs[:, nn_idx]
+            alpha_i       = model.active_alpha[nn_idx]
+
+            if model.interaction_type == "perturbative":
+                correction = base * alpha_i * nn_out
+                total      = base * (1.0 + alpha_i * nn_out)
+            elif model.interaction_type == "gating":
+                correction = base * nn_out - base
+                total      = base * nn_out
+            elif model.interaction_type == "additive":
+                correction = alpha_i * nn_out
+                total      = base + correction
+            elif model.interaction_type == "additive_interp":
+                alpha_eff  = alpha_i * ((1.0 - model.interp_lambda) + model.interp_lambda * base)
+                correction = alpha_eff * nn_out
+                total      = base + correction
+            else:  # replacement
+                correction = nn_out
+                total      = nn_out
+
+            diagnostics[f"parameter_{name}_base"]       = base
+            diagnostics[f"parameter_{name}_total"]      = total
+            diagnostics[f"parameter_{name}_correction"] = correction
+            diagnostics[f"parameter_{name}_delta"]      = total - base
+            diagnostics[f"parameter_{name}_rel_delta"]  = jnp.abs(total - base) / (jnp.abs(base) + eps)
+            diagnostics[f"parameter_{name}_ratio"]      = total / (base + eps)
 
     else:  # deriv-level correction
         state_names = getattr(model.prior, "state_names", None)
@@ -159,6 +208,10 @@ def ude_diagnostics(
                 total      = prior_deriv * nn_out
             elif model.interaction_type == "additive":
                 correction = alpha_i * nn_out
+                total      = prior_deriv + correction
+            elif model.interaction_type == "additive_interp":
+                alpha_eff  = alpha_i * ((1.0 - model.interp_lambda) + model.interp_lambda * prior_deriv)
+                correction = alpha_eff * nn_out
                 total      = prior_deriv + correction
             else:  # replacement
                 correction = nn_out
@@ -229,7 +282,8 @@ def nn_input_sensitivity(
 
     for i, nn in enumerate(model.nn_raw):
         def _abs_jac(t, z, _nn=nn):
-            x      = make_nn_input(t, z, model.autonomous, model.nn_input_mode)
+            z_in   = z / model.N if getattr(model, "normalize_state", False) else z
+            x      = make_nn_input(t, z_in, model.autonomous, model.nn_input_mode)
             J      = jax.jacobian(_nn)(x)          # (out_size, n_inputs)
             abs_J  = jnp.mean(jnp.abs(J), axis=0)  # (n_inputs,)
             return abs_J
@@ -259,3 +313,80 @@ def compute_diags(model: Any,
     }
     fn = registry.get(type(model), node_diagnostics) # fall back
     return fn(model, model_input=model_input, args=args, zs=zs)
+
+
+
+
+
+def relative_variation(
+    x: Float[Array, "T"],
+    eps: float = 1e-10,
+) -> dict[str, float]:
+    """
+    Relative variation of a 1D trajectory.
+    ptp : peak to peak
+    Useful for checking whether corrections are constant
+    appears constant because its absolute magnitude is small.
+    """
+    scale = jnp.mean(jnp.abs(x))
+
+    return {
+        "mean":     float(jnp.mean(x)),
+        "std":      float(jnp.std(x)),
+        "ptp":      float(jnp.ptp(x)),
+        "rel_std":  float(jnp.std(x) / (scale + eps)),
+        "rel_ptp":  float(jnp.ptp(x) / (scale + eps)),
+    }
+
+
+
+def state_variation(
+    zs: Float[Array, "T D"],
+    state_names: list[str] | tuple[str, ...] | None = None,
+    eps: float = 1e-10,
+) -> dict[str, float]:
+    """
+    Relative variation of each state over the solved trajectory.
+    """
+    D = zs.shape[1]
+
+    if state_names is None:
+        state_names = [f"z{i}" for i in range(D)]
+
+    diagnostics = {}
+
+    for i, name in enumerate(state_names):
+        stats = relative_variation(zs[:, i], eps)
+
+        diagnostics[f"{name}_rel_std"] = stats["rel_std"]
+        diagnostics[f"{name}_rel_ptp"] = stats["rel_ptp"]
+
+    return diagnostics
+
+
+def correction_variation(
+    correction: Float[Array, "T n_active"],
+    correction_labels: list[str] | tuple[str, ...] | None = None,
+    eps: float = 1e-10,
+) -> dict[str, float]:
+    """
+    Relative variation of each active NN correction over the solved trajectory.
+
+    Keys are suffixed "_correction_rel_*" (not "_rel_*") so they don't collide
+    with state_variation's keys when a deriv-level correction shares a name
+    with a state (e.g. correction on "S" vs state "S").
+    """
+    n_active = correction.shape[1]
+
+    if correction_labels is None:
+        correction_labels = [f"correction_{i}" for i in range(n_active)]
+
+    diagnostics = {}
+
+    for i, name in enumerate(correction_labels):
+        stats = relative_variation(correction[:, i], eps)
+
+        diagnostics[f"{name}_correction_rel_std"] = stats["rel_std"]
+        diagnostics[f"{name}_correction_rel_ptp"] = stats["rel_ptp"]
+
+    return diagnostics

@@ -1,0 +1,43 @@
+# @package _global_
+# Tiny 6-run smoke test for additive_interp_lambda_sweep.yaml -- validates the
+# additive_interp branch, config plumbing, and aggregation/plotting pipeline
+# end-to-end cheaply before committing to the full 165-run grid. Same
+# structure as additive_interp_lambda_sweep.yaml, just interp_lambda pinned
+# to its two endpoints (0.0, 1.0) and a single seed: 3 architectures x 2
+# lambdas x 1 seed = 6 runs.
+#
+# Run with:
+#   uv run python run_forecast.py --multirun presets=additive_interp_lambda_smoke
+
+preset_name: additive_interp_lambda_smoke
+
+defaults:
+  - /architecture: ude_flow   # placeholder; overridden per-job by the sweeper below
+  - /priors: seir
+  - /data: covid_counts_max
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: minimal_debug
+  - /launchers: local
+
+architecture:
+  model:
+    interaction_type: additive_interp
+
+experiments:
+  lightweight: true
+  wandb:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: false
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      architecture: choice(ude_flow, ude_derivs, ude_parameter)
+      architecture.model.interp_lambda: choice(0.0,1.0)
+      experiments.seed: 0

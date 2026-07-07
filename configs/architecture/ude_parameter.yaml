@@ -6,13 +6,21 @@ family: ude
 
 mlp:
   _target_: equinox.nn.MLP
-  in_size: ${add:${priors.latent_dim}, 1}
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
   out_size: 1
   use_final_bias: false
   width_size: 64
   depth: 2
 
   activation:
+    _target_: hydra.utils.get_method
+    path: jax.nn.tanh
+
+  # bounds the raw correction to (-1, 1), so alpha_i * NN is bounded to
+  # (-alpha_i, alpha_i) -- without this, the additive correction to beta is
+  # unconstrained and can drive beta*S*I to blow up during integration
+  # (observed: forecast_rel_rmse=214.9 at train_end=5, parameter_rolling_origin_slurm)
+  final_activation:
     _target_: hydra.utils.get_method
     path: jax.nn.tanh
 
@@ -23,7 +31,8 @@ model:
   prior_cfg: ${priors.prior}
 
   interaction_level: parameter
-  interaction_type: additive
+  interaction_type: additive # replacement # perturbative #additive
+  interp_lambda: 0.0   # only used when interaction_type=additive_interp
 
   prediction:
     _target_: src.models.model_utils.prediction_maps.PredictFlow

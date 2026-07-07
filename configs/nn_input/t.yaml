@@ -1,0 +1,4 @@
+# @package architecture.model
+# Correction NN sees time only.
+autonomous: false
+nn_input_mode: time

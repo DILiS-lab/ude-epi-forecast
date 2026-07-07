@@ -5,7 +5,7 @@ family: ude
 
 mlp:
   _target_: equinox.nn.MLP         #### constructable / class
-  in_size: ${add:${priors.latent_dim}, 1}
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
   out_size: 1
   use_final_bias: false
   width_size: 64      # neurons per hidden layer
@@ -28,6 +28,7 @@ model:
 
   interaction_level: deriv
   interaction_type: additive
+  interp_lambda: 0.0   # only used when interaction_type=additive_interp
 
   ## choice of alpha must match the type of interaction level
   # flow / derivs

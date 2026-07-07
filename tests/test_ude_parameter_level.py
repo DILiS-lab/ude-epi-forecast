@@ -61,6 +61,7 @@ def _make_sir_ude(alpha, interaction_type, nn_values):
         ("interaction_type", interaction_type),
         ("nn_input_mode", "full_state"),
         ("autonomous", False),
+        ("normalize_state", False),
     ]:
         object.__setattr__(ude, name, val)
     return ude

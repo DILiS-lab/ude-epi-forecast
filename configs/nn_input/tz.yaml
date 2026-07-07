@@ -1,0 +1,4 @@
+# @package architecture.model
+# Correction NN sees time and state together.
+autonomous: false
+nn_input_mode: full_state

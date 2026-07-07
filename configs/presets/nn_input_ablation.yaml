@@ -1,0 +1,37 @@
+# @package _global_
+# Ablation: does the correction network's input choice change its behaviour?
+# 3 runs for one fixed architecture: t (time only), z (state only), tz (both).
+# See configs/nn_input/{t,z,tz}.yaml for what each sets.
+#
+# Run with:
+#   uv run python run_forecast.py presets=nn_input_ablation
+#   uv run python run_forecast.py presets=nn_input_ablation architecture=ude_derivs
+
+preset_name: nn_input_ablation
+
+defaults:
+  - /architecture: ude_flow
+  - /priors: seir
+  - /data: covid_counts_max
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: minimal_debug
+  - /launchers: local
+  - /nn_input: tz
+  - _self_
+
+experiments:
+  lightweight: true
+  wandb:
+    enabled: false
+  local_save:
+    enabled: false
+  plotting:
+    master_panel: false
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      nn_input: t,z,tz

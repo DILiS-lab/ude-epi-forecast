@@ -17,6 +17,8 @@ interaction_level : "flow"      — NN modifies individual prior flows; dz/dt
 interaction_type  : "perturbative"   — flow  *  (1 + alpha * nn)
                     "gating"         — flow  *  nn
                     "additive"       — flow  + alpha * nn
+                    "additive_interp"— flow  + alpha * ((1-lambda) + lambda*flow) * nn
+                                        (lambda=0 -> additive, lambda=1 -> perturbative)
                     "replacement"    — flow  = nn
 
 
@@ -72,9 +74,24 @@ class UDE(BaseODE):
     # what does the NN see
     nn_input_mode: str = eqx.field(static=True) # time v full_states
 
+    # whether z is divided by N before being handed to the correction MLP --
+    # raw compartment counts sit at O(N) (S in particular starts near N),
+    # which swamps t's O(1) scale and can saturate tanh hidden layers for
+    # most of the trajectory. Opt-in per architecture, default off so nothing
+    # changes unless a preset explicitly turns it on.
+    normalize_state: bool = eqx.field(static=True)
+
     # where does the NN correct
     active_idx:   tuple[int, ...]   = eqx.field(static=True)
     active_alpha: tuple[float, ...] = eqx.field(static=True)
+
+    # interp_lambda in [0,1]: only used by interaction_type="additive_interp".
+    # Interpolates alpha_i between a fixed constant (lambda=0, matches plain
+    # "additive") and alpha_i*base_val (lambda=1, exactly matches
+    # "perturbative" -- base + alpha_i*base*nn = base*(1+alpha_i*nn)). See
+    # project_alpha_scaling_rationale memory / plan
+    # i-have-this-seen-delightful-manatee.md for why this exists.
+    interp_lambda: float = eqx.field(static=True)
 
     def __init__(
         self,
@@ -96,7 +113,9 @@ class UDE(BaseODE):
         interaction_level: str,
         interaction_type: str ,
         nn_input_mode: str = "full_state",
+        normalize_state: bool = False,
         autonomous: bool = False,
+        interp_lambda: float = 0.0,
         transform_cfg: Optional[DictConfig] = None,):
         key_model, key_z0, key_pred = jax.random.split(key, 3)
         key_nn, key_prior = jax.random.split(key_model, 2)
@@ -118,6 +137,7 @@ class UDE(BaseODE):
 
         self.interaction_level = str(interaction_level).lower()
         self.interaction_type  = str(interaction_type).lower()
+        self.interp_lambda     = float(interp_lambda)
 
 
 
@@ -135,6 +155,7 @@ class UDE(BaseODE):
         #  NN coupling
         #--------------------------------------------#
         self.nn_input_mode = str(nn_input_mode)
+        self.normalize_state = bool(normalize_state)
         # in config :  alpha = [1.0 , 0.0 , ... ]
         # 1.0 => modulate the object
         # 0.0 => do not correct the object
@@ -144,7 +165,7 @@ class UDE(BaseODE):
 
         # instantiate nns
         self.nn_raw = tuple(hydra.utils.instantiate(nn_cfg, key=k) for k in keys)
-        self.nn_raw = tuple(scale_final_layer_weights(nn, 1e-4) for nn in self.nn_raw)
+        #self.nn_raw = tuple(scale_final_layer_weights(nn, 1e-4) for nn in self.nn_raw)
 
 
 
@@ -200,6 +221,13 @@ class UDE(BaseODE):
             elif self.interaction_type == "additive":
                 # f[i]  * (1 + alpha_i * nn_i)
                 output = output.at[idx].add(scaled)
+
+            elif self.interaction_type == "additive_interp":
+                # lambda=0 -> plain additive (fixed alpha_i); lambda=1 -> exactly
+                # perturbative: alpha_i*obj[idx]*nn_i + obj[idx] = obj[idx]*(1+alpha_i*nn_i).
+                base_val = output[idx]
+                alpha_eff = alpha_i * ((1.0 - self.interp_lambda) + self.interp_lambda * base_val)
+                output = output.at[idx].add(alpha_eff * jnp.squeeze(nn_i))
 
             elif self.interaction_type == "replacement":
                 output = output.at[idx].set(jnp.squeeze(nn_i))
@@ -284,6 +312,7 @@ class UDE(BaseODE):
         else:
             z_phys = self.transform.decode(z)
 
+        # z_phys = jnp.maximum(z_phys, 0.0)  # hard clamp
         dzdt = self.physical_rhs(t, z_phys, args)
         dzdt = self.t_scale * dzdt
 
@@ -299,7 +328,8 @@ class UDE(BaseODE):
         """
         evaluation used by every interaction level.
         """
-        x = make_nn_input(t, z, self.autonomous, self.nn_input_mode)
+        z_in = z / self.N if self.normalize_state else z
+        x = make_nn_input(t, z_in, self.autonomous, self.nn_input_mode)
         return tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
 
 

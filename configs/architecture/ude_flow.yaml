@@ -5,13 +5,22 @@ family: ude
 
 mlp:
   _target_: equinox.nn.MLP
-  in_size: ${add:${priors.latent_dim}, 1}
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
   out_size: 1
   use_final_bias: false
   width_size: 64
   depth: 2
 
   activation:
+    _target_: hydra.utils.get_method
+    path: jax.nn.tanh
+
+  # final_acrtivation tanhh : bounds the raw correction to (-1, 1), so alpha_i * NN is bounded to
+  # (-alpha_i, alpha_i) -- without this, "perturbative" (flow * (1 + alpha*nn))
+  # has no floor on (1 + alpha*nn): once alpha*nn < -1 the multiplier goes
+  # negative and flips the flow's sign (a directed S->I-type flow going
+  # negative is unphysical and destabilises integration).
+  final_activation:
     _target_: hydra.utils.get_method
     path: jax.nn.tanh
 
@@ -25,6 +34,7 @@ model:
 
   interaction_level: flow
   interaction_type: perturbative
+  interp_lambda: 0.0   # only used when interaction_type=additive_interp
 
 
 
@@ -44,7 +54,13 @@ model:
 
 
 
-  nn_input_mode: full_state
+  nn_input_mode: full_state #time #full_state
+
+  normalize_state: false #true #false
+  # if true z is divided by N before it reaches the correction MLP
+
+
+
   autonomous: false
   N_model: ${data.population}
   integration: ${solvers}

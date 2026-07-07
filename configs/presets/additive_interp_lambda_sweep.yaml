@@ -1,0 +1,54 @@
+# @package _global_
+# Lambda-interpolation sweep: additive_interp's interp_lambda dials between
+# additive (lambda=0) and an exact perturbative-equivalent (lambda=1) -- see
+# UDE.interaction()'s "additive_interp" branch. Tests whether additive's
+# instability (found earlier: fixed alpha doesn't shrink when base_flow -> 0,
+# e.g. near the disease-free equilibrium) tracks lambda consistently across
+# all three interaction levels, averaged over seeds.
+#
+# Stage 1 only: fixed train/forecast split, no rolling origin. See plan
+# i-have-this-seen-delightful-manatee.md for the Stage 2 (rolling origin)
+# follow-up, not built here.
+#
+# Run with:
+#   uv run python run_forecast.py --multirun presets=additive_interp_lambda_sweep
+#
+# Smoke-test a tiny 6-run subset first (recommended before the full 165-run
+# grid at real training cost) -- CLI overrides into hydra.sweeper.params.* are
+# rejected by Hydra ("Sweeping over Hydra's configuration is not supported"),
+# so use the dedicated smoke preset instead:
+#   uv run python run_forecast.py --multirun presets=additive_interp_lambda_smoke
+
+preset_name: additive_interp_lambda_sweep
+
+defaults:
+  - /architecture: ude_flow   # placeholder; overridden per-job by the sweeper below
+  - /priors: seir
+  - /data: covid_counts_max
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: minimal_debug   # smoke-test budget; swap for a real training config
+                                # (and a *_slurm launcher) once the plumbing is validated
+  - /launchers: local
+
+architecture:
+  model:
+    interaction_type: additive_interp
+
+experiments:
+  lightweight: true
+  wandb:
+    enabled: false
+  local_save:
+    enabled: true   # required: aggregation reads each run's saved .npz from disk
+  plotting:
+    master_panel: false
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      architecture: choice(ude_flow, ude_derivs, ude_parameter)
+      architecture.model.interp_lambda: choice(0.0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0)
+      experiments.seed: range(0,5)
