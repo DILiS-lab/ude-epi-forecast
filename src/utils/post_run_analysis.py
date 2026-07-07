@@ -184,7 +184,7 @@ def build_run_analysis(cfg: DictConfig,
             "ts_raw": exp_data.raw.ts_raw[full_mask],
             "y_raw": obs_full,
             "preds_raw": preds_raw,
-            "compartments_raw": np.asarray(sol.ys) * model.N,
+            "compartments_raw": np.asarray(target_scaler.inverse_transform(np.asarray(sol.ys))),
         })
         if preds_std_raw is not None:
             common["preds_std_raw"] = np.asarray(preds_std_raw)

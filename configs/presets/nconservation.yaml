@@ -1,0 +1,70 @@
+# @package _global_
+# N-conservation failure-mode experiment (3-way comparison).
+#
+# Data: daily new cases from an SIR with an extra sigma/N * S * I^2 infection term
+# (configs/data/sir_quad_nconservation.yaml). All three UDE construction types train on
+# a PLAIN SIR prior with ADDITIVE corrections and must learn the missing term:
+#   - ude_flow      : NN adds to the incidence flow          (conserves N by construction)
+#   - ude_parameter : NN corrects beta(t)                    (conserves N by construction)
+#   - ude_derivs    : NN adds to dS and dI independently     (N NOT guaranteed -> drifts)
+#
+# architecture is swept as a config GROUP so interaction_level and its correctly-sized
+# alpha stay paired (ude_flow->alpha_flow, ude_derivs->alpha_derivs, ude_parameter->
+# alpha_parameter). interaction_type is pinned to perturbative for all arms.
+#
+# Run with:
+#   uv run python run_forecast.py -m presets=nconservation
+# (repair arm: presets=nconservation_repair)
+
+preset_name: nconservation
+
+defaults:
+  - /architecture: ude_flow
+  - /priors: sir_const
+  - /data: sir_quad_nconservation
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local_parallel
+
+# Derivative arm corrects dS AND dI with independent NNs (matches the true term's
+# support). Nothing couples them to be negatives, so N = S+I+R is free to drift --
+# the whole point of the experiment. (Ignored by the flow/parameter arms, which use
+# alpha_flow / alpha_parameter.)
+priors:
+  alpha_derivs: [1, 1, 0]
+
+# Early stopping disabled: every arm trains for the full num_epochs (5000) regardless
+# of loss plateau, so all arms get an equal, fixed compute budget rather than each
+# stopping whenever its own loss happens to plateau (src/training/train_runner.py's
+# `if stage_no_improve >= patience: break` never triggers since patience > num_epochs).
+training:
+  patience: 1000000
+
+experiments:
+  # Train only on the growth phase, cutting off just before the day-51 peak. This
+  # matches the early-outbreak forecasting theme and keeps the derivative correction
+  # gentle enough to stay integrable; the forecast (days 51-100) is where N-drift shows.
+  train_fraction: 0.5
+  wandb:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: false
+  lightweight: false   # keep compartments_raw + correction trajectories for N(t) analysis
+
+hydra:
+  mode: MULTIRUN
+  sweep:
+    dir: multirun/nconservation
+  sweeper:
+    params:
+      architecture: pure_prior,ude_flow,ude_derivs,ude_parameter
+      ++architecture.model.interaction_type: perturbative
+      # NN sees only the compartments (S, I, R), not time: drops the `full_state`
+      # [t, S, I, R] input down to just [S, I, R]. mlp.in_size must drop the +1 to
+      # match (was latent_dim + 1 for [t, z]). No-op for pure_prior (nn_cfg: null).
+      ++architecture.model.autonomous: true
+      ++architecture.mlp.in_size: ${priors.latent_dim}

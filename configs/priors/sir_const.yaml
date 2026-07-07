@@ -1,0 +1,35 @@
+# Plain SIR prior with CONSTANT (trainable) beta and gamma, and a data-seeded initial
+# condition. Used by the N-conservation experiment: the ground-truth beta/gamma are
+# constant, so a BoundedConstant beta (range covering the true 0.34) fits far more
+# robustly than the time-varying GeneralizedLogistic and lets the epidemic ignite.
+latent_dim: 3          # S I R
+flow_dim: 2            # incidence, recovery
+alpha_derivs:    [1, 0, 0]       # correct dS (incidence-driven)
+alpha_flow:      [1, 0]          # correct incidence flow
+alpha_parameter: [1, 0]          # correct beta (kinetic_parameter_names = beta, gamma)
+alpha_zero:   [0, 0]
+# Seed I0 from the first observed value so the epidemic starts "on" (avoids the
+# I0~0 cold-start basin where gradients vanish).
+init_strategy:
+  _target_: src.models.model_utils.initial_conditions.sir_data
+  _partial_: true
+z0_constraint: compartment_flow_early
+pred_start: 1
+pred_end: 3
+pred_flow_index: 0    # S -> I incidence
+
+prior:
+  _target_: src.priors.sir.PriorSir
+  _recursive_ : false
+
+  # Warm-started TIGHTLY around the known ground truth (beta=0.34, gamma=0.18) so the
+  
+  beta_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.32   # mid 0.34 = true beta
+    upper: 0.36
+
+  gamma_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.17   # mid 0.18 = true gamma
+    upper: 0.19

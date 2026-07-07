@@ -284,7 +284,6 @@ class UDE(BaseODE):
         else:
             z_phys = self.transform.decode(z)
 
-        # z_phys = jnp.maximum(z_phys, 0.0)  # hard clamp
         dzdt = self.physical_rhs(t, z_phys, args)
         dzdt = self.t_scale * dzdt
 

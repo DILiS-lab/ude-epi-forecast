@@ -1,0 +1,32 @@
+# SIR prior with an extra quadratic (sigma/N * S * I^2) infection term.
+# Ground-truth generator ONLY (see scripts/gen_synth_from_prior.py). The UDE models
+# train on the plain SIR prior (configs/priors/sir.yaml) and must learn the extra term.
+#
+# Kinetics are FixedConstant so the ground truth is clean and reproducible.
+# beta/gamma/sigma are tuned so daily new cases form a wide bell centred ~day 50,
+# peaking at ~5% of N, ~0 in days 1-10 and 90-100 (N=1e4, t=1..100).
+
+latent_dim: 3          # S I R
+flow_dim: 3            # incidence, recovery, quad_incidence
+pred_flow_index: 0     # S -> I incidence (daily new cases)
+
+prior:
+  _target_: src.priors.sir_quad.PriorSirQuad
+  _recursive_ : false
+
+  # Tuned (with z0=[9999,1,0], N=1e4, 100 days) so daily new cases form a wide bell
+  # peaking ~4% of N on ~day 51 (FWHM ~18 days), ~0 in days 1-10 and 90-100.
+  beta_model:
+    _target_: src.priors.kinetic_params.FixedConstant
+    value: 0.34
+
+  gamma_model:
+    _target_: src.priors.kinetic_params.FixedConstant
+    value: 0.18
+
+  # sigma: coefficient of the extra sigma/N * S * I^2 infection term.
+  # At the epidemic peak this contributes ~20% of the infection force (visible but
+  # not dominant) - the correction the UDE must learn.
+  sigma_model:
+    _target_: src.priors.kinetic_params.FixedConstant
+    value: 0.00005

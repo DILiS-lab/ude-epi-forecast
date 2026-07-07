@@ -1,0 +1,64 @@
+# @package _global_
+# N-conservation failure mode: the REPAIR arm.
+#
+# A derivative-correcting UDE (which breaks N-conservation in presets=nconservation)
+# is retrained with a soft mass-conservation penalty (training=standard_conserving,
+# which adds compartment_simplex = mean((sum(z)/N - 1)^2) to the loss). This shows the
+# drift can be pulled back toward the true N without changing the construction type.
+#
+# Run with:
+#   uv run python run_forecast.py presets=nconservation_repair
+
+preset_name: nconservation_repair
+
+defaults:
+  - /architecture: ude_derivs
+  - /priors: sir_const
+  - /data: sir_quad_nconservation
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+
+# The model lives under the architecture group (cfg.architecture.model).
+architecture:
+  model:
+    interaction_type: perturbative   # matches nconservation.yaml
+    autonomous: true             # NN sees only [S, I, R], not time -- matches nconservation.yaml
+  mlp:
+    in_size: ${priors.latent_dim}   # drop the +1 (was latent_dim + 1 for [t, z])
+
+# Same as configs/training/standard.yaml but with the loss swapped for a soft
+# mass-conservation penalty: adds compartment_simplex = mean((sum(z)/N - 1)^2) on
+# top of mse, so the trained model is pulled back toward N-conservation. Tune the
+# compartment_simplex weight to trade fit vs. conservation.
+training:
+  # Early stopping disabled: matches nconservation.yaml -- full num_epochs (5000)
+  # budget regardless of loss plateau.
+  patience: 1000000
+  loss:
+    _target_: src.training.loss_functions.CombinedLoss
+    terms:
+      - {fn: mse,                 weight: 1.0}
+      - {fn: compartment_simplex, weight: 1.0}
+
+priors:
+  alpha_derivs: [1, 1, 0]
+
+experiments:
+  train_fraction: 0.5   # train on growth phase only (cutoff just before the day-51 peak)
+  wandb:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: false
+  lightweight: false
+
+hydra:
+  # Fixed (non-timestamped) run dir, same reasoning as nconservation.yaml's
+  # hydra.sweep.dir: gives collect_and_plot.py an exact path instead of scanning
+  # outputs/ for the newest result. Re-running this preset overwrites the directory.
+  run:
+    dir: outputs/nconservation_repair
