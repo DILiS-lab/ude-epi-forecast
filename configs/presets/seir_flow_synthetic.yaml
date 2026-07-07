@@ -1,0 +1,37 @@
+# @package _global_
+# UDE flow-correction on synthetic SEIR data (population=10000, Infected peaks
+# at 61% of population -- S depletes substantially, unlike the real COVID data
+# where S stays within 0.003% of N throughout). Single run, not a sweep.
+#
+# Built to test whether the flow-correction's "constant in time" pattern is
+# SEIR-specific: it reproduces with this synthetic dataset too (ruling out
+# the real data's S~O(N) scale mismatch as the cause), but a comparable SIR
+# run showed real time-variation in the same diagnostic -- so this preset is
+# for isolating what differs between the SEIR and SIR code paths.
+#
+# Run with:
+#   uv run python run_forecast.py presets=seir_flow_synthetic
+
+preset_name: seir_flow_synthetic
+
+defaults:
+  - /architecture: pure_prior #ude_flow
+  - /priors: seir
+  - /data:  covid_counts_max #seir_syn_index
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+
+experiments:
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: true
+  print:
+    enabled: true
