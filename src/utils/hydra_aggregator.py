@@ -119,7 +119,7 @@ def _select(cfg, key: str, default="none"):
     (e.g. pure MLPs or pure priors).
 
     Example:
-        _select(cfg, "models.model.interaction_type")
+        _select(cfg, "architecture.model.interaction_type")
     returns "none" if the path is missing or explicitly None.
     """
     value = OmegaConf.select(cfg, key, default=default)
@@ -273,6 +273,34 @@ def kfold_cv_summary(
     return cv_df
 
 
+def finite_fraction_summary(
+    horizon_df: pd.DataFrame,
+    agg_dir: Path,
+    group_cols: list[str],
+    n_expected_per_group: int,
+    metric: str = "forecast_rel_rmse",
+) -> pd.DataFrame:
+    """
+    Fraction of expected runs per group that both exist and have a finite
+    `metric` -- catches two distinct failure modes the same way:
+
+      - present but non-finite (run completed, metric is NaN/inf)
+      - entirely missing (run_experiment raised, save_run was never called,
+        so no .npz exists and the row never reached horizon_df at all)
+
+    n_expected_per_group must be passed explicitly (e.g. the number of seeds
+    swept) rather than inferred from group size, since missing runs are by
+    definition absent from horizon_df and would otherwise be invisible.
+
+    Writes finite_fraction_summary.csv to agg_dir and returns it.
+    """
+    def _finite_fraction(group: pd.DataFrame) -> float:
+        return np.isfinite(group[metric]).sum() / n_expected_per_group
+
+    frac = horizon_df.groupby(group_cols).apply(_finite_fraction, include_groups=False)
+    frac_df = frac.rename("finite_fraction").reset_index()
+    frac_df.to_csv(agg_dir / "finite_fraction_summary.csv", index=False)
+    return frac_df
 
 
 
@@ -499,24 +527,25 @@ def extract_scalar_row(
         "training": str(_select(cfg, "training.name")),
         "seed": int(_select(cfg, "experiments.seed", default=-1)),
 
-        "interaction_level": str(_select(cfg, "models.model.interaction_level")),
-        "interaction_type": str(_select(cfg, "models.model.interaction_type")),
+        "interaction_level": str(_select(cfg, "architecture.model.interaction_level")),
+        "interaction_type": str(_select(cfg, "architecture.model.interaction_type")),
+        "interp_lambda": float(_select(cfg, "architecture.model.interp_lambda", default=0.0)),
         "loss": str(_select(cfg, "training.loss")),
 
         "overrides": " ".join(overrides),
     }
 
     # MLP-NODE hyperparameters.
-    if _select(cfg, "models.mlp") not in (None, "none"):
-        row["width_size"] = int(cfg.models.mlp.width_size)
-        row["depth"] = int(cfg.models.mlp.depth)
+    if _select(cfg, "architecture.mlp") not in (None, "none"):
+        row["width_size"] = int(cfg.architecture.mlp.width_size)
+        row["depth"] = int(cfg.architecture.mlp.depth)
 
-    if _select(cfg, "models.model.alpha_nn") not in (None, "none"):
-        row["alpha_nn"] = float(cfg.models.model.alpha_nn)
+    if _select(cfg, "architecture.model.alpha_nn") not in (None, "none"):
+        row["alpha_nn"] = float(cfg.architecture.model.alpha_nn)
 
     # Which alpha vector the model actually used (resolves alpha_flow or alpha_derivs
     # depending on architecture, so it's unambiguous when comparing across sweep arms).
-    row["alpha_active"] = str(_select(cfg, "models.model.alpha", default="none"))
+    row["alpha_active"] = str(_select(cfg, "architecture.model.alpha", default="none"))
 
     # Scalar result metrics from the .npz file.
     for key in chosen_scalars:
@@ -619,8 +648,11 @@ def _aggregate_logs(
 ) -> None:
     """
     Concatenates run.log from each numbered subdir into
-    aggregate_<name>/runs.log, separated by a header per run, then
-    removes the per-run log (mirrors move_plots' move-not-copy).
+    aggregate_<name>/runs.log, separated by a header per run. Copies, not
+    moves -- aggregate_multirun() routinely gets called more than once over
+    the same sweep dir (re-running a notebook cell, re-aggregating for
+    diagnostics), and a prior move-not-copy behaviour here meant the second
+    pass found run.log already gone, silently NaN-ing out train_time_s.
     """
     out_log = out_dir / "runs.log"
     with open(out_log, "w", encoding="utf-8") as combined:
@@ -633,7 +665,6 @@ def _aggregate_logs(
             combined.write(f"{'='*60}\n\n")
             if log_path.exists():
                 combined.write(log_path.read_text(encoding="utf-8"))
-                log_path.unlink()
             else:
                 combined.write(f"[no {log_filename} found]\n")
 

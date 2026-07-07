@@ -3,8 +3,7 @@ Plotting script for aggregated data
 """
 from __future__ import annotations
 from pathlib import Path
-from typing import Any, Optional
-from datetime import datetime
+from typing import Optional
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -173,6 +172,75 @@ def plot_trajectory_comparison(
     ax.set_title(title or f"Observed vs predicted — grouped by {group_col}")
     ax.legend(fontsize=9)
     ax.grid(alpha=0.3)
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+
+def plot_interp_lambda_sweep(
+    cv_df: pd.DataFrame,
+    finite_df: pd.DataFrame,
+    *,
+    x_col: str = "interp_lambda",
+    y_col: str = "forecast_rel_rmse",
+    group_col: str = "interaction_level",
+    colors: dict[str, str] | None = None,
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> None:
+    """
+    lambda (x) vs y_col mean +/- std band (top panel), one line per
+    group_col, plus finite_fraction (bottom panel) on the same x-axis/colours.
+
+    cv_df   : output of hydra_aggregator.kfold_cv_summary
+              (columns: x_col, group_col, f"{y_col}_mean", f"{y_col}_std")
+    finite_df : output of hydra_aggregator.finite_fraction_summary
+              (columns: x_col, group_col, "finite_fraction")
+
+    Two stacked panels rather than a twin axis, so the finite_fraction
+    (0-1) doesn't fight the RMSE band for y-range.
+    """
+    mean_col, std_col = f"{y_col}_mean", f"{y_col}_std"
+    for col in (x_col, group_col, mean_col, std_col):
+        if col not in cv_df.columns:
+            raise KeyError(f"Missing column {col!r} in cv_df. Available columns: {list(cv_df.columns)}")
+    for col in (x_col, group_col, "finite_fraction"):
+        if col not in finite_df.columns:
+            raise KeyError(f"Missing column {col!r} in finite_df. Available columns: {list(finite_df.columns)}")
+
+    groups = sorted(cv_df[group_col].dropna().unique().tolist())
+    color_map = colors or {g: _PALETTE[i % len(_PALETTE)] for i, g in enumerate(groups)}
+
+    fig, (ax_rmse, ax_finite) = plt.subplots(
+        2, 1, figsize=(8, 6), sharex=True, gridspec_kw={"height_ratios": [3, 1]},
+    )
+
+    for group in groups:
+        color = color_map.get(group, "grey")
+        sub = cv_df[cv_df[group_col] == group].sort_values(x_col)
+        x, mean, std = sub[x_col].to_numpy(), sub[mean_col].to_numpy(), sub[std_col].to_numpy()
+
+        ax_rmse.plot(x, mean, color=color, lw=2.0, marker="o", markersize=4, label=str(group))
+        ax_rmse.fill_between(x, mean - std, mean + std, color=color, alpha=0.15, linewidth=0)
+
+        fsub = finite_df[finite_df[group_col] == group].sort_values(x_col)
+        ax_finite.plot(fsub[x_col], fsub["finite_fraction"], color=color, lw=1.5, marker="o", markersize=3)
+
+    ax_rmse.set_ylabel(y_col)
+    ax_rmse.set_title(f"{y_col} vs {x_col} (mean +/- std across seeds)")
+    ax_rmse.legend(title=group_col, fontsize=9)
+    ax_rmse.grid(alpha=0.3)
+
+    ax_finite.set_ylim(-0.05, 1.05)
+    ax_finite.set_xlabel(x_col)
+    ax_finite.set_ylabel("finite_fraction")
+    ax_finite.grid(alpha=0.3)
+
     fig.tight_layout()
 
     if save_path is not None:
@@ -532,6 +600,14 @@ def plot_correction_vs_base(
         plt.close(fig)
 
 
+
+
+
+
+
+
+
+
 def plot_parcoords_scan(
     summary_df: pd.DataFrame,
     *,
@@ -671,6 +747,224 @@ def plot_rolling_origin_trajectories(
     ax.set_title(title or "Rolling origin trajectories")
     ax.legend(loc="upper left")
     fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+        plt.close(fig)
+        return None
+    else:
+        plt.close(fig)
+
+    return fig
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+def plot_rolling_origin_trajectories_uq(
+    multirun_dir: str | Path,
+    *,
+    n_std: float = 2.0,
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+    title: str | None = None,
+    figsize: tuple[float, float] = (12, 5),
+) -> plt.Figure:
+    """
+    NOTE: WIP
+
+    Like plot_rolling_origin_trajectories, plus a shaded +/- n_std predictive
+    band over each run's forecast window, read from preds_std_raw.
+
+    preds_std_raw is only saved when the model's prediction map is
+    heteroscedastic (e.g. HeteroscedasticFlow) -- build_run_analysis only
+    populates it when model.prediction() returns (mean, log_var). Runs
+    without it are skipped with a printed note, not silently dropped.
+
+    The band is drawn only over the forecast window (not the full train+
+    forecast span): with 7 overlapping origins, full-length bands would be
+    unreadable clutter, whereas forecast windows are short and origins are
+    spaced further apart than one horizon, so the bands stay mostly distinct.
+    """
+    from src.utils.hydra_aggregator import scan_multirun_subdirs, load_one_run
+
+    multirun_dir = Path(multirun_dir).expanduser().resolve()
+    run_dirs = scan_multirun_subdirs(multirun_dir)
+
+    # --- collect runs --------------------------------------------------
+    runs: list[dict] = []
+    for run_dir in run_dirs:
+        try:
+            cfg, arrays, _, _choices = load_one_run(run_dir)
+        except FileNotFoundError:
+            continue
+        if "ts_raw" not in arrays or "preds_raw" not in arrays:
+            continue
+        if "preds_std_raw" not in arrays:
+            print(f"skipping {run_dir.name} — no preds_std_raw (not a heteroscedastic run)")
+            continue
+        runs.append({
+            "ts":       np.asarray(arrays["ts_raw"]),
+            "preds":    np.asarray(arrays["preds_raw"]),
+            "std":      np.asarray(arrays["preds_std_raw"]),
+            "y_obs":    np.asarray(arrays["y_raw"]),
+            "origin":   float(arrays.get("time/split_time", arrays.get("num_train", 0))),
+            "fc_end":   float(arrays.get("time/forecast_end", arrays["ts_raw"][-1])),
+        })
+
+    if not runs:
+        raise RuntimeError(
+            f"No runs with preds_std_raw found in {multirun_dir} "
+            "(need a heteroscedastic prediction map, e.g. architecture=ude_uq)"
+        )
+
+    runs.sort(key=lambda r: r["origin"])
+    origins = np.array([r["origin"] for r in runs])
+    cmap = plt.get_cmap("plasma")
+    norm = plt.Normalize(vmin=origins.min(), vmax=origins.max())
+
+    # --- plot ----------------------------------------------------------
+    fig, ax = plt.subplots(figsize=figsize)
+
+    longest = max(runs, key=lambda r: len(r["y_obs"]))
+    ax.plot(longest["ts"], longest["y_obs"],
+            color="black", lw=1.8, label="Observed", zorder=5)
+
+    for r in runs:
+        colour = cmap(norm(r["origin"]))
+        ts, preds, std = r["ts"], r["preds"], r["std"]
+        origin, fc_end = r["origin"], r["fc_end"]
+
+        train_mask    = ts <= origin
+        forecast_mask = (ts > origin) & (ts <= fc_end)
+
+        ax.plot(ts[train_mask], preds[train_mask],
+                color=colour, lw=1.0, alpha=0.35)
+        ax.plot(ts[forecast_mask], preds[forecast_mask],
+                color=colour, lw=2.0, alpha=0.85)
+        ax.axvline(origin, color=colour, lw=0.7, linestyle="--", alpha=0.5)
+
+        if forecast_mask.any():
+            ax.axvspan(origin, fc_end, color=colour, alpha=0.05)
+            ax.fill_between(
+                ts[forecast_mask],
+                preds[forecast_mask] - n_std * std[forecast_mask],
+                preds[forecast_mask] + n_std * std[forecast_mask],
+                color=colour, alpha=0.15, linewidth=0,
+            )
+
+    sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
+    sm.set_array([])
+    fig.colorbar(sm, ax=ax, label="Forecast origin (train_end)")
+
+    ax.set_xlabel("Time index", fontsize=9)
+    ax.set_title(title or f"Rolling origin trajectories (±{n_std:g}σ predictive band)")
+    ax.tick_params(axis="both", labelsize=8)
+    ax.legend(loc="upper left", fontsize=8)
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+        plt.close(fig)
+        return None
+    else:
+        plt.close(fig)
+
+    return fig
+
+
+def plot_correction_vs_base_by_origin(
+    multirun_dir: str | Path,
+    *,
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+    title: str | None = None,
+    figsize: tuple[float, float] = (12, 6),
+) -> plt.Figure:
+    """
+    Overlay correction_traj / base_values_traj across all rolling-origin runs in a
+    local Hydra multirun, one line per origin, colour-coded by train_end -- same
+    convention as plot_rolling_origin_trajectories.
+
+    Reads each run's own correction_traj/base_values_traj directly from its raw
+    results file (not the aggregate): their length scales with train_end, so they
+    can't be np.stack()'d across origins -- aggregate_multirun() silently drops
+    them when that happens ("shapes do not match"). Looping per-run and plotting
+    each on its own ts slice sidesteps that, same as plot_rolling_origin_trajectories
+    already does for preds_raw.
+
+    Two stacked panels sharing the time axis (base on top, correction below).
+    Only the first active correction index is plotted -- this whole framework
+    restricts to one active correction at a time, so that's always the one that
+    matters.
+    """
+    from src.utils.hydra_aggregator import scan_multirun_subdirs, load_one_run
+
+    multirun_dir = Path(multirun_dir).expanduser().resolve()
+    run_dirs = scan_multirun_subdirs(multirun_dir)
+
+    runs: list[dict] = []
+    label = None
+    for run_dir in run_dirs:
+        try:
+            _cfg, arrays, _, _choices = load_one_run(run_dir)
+        except FileNotFoundError:
+            continue
+        if not {"ts_raw", "correction_traj", "base_values_traj"} <= arrays.keys():
+            continue
+        if label is None and "correction_labels" in arrays:
+            label = str(np.asarray(arrays["correction_labels"]).ravel()[0])
+        runs.append({
+            "ts":     np.asarray(arrays["ts_raw"]),
+            "corr":   np.asarray(arrays["correction_traj"])[:, 0],
+            "base":   np.asarray(arrays["base_values_traj"])[:, 0],
+            "origin": float(arrays.get("time/split_time", arrays.get("num_train", 0))),
+        })
+
+    if not runs:
+        raise RuntimeError(
+            f"No runs with correction_traj/base_values_traj found in {multirun_dir}"
+        )
+
+    runs.sort(key=lambda r: r["origin"])
+    origins = np.array([r["origin"] for r in runs])
+    cmap = plt.get_cmap("plasma")
+    norm = plt.Normalize(vmin=origins.min(), vmax=origins.max())
+
+    fig, (ax_base, ax_corr) = plt.subplots(2, 1, figsize=figsize, sharex=True)
+
+    for r in runs:
+        colour = cmap(norm(r["origin"]))
+        ax_base.plot(r["ts"], r["base"], color=colour, lw=1.6, alpha=0.85)
+        ax_corr.plot(r["ts"], r["corr"], color=colour, lw=1.6, alpha=0.85)
+        ax_base.axvline(r["origin"], color=colour, lw=0.6, linestyle="--", alpha=0.4)
+        ax_corr.axvline(r["origin"], color=colour, lw=0.6, linestyle="--", alpha=0.4)
+
+    ax_corr.axhline(0.0, color="black", linestyle=":", linewidth=0.8)
+
+    sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
+    sm.set_array([])
+    fig.colorbar(sm, ax=[ax_base, ax_corr], label="Forecast origin (train_end)")
+
+    ax_base.set_ylabel(f"Base value{f' ({label})' if label else ''}")
+    ax_corr.set_ylabel(r"Correction $m_\theta(t)$")
+    ax_corr.set_xlabel("Time index")
+    ax_base.set_title(title or "Correction vs. base value across rolling origins")
+    ax_base.grid(alpha=0.3)
+    ax_corr.grid(alpha=0.3)
 
     if save_path is not None:
         fig.savefig(str(save_path), dpi=200, bbox_inches="tight")

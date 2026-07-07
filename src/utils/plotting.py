@@ -625,57 +625,76 @@ def plot_flow_components(ax,
                          flow_idx: int = 0,
                          ) -> None:
     """
-    Plot base flow, modulated flow, and modulator for one flow.
-    base and modulated flow go on the left axis.
-    modulator goes on the right axis.
+    Plot base object, corrected object, and correction term for one active
+    correction index. Works for any interaction_level -- flow, deriv, or
+    parameter -- by picking whichever diagnostic keys ude_diagnostics()
+    (model_diagnostics.py) actually produced, rather than assuming flow.
+
+    base / corrected object go on the left axis. The correction term (a
+    dimensionless multiplier for flow-level perturbative/gating, an absolute
+    delta for deriv/parameter) goes on the right axis.
     """
     diagnostics = extract_diagnostics(analysis)
-
     ts = np.asarray(analysis["ts_raw"])
 
-    # try slash-style names first
-    base = diagnostics.get(f"flow_{flow_idx}/base", None)
-    mod_flow = diagnostics.get(f"flow_{flow_idx}/mod_flow", None)
-    modulator = diagnostics.get(f"flow_{flow_idx}/modulator", None)
+    kind = name = base = corrected = correction = None
 
-    # fallback in case your keys are underscore-style
+    flow_base = diagnostics.get(f"flow_{flow_idx}_base")
+    if flow_base is not None:
+        kind, name = "Flow", str(flow_idx)
+        base, corrected, correction = (
+            flow_base,
+            diagnostics.get(f"flow_{flow_idx}_mod_flow"),
+            diagnostics.get(f"flow_{flow_idx}_modulator"),
+        )
+
     if base is None:
-        base = diagnostics.get(f"flow_{flow_idx}_base", None)
-    if mod_flow is None:
-        mod_flow = diagnostics.get(f"flow_{flow_idx}_mod_flow", None)
-    if modulator is None:
-        modulator = diagnostics.get(f"flow_{flow_idx}_modulator", None)
-
-    if base is None and mod_flow is None and modulator is None:
-        # fall back to deriv-level keys (interaction_level=deriv)
-        deriv_keys = sorted(k for k in diagnostics if k.startswith("deriv_") and k.endswith("_prior"))
+        deriv_keys = sorted(
+            k for k in diagnostics if k.startswith("deriv_") and k.endswith("_prior")
+        )
         if flow_idx < len(deriv_keys):
-            state = deriv_keys[flow_idx].replace("deriv_", "").replace("_prior", "")
-            base      = diagnostics.get(f"deriv_{state}_prior")
-            mod_flow  = diagnostics.get(f"deriv_{state}_total")
-            modulator = diagnostics.get(f"deriv_{state}_correction")
-            ax.set_title(f"Deriv {state} components")
-        else:
-            ax.set_title(f"Flow {flow_idx} components")
-            ax.text(0.5, 0.5, "No flow diagnostics found",
-                    ha="center", va="center", transform=ax.transAxes)
-            return
+            name = deriv_keys[flow_idx].removeprefix("deriv_").removesuffix("_prior")
+            kind = "Deriv"
+            base, corrected, correction = (
+                diagnostics.get(f"deriv_{name}_prior"),
+                diagnostics.get(f"deriv_{name}_total"),
+                diagnostics.get(f"deriv_{name}_correction"),
+            )
 
-    # left axis: actual flows
+    if base is None:
+        param_keys = sorted(k for k in diagnostics if k.startswith("parameter_") and k.endswith("_base"))
+        if flow_idx < len(param_keys):
+            name = param_keys[flow_idx].removeprefix("parameter_").removesuffix("_base")
+            kind = "Parameter"
+            base, corrected, correction = (
+                diagnostics.get(f"parameter_{name}_base"),
+                diagnostics.get(f"parameter_{name}_total"),
+                diagnostics.get(f"parameter_{name}_correction"),
+            )
+
+    if base is None:
+        ax.set_title("Correction components")
+        ax.text(0.5, 0.5, "No correction diagnostics found",
+                ha="center", va="center", transform=ax.transAxes)
+        return
+
+    label = f"{kind.lower()} {name}"
+
+    # left axis: base / corrected object
     if base is not None:
-        ax.plot(ts, base, label=f"flow {flow_idx} base")
-    if mod_flow is not None:
-        ax.plot(ts, mod_flow, label=f"flow {flow_idx} mod flow")
+        ax.plot(ts, base, label=f"{label} base")
+    if corrected is not None:
+        ax.plot(ts, corrected, label=f"{label} corrected")
 
     ax.set_xlabel("Time")
-    ax.set_ylabel("flow magnitude")
+    ax.set_ylabel(f"{kind.lower()} magnitude")
     ax.grid(True)
 
-    # right axis: modulator
-    if modulator is not None:
+    # right axis: correction term
+    if correction is not None:
         ax2 = ax.twinx()
-        ax2.plot(ts, modulator, linestyle="--", label=f"flow {flow_idx} modulator")
-        ax2.set_ylabel("multiplier")
+        ax2.plot(ts, correction, linestyle="--", label=f"{label} correction")
+        ax2.set_ylabel("multiplier" if kind == "Flow" else "correction")
 
         lines1, labels1 = ax.get_legend_handles_labels()
         lines2, labels2 = ax2.get_legend_handles_labels()
@@ -683,7 +702,7 @@ def plot_flow_components(ax,
     else:
         ax.legend(fontsize=8, loc="best")
 
-    ax.set_title(f"Flow {flow_idx}: base / modulated / modulator")
+    ax.set_title(f"{kind} {name}: base / corrected / correction")
 
 
 

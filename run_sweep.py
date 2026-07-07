@@ -122,12 +122,19 @@ def run_forecast(overrides: list[str]) -> None:
 
 def find_latest_multirun_dir() -> Path:
     """
-    Returns the most recently created multirun directory
+    Returns the most recently launched multirun directory.
 
-    Hydra names these YYYY-MM-DD/HH-MM-SS, so sorting the (date, time)
-    name pair lexicographically equals sorting chronologically - the max()
-    is the sweep just launched by run_forecast() above
+    NOTE: this used to sort by (date_name, time_name) lexicographically,
+    relying on Hydra's default YYYY-MM-DD/HH-MM-SS naming. That breaks for
+    any preset that customises hydra.sweep.dir (e.g. the *_slurm presets,
+    which prefix the time folder with the preset name) -- a plain "16-05-14"
+    sorts *before* "parameter_rolling_origin_slurm_14-46-37" lexicographically
+    even though it's chronologically almost an hour later, since digits sort
+    before letters. That silently aggregated the wrong (older) sweep.
 
+    Uses each sweep dir's multirun.yaml mtime instead -- written once at
+    launch and never touched again (unlike the sweep dir itself, which gets
+    its mtime bumped every time it's re-aggregated).
     """
     multirun_root = PROJECT_ROOT / "multirun"
 
@@ -137,12 +144,11 @@ def find_latest_multirun_dir() -> Path:
     # keep only directories (skip stray files such as .gitkeep)
     run_dirs = [path for path in candidates if path.is_dir()]
 
+    def _launch_time(path: Path) -> float:
+        marker = path / "multirun.yaml"
+        return marker.stat().st_mtime if marker.exists() else path.stat().st_mtime
 
-    # sort by (date_name, time_name): both are fixed-width, zero-padded
-    # strings (YYYY-MM-DD, HH-MM-SS), so lexicographic order matches
-    # chronological order, e.g. "2026-06-12" > "2026-06-11" and
-    # "14-30-00" > "09-00-00"
-    latest_dir = max(run_dirs, key=lambda path: (path.parent.name, path.name))
+    latest_dir = max(run_dirs, key=_launch_time)
 
     return latest_dir
 
@@ -168,10 +174,11 @@ def run_aggregator(multirun_dir: Path, aggregator: str) -> None:
                 "ts_raw",
                 "y_raw",
                 "preds_raw",
-                "beta_traj",
                 "train/loss",
                 "compartments_raw",
                 "correction_traj",
+                "base_values_traj",
+                "correction_labels",
                 "correction_active_idx",
             ],
         )
