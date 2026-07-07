@@ -4,14 +4,18 @@ path: data/simbaml_synthetic/SEIR_0.csv
 col: "Infected"
 location: null
 
-# 600-day simulation; window 0..599
+# uses dataset_idx (positional, always 0..len(df)-1) rather than the CSV's own
+# time_idx column, so this stays valid regardless of how much the underlying
+# CSV gets trimmed. end_date must be an explicit number -- a blank end_date
+# makes float(end) raise TypeError, which silently falls back to date-based
+# filtering on time_idx's numeric values (nonsense for this data).
 window:
   start_date: 0
-  end_date: 599
+  end_date: 100000
 
 time:
   kind: "index"
-  time_col: "time_idx"
+  time_col: "dataset_idx"
   time_scaling: "max"
 
 population: 10000

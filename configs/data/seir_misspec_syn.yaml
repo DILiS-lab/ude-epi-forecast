@@ -1,15 +1,17 @@
 name: seir_misspec_syn
-path: data/synthetic_seir/SEIR_misspec_0.csv
+path: data/simbaml_synthetic/SEIR_misspec_0.csv
 col: "Infected"
 location: null
 
+# uses dataset_idx (positional, always 0..len(df)-1) rather than day_idx dates,
+# so this stays valid regardless of how much the underlying CSV gets trimmed
 window:
-  start_date: "2020-02-20"
-  end_date:   "2020-12-15"
+  start_date: 0
+  end_date:   100000
 
 time:
-  kind: "dates"
-  time_col: "day_idx"
+  kind: "index"
+  time_col: "dataset_idx"
   time_scaling: "max"
 
 population: 10000

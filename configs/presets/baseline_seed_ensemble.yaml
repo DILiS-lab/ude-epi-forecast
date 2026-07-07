@@ -1,0 +1,56 @@
+# @package _global_
+# Pure SEIR baseline, local — rolling origin x seed ensemble.
+# Same as alpha_scan_baseline, but sweeps experiments.seed too (instead of
+# pinning seed=0), to get a spread of forecast_rel_rmse per origin rather
+# than a single point estimate. Cheap enough (no NN) to stay local; uses
+# the joblib parallel launcher since origin x seed multiplies run count.
+#
+# Run with:
+#   uv run python run_sweep.py presets=baseline_seed_ensemble
+
+preset_name: baseline_seed_ensemble
+
+defaults:
+  - /architecture: pure_prior
+  - /priors: seir
+  - /data: covid_counts_time_indices_max
+  - /experiments: forecast
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local_parallel
+
+data:
+  time:
+    kind: index
+  window:
+    start_date: 0
+    end_date: 98
+
+experiments:
+  mode: forecast
+  train_start: 0
+  horizon: 4
+
+  lightweight: false
+
+  wandb:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+training:
+  patience: ${training.num_epochs}
+  print_every: 0
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      experiments.train_end: range(5, 40, 5)
+      experiments.seed: range(0, 5)

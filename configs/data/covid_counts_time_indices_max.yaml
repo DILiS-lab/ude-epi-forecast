@@ -12,11 +12,14 @@ location : null
 
 # Window on Dataset
 ## note : this is not train/test split , this is for windows of data
-# dataset start = 20/02/2020
-# dataset end =  29/05/2020
+# uses dataset_idx (positional, always 0..len(df)-1), not calendar dates --
+# time.kind is "index" but these bounds were still date strings, which
+# silently produced a zero-row window (float("2020-02-20") fails, falls back
+# to interpreting dataset_idx's small integers as 1970-epoch nanoseconds,
+# which never overlaps a 2020 date range)
 window :
-  start_date : "2020-02-20"
-  end_date   : "2020-07-29"
+  start_date : 0
+  end_date   : 100000
 
 # Type of time ( indices versus days )
 time:

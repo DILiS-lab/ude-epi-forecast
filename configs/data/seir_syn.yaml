@@ -9,16 +9,18 @@ location : null
 
 
 # Window on Dataset
+# uses dataset_idx (positional, always 0..len(df)-1) rather than day_idx dates,
+# so this stays valid regardless of how much the underlying CSV gets trimmed
 window :
-  start_date : "2020-02-20"
-  end_date   : "2021-10-1"
+  start_date : 0
+  end_date   : 100000
 
 
 
 # Type of time ( indices versus days )
 time:
-  kind: "dates" # versus indices
-  time_col: "day_idx"  # name in the dataset not the type
+  kind: "index" # versus dates
+  time_col: "dataset_idx"  # added by load_and_preprocess
   time_scaling: "max"
 
 
