@@ -145,13 +145,10 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     # After training analysis
     #--------------------------------------------------#
 
-    lightweight = bool(cfg.experiments.get("lightweight", False))
-
     analysis, wandb_store = build_run_analysis(
                             cfg=cfg,
                             exp_data=exp_data,
                             model=model,
-                            lightweight=lightweight,
                                 )
 
 
@@ -188,14 +185,12 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
                     cfg=cfg,
                     wandb_store=wandb_store,
                     plots_dir=plots_dir,
-                    lightweight=lightweight,
                         )
 
     if cfg.experiments.mlflow.enabled:
         log.log_run_mlflow(
                     wandb_store=wandb_store,
                     plots_dir=plots_dir,
-                    lightweight=lightweight,
                         )
 
 

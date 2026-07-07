@@ -38,4 +38,3 @@ plotting:
 
 save_model: false   # set true to serialise trained weights to <run_dir>/<model>_seed<N>.eqx
 
-lightweight: false   # skip diagnostics, correction/base_values trajectories, large arrays — set true for sweeps/multiruns

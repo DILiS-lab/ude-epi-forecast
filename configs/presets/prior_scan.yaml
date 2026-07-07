@@ -16,7 +16,6 @@ defaults:
 
 experiments:
   seed: 0
-  lightweight: false   # if true not trajectories stored, no norms, no epidemio
   wandb:
     enabled: true
   local_save:

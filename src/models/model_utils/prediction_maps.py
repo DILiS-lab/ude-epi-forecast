@@ -259,12 +259,13 @@ class HeteroscedasticReadout(PredictionMap):
         return mean, log_var
 
     def plot_label(self, _model: Any) -> str:
-        return "heteroscedastic readout (mean ± σ)"
+        return "heteroscedastic readout (mean ± var)"
 
 
 class HeteroscedasticPriorFlow(PredictionMap):
     """
     Heteroscedastic: prior base flow mean, state-conditioned log_var.
+    # NOTE: division by N
 
     Same interaction_level semantics as PredictPriorFlow — see that class.
     Two timesteps with identical flow magnitude but different compartment compositions

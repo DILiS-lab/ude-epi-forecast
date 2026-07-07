@@ -53,7 +53,6 @@ experiments:
   plotting:
     master_panel: true
     show: false
-  lightweight: false   # keep compartments_raw + correction trajectories for N(t) analysis
 
 hydra:
   mode: MULTIRUN

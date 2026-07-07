@@ -29,7 +29,6 @@ from src.models.model_utils.model_diagnostics import (
 def build_run_analysis(cfg: DictConfig,
                        exp_data: ExpData,
                        model: Any,
-                       lightweight: bool = False,
                        ) -> tuple[dict[str, Any], dict[str, Any]]:
     """
     Builds and calculates analysis on the trained model
@@ -94,9 +93,9 @@ def build_run_analysis(cfg: DictConfig,
 
 
     #------------------------------------------------------#
-    # Diagnostics of trained model  (skipped in lightweight mode)
+    # Diagnostics of trained model
     #------------------------------------------------------#
-    diagnostics = {} if lightweight else build_diagnostics(
+    diagnostics = build_diagnostics(
             exp_data=exp_data,
             model=model,
             sol=sol,)
@@ -179,25 +178,24 @@ def build_run_analysis(cfg: DictConfig,
         "time/split_time": float(split_time),
     }
 
-    if not lightweight:
-        common.update({
-            "ts_raw": exp_data.raw.ts_raw[full_mask],
-            "y_raw": obs_full,
-            "preds_raw": preds_raw,
-            "compartments_raw": np.asarray(target_scaler.inverse_transform(np.asarray(sol.ys))),
-        })
-        if preds_std_raw is not None:
-            common["preds_std_raw"] = np.asarray(preds_std_raw)
-        if hasattr(model, "evaluate_correction") and getattr(model, "active_idx", ()):
-            common["correction_traj"] = np.asarray(
-                model.evaluate_correction(sol.ts, sol.ys)
-            )
-            common["correction_active_idx"] = np.asarray(model.active_idx)
-        if hasattr(model, "evaluate_base_values") and getattr(model, "active_idx", ()):
-            common["base_values_traj"] = np.asarray(
-                model.evaluate_base_values(sol.ts, sol.ys)
-            )
-            common["correction_labels"] = np.array(model.correction_labels)
+    common.update({
+        "ts_raw": exp_data.raw.ts_raw[full_mask],
+        "y_raw": obs_full,
+        "preds_raw": preds_raw,
+        "compartments_raw": np.asarray(target_scaler.inverse_transform(np.asarray(sol.ys))),
+    })
+    if preds_std_raw is not None:
+        common["preds_std_raw"] = np.asarray(preds_std_raw)
+    if hasattr(model, "evaluate_correction") and getattr(model, "active_idx", ()):
+        common["correction_traj"] = np.asarray(
+            model.evaluate_correction(sol.ts, sol.ys)
+        )
+        common["correction_active_idx"] = np.asarray(model.active_idx)
+    if hasattr(model, "evaluate_base_values") and getattr(model, "active_idx", ()):
+        common["base_values_traj"] = np.asarray(
+            model.evaluate_base_values(sol.ts, sol.ys)
+        )
+        common["correction_labels"] = np.array(model.correction_labels)
 
     # mutation on common if MaxScaler was used on the data space
     if hasattr(exp_data.target_scaler, "max_val"):
@@ -218,11 +216,10 @@ def build_run_analysis(cfg: DictConfig,
     # Stored locally (goes to plotting, local save)
     #----------------------------------------------------#
     analysis = {**common, **diagnostics, "col": cfg.data.col}
-    if not lightweight:
-        analysis.update({
-            "ts_forecast_raw": ts_fore_raw,
-            "sol": sol,
-        })
+    analysis.update({
+        "ts_forecast_raw": ts_fore_raw,
+        "sol": sol,
+    })
 
 
 

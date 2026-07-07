@@ -134,14 +134,11 @@ def log_run_wandb(*,
                 cfg: DictConfig,
                 wandb_store: Mapping[str, Any],
                 plots_dir: str | Path,
-                lightweight: bool = False,
                 ) -> None:
     """
     Log post-run analysis to W&B.
 
-    Always logs scalar summaries to wandb.summary (comparable across runs in tables/sweeps).
-
-    If not lightweight:
+    Logs scalar summaries to wandb.summary (comparable across runs in tables/sweeps), plus:
       - traj/* step metrics (traj/obs, traj/pred, traj/resid vs traj/t) — overlayable across runs
       - forecast line_series chart — single-run overlay of predicted vs observed
       - master_panel image if it exists on disk
@@ -155,39 +152,34 @@ def log_run_wandb(*,
         if np.isscalar(v) or (isinstance(v, (int, float, str))):
             wandb.summary[k] = v
 
-    if not lightweight:
-        #----------#
-        # for certain sweeps we don't need to store or care about the
-        # final trajectories
-        # we call this lightweight - running
-        ts_raw = np.asarray(wandb_store["ts_raw"]).reshape(-1)
-        preds_raw = np.asarray(wandb_store["preds_raw"]).reshape(-1)
-        observed_raw = np.asarray(wandb_store["y_raw"]).reshape(-1)
+    ts_raw = np.asarray(wandb_store["ts_raw"]).reshape(-1)
+    preds_raw = np.asarray(wandb_store["preds_raw"]).reshape(-1)
+    observed_raw = np.asarray(wandb_store["y_raw"]).reshape(-1)
 
-        # traj/* uses traj/t as its x-axis instead of the default training step
-        wandb.define_metric("traj/t")
-        wandb.define_metric("traj/*", step_metric="traj/t")
+    # traj/* uses traj/t as its x-axis instead of the default training step
+    wandb.define_metric("traj/t")
+    wandb.define_metric("traj/*", step_metric="traj/t")
 
-        # per-timestep metrics: overlayable across runs in W&B charts
-        for t, o, p in zip(ts_raw, observed_raw, preds_raw):
-            wandb.log({
-                "traj/t": float(t),
-                "traj/obs": float(o),
-                "traj/pred": float(p),
-                "traj/resid": float(p - o),
-            })
-
-        # single-run overlay chart of predicted vs observed (not cross-run comparable)
+    # per-timestep metrics: overlayable across runs in W&B charts
+    for t, o, p in zip(ts_raw, observed_raw, preds_raw):
         wandb.log({
-            "forecast": wandb.plot.line_series(
-                xs=ts_raw,
-                ys=[observed_raw, preds_raw],
-                keys=["observed", "predicted"],
-            )})
+            "traj/t": float(t),
+            "traj/obs": float(o),
+            "traj/pred": float(p),
+            "traj/resid": float(p - o),
+        })
 
-        # matplotlib master panel uploaded as image artifact
-        if master_path.exists():
-            wandb.log({"runner/master_panel": wandb.Image(str(master_path))})
+    # single-run overlay chart of predicted vs observed (not cross-run comparable)
+    wandb.log({
+        "forecast": wandb.plot.line_series(
+            xs=ts_raw,
+            ys=[observed_raw, preds_raw],
+            keys=["observed", "predicted"],
+        )})
+
+    # matplotlib master panel uploaded as image artifact
+    if master_path.exists():
+        wandb.log({"runner/master_panel": wandb.Image(str(master_path))})
 
     wandb.finish()
 
@@ -247,7 +239,6 @@ def init_mlflow(cfg: DictConfig) -> LogCallback:
 def log_run_mlflow(*,
                    wandb_store: Mapping[str, Any],
                    plots_dir: str | Path,
-                   lightweight: bool = False,
                    ) -> None:
     """
     Log post-training summary metrics and plot artifacts to the active MLflow run,
@@ -264,8 +255,7 @@ def log_run_mlflow(*,
         mlflow.log_metrics(scalar_metrics)
 
     # upload all plots from  the plotting directory as MLflow artifacts
-    # skipped in lightweight mode (sweeps) since we don't need per-run plots
-    if not lightweight and plots_dir.exists() and any(plots_dir.iterdir()):
+    if plots_dir.exists() and any(plots_dir.iterdir()):
         mlflow.log_artifacts(str(plots_dir), artifact_path="plots")
 
     mlflow.end_run()

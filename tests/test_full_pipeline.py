@@ -33,15 +33,12 @@ def test_forecast_pipeline_(tmp_path):
         "training.patience=100",
         "training.print_every=999999",
 
-        # Make the run silent/lightweight.
+        # Make the run silent.
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
         "experiments.print.enabled=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
-
-        # Optional config key: add if missing, override if present.
-        "++experiments.lightweight=true",
 
         # Keep local save on, so we can check an output file exists.
         "experiments.local_save.enabled=true",
@@ -86,12 +83,6 @@ def test_testing_preset_outputs_finite_values(tmp_path):
     Hydra's @main decorator is designed to be called once per process — it
     sets up global config state that can't be reset between tests.  Running it
     in a subprocess sidesteps that entirely and tests the real entry point.
-
-    Why `++experiments.lightweight=true`?
-    --------------------------------------
-    The `++` prefix is a Hydra override syntax meaning "add this key if it
-    doesn't already exist in the config, or override it if it does".  Without
-    it, Hydra would throw an error if the key wasn't declared in the YAML.
     """
     run_dir = tmp_path / "TESTING_PRESET"
     repo_root = Path(__file__).resolve().parents[1]
@@ -115,7 +106,6 @@ def test_testing_preset_outputs_finite_values(tmp_path):
         "experiments.print.enabled=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
-        "++experiments.lightweight=true",
 
         # turn local save on so we can inspect the .npz output
         "experiments.local_save.enabled=true",
@@ -148,9 +138,9 @@ def test_testing_preset_outputs_finite_values(tmp_path):
         assert np.isfinite(val), f"{key} = {val} is not finite"
         assert val >= 0.0,       f"{key} = {val} is negative"
 
-    # prediction trajectory (only present in non-lightweight mode)
-    if "preds_raw" in arrays:
-        assert np.all(np.isfinite(arrays["preds_raw"])), "preds_raw contains non-finite values"
+    # prediction trajectory is always saved
+    assert "preds_raw" in arrays, "preds_raw missing from results"
+    assert np.all(np.isfinite(arrays["preds_raw"])), "preds_raw contains non-finite values"
 
 
 @pytest.mark.integration
@@ -176,7 +166,7 @@ def test_smoke_ude_interactions(tmp_path):
         "training.patience=100",
         "training.print_every=999999",
 
-        # silence external services (lightweight already set in preset)
+        # silence external services
         "experiments.mlflow.enabled=false",
         "experiments.print.enabled=false",
     ]

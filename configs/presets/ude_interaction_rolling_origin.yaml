@@ -64,8 +64,6 @@ experiments:
   train_start: 0      # fixed left edge -> expanding training window
   horizon: 4          # max lead; the 7-day forecast is the first 7 points of this
 
-  lightweight: false  # MUST stay false: need preds_raw / y_raw / ts_raw stored
-                      # so the 7-day score can be sliced out of the 14-day forecast
 
   wandb:
     enabled: false    # local test — aggregate from disk, don't spam W&B with the sweep

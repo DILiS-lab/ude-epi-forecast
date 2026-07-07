@@ -19,7 +19,6 @@ defaults:
 
 
 experiments:
-  lightweight: true
   wandb:
     enabled: false
   local_save:

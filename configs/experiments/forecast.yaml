@@ -51,6 +51,3 @@ plotting:
 
 save_model: false   # set true to serialise trained weights to <run_dir>/<model>_seed<N>.eqx
 
-lightweight: true   # skip diagnostics, correction/base_values trajectories, large arrays — set true for SOME sweeps/multiruns
-                      # NOTE: rolling_origin_test.yaml needs this false, since it relies on
-                      # preds_raw/y_raw/ts_raw being saved.

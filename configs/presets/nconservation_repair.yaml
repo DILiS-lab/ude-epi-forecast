@@ -54,7 +54,6 @@ experiments:
   plotting:
     master_panel: true
     show: false
-  lightweight: false
 
 hydra:
   # Fixed (non-timestamped) run dir, same reasoning as nconservation.yaml's

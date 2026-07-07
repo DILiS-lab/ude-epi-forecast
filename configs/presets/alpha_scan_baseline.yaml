@@ -29,7 +29,6 @@ experiments:
   train_start: 0
   horizon: 4
 
-  lightweight: false
 
   wandb:
     enabled: false
