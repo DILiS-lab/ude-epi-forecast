@@ -18,6 +18,9 @@ __pycache__/
 .claude/
 CLAUDE.md
 
+# Personal scratch notes, not for commit
+summary_consistency.md
+
 # Hydra outputs
 outputs/
 multirun/
