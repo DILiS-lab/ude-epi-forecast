@@ -84,11 +84,16 @@ class GeneralizedLogistic(KineticParameter):
     x_v: Float[Array, ""]
 
     sign: float = eqx.field(static=True)
+    lower: float = eqx.field(static=True)
+    upper: float = eqx.field(static=True)
 
     def __init__(self,
                  *,
                   t_scale: float,
-                  key: jax.Array )-> None:
+                  key: jax.Array,
+                  lower: float = 0.05,
+                  upper: float = 2.0,
+                  )-> None:
         decay = True
         if key is None:
             seed = 0
@@ -104,10 +109,17 @@ class GeneralizedLogistic(KineticParameter):
         self.x_v = jax.random.normal(keys[5])
 
         self.sign = 2 * decay - 1
+        self.lower = float(lower)
+        self.upper = float(upper)
 
     @property
     def K(self)-> Float[Array,""]:
-        return jnn.softplus(self.x_K)
+        # bounded via sigmoid, same pattern as AsymmetricGaussian/DoubleLogistic/
+        # BoundedConstant below -- softplus alone (the old implementation) has no
+        # upper bound, and nothing in the loss stops K drifting arbitrarily large
+        # during training (observed: beta scaled 1.09->6.5, R0 1.79->8.24 over
+        # 3000 epochs on one run, with the forecast diverging to match)
+        return self.lower + (self.upper - self.lower) * jnn.sigmoid(self.x_K)
 
     @property
     def A(self)-> Float[Array,""]:
@@ -133,7 +145,13 @@ class GeneralizedLogistic(KineticParameter):
     def __call__(self, t: Float[Array, ""])-> Float[Array,""]:
         K, A, M, B, Q, v = self.K, self.A, self.M, self.B, self.Q, self.v
         sign = self.sign
-        t_scaled = t * self.t_scale
+        # NOTE: recently changed to use scaled (normalized) time rather than
+        # physical time inside the kinetic functions. The integration time `t`
+        # the solver hands us is already ts_raw / t_scale in [0, 1]; the old
+        # `* self.t_scale` (below) un-normalized it back to physical index
+        # units, which pinned M/sigma (bounded to [0,1]) to the window start.
+        # t_scaled = t * self.t_scale  # disabled -- was re-physicalizing t (see NOTE)
+        t_scaled = t
         exponent = sign * B * (t_scaled - M)
         # log-space to avoid float32 overflow (B*(t_scale-M) for
         # large train_end, causing exp→inf and NaN gradients in backprop)
@@ -221,7 +239,13 @@ class AsymmetricGaussian(KineticParameter):
         return self.min_sigma + (self.max_sigma - self.min_sigma) * jnn.sigmoid(self.x_sigma_R)
 
     def __call__(self, t: Float[Array, ""]) -> Float[Array, ""]:
-        t_scaled = t * self.t_scale
+        # NOTE: recently changed to use scaled (normalized) time rather than
+        # physical time inside the kinetic functions. The integration time `t`
+        # the solver hands us is already ts_raw / t_scale in [0, 1]; the old
+        # `* self.t_scale` (below) un-normalized it back to physical index
+        # units, which pinned M/sigma (bounded to [0,1]) to the window start.
+        # t_scaled = t * self.t_scale  # disabled -- was re-physicalizing t (see NOTE)
+        t_scaled = t
         sigma = jnp.where(t_scaled < self.M, self.sigma_L, self.sigma_R)
         exponent = -0.5 * ((t_scaled - self.M) / sigma) ** 2
         return self.A + (self.K - self.A) * jnp.exp(exponent)
@@ -307,7 +331,13 @@ class DoubleLogistic(KineticParameter):
         return jnn.softplus(self.x_BR) * 10.0
 
     def __call__(self, t: Float[Array, ""]) -> Float[Array, ""]:
-        t_scaled = t * self.t_scale
+        # NOTE: recently changed to use scaled (normalized) time rather than
+        # physical time inside the kinetic functions. The integration time `t`
+        # the solver hands us is already ts_raw / t_scale in [0, 1]; the old
+        # `* self.t_scale` (below) un-normalized it back to physical index
+        # units, which pinned M/sigma (bounded to [0,1]) to the window start.
+        # t_scaled = t * self.t_scale  # disabled -- was re-physicalizing t (see NOTE)
+        t_scaled = t
         rise = jnn.sigmoid(self.B_L * (t_scaled - self.M_L))
         fall = 1.0 - jnn.sigmoid(self.B_R * (t_scaled - self.M_R))
         return self.A + (self.K - self.A) * rise * fall
