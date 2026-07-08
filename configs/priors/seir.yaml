@@ -31,6 +31,8 @@ prior:
   # --- beta_model: transmission rate (active: GeneralizedLogistic, time-varying) ---
   beta_model:
     _target_: src.priors.kinetic_params.GeneralizedLogistic
+    lower: 0.05   # same bounds as the BoundedConstant alternative below -- K was
+    upper: 2.0    # previously softplus-only (unbounded above), letting it drift arbitrarily
 
   # beta_model:
   #   _target_: src.priors.kinetic_params.BoundedConstant

@@ -12,8 +12,10 @@ import numpy as np
 import pytest
 
 from src.priors.kinetic_params import (
+    AsymmetricGaussian,
     BoundedBelowConstant,
     BoundedConstant,
+    DoubleLogistic,
     FixedConstant,
     GeneralizedLogistic,
 )
@@ -38,6 +40,12 @@ def make_bounded_below():
 def make_gen_logistic():
     return GeneralizedLogistic(t_scale=1.0, key=key)
 
+def make_asym_gaussian():
+    return AsymmetricGaussian(lower=0.05, upper=1.5, min_sigma=0.05, max_sigma=1.0, t_scale=1.0, key=key)
+
+def make_double_logistic():
+    return DoubleLogistic(lower=0.05, upper=1.5, t_scale=1.0, key=key)
+
 def _has_nonzero_grad(model):
     grad = eqx.filter_grad(lambda m: m(jnp.array(0.5)))(model)
     arrays = jax.tree_util.tree_leaves(eqx.filter(grad, eqx.is_array))
@@ -49,12 +57,16 @@ ALL_CLASSES = [
     ("BoundedConstant",      make_bounded),
     ("BoundedBelowConstant", make_bounded_below),
     ("GeneralizedLogistic",  make_gen_logistic),
+    ("AsymmetricGaussian",   make_asym_gaussian),
+    ("DoubleLogistic",       make_double_logistic),
 ]
 
 TRAINABLE_CLASSES = [
     ("BoundedConstant",      make_bounded),
     ("BoundedBelowConstant", make_bounded_below),
     ("GeneralizedLogistic",  make_gen_logistic),
+    ("AsymmetricGaussian",   make_asym_gaussian),
+    ("DoubleLogistic",       make_double_logistic),
 ]
 
 
@@ -161,3 +173,102 @@ def test_generalized_logistic_properties_positive():
     assert float(model.B) > 0
     assert float(model.Q) > 0
     assert float(model.v) > 0
+
+
+def test_generalized_logistic_K_in_bounds():
+    # K is sigmoid-clamped to (lower, upper) -- prevents the unbounded-softplus
+    # blowup previously observed (beta scaled 1.09->6.5 over training)
+    lower, upper = 0.05, 2.0
+    model = GeneralizedLogistic(lower=lower, upper=upper, t_scale=1.0, key=key)
+    assert lower < float(model.K) < upper, f"GeneralizedLogistic.K {float(model.K)} not in ({lower}, {upper})"
+
+
+# ---------------------------------------------------------------------------
+# AsymmetricGaussian
+# ---------------------------------------------------------------------------
+
+def test_asymmetric_gaussian_properties_in_bounds():
+    lower, upper, min_sigma, max_sigma = 0.05, 1.5, 0.05, 1.0
+    model = AsymmetricGaussian(
+        lower=lower, upper=upper, min_sigma=min_sigma, max_sigma=max_sigma, t_scale=1.0, key=key,
+    )
+    assert lower < float(model.K) < upper, f"AsymmetricGaussian.K {float(model.K)} not in ({lower}, {upper})"
+    assert lower <= float(model.A) <= float(model.K), f"AsymmetricGaussian.A {float(model.A)} not in [{lower}, K]"
+    assert 0.0 < float(model.M) < 1.0, f"AsymmetricGaussian.M {float(model.M)} not in (0, 1)"
+    assert min_sigma < float(model.sigma_L) < max_sigma, "AsymmetricGaussian.sigma_L out of bounds"
+    assert min_sigma < float(model.sigma_R) < max_sigma, "AsymmetricGaussian.sigma_R out of bounds"
+
+
+def test_asymmetric_gaussian_output_in_bounds():
+    # A <= output <= K everywhere: it's a bump between the floor and the peak
+    lower, upper = 0.05, 1.5
+    model = AsymmetricGaussian(lower=lower, upper=upper, t_scale=1.0, key=key)
+    for t in time_values:
+        out = float(model(t))
+        assert float(model.A) - 1e-6 <= out <= float(model.K) + 1e-6, \
+            f"AsymmetricGaussian output {out} not in [A, K] at t={t}"
+
+
+# ---------------------------------------------------------------------------
+# DoubleLogistic
+# ---------------------------------------------------------------------------
+
+def test_double_logistic_properties_in_bounds():
+    lower, upper = 0.05, 1.5
+    model = DoubleLogistic(lower=lower, upper=upper, t_scale=1.0, key=key)
+    assert lower < float(model.K) < upper, f"DoubleLogistic.K {float(model.K)} not in ({lower}, {upper})"
+    assert lower <= float(model.A) <= float(model.K), f"DoubleLogistic.A {float(model.A)} not in [{lower}, K]"
+    assert 0.0 < float(model.M_L) < 1.0, f"DoubleLogistic.M_L {float(model.M_L)} not in (0, 1)"
+    assert float(model.M_R) >= float(model.M_L), "DoubleLogistic.M_R must be >= M_L"
+
+
+def test_double_logistic_output_in_bounds():
+    # A <= output <= K everywhere: bump shaped by rise/fall sigmoids
+    lower, upper = 0.05, 1.5
+    model = DoubleLogistic(lower=lower, upper=upper, t_scale=1.0, key=key)
+    for t in time_values:
+        out = float(model(t))
+        assert float(model.A) - 1e-6 <= out <= float(model.K) + 1e-6, \
+            f"DoubleLogistic output {out} not in [A, K] at t={t}"
+
+
+# ---------------------------------------------------------------------------
+# Time convention: kinetic functions operate on the normalized integration
+# time t in [0, 1], NOT physical (t * t_scale). Every other test above builds
+# params with t_scale=1.0 -- the one value where t == t*t_scale, so the old
+# `t_scaled = t * t_scale` bug (which pinned the transition to the window
+# start) is invisible. These deliberately use t_scale != 1.
+# ---------------------------------------------------------------------------
+
+T_SCALE_REALISTIC = 22.0  # e.g. a ~22-index COVID training window
+
+
+def test_asymmetric_gaussian_peak_not_pinned_to_window_start():
+    # With M forced to 0.5, the bump peaks at normalized t=0.5 (mid-window).
+    # Under the old `t * t_scale` convention it would peak at ~0.5/t_scale ~ 0.02,
+    # i.e. squashed against the window start.
+    model = AsymmetricGaussian(lower=0.05, upper=1.5, t_scale=T_SCALE_REALISTIC, key=key)
+    model = eqx.tree_at(lambda m: m.x_M, model, jnp.asarray(0.0, dtype=jnp.float32))
+    ts = jnp.linspace(0.0, 1.0, 201)
+    peak_t = float(ts[int(jnp.argmax(jax.vmap(model)(ts)))])
+    assert peak_t == pytest.approx(0.5, abs=0.05), \
+        f"AsymmetricGaussian peak at t={peak_t}, expected ~0.5 -- transition looks pinned to window start"
+
+
+@pytest.mark.parametrize("name, make_at", [
+    ("GeneralizedLogistic", lambda ts: GeneralizedLogistic(t_scale=ts, key=key)),
+    ("AsymmetricGaussian",  lambda ts: AsymmetricGaussian(lower=0.05, upper=1.5, t_scale=ts, key=key)),
+    ("DoubleLogistic",      lambda ts: DoubleLogistic(lower=0.05, upper=1.5, t_scale=ts, key=key)),
+])
+def test_curve_over_normalized_grid_is_invariant_to_t_scale(name, make_at):
+    # The shape the solver sees over its [0,1] grid must not depend on how many
+    # raw indices that maps to -- the kinetic functions consume normalized time,
+    # and init doesn't depend on t_scale. Under the old `t * t_scale` convention
+    # the same [0,1] grid produced different curves for different t_scale.
+    ts = jnp.linspace(0.0, 1.0, 101)
+    curve_small = jax.vmap(make_at(1.0))(ts)
+    curve_large = jax.vmap(make_at(50.0))(ts)
+    np.testing.assert_allclose(
+        np.asarray(curve_small), np.asarray(curve_large), rtol=1e-5, atol=1e-6,
+        err_msg=f"{name}: curve over [0,1] changed with t_scale -- not operating on normalized time",
+    )
