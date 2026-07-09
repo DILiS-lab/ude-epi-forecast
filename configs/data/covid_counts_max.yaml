@@ -1,11 +1,9 @@
-
 # Preprocessing before training
-#  Dataset
-### name convention <dataset>_<observation-type>_<target-scaling>
+
 name: covid_counts_max
 path: data/covid/small_covid_data.csv
 
-col:   "new_cases"  # "new_cases_7d_average"
+col:   "new_cases"  # or "new_cases_7d_average"
 location : null
 
 
@@ -26,7 +24,7 @@ population : 83166710
 
 modelling_space:
   # type: counts /  fractions
-  observation_space : counts # counts versus fractions
+  observation_space : counts
   N:  ${data.population} # required for fractions
   population: ${data.population}
 

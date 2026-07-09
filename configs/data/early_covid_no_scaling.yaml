@@ -1,0 +1,35 @@
+
+# Preprocessing before training
+#  Dataset
+### name convention <dataset>_<observation-type>_<target-scaling>
+name: covid_counts_max
+path: data/covid/small_covid_data.csv
+
+col:   "new_cases"  # "new_cases_7d_average"
+location : null
+
+
+# Window on the dataset (index-based; NOT the train/test split)
+window :
+  start : 0
+  end   : 100000
+
+# Time axis: name of an integer time column, or null to use the row index
+time:
+  time_col: null
+  time_scaling: "max" #"none" #"max" #"none" #"none" #"max"
+
+
+# population needed for some priors
+population : 83166710
+
+
+modelling_space:
+  # type: counts /  fractions
+  observation_space : counts # counts versus fractions
+  N:  ${data.population} # required for fractions
+  population: ${data.population}
+
+  # observation scaling
+  # src.data.scalings.MaxScaler
+  y_scaler: "none"

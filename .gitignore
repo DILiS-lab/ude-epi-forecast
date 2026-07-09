@@ -21,6 +21,9 @@ CLAUDE.md
 # Personal scratch notes, not for commit
 summary_consistency.md
 
+# Personal results, not for commit
+documents/mia_results/
+
 # Hydra outputs
 outputs/
 multirun/

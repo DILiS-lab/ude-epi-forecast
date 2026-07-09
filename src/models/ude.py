@@ -14,10 +14,10 @@ interaction_level : "flow"      — NN modifies individual prior flows; dz/dt
                     "deriv"     — NN modifies the assembled dz/dt vector directly.
                     "parameter" -
 
-interaction_type  : "perturbative"   — flow  *  (1 + alpha * nn)
-                    "gating"         — flow  *  nn
-                    "additive"       — flow  + alpha * nn
-                    "replacement"    — flow  = nn
+interaction_type  : "perturbative"   — obj  *  (1 + alpha * nn)
+                    "gating"         — obj  *  nn
+                    "additive"       — obj  + alpha * nn
+                    "replacement"    — obj  = nn
 
 
 The initial condition for integration is handled as:

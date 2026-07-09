@@ -4,18 +4,27 @@ preset_name : basic_run
 defaults:
   - /architecture: ude_flow
   - /priors: seir
-  - /data: covid_counts_max
-  - /experiments: frac_holdout #forecast
+  - /data: early_covid_no_scaling
+  - /experiments: frac_holdout
   - /solvers: tsit5
   - /training: standard
   - /launchers: local
 
 
+experiments:
+  wandb:
+    enabled: false
+  local_save:
+    enabled: false
+  plotting:
+    master_panel: true
+    show: true
+
 
 
 
 ### model options;
-# ude_derivs, ude_flow,  mlp, flow_prod,  pure_prior
+# ude_derivs, ude_flow,  ude_para, mlp,  pure_prior
 # mlp_uq, ude_uq,  (( require UQ training for loss function ))
 
 
@@ -42,22 +51,3 @@ defaults:
 
 #### experiments options;
 # -frac_holdout, forecast
-
-
-
-data:
-  window:
-    start: 0
-    end: 98
-
-experiments:
-  # train_start: 0
-  # train_end: 60 # 35 unstable  # 20 works
-  # horizon: 4
-  wandb:
-    enabled: true
-  local_save:
-    enabled: true
-  plotting:
-    master_panel: true
-    show: true

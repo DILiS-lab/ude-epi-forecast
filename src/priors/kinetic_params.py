@@ -145,13 +145,7 @@ class GeneralizedLogistic(KineticParameter):
     def __call__(self, t: Float[Array, ""])-> Float[Array,""]:
         K, A, M, B, Q, v = self.K, self.A, self.M, self.B, self.Q, self.v
         sign = self.sign
-        # NOTE: recently changed to use scaled (normalized) time rather than
-        # physical time inside the kinetic functions. The integration time `t`
-        # the solver hands us is already ts_raw / t_scale in [0, 1]; the old
-        # `* self.t_scale` (below) un-normalized it back to physical index
-        # units, which pinned M/sigma (bounded to [0,1]) to the window start.
-        # t_scaled = t * self.t_scale  # disabled -- was re-physicalizing t (see NOTE)
-        t_scaled = t
+        t_scaled = t * self.t_scale
         exponent = sign * B * (t_scaled - M)
         # log-space to avoid float32 overflow (B*(t_scale-M) for
         # large train_end, causing exp→inf and NaN gradients in backprop)
@@ -184,9 +178,9 @@ class AsymmetricGaussian(KineticParameter):
 
     #-------------------#
     """
-    x_K:     Float[Array, ""]
-    x_A:     Float[Array, ""]
-    x_M:     Float[Array, ""]
+    x_K:       Float[Array, ""]
+    x_A:       Float[Array, ""]
+    x_M:       Float[Array, ""]
     x_sigma_L: Float[Array, ""]
     x_sigma_R: Float[Array, ""]
 
@@ -239,12 +233,6 @@ class AsymmetricGaussian(KineticParameter):
         return self.min_sigma + (self.max_sigma - self.min_sigma) * jnn.sigmoid(self.x_sigma_R)
 
     def __call__(self, t: Float[Array, ""]) -> Float[Array, ""]:
-        # NOTE: recently changed to use scaled (normalized) time rather than
-        # physical time inside the kinetic functions. The integration time `t`
-        # the solver hands us is already ts_raw / t_scale in [0, 1]; the old
-        # `* self.t_scale` (below) un-normalized it back to physical index
-        # units, which pinned M/sigma (bounded to [0,1]) to the window start.
-        # t_scaled = t * self.t_scale  # disabled -- was re-physicalizing t (see NOTE)
         t_scaled = t
         sigma = jnp.where(t_scaled < self.M, self.sigma_L, self.sigma_R)
         exponent = -0.5 * ((t_scaled - self.M) / sigma) ** 2
@@ -337,7 +325,7 @@ class DoubleLogistic(KineticParameter):
         # `* self.t_scale` (below) un-normalized it back to physical index
         # units, which pinned M/sigma (bounded to [0,1]) to the window start.
         # t_scaled = t * self.t_scale  # disabled -- was re-physicalizing t (see NOTE)
-        t_scaled = t
+        t_scaled = t * self.t_scale
         rise = jnn.sigmoid(self.B_L * (t_scaled - self.M_L))
         fall = 1.0 - jnn.sigmoid(self.B_R * (t_scaled - self.M_R))
         return self.A + (self.K - self.A) * rise * fall
@@ -415,33 +403,3 @@ class FixedConstant(KineticParameter):
 
     def __call__(self, _t: Float[Array, ""]) -> Float[Array, ""]:
         return jnp.asarray(self.value, dtype=jnp.float32)
-
-
-
-
-class BoundedBelowConstant(KineticParameter):
-    """
-    Trainable positive scalar via softplus (unbounded above).
-
-    #-------------------#
-    Use this in a config
-
-
-    X_model:
-        _target_: src.priors.kinetic_params.BoundedBelowConstant
-        value: 0.3
-    #-------------------#
-    """
-    value: Float[Array, ""]
-
-    def __init__(self,
-                 *,
-                 t_scale: float,
-                 key: jax.Array,
-                 ):
-        super().__init__(t_scale=t_scale, key=key)
-        self.value = jax.random.normal(key)
-
-    def __call__(self, _t: Float[Array,""]) -> Float[Array,""]:
-        parameter = jax.nn.softplus(self.value)
-        return parameter
