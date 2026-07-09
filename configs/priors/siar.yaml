@@ -16,18 +16,26 @@ prior:
   _target_: src.priors.siar.PriorSiar
   _recursive_: false
 
-  # beta_I/beta_A/gamma_I/gamma_A unbounded-above (matches old softplus(*_raw))
+  # beta_I/beta_A/gamma_I/gamma_A bounded trainable constants; bounds mirror seir.yaml
   beta_I_model:
-    _target_: src.priors.kinetic_params.BoundedBelowConstant
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.05
+    upper: 2.0
 
   beta_A_model:
-    _target_: src.priors.kinetic_params.BoundedBelowConstant
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.05
+    upper: 2.0
 
   gamma_I_model:
-    _target_: src.priors.kinetic_params.BoundedBelowConstant
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.05
+    upper: 0.8
 
   gamma_A_model:
-    _target_: src.priors.kinetic_params.BoundedBelowConstant
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.05
+    upper: 0.8
 
   # prob_sym: plain (0,1) bounded (matches old unit_interval(prob_sym_raw))
   prob_sym_model:

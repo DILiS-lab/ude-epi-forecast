@@ -163,10 +163,11 @@ Models such as SEIR are excellent for modelling diseases, however they may not b
 
 
 \subsection{Taxonomy of UDEs}
-There are two layers in an ODE where we can introduce a learned component;
+There are three layers in an ODE where we can introduce a learned component;
 \begin{enumerate}
 	\item the derivatives which form the vector field $F$ (e.g. $\dot{S}$)
 	\item the processes between compartments $f$ (e.g. incidence).
+	\item the kinetic parameters
 \end{enumerate}
 For compartment models the vector field is assembled (using e.g. a stochiometry map) from the processes between compartments.
 We can compactly write this using the following (not necessarily commutative) diagram.
@@ -192,37 +193,13 @@ There are in particular two UDEs we shall frequently mention
 
 
 
-An \emph{derivative-additive} UDE combines a mechanistic model with a neural correction additively on derivatives
-\begin{equation}
-\frac{dz}{dt} = \tilde{F}(t, z) =  F_{\text{prior}}(t,z)
-+  F_{\theta}(t,z(t)),
-\label{eq:deriv_add}
-\end{equation}
-
-
-A \emph{process-multiplicative} UDE multiplicatively corrects the processes
-\begin{equation}
-\tilde{f}(t,z) = f^{i}(t,z) \odot m_{\theta,i}(t,z),
-\end{equation}
-where $\odot$ represents component wise multiplication. We say $m_{\theta,i}$ modulates the process.
-The full dynamics are then reconstructed as
-\begin{equation}
-\frac{dz}{dt} = \mathrm{Derivs}\big(f_1^{\text{mod}}, \dots, f_k^{\text{mod}}\big).
-\end{equation}
-See Section~\ref{sec:repo_model} for further details on the implementation in our framework.
-
-
-
-
-
-
 
 \section{Theory Results}
 \label{sec:results}
 
 
 \subsection{Transformations on universal differential equations}
-One of the challenges of UDEs on real life data is wildly varying scales. For example, population counts can vary from single digits to millions, but kinetic parameters e.g. $\beta \in (0,1]$ . This leads to large gradients and stiffness in neural ode solvers~\cite{suyond2021stiffnode}.
+One of the challenges of UDEs on real life data is wildly varying scales. For example, population counts can vary from single digits to millions. This leads to stiffness in ode solvers~\cite{suyond2021stiffnode}.
 
 We first discuss the relevant spaces.
 \begin{itemize}
@@ -240,7 +217,7 @@ We first discuss the relevant spaces.
 
 
 
-\subsubsection{Multiplicative scaling on the observed data}
+\subsubsection{Multiplicative scaling on compartment model}
 We scale the observations $y$ by a multiplicative scalar e.g. \texttt{MaxScaler} in \texttt{src/data/data\_scalings.py} :
 \begin{equation}
 	y \mapsto \tilde{y} = \frac{y}{c} , \qquad c > 0  ,

@@ -100,7 +100,7 @@ class BaseODE(eqx.Module):
     def z0(self) -> Float[Array, "D"]:
         """Enforces constraints; encodes into latent space if a transform is configured."""
         z0_phys = self.constraints_fn(self.z0_free, self.N, self.target_scaler)
-        z0_phys = jnp.asarray(z0_phys, dtype=jnp.float32)
+        #z0_phys = jnp.asarray(z0_phys, dtype=jnp.float32)
         if self.transform is None:
             return z0_phys
         return self.transform.encode(z0_phys)

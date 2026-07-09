@@ -233,7 +233,7 @@ class AsymmetricGaussian(KineticParameter):
         return self.min_sigma + (self.max_sigma - self.min_sigma) * jnn.sigmoid(self.x_sigma_R)
 
     def __call__(self, t: Float[Array, ""]) -> Float[Array, ""]:
-        t_scaled = t
+        t_scaled = t*self.t_scale
         sigma = jnp.where(t_scaled < self.M, self.sigma_L, self.sigma_R)
         exponent = -0.5 * ((t_scaled - self.M) / sigma) ** 2
         return self.A + (self.K - self.A) * jnp.exp(exponent)

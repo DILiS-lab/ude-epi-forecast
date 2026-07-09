@@ -22,6 +22,8 @@ prior:
   beta_model:
     _target_: src.priors.kinetic_params.GeneralizedLogistic
 
-  # --- gamma_model: recovery rate, unbounded above (matches old softplus(gamma_raw)) ---
+  # --- gamma_model: recovery rate, bounded trainable constant (bounds mirror seir.yaml) ---
   gamma_model:
-    _target_: src.priors.kinetic_params.BoundedBelowConstant
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.05
+    upper: 0.8

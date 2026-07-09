@@ -16,15 +16,23 @@ prior:
   _target_: src.priors.seirs.PriorSeirs
   _recursive_: false
 
-  # all rates unbounded-above trainable constants (matches old softplus(*_raw))
+  # bounded trainable constants; bounds mirror seir.yaml (omega = waning, guessed)
   beta_model:
-    _target_: src.priors.kinetic_params.BoundedBelowConstant
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.05
+    upper: 2.0
 
   gamma_model:
-    _target_: src.priors.kinetic_params.BoundedBelowConstant
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.05
+    upper: 0.8
 
   sigma_model:
-    _target_: src.priors.kinetic_params.BoundedBelowConstant
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.02
+    upper: 1.0
 
   omega_model:
-    _target_: src.priors.kinetic_params.BoundedBelowConstant
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.01
+    upper: 1.0

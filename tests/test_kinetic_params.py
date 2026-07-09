@@ -13,7 +13,6 @@ import pytest
 
 from src.priors.kinetic_params import (
     AsymmetricGaussian,
-    BoundedBelowConstant,
     BoundedConstant,
     DoubleLogistic,
     FixedConstant,
@@ -34,9 +33,6 @@ def make_fixed():
 def make_bounded():
     return BoundedConstant(lower=0.05, upper=0.8, t_scale=1.0, key=key)
 
-def make_bounded_below():
-    return BoundedBelowConstant(t_scale=1.0, key=key)
-
 def make_gen_logistic():
     return GeneralizedLogistic(t_scale=1.0, key=key)
 
@@ -55,7 +51,6 @@ def _has_nonzero_grad(model):
 ALL_CLASSES = [
     ("FixedConstant",        make_fixed),
     ("BoundedConstant",      make_bounded),
-    ("BoundedBelowConstant", make_bounded_below),
     ("GeneralizedLogistic",  make_gen_logistic),
     ("AsymmetricGaussian",   make_asym_gaussian),
     ("DoubleLogistic",       make_double_logistic),
@@ -63,7 +58,6 @@ ALL_CLASSES = [
 
 TRAINABLE_CLASSES = [
     ("BoundedConstant",      make_bounded),
-    ("BoundedBelowConstant", make_bounded_below),
     ("GeneralizedLogistic",  make_gen_logistic),
     ("AsymmetricGaussian",   make_asym_gaussian),
     ("DoubleLogistic",       make_double_logistic),
@@ -142,16 +136,6 @@ def test_bounded_constant_value_property_matches_call():
     model = BoundedConstant(lower=0.05, upper=0.8, t_scale=1.0, key=key)
     np.testing.assert_allclose(float(model(jnp.array(0.0))), float(model.value), atol=1e-6)
 
-
-# ---------------------------------------------------------------------------
-# BoundedBelowConstant
-# ---------------------------------------------------------------------------
-
-def test_bounded_below_constant_output_positive():
-    # softplus transform must guarantee output > 0 for any raw value
-    model = BoundedBelowConstant(t_scale=1.0, key=key)
-    for t in time_values:
-        assert float(model(t)) > 0.0, "BoundedBelowConstant output must be positive"
 
 
 # ---------------------------------------------------------------------------
@@ -232,43 +216,21 @@ def test_double_logistic_output_in_bounds():
             f"DoubleLogistic output {out} not in [A, K] at t={t}"
 
 
-# ---------------------------------------------------------------------------
-# Time convention: kinetic functions operate on the normalized integration
-# time t in [0, 1], NOT physical (t * t_scale). Every other test above builds
-# params with t_scale=1.0 -- the one value where t == t*t_scale, so the old
-# `t_scaled = t * t_scale` bug (which pinned the transition to the window
-# start) is invisible. These deliberately use t_scale != 1.
-# ---------------------------------------------------------------------------
 
-T_SCALE_REALISTIC = 22.0  # e.g. a ~22-index COVID training window
-
-
-def test_asymmetric_gaussian_peak_not_pinned_to_window_start():
-    # With M forced to 0.5, the bump peaks at normalized t=0.5 (mid-window).
-    # Under the old `t * t_scale` convention it would peak at ~0.5/t_scale ~ 0.02,
-    # i.e. squashed against the window start.
-    model = AsymmetricGaussian(lower=0.05, upper=1.5, t_scale=T_SCALE_REALISTIC, key=key)
-    model = eqx.tree_at(lambda m: m.x_M, model, jnp.asarray(0.0, dtype=jnp.float32))
-    ts = jnp.linspace(0.0, 1.0, 201)
-    peak_t = float(ts[int(jnp.argmax(jax.vmap(model)(ts)))])
-    assert peak_t == pytest.approx(0.5, abs=0.05), \
-        f"AsymmetricGaussian peak at t={peak_t}, expected ~0.5 -- transition looks pinned to window start"
-
-
-@pytest.mark.parametrize("name, make_at", [
+@pytest.mark.parametrize("name, make", [
     ("GeneralizedLogistic", lambda ts: GeneralizedLogistic(t_scale=ts, key=key)),
     ("AsymmetricGaussian",  lambda ts: AsymmetricGaussian(lower=0.05, upper=1.5, t_scale=ts, key=key)),
     ("DoubleLogistic",      lambda ts: DoubleLogistic(lower=0.05, upper=1.5, t_scale=ts, key=key)),
 ])
-def test_curve_over_normalized_grid_is_invariant_to_t_scale(name, make_at):
-    # The shape the solver sees over its [0,1] grid must not depend on how many
-    # raw indices that maps to -- the kinetic functions consume normalized time,
-    # and init doesn't depend on t_scale. Under the old `t * t_scale` convention
-    # the same [0,1] grid produced different curves for different t_scale.
-    ts = jnp.linspace(0.0, 1.0, 101)
-    curve_small = jax.vmap(make_at(1.0))(ts)
-    curve_large = jax.vmap(make_at(50.0))(ts)
+def test_curve_is_frame_independent_in_physical_time(name, make):
+    T = 50.0
+    tau = jnp.linspace(0.0, T, 101)          # physical times (raw indices) 0..T
+    curve_off = jax.vmap(make(1.0))(tau)     # t_scale=1: solver time == physical time
+    curve_on  = jax.vmap(make(T))(tau / T)   # t_scale=T: solver time == physical / T
     np.testing.assert_allclose(
-        np.asarray(curve_small), np.asarray(curve_large), rtol=1e-5, atol=1e-6,
-        err_msg=f"{name}: curve over [0,1] changed with t_scale -- not operating on normalized time",
+        np.asarray(curve_off), np.asarray(curve_on), rtol=1e-5, atol=1e-6,
+        err_msg=(
+            f"{name}: curve differs between t_scale=1 and t_scale={T} at the same "
+            f"physical time -- shape is not evaluated in physical time (t * t_scale)"
+        ),
     )

@@ -97,7 +97,7 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     key  = jax.random.PRNGKey(seed)
 
 
-    #--------------------------------- s-----------------#
+    #--------------------------------------------------#
     #  Preprocessing and data handling
     #--------------------------------------------------#
 
