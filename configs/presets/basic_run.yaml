@@ -30,8 +30,8 @@ experiments:
 
 
 ### prior options;
-# -si, sis, sir, sirs, sird, siar, seis
-# -seir, seiar, seirs, sird, sirv
+# -si, sis, sir, sirs, siar, seis
+# -seir, seiar, seirs,
 # - seir_const
 
 
@@ -40,8 +40,8 @@ experiments:
 
 
 ### training options
-#  curriculum,  two_stage,  adaptive_curriculum ,
-#   standard , short, standard_uncertainty
+#  curriculum,  two_stage,
+#   standard , standard_uncertainty
 
 
 ### launchers options;
