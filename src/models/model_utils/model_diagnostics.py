@@ -111,7 +111,7 @@ def ude_diagnostics(
     })
 
     def _nn_outs(t, z):
-        x = make_nn_input(t, z, model.autonomous, model.nn_input_mode)
+        x = make_nn_input(t, z, model.autonomous, model.nn_input_mode, N=model.N)
         return jnp.stack([jnp.squeeze(nn(x)) for nn in model.nn_raw])
 
     nn_outputs = jax.vmap(_nn_outs)(ts, zs)  # (T, n_active)
@@ -229,7 +229,7 @@ def nn_input_sensitivity(
 
     for i, nn in enumerate(model.nn_raw):
         def _abs_jac(t, z, _nn=nn):
-            x      = make_nn_input(t, z, model.autonomous, model.nn_input_mode)
+            x      = make_nn_input(t, z, model.autonomous, model.nn_input_mode, N=model.N)
             J      = jax.jacobian(_nn)(x)          # (out_size, n_inputs)
             abs_J  = jnp.mean(jnp.abs(J), axis=0)  # (n_inputs,)
             return abs_J

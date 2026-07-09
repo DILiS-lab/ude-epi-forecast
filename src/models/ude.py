@@ -298,7 +298,7 @@ class UDE(BaseODE):
         """
         evaluation used by every interaction level.
         """
-        x = make_nn_input(t, z, self.autonomous, self.nn_input_mode)
+        x = make_nn_input(t, z, self.autonomous, self.nn_input_mode, N=self.N)
         return tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
 
 

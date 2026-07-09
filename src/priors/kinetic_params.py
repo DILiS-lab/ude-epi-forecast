@@ -2,7 +2,6 @@
 We have the following  parameterisations for kinetic parameters in compartment priors
     1. Generalized logistic (with trainable parameters)
     2. bounded trainable constant (bounds supplied by config)
-    3. random trainable
     4. user chosen fixed constant from config (not trainable)
 
 
@@ -64,7 +63,6 @@ class KineticParameter(eqx.Module):
 class GeneralizedLogistic(KineticParameter):
     """
     Generalized logistic
-
     https://en.wikipedia.org/wiki/Generalised_logistic_function
 
 

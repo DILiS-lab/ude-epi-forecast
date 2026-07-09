@@ -54,6 +54,7 @@ def _make_sir_ude(alpha, interaction_type, nn_values):
     ude = object.__new__(UDE)
     for name, val in [
         ("prior", prior),
+        ("N", 1.0),
         ("nn_raw", nn_raw),
         ("active_idx", active_idx),
         ("active_alpha", active_alpha),

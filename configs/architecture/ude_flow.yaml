@@ -44,7 +44,7 @@ model:
 
 
 
-  nn_input_mode: full_state
+  nn_input_mode: time # normalized_state #full_state
   autonomous: false
   N_model: ${data.population}
   integration: ${solvers}
