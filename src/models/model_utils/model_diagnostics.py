@@ -110,6 +110,17 @@ def ude_diagnostics(
         "prior_rhs_norm":  jnp.linalg.norm(prior_rhs_stack,  axis=1),
     })
 
+    # relative variation of the states and of the NN corrections over the
+    # trajectory: rel_ptp / rel_std distinguish a genuinely constant correction
+    # from one that only looks flat because its magnitude is small.
+    diagnostics.update(
+        state_variation(zs, getattr(model.prior, "state_names", None))
+    )
+    correction = model.evaluate_correction(ts, zs)
+    diagnostics.update(
+        correction_variation(correction, model.correction_labels)
+    )
+
     def _nn_outs(t, z):
         x = make_nn_input(t, z, model.autonomous, model.nn_input_mode, N=model.N)
         return jnp.stack([jnp.squeeze(nn(x)) for nn in model.nn_raw])
@@ -259,3 +270,76 @@ def compute_diags(model: Any,
     }
     fn = registry.get(type(model), node_diagnostics) # fall back
     return fn(model, model_input=model_input, args=args, zs=zs)
+
+
+def relative_variation(
+    x: Float[Array, "T"],
+    eps: float = 1e-10,
+) -> dict[str, float]:
+    """
+    Relative variation of a 1D trajectory.
+    ptp : peak to peak.
+
+    Useful for checking whether a correction is genuinely constant or only
+    appears constant because its absolute magnitude is small: rel_std / rel_ptp
+    normalise the spread by the mean magnitude.
+    """
+    scale = jnp.mean(jnp.abs(x))
+
+    return {
+        "mean":     float(jnp.mean(x)),
+        "std":      float(jnp.std(x)),
+        "ptp":      float(jnp.ptp(x)),
+        "rel_std":  float(jnp.std(x) / (scale + eps)),
+        "rel_ptp":  float(jnp.ptp(x) / (scale + eps)),
+    }
+
+
+def state_variation(
+    zs: Float[Array, "T D"],
+    state_names: list[str] | tuple[str, ...] | None = None,
+    eps: float = 1e-10,
+) -> dict[str, float]:
+    """
+    Relative variation of each state over the solved trajectory.
+    """
+    D = zs.shape[1]
+
+    if state_names is None:
+        state_names = [f"z{i}" for i in range(D)]
+
+    diagnostics: dict[str, float] = {}
+
+    for i, name in enumerate(state_names):
+        stats = relative_variation(zs[:, i], eps)
+        diagnostics[f"{name}_rel_std"] = stats["rel_std"]
+        diagnostics[f"{name}_rel_ptp"] = stats["rel_ptp"]
+
+    return diagnostics
+
+
+def correction_variation(
+    correction: Float[Array, "T n_active"],
+    correction_labels: list[str] | tuple[str, ...] | None = None,
+    eps: float = 1e-10,
+) -> dict[str, float]:
+    """
+    Relative variation of each active NN correction over the solved trajectory.
+
+    Keys are suffixed "_correction_rel_*" (not "_rel_*") so they don't collide
+    with state_variation's keys when a deriv-level correction shares a name
+    with a state (e.g. correction on "S" vs state "S").
+    """
+    n_active = correction.shape[1]
+
+    if correction_labels is None:
+        correction_labels = [f"correction_{i}" for i in range(n_active)]
+
+    diagnostics: dict[str, float] = {}
+
+    for i, name in enumerate(correction_labels):
+        stats = relative_variation(correction[:, i], eps)
+        diagnostics[f"{name}_correction_rel_std"] = stats["rel_std"]
+        diagnostics[f"{name}_correction_rel_ptp"] = stats["rel_ptp"]
+
+    return diagnostics

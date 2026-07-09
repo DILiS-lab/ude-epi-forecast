@@ -17,6 +17,8 @@ mlp:
     path: jax.nn.tanh
 
 
+
+
 model:
   _target_: src.models.ude.UDE
   nn_cfg: ${architecture.mlp}
@@ -25,7 +27,7 @@ model:
 
 
   interaction_level: flow
-  interaction_type: additive
+  interaction_type: perturbative
 
 
 
