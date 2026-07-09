@@ -288,7 +288,7 @@ There are essentially two ways we can think of implementing a log transform;
 	\end{equation}
 	\item passive transformation,
 	\begin{equation}
-		\frac{dz}{dt} = \text{exp}(-u)  \odot F_{\text{prior}}(t, exp(u)) .
+		\frac{dz}{dt} = \exp(-u)  \odot F_{\text{prior}}(t, \exp(u)) .
 	\end{equation}
 \end{enumerate}
 We focus on the passive transformation, an active transformation is really a different model rather than a change of coordinate system.
@@ -369,9 +369,8 @@ We substitute $z = \exp(u)$ to get
 	\frac{du}{dt} = \exp(-u) \odot F_{\text{prior}} (t , \exp(u) ) + \exp(-u) \odot F_{\theta}(t , \exp(u)).
 \end{equation}
 Therefore both the prior and the neural components must be rescaled by a factor of $1/z$,
-due to the Jacobian of the coordinate change.
-therefore acts on the entire vector field
-If we only divided the prior by $1/z$, then transforming back to physical coordinates would give
+due to the Jacobian of the coordinate change, which therefore acts on the entire vector field.
+If we only rescaled the prior by $1/z$, then transforming back to physical coordinates would give
 \begin{equation}
 	\frac{dz}{dt} = F_{\text{prior}}(t,z) + z \odot F_{\theta}(t,z) ,
 \end{equation}
@@ -381,9 +380,9 @@ For process modulating UDE we have
 	\frac{dz}{dt} = \text{Derivs}(f^{(i)}(t,z) \odot m_{\theta}(t,z)) = \text{Derivs}( f^{(i)} \odot m_{\theta})(t,z) ,
 \end{equation}
 where by $\text{Derivs}$ we mean the assembly map.
-For $u = \log(z)$ to get
+Introducing log-coordinates $u = \log(z)$ and applying the chain rule gives
 \begin{equation}
-		\frac{dz}{dt}  = \frac{1}{z} \text{Derivs}( f^{(i)} \odot m_{\theta})(t,\exp(u))
+		\frac{du}{dt}  = \frac{1}{z} \text{Derivs}( f^{(i)} \odot m_{\theta})(t,z)
 \end{equation}
 Substituting $z=\exp(u)$ gives
 \begin{align}
@@ -405,7 +404,7 @@ $f \odot m_\theta$ and then evaluate it at $(t,z)$.
 
 
 In our framework, this corresponds to the fact that one may either evaluate
-\texttt{prior.base\_flows} and  separately at
+\texttt{prior.base\_flows} and the modulation $m_\theta$ separately at
 $(t,z)$ and then multiply componentwise, or define a combined method which
 returns their product and evaluate this combined method at $(t,z)$.
 
