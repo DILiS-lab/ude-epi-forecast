@@ -40,6 +40,7 @@ import src.utils.run_logging as log
 from src.training.train_orchestrator import train_orchestrator
 from src.training.training_utils import save_model
 from src.utils.run_logging import Tee
+from src.models.model_utils.ude_consistency import register_interaction_resolvers
 logging.getLogger("jax._src.xla_bridge").setLevel(logging.ERROR)
 
 # for configs, specifically good for NCDEs e.g. hidden_dim + control_dim
@@ -60,6 +61,10 @@ OmegaConf.register_new_resolver(
     ),
     replace=True,
 )
+
+# final_activation (NN output range) is derived from (interaction_level,
+# interaction_type) so config can't set a range that contradicts the interaction.
+register_interaction_resolvers()
 
 
 

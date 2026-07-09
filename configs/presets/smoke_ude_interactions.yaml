@@ -27,9 +27,13 @@ experiments:
     master_panel: false
     show: false
 
+# Sweep the ARCHITECTURE (which carries the matching interaction_level, prediction
+# and alpha) x interaction_type. Sweeping interaction_level alone on a fixed
+# architecture would mismatch the prediction/alpha to the level. final_activation
+# is derived per (level, type) by the interaction_activation resolver.
 hydra:
   mode: MULTIRUN
   sweeper:
     params:
-      ++model.interaction_level: flow,deriv
-      ++model.interaction_type: perturbative,gating,additive,replacement
+      architecture: ude_flow,ude_derivs
+      architecture.model.interaction_type: perturbative,gating,additive,replacement

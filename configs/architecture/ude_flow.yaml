@@ -16,6 +16,12 @@ mlp:
     _target_: hydra.utils.get_method
     path: jax.nn.tanh
 
+  # output range is derived from (interaction_level, interaction_type) by the
+  # interaction_activation resolver (src/models/model_utils/ude_consistency.py)
+  final_activation:
+    _target_: hydra.utils.get_method
+    path: ${interaction_activation:${architecture.model.interaction_level},${architecture.model.interaction_type}}
+
 
 
 
@@ -47,7 +53,7 @@ model:
 
 
 
-  nn_input_mode: time #normalized_state #full_state #normalized_state # time # normalized_state #full_state
+  nn_input_mode: time # full_state # time #full_state # time #normalized_state #full_state
   autonomous: false #true #false
   N_model: ${data.population}
   integration: ${solvers}

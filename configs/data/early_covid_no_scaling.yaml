@@ -15,7 +15,7 @@ window :
 # Time axis: name of an integer time column, or null to use the row index
 time:
   time_col: null
-  time_scaling: "max" #"none" #"max"
+  time_scaling: "max" #"none" #max" # "none" # "max" #"none" #"max"
 
 
 # population needed for some priors
@@ -30,4 +30,4 @@ modelling_space:
 
   # observation scaling
   # src.data.scalings.MaxScaler
-  y_scaler: "none" #"max"
+  y_scaler: "none" # "max" #"none" #"max"
