@@ -155,6 +155,35 @@ def ude_diagnostics(
             diagnostics[f"flow_{base_idx}_relative_delta"] = jnp.abs(difference) / (jnp.abs(base) + eps)
             diagnostics[f"flow_{base_idx}_ratio"]          = mod_flow / (base + eps)
 
+    elif model.interaction_level == "parameter":
+        kinetic_names = model.prior.kinetic_parameter_names
+        for nn_idx, param_idx in enumerate(model.active_idx):
+            name          = kinetic_names[param_idx]
+            kinetic_model = getattr(model.prior, f"{name}_model")
+            base          = jax.vmap(kinetic_model)(ts)
+            nn_out        = nn_outputs[:, nn_idx]
+            alpha_i       = model.active_alpha[nn_idx]
+
+            if model.interaction_type == "perturbative":
+                correction = base * alpha_i * nn_out
+                total      = base * (1.0 + alpha_i * nn_out)
+            elif model.interaction_type == "gating":
+                correction = base * nn_out - base
+                total      = base * nn_out
+            elif model.interaction_type == "additive":
+                correction = alpha_i * nn_out
+                total      = base + correction
+            else:  # replacement
+                correction = nn_out
+                total      = nn_out
+
+            diagnostics[f"parameter_{name}_base"]       = base
+            diagnostics[f"parameter_{name}_total"]      = total
+            diagnostics[f"parameter_{name}_correction"] = correction
+            diagnostics[f"parameter_{name}_delta"]      = total - base
+            diagnostics[f"parameter_{name}_rel_delta"]  = jnp.abs(total - base) / (jnp.abs(base) + eps)
+            diagnostics[f"parameter_{name}_ratio"]      = total / (base + eps)
+
     else:  # deriv-level correction
         state_names = getattr(model.prior, "state_names", None)
         for nn_idx, state_idx in enumerate(model.active_idx):
