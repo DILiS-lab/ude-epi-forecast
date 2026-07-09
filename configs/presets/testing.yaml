@@ -7,7 +7,7 @@ defaults:
   - /data: covid_counts_max
   - /experiments: frac_holdout # forecast
   - /solvers: tsit5
-  - /training: short #short # standard # minimal_debug # adaptive_curriculum # standard # adaptive_curriculum # curriculum
+  - /training: minimal_debug
 
 
 experiments:

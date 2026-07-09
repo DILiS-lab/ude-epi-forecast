@@ -264,24 +264,3 @@ def seiar_syn_data(model_input: SeriesData,
     # y0_initial = jnp.array([S0, E0_raw, I0_raw, A0_raw, R0], dtype=jnp.float32)
     y0_initial_raw = jnp.array([E0_raw, I0_raw, A0_raw],dtype=jnp.float32)
     return y0_initial_raw
-
-
-
-#-----------------------------------------#
-# SEIRD
-#-----------------------------------------#
-
-def seird_random_normal(model_input: SeriesData,
-                        key: jax.Array,
-                        N_model: float = 1.0,) -> Float[Array, "3"]:
-    """
-    3 free params [E0, I0, R0] for SEIRD (latent_dim=5).
-    compartment_flow_early maps these to [S0, E0, I0, R0, eps=D0].
-    """
-    del model_input, N_model
-    key_E, key_I, key_R = jax.random.split(key, 3)
-    factor = 10.0
-    E0_raw = jax.random.normal(key_E) - factor
-    I0_raw = jax.random.normal(key_I) - factor
-    R0_raw = jax.random.normal(key_R) - factor
-    return jnp.stack([E0_raw, I0_raw, R0_raw])

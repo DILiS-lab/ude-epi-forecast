@@ -113,7 +113,7 @@ class LogTransform(ModelTransform):
     Full log transform: u = log(z + eps), z = exp(u).
 
     Jacobian of encode is diagonal: J_ii = 1 / (z_i + eps).
-    pushforward / pullback are overridden to avoid computing the full D×D
+    pushforward / pullback are overridden to avoid computing the full DxD
     Jacobian via jacfwd at every ODE step.
     """
 
@@ -183,9 +183,3 @@ class IndexedLogTransform(ModelTransform):
         z   = self.decode(u)
         idx = jnp.asarray(self.idx)
         return dudt.at[idx].set(z[idx] * dudt[idx])
-
-TRANSFORM_REGISTRY = {
-        "identity": IdentityTransform,
-        "LogTransform": LogTransform,
-        "IndexedLogTransform": IndexedLogTransform,
-    }

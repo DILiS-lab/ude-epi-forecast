@@ -83,7 +83,7 @@ class GeneralizedLogistic(KineticParameter):
     x_Q: Float[Array, ""]
     x_v: Float[Array, ""]
 
-    sign: float = eqx.field(static=True)
+    sign: float  = eqx.field(static=True)
     lower: float = eqx.field(static=True)
     upper: float = eqx.field(static=True)
 
@@ -108,7 +108,7 @@ class GeneralizedLogistic(KineticParameter):
         self.x_Q = jax.random.normal(keys[4])
         self.x_v = jax.random.normal(keys[5])
 
-        self.sign = 2 * decay - 1
+        self.sign  = 2 * decay - 1
         self.lower = float(lower)
         self.upper = float(upper)
 
@@ -319,12 +319,6 @@ class DoubleLogistic(KineticParameter):
         return jnn.softplus(self.x_BR) * 10.0
 
     def __call__(self, t: Float[Array, ""]) -> Float[Array, ""]:
-        # NOTE: recently changed to use scaled (normalized) time rather than
-        # physical time inside the kinetic functions. The integration time `t`
-        # the solver hands us is already ts_raw / t_scale in [0, 1]; the old
-        # `* self.t_scale` (below) un-normalized it back to physical index
-        # units, which pinned M/sigma (bounded to [0,1]) to the window start.
-        # t_scaled = t * self.t_scale  # disabled -- was re-physicalizing t (see NOTE)
         t_scaled = t * self.t_scale
         rise = jnn.sigmoid(self.B_L * (t_scaled - self.M_L))
         fall = 1.0 - jnn.sigmoid(self.B_R * (t_scaled - self.M_R))
@@ -372,8 +366,6 @@ class BoundedConstant(KineticParameter):
 
     def __call__(self, _t: Float[Array, ""]) -> Float[Array, ""]:
         return jnp.asarray(self.value, dtype=jnp.float32)
-
-
 
 
 

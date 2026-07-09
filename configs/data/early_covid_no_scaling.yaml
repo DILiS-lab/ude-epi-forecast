@@ -1,7 +1,5 @@
-
 # Preprocessing before training
-#  Dataset
-### name convention <dataset>_<observation-type>_<target-scaling>
+
 name: covid_counts_max
 path: data/covid/small_covid_data.csv
 
@@ -17,7 +15,7 @@ window :
 # Time axis: name of an integer time column, or null to use the row index
 time:
   time_col: null
-  time_scaling: "max" #"none" #"max" #"none" #"none" #"max"
+  time_scaling: "max"
 
 
 # population needed for some priors
@@ -32,4 +30,4 @@ modelling_space:
 
   # observation scaling
   # src.data.scalings.MaxScaler
-  y_scaler: "none"
+  y_scaler: "max"

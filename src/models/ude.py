@@ -233,10 +233,9 @@ class UDE(BaseODE):
         zs: Float[Array, "T D"],
     ) -> Float[Array, "T n_active"]:
         """
-        Evaluate the raw/uncorrected obj at each active index, at each solved
-        timestep -- the thing evaluate_correction's NN output is correcting.
+        Evaluate the uncorrected obj at each active index, at each solved
+        timestep
         Cols match active_idx order, same shape as evaluate_correction's output,
-        so the two can be plotted against each other directly.
         """
         def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
             if self.interaction_level == "parameter":
