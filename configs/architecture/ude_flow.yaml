@@ -5,7 +5,8 @@ family: ude
 
 mlp:
   _target_: equinox.nn.MLP
-  in_size: ${add:${priors.latent_dim}, 1}
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
+  # old, need this new one for full compat ${add:${priors.latent_dim}, 1}
   out_size: 1
   use_final_bias: false
   width_size: 64
@@ -24,7 +25,7 @@ model:
 
 
   interaction_level: flow
-  interaction_type: perturbative
+  interaction_type: additive
 
 
 
@@ -44,8 +45,8 @@ model:
 
 
 
-  nn_input_mode: time # normalized_state #full_state
-  autonomous: false
+  nn_input_mode: time #normalized_state #full_state #normalized_state # time # normalized_state #full_state
+  autonomous: false #true #false
   N_model: ${data.population}
   integration: ${solvers}
   init_strategy: ${priors.init_strategy}

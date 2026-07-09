@@ -56,7 +56,7 @@ def plot_master_panel(*,
                             model,
                             analysis)
     if cfg.experiments.plotting.save_individual:
-        _save_panel(plots_dir / "fit.png",         plot_observed_predicted, cfg, model, analysis)
+        _save_panel(plots_dir / "fit.png",  plot_observed_predicted, cfg, model, analysis)
 
 
 
