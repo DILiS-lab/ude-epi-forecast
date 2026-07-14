@@ -34,6 +34,8 @@ which each UDE augments with a **perturbative** NN correction (`q → q·(1+NN)`
 | `ude_parameter` | replaces $\beta$ with $\beta' = \beta\cdot(1+\mathrm{NN}(z))$ inside the same incidence formula              | $\dot S=-\tfrac{\beta'}{N}SI$, $\dot I=\tfrac{\beta'}{N}SI-\gamma I$ | yes — same reasoning, correction still enters through a single shared flow                                                                                                                    |
 | `ude_derivs`    | scales the two assembled derivatives by two *independent* NNs                                                  | $\dot S\cdot(1+\mathrm{NN}_1(z))$, $\dot I\cdot(1+\mathrm{NN}_2(z))$ | **no** — $\mathrm{NN}_1$ and $\mathrm{NN}_2$ are unrelated functions; nothing forces the two scaled derivatives to still sum to zero, so $\dot S'+\dot I'+\dot R\neq0$ in general |
 
+Note that for *this* prior the first two rows are not merely both conserving — they are **algebraically the same model**. β enters the incidence $\tfrac{\beta}{N}SI$ linearly, so scaling β by $(1+\mathrm{NN})$ and then forming the product is identical to forming the product and then scaling it. Both must therefore learn the same dimensionless correction $\tfrac{\sigma}{\beta}I$, and fig5 confirms they do. (This equivalence is a property of the linear-in-β mass-action term, not a general one: with a prior whose parameter enters nonlinearly, or with more than one flow sharing a parameter, the parameter and process levels would genuinely differ.)
+
 ### 1. Ground-truth data generator
 
 The observable is daily new cases from an SIR with an extra quadratic infection term ($\sigma/N \cdot S I^2$), integrated forward and reduced to `new_cases = -ΔS` (S only ever loses mass to infection in this model, so the susceptibles lost between two consecutive days *is* that day's new-case count).
@@ -107,11 +109,33 @@ Relative population drift $100\,(N(t)/N(0)-1)$ per UDE. Each UDE still trains it
 
 Observed daily new cases vs. each UDE's prediction. `pure_prior` (blue) clearly underfits the peak (≈16% low). `ude_flow`/`ude_parameter` (orange/green) track the data almost exactly throughout, matching their low forecast MAE (4.6-4.7) in the table. `ude_derivs` (red) sits visibly *above* the true decline for most of the tail (days 55-90) — not a dramatic non-physical overshoot, but a small, sustained bias in the same direction for 35+ days, which is exactly what racks up a forecast MAE (18.7) worse than the no-NN baseline despite the peak itself landing close to right. `ude_derivs` + penalty (purple) dips slightly *below* the data and the other UDEs just before and at the peak, then tracks the decline closely — visually better-behaved than the unpenalised red line, but its MAE (17.9) shows the improvement is smaller than it looks here.
 
-### fig3 — learned NN correction
+### fig3 — learned NN correction (physical units)
 
 ![fig3_correction](figures/fig3_correction.png)
 
-Each UDE's learned correction over time, in physical units. The NN sees only `[S, I, R]` here (`autonomous=true`), not `[t, S, I, R]` — the plotted correction is a function of the compartments, not directly of the training-window position. Shows what each construction type actually learned to represent the missing quadratic term, and — for the derivative-correcting UDE — the independent dS/dI corrections that aren't required to cancel.
+Each UDE's learned correction over time, in **physical units** — that is, the actual amount added to the quantity the NN corrects, $q\cdot\mathrm{NN}(z)$, not the NN output itself. The NN sees only `[S, I, R]` here (`autonomous=true`), not `[t, S, I, R]` — the plotted correction is a function of the compartments, not directly of the training-window position. Dotted lines are the exact target each NN should have learned (`ground_truth_correction_targets`). Shows what each construction type actually learned to represent the missing quadratic term, and — for the derivative-correcting UDE — the independent dS/dI corrections that aren't required to cancel.
+
+> **Careful — the y-scales are not comparable across panels.** Each panel plots the correction to a *different* base quantity, in different units: the process panel corrects the incidence flow $\varphi=\tfrac{\beta}{N}SI$ (people/day, magnitude $10^2$–$10^3$), while the parameter panel corrects the rate $\beta$ (per-day, magnitude $\approx0.34$). Their heights therefore differ by the factor $\varphi/\beta = SI/N$, which is $\mathcal{O}(10^2)$ here. That is a units artefact, **not** evidence the two UDEs learned different corrections — as fig5 shows, they learned the same one.
+
+### fig5 — raw NN output: process and parameter learn the *same* correction
+
+![fig5_raw_correction](figures/fig5_raw_correction.png)
+
+Same panel layout as fig3, but plotting the **raw, dimensionless multiplier** $m_\theta(z)$ the network actually outputs — *before* it is multiplied into its per-arm base quantity. This is the apples-to-apples view fig3 can't give, and it makes an analytic claim visible: under the perturbative rule $q\to q\,(1+m_\theta)$, the process- and parameter-correcting UDEs are **mathematically the same model**, and must learn the identical function.
+
+Both constructions have to reproduce the one missing term, $\mathrm{quad}=\tfrac{\sigma}{N}SI^2$. Dividing that target by whichever base quantity each one injects it into:
+
+$$
+\underbrace{\frac{\mathrm{quad}}{\varphi} = \frac{(\sigma/N)\,SI^2}{(\beta/N)\,SI}}_{\text{process: base } \varphi=\frac{\beta}{N}SI}
+= \frac{\sigma}{\beta}I
+= \underbrace{\frac{\sigma I}{\beta}}_{\text{parameter: base } \beta}
+$$
+
+Both reduce to the **same dimensionless fraction $\tfrac{\sigma}{\beta}I$** — the base quantity cancels. Concretely: scaling $\beta$ by $(1+m)$ and then forming $\tfrac{\beta}{N}SI$ is identical to forming $\tfrac{\beta}{N}SI$ and then scaling it by $(1+m)$, because $\beta$ enters the incidence linearly and $m$ multiplies it. The correction commutes with the mass-action product, so *where* along that product you inject it is immaterial — only fig3's choice of y-axis made the two look different.
+
+So in fig5 the process and parameter panels should show their NN curves lying on top of each other and on the shared dotted target $\tfrac{\sigma}{\beta}I$ (computed in `ground_truth_raw_targets`, with the generator's β=0.34, σ=5e-5, along the true $I(t)$) — a linear-in-$I$ ramp that peaks with the epidemic. This is the cleanest confirmation that both mass-conserving constructions recovered the true missing physics, and that their identical fit metrics in the results table (MAE 0.45 vs 0.44 train, 4.7 vs 4.6 forecast — differing only at the level of optimiser noise) are not a coincidence but a structural identity.
+
+The derivative-correcting panel is the contrast, and it carries no dotted target on purpose: its base is the *assembled* $\dot S$/$\dot I$, which passes through zero near the peak ($\dot I=0$ at the peak, by definition), so the multiplier required to hit the true correction is **singular** there. A perturbative correction to a quantity that vanishes cannot express a nonzero correction at that point — which is a second, independent way of seeing why the derivative level is the pathological place to put the NN, quite apart from the mass-conservation failure that is this experiment's headline.
 
 ### fig4 — compartment dynamics
 

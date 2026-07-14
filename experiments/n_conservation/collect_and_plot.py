@@ -9,6 +9,8 @@ loads the saved run `.npz`, recomputes N(t) = sum of compartments from `compartm
     fig2_fit.png           - observed daily new cases vs each arm's prediction.
     fig3_correction.png    - each arm's learned NN correction vs its base quantity.
     fig4_compartments.png  - S/I/R (and total N) trajectories per arm.
+    fig5_raw_correction.png - raw (dimensionless) NN output, one axis per arm (fig3 layout);
+                              process/parameter land on the same curve (sigma/beta*I).
 
 Usage:
     # requires explicit result-file paths (see run.sh, which points at the fixed
@@ -142,6 +144,30 @@ def ground_truth_correction_targets(ts: np.ndarray, labels: list[str]) -> dict[s
     return {lbl: targets[lbl] for lbl in labels if lbl in targets}
 
 
+def ground_truth_raw_targets(ts: np.ndarray, labels: list[str]) -> dict[str, np.ndarray]:
+    """
+    The ideal *raw* (dimensionless) multiplier each NN should output, i.e. the fig3
+    target divided by the base quantity that target is injected into. This is the
+    quantity that makes the process- and parameter-level constructions provably
+    equivalent -- both reduce to the same fraction:
+
+        process   (base = phi = beta/N*S*I):  quad / phi   = (sigma/N*S*I^2)/(beta/N*S*I) = sigma/beta * I
+        parameter (base = beta):              (sigma*I)/beta                              = sigma/beta * I
+
+    So both arms should learn the identical function sigma/beta*I; fig3's differing
+    scales are entirely the base quantities (phi/beta = S*I/N ~ 1e2-1e3), not the
+    learned correction. No target is defined for the derivative-level arm's S/I
+    outputs: their base (the assembled dS/dI) passes through zero near the peak, so
+    the required multiplier is singular there -- itself a symptom of that construction.
+    """
+    truth = ground_truth_compartments(ts)
+    I_true = truth[:, 1]
+    sigma, beta = 0.00005, 0.34
+    frac = (sigma / beta) * I_true
+    targets = {"flow_0": frac, "beta": frac}
+    return {lbl: targets[lbl] for lbl in labels if lbl in targets}
+
+
 def cutoff_time(runs: dict) -> float | None:
     """Train/forecast split time (end of training window), read from any run."""
     for r in runs.values():
@@ -248,6 +274,42 @@ def main(argv: list[str]) -> None:
         fig.tight_layout()
         fig.savefig(FIG_DIR / "fig3_correction.png", dpi=200)
         print(f"wrote {FIG_DIR / 'fig3_correction.png'}")
+
+    # --- fig 5: raw (dimensionless) NN correction, one axis per arm ------------
+    # Same panel layout as fig3, but plotting correction_traj itself -- the raw
+    # multiplier m_theta(z) the NN outputs, BEFORE it's multiplied into its (per-arm)
+    # base quantity. Under the perturbative rule q*(1+alpha*NN), recovering the missing
+    # quad term requires the *same* fraction sigma/beta*I whether it's injected into
+    # beta (parameter level) or into the incidence flow (process level) -- see
+    # ground_truth_raw_targets. fig3's wildly different y-scales come purely from the
+    # different base quantities (beta ~ 1/day vs phi = beta*S*I/N ~ people/day), not
+    # from different learned functions; plotted raw, the two arms land on the same curve.
+    if have_corr:
+        fig, axes = plt.subplots(1, len(have_corr), figsize=(FIG3_WIDTH, FIG_HEIGHT),
+                                 sharey=True, squeeze=False)
+        colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
+        for ax, k in zip(axes[0], have_corr):
+            r = runs[k]
+            base_arm = k.replace("+repair", "")
+            ts = np.asarray(r["ts_raw"])
+            raw_nn = np.asarray(r["correction_traj"])
+            labels = [str(x) for x in np.asarray(r["correction_labels"]).ravel()]
+            targets = ground_truth_raw_targets(ts, labels)
+            for j in range(raw_nn.shape[1]):
+                lbl = labels[j] if j < len(labels) else str(j)
+                ax.plot(ts, raw_nn[:, j], color=colors[j], label=f"raw NN [{lbl}]")
+                if lbl in targets:
+                    ax.plot(ts, targets[lbl], ls=":", alpha=0.5, color=colors[j],
+                            label=f"[{lbl}] (true target σ/β·I)")
+            add_cutoff(ax, cutoff)
+            ax.set_title(ARM_LABEL.get(base_arm, base_arm) +
+                         (" + penalty" if "repair" in k else ""))
+            ax.set(xlabel=XLABEL, ylabel="raw NN output  m_θ(z)  (dimensionless)")
+            ax.legend()
+            ax.grid(True, alpha=0.4)
+        fig.tight_layout()
+        fig.savefig(FIG_DIR / "fig5_raw_correction.png", dpi=200)
+        print(f"wrote {FIG_DIR / 'fig5_raw_correction.png'}")
 
     # --- fig 4: compartment dynamics S/I/R per arm ---------------------------
     fig, axes = plt.subplots(1, len(order), figsize=(FIG4_WIDTH, FIG_HEIGHT),
