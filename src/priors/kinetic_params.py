@@ -93,9 +93,6 @@ class GeneralizedLogistic(KineticParameter):
                   upper: float = 2.0,
                   )-> None:
         decay = True
-        if key is None:
-            seed = 0
-            key = jax.random.PRNGKey(seed)
         super().__init__(t_scale=t_scale, key=key)
         keys = jax.random.split(key, 6)
 
