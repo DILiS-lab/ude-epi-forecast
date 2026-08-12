@@ -147,8 +147,10 @@ class GeneralizedLogistic(KineticParameter):
         exponent = sign * B * (t_scaled - M)
         # log-space to avoid float32 overflow (B*(t_scale-M) for
         # large train_end, causing exp→inf and NaN gradients in backprop)
-        log_base = jnp.logaddexp(0.0, jnp.log(Q) + exponent)
-        return K * jnp.exp(-log_base / v)
+        gen_log = A + (K - A) / (1 + Q * jnp.exp(sign * B * (t_scaled - M)))**(1 / v)
+        #€log_base = jnp.logaddexp(0.0, jnp.log(Q) + exponent)
+        #return K * jnp.exp(-log_base / v)
+        return gen_log
 
 
 

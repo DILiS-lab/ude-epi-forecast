@@ -7,7 +7,7 @@ This project implements a modular framework for neural differential equations, i
 
 with a focus on time series forecasting in epidemiology.
 
- We have declared classes for many standard mechanical priors ( SIR, SEIR, SIRS, SEIRS,  SIAR, SEIAR).
+ We have declared classes for many standard mechanistic priors (SI, SIS, SIR, SIRS, SEIS, SEIR, SEIRS, SIAR, SEIAR, SEPIAR).
 
 The core design separates:
 

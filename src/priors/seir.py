@@ -89,6 +89,7 @@ class PriorSeir(CompartmentModelBase):
 
 
     def rhs(self,
+
                 _t: Float[Array, ""],
                 _z: Float[Array, "4"],
                 _args: Optional[Any],

@@ -93,6 +93,7 @@ class UDE(BaseODE):
         N_model: float,
         # ude parameters
         alpha: tuple,
+        #state_indices: Optional[int],
         interaction_level: str,
         interaction_type: str ,
         nn_input_mode: str = "full_state",
@@ -106,6 +107,7 @@ class UDE(BaseODE):
             prediction=prediction,
             autonomous=autonomous,
             transform_cfg=transform_cfg,
+
             t_scale=t_scale,
             target_scaler=target_scaler,
             N_model=N_model,
