@@ -33,7 +33,7 @@ def train_step(model: eqx.Module,
     opt_state : the current state of the optimizer
     optimizer: the choice of optimizer
     loss_fun: a callable for the chosen loss function
-    freeze : e.g. freeze = ("nn",) or ["nn"] , must be a tuple
+    freeze : e.g. freeze = ("nn_corrections",) or ["nn_corrections"] , must be a tuple
     ----------------
 
     # trainable parameters (leaves)

@@ -54,6 +54,10 @@ import equinox as eqx
 from jaxtyping import Array, Float
 from omegaconf import DictConfig, OmegaConf
 
+# just for
+import jax.numpy as jnp
+import jax.tree_util as jtu
+
 # import local files
 from src.data.data_structures import SeriesData, slice_window
 from src.training.train_step import train_step
@@ -78,7 +82,6 @@ def training_runner(
     1) standard
     2) curriculum with optimizer reset
     3) two-stage
-    4) per epoch overrides, allowing for adaptive training strat within a fixed cap
     """
     train_cfg = cfg.training
     start_train_time = time.time()
@@ -135,6 +138,9 @@ def training_runner(
         stage_best_loss   = float("inf")
         stage_no_improve  = 0
 
+        # tracks freeze->unfreeze transitions so the optimizer can be reset at the switch
+        previous_freeze = None
+
 
         # initialise current_n_train for this stage.
         # strategy controls the actual n_train used each epoch;
@@ -159,6 +165,15 @@ def training_runner(
         # detects early stopping for the whole stage
 
 
+         # TEMP: two-stage freeze demo, remove before merge
+        _ref = model
+        def _drift(now, ref):
+            a = jtu.tree_leaves(eqx.filter(now, eqx.is_array))
+            b = jtu.tree_leaves(eqx.filter(ref, eqx.is_array))
+            return max((float(jnp.max(jnp.abs(x - y))) for x, y in zip(a, b)), default=0.0)
+        print(f"{'epoch':>6} | {'max|d nn|':>10} | {'max|d prior|':>12}")
+
+
         for local_epoch in range(int(train_cfg.num_epochs)):
             current_state = {
                 "local_epoch": local_epoch,
@@ -179,6 +194,16 @@ def training_runner(
             )
 
             freeze = train_strategy.get("freeze", None)
+
+            # NOTE reset optimizer state when a freeze is lifted (two-stage switch).
+            # Adam keeps ONE global step count for the whole tree, so it advances during
+            # the frozen phase while the frozen subtree's mu/nu stay at zero. Without a
+            # reset the newly unfrozen parameters get a first update bias-corrected for
+            # steps they never took.
+            if previous_freeze is not None and freeze is None:
+                opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
+
+            previous_freeze = freeze
 
             # strategy may override n_train
             n_train_raw = train_strategy.get("n_train", n_stage_cap)
@@ -218,6 +243,35 @@ def training_runner(
             #----------------------------------------------#
             # compute one step of standard gradient update
 
+            # TEMP E1: single-step differential — frozen vs unfrozen from identical state
+            if local_epoch == 0:
+                _mA, _sA, _ = train_step(model, opt_state, optimizer, loss_fn,
+                                         model_input=epoch_model_input, freeze=None, args=args)
+                _mB, _sB, _ = train_step(model, opt_state, optimizer, loss_fn,
+                                         model_input=epoch_model_input,
+                                         freeze=("nn_corrections",), args=args)
+
+                def _diff_report(tA, tB, label):
+                    la = jtu.tree_flatten_with_path(eqx.filter(tA, eqx.is_array))[0]
+                    lb = jtu.tree_flatten_with_path(eqx.filter(tB, eqx.is_array))[0]
+                    print(f"--- E1 {label}: {len(la)} vs {len(lb)} array leaves ---")
+                    if len(la) != len(lb):
+                        print("    !! LEAF COUNT MISMATCH — structure changed")
+                        return
+                    n_diff = 0
+                    for (pa, va), (_pb, vb) in zip(la, lb):
+                        if va.shape != vb.shape:
+                            print(f"    SHAPE {jtu.keystr(pa)}: {va.shape} vs {vb.shape}")
+                            n_diff += 1
+                        elif not bool(jnp.array_equal(va, vb)):
+                            print(f"    DIFF  {jtu.keystr(pa)}  "
+                                  f"maxabs={float(jnp.max(jnp.abs(va - vb))):.3e}")
+                            n_diff += 1
+                    print(f"    ({n_diff} differing leaves)")
+
+                _diff_report(_mA, _mB, "model")
+                _diff_report(_sA, _sB, "opt_state")
+
             #-----#
             #  jitting boundary
             model, opt_state, train_loss = train_step(
@@ -230,6 +284,13 @@ def training_runner(
                 args=args # needed since we call model
             )
             #----#
+
+
+
+
+            if local_epoch % 25 == 0:
+                print(f"{local_epoch:>6} | {_drift(model.nn_corrections, _ref.nn_corrections):>10.6f} "
+                      f"| {_drift(model.z0_free, _ref.z0_free):>12.6f}")
 
             # calculate metrics every epoch
             epoch_metrics = run_logging.compute_metrics(

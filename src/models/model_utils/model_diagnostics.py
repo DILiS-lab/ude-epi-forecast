@@ -123,7 +123,7 @@ def ude_diagnostics(
 
     def _nn_outs(t, z):
         x = make_nn_input(t, z, model.autonomous, model.nn_input_mode, N=model.N)
-        return jnp.stack([jnp.squeeze(nn(x)) for nn in model.nn_raw])
+        return jnp.stack([jnp.squeeze(nn(x)) for nn in model.nn_corrections])
 
     nn_outputs = jax.vmap(_nn_outs)(ts, zs)  # (T, n_active)
     eps = 1e-10
@@ -218,7 +218,7 @@ def ude_diagnostics(
 def nn_first_layer_weights(model: Any) -> dict[str, jnp.ndarray]:
     """
     Extract the first-layer weight matrix and input column L2-norms from
-    each NN in model.nn_raw (ModularUDE).
+    each NN in model.nn_corrections (ModularUDE).
 
     For an eqx.nn.MLP with input [t, S, E, I, R], W has shape (width, 5) and
     col_norms[i] = ||W[:,i]||_2  is a proxy for how much the first layer
@@ -227,7 +227,7 @@ def nn_first_layer_weights(model: Any) -> dict[str, jnp.ndarray]:
     Assumes the NN is an eqx.nn.MLP (layers[0] is the first Linear layer).
     """
     results: dict[str, jnp.ndarray] = {}
-    for i, nn in enumerate(model.nn_raw):
+    for i, nn in enumerate(model.nn_corrections):
         W         = nn.layers[0].weight           # (width, n_inputs)
         col_norms = jnp.linalg.norm(W, axis=0)   # (n_inputs,)
         results[f"nn_{i}_W"]         = W
@@ -267,7 +267,7 @@ def nn_input_sensitivity(
 
     results = {"input_names": input_names}
 
-    for i, nn in enumerate(model.nn_raw):
+    for i, nn in enumerate(model.nn_corrections):
         def _abs_jac(t, z, _nn=nn):
             x      = make_nn_input(t, z, model.autonomous, model.nn_input_mode, N=model.N)
             J      = jax.jacobian(_nn)(x)          # (out_size, n_inputs)

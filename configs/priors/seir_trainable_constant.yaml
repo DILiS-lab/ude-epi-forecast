@@ -1,0 +1,42 @@
+# SEIR prior — trainable scalar kinetic parameters
+#
+# Same structure as seir_constant.yaml, but every kinetic parameter is a
+# BoundedConstant (trainable scalar) instead of a FixedConstant (static, not a
+# pytree leaf at all). Time-independent like seir_constant, so this isolates
+# "are the kinetic parameters trainable?" from "are they time-varying?" —
+# seir.yaml confounds the two by using GeneralizedLogistic for beta.
+#
+latent_dim: 4          # S E I R
+flow_dim: 3            # incidence, progression, recovery
+alpha_derivs:    [1, 0, 0, 0]   # correct dS (incidence-driven)
+alpha_flow:      [1, 0, 0]      # correct incidence flow
+alpha_parameter: [1, 0, 0]      # correct beta (kinetic_parameter_names = beta, gamma, sigma)
+alpha_zero:      [0, 0, 0]
+init_strategy:
+  _target_: src.models.model_utils.initial_conditions.seir_random_normal
+  _partial_: true
+z0_constraint: compartment_flow_early
+pred_flow_index: 1    # E -> I progression (observed new cases)
+
+
+prior:
+  _target_: src.priors.seir.PriorSeir
+  _recursive_ : false
+
+  # --- beta_model: transmission rate (trainable scalar) ---
+  beta_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.5
+    upper: 1.6
+
+  # --- gamma_model: recovery rate (trainable scalar) ---
+  gamma_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.1   # keeps R0 > 1 vs typical beta ~1-2
+    upper: 0.8
+
+  # --- sigma_model: incubation rate (trainable scalar) ---
+  sigma_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.05   # prevents E->I flow collapsing to zero
+    upper: 0.9

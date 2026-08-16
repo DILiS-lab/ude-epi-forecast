@@ -1,10 +1,10 @@
 name: two_stage
 
-num_epochs: 3000
-print_every: 500
-diag_every: 500
-patience: 800
-early_stop_tol: 1e-6
+num_epochs : 6000
+print_every: 1000
+diag_every: 5000
+patience : 6000
+early_stop_tol : 1e-7
 
 loss: mse
 
@@ -12,17 +12,11 @@ optimizer:
   _target_: optax.adam
   learning_rate:
     _target_: optax.exponential_decay
-    init_value: 5e-3
+    init_value: 2e-2 #5e-3
     transition_steps: 1
     decay_rate: 0.9995
 
 strategy:
   _target_: src.training.training_strategies.two_stage_freeze
   _partial_: true
-  switch_epoch: 600    # freeze NN for epochs 0–599 (20%), joint optimisation from 600 onward
-
-logging:
-  debug: true
-
-
-
+  switch_epoch: 10   # freeze NN until switch_epoch, then train both

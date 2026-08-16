@@ -58,10 +58,10 @@ from src.models.model_utils.nn_utils import make_nn_input, scale_final_layer_wei
 class UDE(BaseODE):
     """
     UDE with config-driven interaction level and type.
-    Inherits prior, nn_raw, active_idx, active_alpha from BaseODE.
+    Inherits prior, nn_corrections, active_idx, active_alpha from BaseODE.
     """
     prior: CompartmentModelBase
-    nn_raw: tuple[eqx.Module, ...]
+    nn_corrections: tuple[eqx.Module, ...]
 
 
     # static: control branches (if/elif)
@@ -143,8 +143,8 @@ class UDE(BaseODE):
         keys = jax.random.split(key_nn, len(self.active_idx))
 
         # instantiate nns
-        self.nn_raw = tuple(hydra.utils.instantiate(nn_cfg, key=k) for k in keys)
-        self.nn_raw = tuple(scale_final_layer_weights(nn, 1e-4) for nn in self.nn_raw)
+        self.nn_corrections = tuple(hydra.utils.instantiate(nn_cfg, key=k) for k in keys)
+        self.nn_corrections = tuple(scale_final_layer_weights(nn, 1e-4) for nn in self.nn_corrections)
 
 
 
@@ -299,7 +299,7 @@ class UDE(BaseODE):
         evaluation used by every interaction level.
         """
         x = make_nn_input(t, z, self.autonomous, self.nn_input_mode, N=self.N)
-        return tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
+        return tuple(jnp.squeeze(nn(x)) for nn in self.nn_corrections)
 
 
     def modulated_flows(self,
@@ -337,7 +337,7 @@ class UDE(BaseODE):
         Returns in physical time, not scaled time
         In BaseUDE the output from this method is multiplied by t_scale.
 
-        Uses one NN per object : len(nn_raw) = len(active_idx)
+        Uses one NN per object : len(nn_corrections) = len(active_idx)
         """
         if self.interaction_level in ("flow", "parameter"):
             mod = self.modulated_flows(t, z, args)

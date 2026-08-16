@@ -147,8 +147,8 @@ def build_run_analysis(cfg: DictConfig,
     n_param = count_parameters(model)
     n_param_nn = 0
     n_param_prior = 0
-    if hasattr(model, "nn_raw"):
-        n_param_nn = count_parameters(model.nn_raw)
+    if hasattr(model, "nn_corrections"):
+        n_param_nn = count_parameters(model.nn_corrections)
     if hasattr(model, "prior"):
         n_param_prior = count_parameters(model.prior)
 

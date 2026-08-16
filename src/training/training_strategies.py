@@ -1,14 +1,11 @@
 """
-Training strategies.
-
-Responsibilities:
-Defines training policies; standard, curriculum, two-stageq
+Training strategies Defines training policies
 
 Strategy outputs
 -----------
 Standard       {}                    runner uses full dataset each epoch
 Curriculum     {"n_train": int}      runner slices to stage cap each epoch
-Two-stage      {"freeze": ["nn"]}    freeze/unfreeze NN parameters
+Two-stage      {"freeze": ["nn_corrections"]}    freeze/unfreeze NN parameters
 """
 # pylint: disable=unused-argument
 from __future__ import annotations
@@ -30,5 +27,5 @@ def fixed_curriculum_cap(*, state: dict[str, Any]):
 def two_stage_freeze(*, state: dict[str, Any], switch_epoch: int):
     """Freeze NN for epochs 0..switch_epoch-1, then train jointly."""
     if state["local_epoch"] < switch_epoch:
-        return {"freeze": ["nn"]}
+        return {"freeze": ["nn_corrections"]}
     return {}

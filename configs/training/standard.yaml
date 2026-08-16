@@ -2,10 +2,10 @@
 
 name: standard
 
-num_epochs : 4000
+num_epochs : 5000
 print_every: 1000
 diag_every: 5000
-patience : 1000
+patience : 5000
 early_stop_tol : 1e-7
 
 loss: mse
@@ -27,7 +27,7 @@ optimizer:
   _target_: optax.adam
   learning_rate:
     _target_: optax.exponential_decay
-    init_value: 2e-2 #5e-3 # 2e-2
+    init_value: 2e-2 #5e-3 #2e-2 #5e-3 # 2e-2
     transition_steps : 1
     decay_rate : 0.9995
 

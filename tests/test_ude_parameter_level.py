@@ -49,13 +49,13 @@ def _make_sir_ude(alpha, interaction_type, nn_values):
 
     active_idx = tuple(i for i, a in enumerate(alpha) if abs(a) > 1e-12)
     active_alpha = tuple(alpha[i] for i in active_idx)
-    nn_raw = tuple(ConstantNN(jnp.asarray(nn_values[i])) for i in active_idx)
+    nn_corrections = tuple(ConstantNN(jnp.asarray(nn_values[i])) for i in active_idx)
 
     ude = object.__new__(UDE)
     for name, val in [
         ("prior", prior),
         ("N", 1.0),
-        ("nn_raw", nn_raw),
+        ("nn_corrections", nn_corrections),
         ("active_idx", active_idx),
         ("active_alpha", active_alpha),
         ("interaction_level", "parameter"),

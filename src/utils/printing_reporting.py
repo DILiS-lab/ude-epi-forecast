@@ -259,8 +259,8 @@ def print_initial_diags(cfg: DictConfig,
     print("Trainable parameters")
     print("-" * 30)
     print(f"Model has {n_params} trainable parameters")
-    if hasattr(model, "nn_raw"):
-        n_params_nn = count_parameters(model.nn_raw)
+    if hasattr(model, "nn_corrections"):
+        n_params_nn = count_parameters(model.nn_corrections)
         print(f"Neural network has {n_params_nn:,} trainable parameters")
     if hasattr(model, "prior"):
          n_params_prior = count_parameters(model.prior)

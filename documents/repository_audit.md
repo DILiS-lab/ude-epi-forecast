@@ -273,7 +273,7 @@ main()  [hydra.main]
         │            ├── BaseODE.__init__ (solver, z0, predictor, transform)
         │            ├── hydra.instantiate(prior_cfg) → PriorSeir
         │            │     └── instantiate_kinetic for each β, γ, σ
-        │            └── nn_raw = tuple(MLP instances)
+        │            └── nn_corrections = tuple(MLP instances)
         │                 └── scale_final_layer_weights(nn, 1e-4)
         │
         ├── 4. TRAINING
@@ -291,8 +291,10 @@ main()  [hydra.main]
         │              │           ┌─JIT─────────────────────────────────┐
         │              │           │ train_step(model, opt_state, …)     │
         │              │           │  filter_value_and_grad(loss_fn)     │
-        │              │           │  freeze grads if freeze list set     │
-        │              │           │  optimizer.update → apply_updates   │
+        │              │           │  if freeze: zero grads subtree      │
+        │              │           │  optimizer.update                   │
+        │              │           │  if freeze: zero updates subtree    │
+        │              │           │  apply_updates                      │
         │              │           └─────────────────────────────────────┘
         │              │           compute_metrics(epoch, loss, model)
         │              │           append_to_store(metrics, history)
@@ -340,7 +342,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   │                         "time"           → [t]
   │                         "full_state"     → [t, z]
   │                         "subset"         → [t, z[state_indices]]
-  │                       nn_outs = tuple(squeeze(nn_i(x)) for nn_i in nn_raw)
+  │                       nn_outs = tuple(squeeze(nn_i(x)) for nn_i in nn_corrections)
   │                     ┌── if interaction_level in ("flow", "parameter"):
   │                     │     mod = modulated_flows(t, z)
   │                     │       "flow":      obj = list(prior.base_flows(t, z))
