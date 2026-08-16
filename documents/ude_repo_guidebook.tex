@@ -46,7 +46,7 @@
 \newcommand\nn{\nonumber}
 
 
-\title{Neural Differential Equations for Epidemiology}
+\title{Universal Differential Equations in Epidemiology}
 \author{Mia Conlon}
 
 
@@ -57,21 +57,11 @@
 \newpage
 
 
-
-\section{Overview}
-\label{sec:overview}
-This repository implements ``universal differential equations'' (UDEs), a particular hybrid model, which combine mechanistic priors and neural ordinary differential equations (NODEs).
-In Section~\ref{sec:ude} we give a brief review of universal differential equations.
-In Section~\ref{sec:repo} we give an overview on the structure of the repository, and in Section~\ref{sec:using} we give some examples of usage of the framework.
-
-
-
-
-
 \section{Universal differential equations}
 \label{sec:ude}
-A UDE is a dynamical system which combines ordinary differential equations and neural differential equations, since we are focusing on epidemiology we focus in particular on compartment models. 
+This repository implements universal differential equations (UDEs), a particular hybrid model, which combine mechanistic priors and neural ordinary differential equations.
 
+A UDE is a dynamical system which combines compartment models , a particular kind of ordinary differential equations, and learned components, a neural ordinary differential equation.
 A compartment model represents a population by a collection of ``compartments'' and the processes that transfer population between them.
 We denote the compartment state by
 \[
@@ -81,8 +71,8 @@ We denote the compartment state by
 \[
     f(t,z)\in\mathbb{R}^m
 \]
-denote the vector of scalar transfer rates (processes / flows). The corresponding
-vector field is assembled as
+denote the vector of processes (scaler transfer rates / flows).
+The corresponding vector field is assembled as
 \begin{equation}
     \dot z = F(t,z) = Bf(t,z),
     \label{eq:compartment_general}
@@ -93,13 +83,16 @@ the compartment state, while \(f\) specifies the rate at which each
 process occurs.
 
 
-\paragraph{Total population conservation.} 
+\paragraph{Total population conservation.}
 In the repository, $N$ is a fixed parameter which comes from the choice of dataset, and we consider a family of vector fields
 \begin{equation}
     F_N(t,z) = B f(t,z;N).
 \end{equation}
-The initial condition is chosen such that $\mathbf{1}^{\top}z_0=N$.
-
+The initial condition is chosen such that
+\begin{equation}
+	\mathbf{1}^{\top}z_0=N,  \qquad \text{where} \, \, \mathbf{1} = (1, \dots, 1)^{T} \in \mathbb{R}^{n} \, ,
+\end{equation}
+i.e. $\mathbf{1} \in \text{ker}(B^{T})$ equivalently $\mathbf{1} B = 0 $ .
 Alternatively, one may define a single vector field by recovering the total
 population from the state,
 \begin{equation}
@@ -107,29 +100,14 @@ population from the state,
     =
     B f\bigl(t,z;\mathbf{1}^{\top}z\bigr).
 \end{equation}
-For a mass-conserving model, the two descriptions agree along any trajectory
-starting on $\Delta_N$, since $\mathbf{1}^{\top}z(t)=N$.
-
-We adopt the first convention. In particular, $N$ remains fixed even if a
+In particular, $N$ remains fixed even if a
 derivative-level neural correction does not conserve total mass.
 
 
 
-
-%
-% \subsection{Neural differential equations}
-% The learned component of our UDEs will be given by NODEs, which are defined as
-% \begin{equation}
-% \dot{z} = F_\theta(t, z), \qquad z(0) = z_0,
-% \end{equation}
-% where $F_\theta$ is a neural network. The solution is given by
-% \begin{equation}
-% z(t) = z_0 + \int_0^t F_\theta(s, z(s)) \, ds \, .
-% \end{equation}
-
-
 \subsection{Taxonomy of UDE constructions}
-There are three layers in an ODE where we can introduce a learned component;
+In order to construct UDEs we have to think of where and how to connect the ODE with NNs.
+There are three layers in an ODE where we can introduce a learned component, and there are several mathematical ways to combine a learned component and a component of the ODE.
 
 
 \paragraph{Derivative level.}
@@ -137,7 +115,7 @@ The NN modify the derivative of the states themselves:
 \[
  F_{\mathrm{deriv}}=\widetilde F_\theta(t,z).
 \]
-No interaction type automatically preserves population conservation or positivity at this level. One may be able to interpret these models then as having an external population source/sink. 
+No interaction type automatically preserves population conservation or positivity at this level. One may be able to interpret these models then as having an external population source/sink.
 
 
 \paragraph{Process level.}
@@ -153,42 +131,28 @@ The NN modifies the selected kinetic parameter before assembly:
 \[
  F_{\mathrm{param}}=Bf(t,z;\widetilde\eta_\theta(t,z)).
 \]
-The symmetries of the model are preserved, since they are encoded in 
+The symmetries of the model are preserved, since they are encoded in
 
 
+\paragraph{Interaction type}
 
 
+If we denote by $m_{\theta}$ the output of the neural network and $\mathcal{O}$, the chosen layer we wish to correct, then we have the following methods of coupling
+\begin{align}
+\text{perturbative: }&  \, \mathcal{O} \mapsto   \mathcal{O},(1+  m_\theta) \\
+\text{gating: }& \, \mathcal{O} \mapsto \mathcal{O} m_{\theta} \\
+\text{additive: } & \, \mathcal{O} \mapsto \mathcal{O} + m_{\theta} \\
+\text{replacement:} & \, \mathcal{O} \mapsto m_{\theta}
+\end{align}
 
 
-% \begin{enumerate}
-% 	\item the derivatives which form the vector field $F$
-% 	\item the processes between compartments $f$ .
-% 	\item the kinetic parameters
-% \end{enumerate}
-% For compartment models the vector field is assembled from the processes between compartments.
-% We can compactly write this using the following (not necessarily commutative) diagram.
-% \[
-% \begin{tikzcd}[row sep=1.2em, column sep=large]
-% & \{f^{(i)} \} \arrow[r, "\text{modify}"] \arrow[dd, "B"'] & \{\tilde{f}^{(i)}\} \arrow[dd, "B"] \\
-% z \arrow[ur] \arrow[dr] & & \\
-% & \{F^{(j)} \} \arrow[r, "\text{modify}"'] & \{ {\tilde{F}^{(j)}} \}
-% \end{tikzcd}
-% \]
-% where by \textit{modify} we mean combining the mechanistic term with a neural network.
-%
-% In this is not generally commutative
-%
-% \begin{equation}
-% 	B ( M_{\theta}^{\text{flow}}(f)) \neq  M_{\theta}^{\text{deriv}}(Bf )
-% \end{equation}
-%
 
 
 \newpage
 
 \section{Compartment models}
 \label{sec:priors}
-In this section we catalogue the mechanistic priors implemented in \texttt{src/priors/}, details of the implementation can be found in Section~\ref{sec:prior_implemntation}. 
+In this section we catalogue the mechanistic priors implemented in \texttt{src/priors/}, details of the implementation can be found in Section~\ref{sec:prior_implemntation}. All of the graphs in this section were generated using \texttt{plot\_prior\_dynamics.py} in \texttt{scripts/}, and were produced with $N=500$.
 
 \subsection{SI}
 \label{sec:prior_si}
@@ -243,7 +207,7 @@ monotonically to $N$ and there is no peak.}
 Processes:
 \begin{equation}
 	\text{incidence} = \frac{\beta}{N} S I .
-\end{equation} 
+\end{equation}
 Derivatives:
 \begin{align}
 	\dot{S} & = - \,\text{incidence},  &
@@ -290,11 +254,11 @@ the susceptible compartment.
 \draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
     (S.east) -- (I.west)
     node[midway, above, yshift=0.25cm, flowlabel] {$\beta SI$};
-	
+
 % Recovery without immunity
 \draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
     (I.south) to[out=-55, in=-125, looseness=1.15] (S.south);
-	
+
 \node[flowlabel,scale=1.1] at (1.9,-1.35) {$\gamma I$};
 
 \end{tikzpicture}%
@@ -471,11 +435,11 @@ endemic behaviour.
 \draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
     (I.east) -- (R.west)
     node[midway, above, yshift=0.25cm, flowlabel] {$\gamma I$};
-	
+
 % Recovery without immunity
 \draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
     (R.south) to[out=-55, in=-100, looseness=0.44] (S.south);
-	
+
 \node[flowlabel,scale=1.2] at (3.4,-1.15) {$\omega R$};
 
 % \draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
@@ -523,17 +487,6 @@ Derivatives:
 	\dot{I}   = \phantom{-} \text{incidence} - \text{recovery} , \\
 	\dot{R} & = \phantom{-} \text{recovery}   - \text{waning} .
 \end{align}
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -658,13 +611,6 @@ Derivatives:
 where $\text{incidence}_{\text{tot}} = \text{incidence}_{p} + \text{incidence}_{\bar{p}}$ is
 reassembled from the two returned flows.
 
-
-
-
-
-
-
-
 \subsection{SEIS}
 \label{sec:prior_seis}
 State $z = (S,E,I)$. Compartment $E$ delays the onset of infectiousness, but
@@ -727,11 +673,11 @@ Derivatives:
 \draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
     (E.east) -- (I.west)
     node[midway, above, yshift=0.25cm, flowlabel] {$\sigma E$};
-	
+
 % Recovery without immunity
 \draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
     (I.south) to[out=-55, in=-100, looseness=0.44] (S.south);
-	
+
 \node[flowlabel,scale=1.1] at (3.6,-1.15) {$\gamma I $};
 
 
@@ -752,31 +698,6 @@ $E$ and $I$ settle at non-zero endemic levels ($I^{*} = 267$).
 }
 \label{fig:seis_combined}
 \end{figure}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 \subsection{SEIR}
@@ -866,10 +787,6 @@ infected peak from day~20 to day~47.}
 \end{figure}
 
 
-
-
-
-
 \subsection{SEIRS}
 \label{sec:prior_seirs}
 State $z = (S,E,I,R)$. The SEIR model with waning immunity, combining the latent compartment
@@ -915,11 +832,11 @@ of SEIR with the $R \to S$ process of SIRS.
 \draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
     (I.east) -- (R.west)
     node[midway, above, yshift=0.25cm, flowlabel] {$\gamma I$};
-	
+
 % Recovery without immunity
 \draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
     (R.south) to[out=-55, in=-100, looseness=0.4] (S.south);
-	
+
  \node[flowlabel,scale=1.1] at (5.7,-1.45) {$\omega R$};
 
 \end{tikzpicture}%
@@ -964,7 +881,6 @@ $\omega = 0.05$. Combines the latent delay of SEIR with the waning immunity of S
 a delayed wave that overshoots and then settles at $I^{*} = 114$.}
 \label{fig:seirs_dynamics}
 \end{figure}
-
 
 \subsection{SEIAR}
 \label{sec:prior_seiar}
@@ -1093,7 +1009,6 @@ Figure~\ref{fig:siar_compartment_comb}, but taken on leaving $E$, so every infec
 through the latent compartment first.}
 \label{fig:seiar_dynamics}
 \end{figure}
-
 
 \subsection{SEPIAR}
 \label{sec:prior_sepiar}
@@ -1236,20 +1151,16 @@ days~36, 42 and 48.}
 
 \newpage
 
-
 \section{Repository guide}
 \label{sec:repo}
-In this section, we will give an overview of how to use the framework. 
-
-
-
+In this section, we will give an overview of how to use the framework.
 
 
 
 
 \subsection{Getting started}          % was Dependencies
   % library table, uv sync, first command
-  
+
 We utilise several libraries;
 \begin{itemize}
 	\setlength{\itemsep}{0.1pt}
@@ -1269,25 +1180,25 @@ We utilise several libraries;
 \subsection{Anatomy of a run}         % NEW
   % CSV -> RawTimeSeries -> ExpData -> SeriesData
   %     -> (model, history) -> analysis -> .npz, figures
-  
+
  $$\texttt{CSV} \to \texttt{RawTimeSeries} \to \texttt{ExpData} \to \texttt{SeriesData} \to \texttt{(model, history)} \to \texttt{analysis} \to \texttt{.npz, figures}$$
- 
-% 
-% 
-\subsubsection{Stage 1: configurations}   
+
+%
+%
+\subsubsection{Stage 1: configurations}
 %
 %
 \subsubsection{Stage 2: data}     % preprocess.py, experiment_setup.py
 %
 %
-	
+
 %
 %
 \paragraph{Loading dataset.}
 %
 %
 \texttt{load\_preprocess} (\texttt{src/data/preprocess.py}) reads the CSV and
-returns a \texttt{RawTimeSeries}. Time is from the column indices. 
+returns a \texttt{RawTimeSeries}. Time is from the column indices.
 
 
 The returned object holds three arrays: the time axis \texttt{ts\_raw}, the
@@ -1298,7 +1209,7 @@ observation divided by the population. Keeping both means the analysis stage can
 always report results in the units of the original data.
 
 \paragraph{Splitting and Scaling}
-	
+
 
 %
 \subsubsection{Stage 3: model construction}
@@ -1311,20 +1222,20 @@ always report results in the units of the original data.
   \[
   \texttt{orchestrator} \;\to\; \texttt{runner} \;\to\; \texttt{step}.
   \]
-  
-  
+
+
 %
 %
 \subsubsection{Stage 5: analysis}
  \texttt{build\_run\_analysis}
 %
 %
-  
-  
-  
-  
+
+
+
+
 %
-% 
+%
 \subsubsection{Stage 6 output}
  The master diagnostic panel to
 \texttt{plots/}, the metrics and arrays to a \texttt{.npz} file via
@@ -1439,7 +1350,7 @@ This means that upon full compilation of the primary config file, the value for 
 
   \subsubsection{Presets and groups}  % group table first
   \subsubsection{Instantiation}       % _target_, get_method, ${...}
-  
+
   Hydra constructs objects dynamically from configuration files via the \texttt{\_target\_} field, which specifies a Python class or callable to instantiate.
 
   For example, here is an excerpt that builds an MLP:
@@ -1457,9 +1368,9 @@ This means that upon full compilation of the primary config file, the value for 
     _target_: hydra.utils.get_method
     path: jax.nn.tanh
   \end{lstlisting}
-  
-  
-  
+
+
+
   \subsubsection{Overriding from the command line}
 
 \subsection{Code organisation}
@@ -1492,11 +1403,11 @@ This means that upon full compilation of the primary config file, the value for 
   |-- training/
   `-- utils/
   \end{verbatim}
-  
+
   \subsubsection{Data}                % MISSING TODAY
   \subsubsection{Models}              % base_ode, UDE, alpha, prediction maps
   \subsubsection{Priors}
-  
+
   \subsubsection{Training}            % was "Training directory"
   The training directory is structured as follows:
   \begin{itemize}
@@ -1520,8 +1431,8 @@ This means that upon full compilation of the primary config file, the value for 
 
 
 
-  
-  
+
+
   \subsubsection{Analysis and logging}
   \paragraph{Dependency direction}    % one paragraph, the only "layer" talk
 
@@ -1668,12 +1579,12 @@ In this section we will discuss how we implemented UDEs.
 
 \subsubsection{Model structure}
 \label{sec:repo_model}
-We have just one model for all UDEs: \texttt{ude} at \texttt{src/models/}, which inherits from \texttt{base\_ode}. 
-But for each instance of a UDE we want we require a specific configuration file, e..g for a process correcting UDE e.g. \texttt{ude\_flow.yaml}. 
+We have just one model for all UDEs: \texttt{ude} at \texttt{src/models/}, which inherits from \texttt{base\_ode}.
+But for each instance of a UDE we want we require a specific configuration file, e..g for a process correcting UDE e.g. \texttt{ude\_flow.yaml}.
 We construct our differential equations using \href{https://docs.kidger.site/equinox/}{Equinox} and solve using \href{https://docs.kidger.site/diffrax/}{Diffrax}.
 Many components (e.g. NN, prior, solver, prediction) are instantiated via \href{https://hydra.cc/}{Hydra},
 allowing models to be reconfigured without modifying source code.
-The connection between NN and ODE is controlled by coefficients $\alpha$, each prior config file contains 
+The connection between NN and ODE is controlled by coefficients $\alpha$, each prior config file contains
 \begin{lstlisting}
 	alpha_derivs:    [1, 0, 0, 0]   # correct dS (incidence-driven)
 	alpha_flow:      [1, 0, 0]      # correct incidence flow only
@@ -1681,15 +1592,15 @@ The connection between NN and ODE is controlled by coefficients $\alpha$, each p
 	alpha_zero:      [0, 0, 0]
 \end{lstlisting}
 Then in the UDE config file we choose which \texttt{alpha} to call
-for example for a process correcting UDE 
+for example for a process correcting UDE
 \begin{lstlisting}
 	  alpha: ${priors.alpha_flow}   # length = flow_dim
 \end{lstlisting}
-If one wanted to make a pure prior ode ( not a UDE) one can use \texttt{ude.py} but with 
+If one wanted to make a pure prior ode ( not a UDE) one can use \texttt{ude.py} but with
 \begin{lstlisting}
 	  alpha: ${priors.alpha_zero}
 \end{lstlisting}
-in the config file, see \texttt{pure\_prior.yaml}. 
+in the config file, see \texttt{pure\_prior.yaml}.
 
 \paragraph{Base classes}
 We make frequent use of base classes e.g. \texttt{base\_ode}, \texttt{PredictionMap}, \texttt{CompartmentModelBase}.
@@ -1716,7 +1627,7 @@ All models use the following \texttt{\_\_call\_\_} method, which is in \texttt{b
         return preds
 \end{lstlisting}
 
-These base classes are used to reduce unnecessary repetition. 
+These base classes are used to reduce unnecessary repetition.
 
 \paragraph{Prediction maps}
 All models first solve for a latent trajectory
@@ -1741,7 +1652,7 @@ This allows a decoupling of the prediction layer from the models.
 \subsubsection{Compartment models priors.}
 \label{sec:prior_implemntation}
 All compartment models are implemented as sub-classes of \\ \texttt{CompartmentModelBase} in
-\texttt{src/priors/base\_compartment\_model.py}. 
+\texttt{src/priors/base\_compartment\_model.py}.
 Each prior has it's own module in \texttt{src/priors/}.
 All priors all have two key methods;
 \begin{itemize}
@@ -1751,9 +1662,9 @@ All priors all have two key methods;
 This allows easy integration in UDEs. All priors also expose metadata such
 as compartment names via \texttt{state\_names}, which enables automated
 labelling in plots.
-All kinetic parameters can be time-varying and are Equinox modules built from 
+All kinetic parameters can be time-varying and are Equinox modules built from
 \newline \texttt{src/priors/kinetic\_params.py}, whose
-parameterisation is selected in the prior configuration file. 
+parameterisation is selected in the prior configuration file.
 
 The choice of prior is made in the preset group  and then this line of code in \texttt{ude.py} is all we need to make a UDE
 
@@ -1809,7 +1720,7 @@ Multiple overrides can be combined:
 \begin{lstlisting}
 python run_forecast.py presets=basic_run training.num_epochs=200
 \end{lstlisting}
-or 
+or
 \begin{lstlisting}
 uv run python run_forecast.py presets=basic_run training=curriculum
 \end{lstlisting}
@@ -1824,7 +1735,7 @@ This is useful for verifying that all overrides and preset compositions resolve 
 
 
 
-\paragraph{Hydra multirun.} 
+\paragraph{Hydra multirun.}
 Hydra's \texttt{-m} flag activates multirun mode, sweeping over all combinations of the specified values:
 \begin{lstlisting}
 python run_forecast.py -m experiments.seed=0,1,2 architecture.mlp.width_size=32,64,128
@@ -1832,7 +1743,7 @@ python run_forecast.py -m experiments.seed=0,1,2 architecture.mlp.width_size=32,
 This launches $3 \times 3 = 9$ runs, one per combination.
 Each run is saved to a separate subdirectory under \texttt{multirun/}.
 Results can then be aggregated using the scripts in \texttt{src/utils/hydra\_aggregators/}.
-There are also prepared multiruns e.g. \texttt{prior\_scan.yaml}, 
+There are also prepared multiruns e.g. \texttt{prior\_scan.yaml},
 \begin{lstlisting}
 	hydra:
 	  mode: MULTIRUN
@@ -1841,11 +1752,11 @@ There are also prepared multiruns e.g. \texttt{prior\_scan.yaml},
 	      priors: choice(si, sis, sir, seir, sepiar)
 	      experiments.seed: choice(4, 5)
 \end{lstlisting}
-this can simply be run with 
+this can simply be run with
 \begin{lstlisting}
 uv run python run_forecast.py presets=rolling_origin
 \end{lstlisting}
-Hydra multirun can also be parallelised 
+Hydra multirun can also be parallelised
 \begin{lstlisting}
 	OMP_NUM_THREADS=4 uv run python run_forecast.py presets=rolling_origin hydra/launcher=joblib hydra.launcher.n_jobs=3
 \end{lstlisting}
@@ -1863,7 +1774,7 @@ wandb agent <ENTITY>/neural_ode/<SWEEP_ID>
 \end{lstlisting}
 Each agent pulls run configurations from the W\&B server and executes them sequentially,
 logging results back to the project dashboard.
-The agent can also be parallelised 
+The agent can also be parallelised
 \begin{lstlisting}
 	for i in {1..3}; do
 	  OMP_NUM_THREADS=2 XLA_FLAGS="--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=2" \
