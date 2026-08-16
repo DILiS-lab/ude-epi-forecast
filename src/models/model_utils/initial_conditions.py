@@ -197,14 +197,20 @@ def seir_random_uniform(model_input: SeriesData,
 
 def seir_random_normal(model_input: SeriesData,
                        key: jax.Array,
-                       N_model: float = 1.0,) -> Float[Array, "4"]:
+                       N_model: float = 1.0,
+                       factor: float = 10.0,) -> Float[Array, "4"]:
     """
     Initialisation from random values sampled in a normal distribution
     a scale factor is substracted, this is from fitting observation
+
+    factor shifts the raw values before softplus, so it sets the magnitude of
+    E0/I0: softplus(-10) ~ 4.5e-5, softplus(0) ~ 0.69. Exposed as an argument so
+    it can be swept from config rather than hard-coded.
     """
     del model_input, N_model
-    key_E0, key_I0 = jax.random.split(key,2)
     factor = 10.0
+    key_E0, key_I0 = jax.random.split(key,2)
+    factor = float(factor)
     E0_raw = jax.random.normal(key_E0) - factor
     I0_raw = jax.random.normal(key_I0) - factor
     y0_initial_raw = jnp.stack([E0_raw, I0_raw])

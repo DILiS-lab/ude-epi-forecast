@@ -19,4 +19,4 @@ optimizer:
 strategy:
   _target_: src.training.training_strategies.two_stage_freeze
   _partial_: true
-  switch_epoch: 10   # freeze NN until switch_epoch, then train both
+  switch_epoch: 4   # freeze NN until switch_epoch, then train both
