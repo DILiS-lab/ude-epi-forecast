@@ -7,7 +7,7 @@ alpha_zero:   [0, 0, 0]
 init_strategy:
   _target_: src.models.model_utils.initial_conditions.sir_rand  # [E0_raw] → [S0, E0, eps_I]
   _partial_: true
-z0_constraint: compartment_flow_early
+z0_constraint:  no_recovered_compartment
 pred_start: 1
 pred_end: 3
 pred_flow_index: 1     # E→I progression (observed new cases)
