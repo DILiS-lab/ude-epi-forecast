@@ -499,6 +499,10 @@ transmit and recover at separate rates. This should be contrasted with SEIAR
 (Section~\ref{sec:prior_seiar}), where the split instead occurs on leaving the exposed
 compartment.
 
+This model has parameters, $\beta_{I}(t)$, $\beta_{A}(t)$ and $p(t)$, which each enter more than one flow, so this is an
+example where parameter-correcting and process-correcting UDE constructions are not
+equivalent.
+
 \begin{figure}[H]
 \centering
 \begin{minipage}[c]{0.46\textwidth}
@@ -891,6 +895,10 @@ classes transmit, with separate transmission and recovery rates. Unlike SIAR
 (Section~\ref{sec:prior_siar}), the symptomatic/asymptomatic split occurs at
 \emph{incubation} rather than at incidence, so every new infection passes through $E$.
 
+This model has parameters, $\sigma(t)$ and $p(t)$, which each enter more than one flow, so this is an
+example where parameter-correcting and process-correcting UDE constructions are not
+equivalent.
+
 \begin{figure}[htbp]
 \centering
 \makebox[\textwidth][c]{%
@@ -1017,6 +1025,10 @@ State $z = (S,E,P,I,A,R)$. Adds a stage where people are already spreading it be
 the symptomatic/asymptomatic split: $E$ is infected but not yet infectious, whereas $P$
 already transmits. All three of $P$, $I$ and $A$ contribute to transmission with separate
 rates, and the split into $I$ and $A$ occurs on leaving $P$ at rate $\kappa(t)$.
+
+This model has parameters, $\kappa(t)$ and $p(t)$, which each enter more than one flow, so this is an
+example where parameter-correcting and process-correcting UDE constructions are not
+equivalent.
 
 \begin{figure}[htbp]
 \centering
@@ -1190,77 +1202,6 @@ We utilise several libraries;
 
 %
 %
-\subsubsection{Stage 1: configurations}
-%
-%
-\subsubsection{Stage 2: data}     % preprocess.py, experiment_setup.py
-%
-%
-
-%
-%
-\paragraph{Loading dataset.}
-%
-%
-\texttt{load\_preprocess} (\texttt{src/data/preprocess.py}) reads the CSV and
-returns a \texttt{RawTimeSeries}. Time is from the column indices.
-
-
-The returned object holds three arrays: the time axis \texttt{ts\_raw}, the
-observations as they appear in the file \texttt{y\_raw}, and \texttt{y\_model},
-The two differ only when
-\texttt{observation\_space: fractions}, where \texttt{y\_model} is the
-observation divided by the population. Keeping both means the analysis stage can
-always report results in the units of the original data.
-
-\paragraph{Splitting and Scaling}
-
-
-%
-\subsubsection{Stage 3: model construction}
-%
-%
-
-
-\subsubsection{Stage 4: training}   % orchestrator -> runner -> step
-  Training is three nested pieces, in \texttt{src/training/}:
-  \[
-  \texttt{orchestrator} \;\to\; \texttt{runner} \;\to\; \texttt{step}.
-  \]
-
-
-%
-%
-\subsubsection{Stage 5: analysis}
- \texttt{build\_run\_analysis}
-%
-%
-
-
-
-
-%
-%
-\subsubsection{Stage 6 output}
- The master diagnostic panel to
-\texttt{plots/}, the metrics and arrays to a \texttt{.npz} file via
-\texttt{save\_run}, and, if enabled, the same summaries to W\&B and MLflow.
-Single runs are written to \texttt{outputs/}, sweeps to \texttt{multirun/};
-neither is tracked by Git.
-%
-%
-
-
-
-
-
-
-
-
-
-
-
-\subsection{Anatomy of a run}
 
 This section follows a single experiment from the command line to the saved
 results. Everything is driven by \texttt{run\_forecast.py}, which executes six
@@ -1297,7 +1238,9 @@ next stage sees:
 \end{table}
 
 
-\subsubsection{Stage 1: Configuration}
+\subsubsection{Stage 1: configurations}
+%
+%
 Hydra composes the seven configuration groups into a single \texttt{DictConfig}
 (Section~\ref{sec:configuration}). The resolved configuration is written to
 \texttt{hydra\_config/} inside the run directory, so every run records exactly
@@ -1305,7 +1248,30 @@ what produced it. The seed is read here and used to create the single
 \texttt{jax.random.PRNGKey} from which all model randomness is derived.
 
 
-\subsubsection{Stage 2: Data}
+\subsubsection{Stage 2: data}     % preprocess.py, experiment_setup.py
+%
+%
+
+%
+%
+\paragraph{Loading dataset.}
+%
+%
+\texttt{load\_preprocess} (\texttt{src/data/preprocess.py}) reads the CSV and
+returns a \texttt{RawTimeSeries}. Time is from the column indices.
+
+
+The returned object holds three arrays: the time axis \texttt{ts\_raw}, the
+observations as they appear in the file \texttt{y\_raw}, and \texttt{y\_model},
+The two differ only when
+\texttt{observation\_space: fractions}, where \texttt{y\_model} is the
+observation divided by the population. Keeping both means the analysis stage can
+always report results in the units of the original data.
+
+\paragraph{Splitting and Scaling}
+
+
+%
 Data preparation happens in two steps, in \texttt{src/data/}.
 
 \paragraph{Loading.}
@@ -1352,7 +1318,11 @@ is a pair $(\texttt{ts},\texttt{y})$ and is the only data container a model
 ever sees.
 
 
-\subsubsection{Stage 3: Model construction}
+\subsubsection{Stage 3: model construction}
+%
+%
+
+
 The architecture config is instantiated as a partial object and then called with
 the four runtime quantities that only exist once the data is prepared:
 
@@ -1381,7 +1351,15 @@ weights, kinetic parameters, and the initial condition --- is a leaf of that one
 object.
 
 
-\subsubsection{Stage 4: Training}
+\subsubsection{Stage 4: training}   % orchestrator -> runner -> step
+  Training is three nested pieces, in \texttt{src/training/}:
+  \[
+  \texttt{orchestrator} \;\to\; \texttt{runner} \;\to\; \texttt{step}.
+  \]
+
+
+%
+%
 Training is three nested pieces, in \texttt{src/training/}:
 \[
 \texttt{orchestrator} \;\to\; \texttt{runner} \;\to\; \texttt{step}.
@@ -1402,7 +1380,16 @@ W\&B and MLflow if enabled, and stops early if the loss has not improved for
 \texttt{patience} epochs. It returns the trained model and \texttt{history}.
 
 
-\subsubsection{Stage 5: Analysis}
+\subsubsection{Stage 5: analysis}
+ \texttt{build\_run\_analysis}
+%
+%
+
+
+
+
+%
+%
 \texttt{build\_run\_analysis} re-solves the trained model on the full
 train-plus-forecast window and applies the prediction map, then inverts the
 target scaler so that everything reported is in the original units of the data
@@ -1430,6 +1417,25 @@ two can be plotted together.
 
 
 \bibliography{node}
+
+
+
+
+
+
+
+\subsubsection{Stage 6 output}
+ The master diagnostic panel to
+\texttt{plots/}, the metrics and arrays to a \texttt{.npz} file via
+\texttt{save\_run}, and, if enabled, the same summaries to W\&B and MLflow.
+Single runs are written to \texttt{outputs/}, sweeps to \texttt{multirun/};
+neither is tracked by Git.
+%
+%
+
+
+
+
 
 
 
