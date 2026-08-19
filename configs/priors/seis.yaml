@@ -5,9 +5,11 @@ alpha_flow:      [1, 0, 0]
 alpha_parameter: [1, 0, 0]   # correct beta (kinetic_parameter_names = beta, gamma, sigma)
 alpha_zero:   [0, 0, 0]
 init_strategy:
-  _target_: src.models.model_utils.initial_conditions.sir_rand  # [E0_raw] → [S0, E0, eps_I]
+  # SEIS has no removed compartment, so both E0 and I0 are free:
+  # [E0_raw, I0_raw] -> [S0, E0, I0]
+  _target_: src.models.model_utils.initial_conditions.seis_data
   _partial_: true
-z0_constraint: compartment_flow_early
+z0_constraint:  no_recovered_compartment
 pred_start: 1
 pred_end: 3
 pred_flow_index: 1     # E→I progression (observed new cases)
@@ -19,14 +21,14 @@ prior:
   beta_model:
     _target_: src.priors.kinetic_params.GeneralizedLogistic
 
-  # --- gamma_model: recovery rate (time-independent) ---
+  #  gamma recovery rate
   gamma_model:
     _target_: src.priors.kinetic_params.BoundedConstant
     lower: 0.01
     upper: 0.5
 
-  # --- sigma_model: progression rate, plain (0,1) bounded ---
+  # sigma progression rate,
   sigma_model:
     _target_: src.priors.kinetic_params.BoundedConstant
-    lower: 0.0
+    lower: 0.01
     upper: 1.0

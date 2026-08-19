@@ -13,7 +13,7 @@ pred_flow_index: 0     # S -> I incidence (correct for ude_constructor)
 init_strategy:
   _target_: src.models.model_utils.initial_conditions.si_rand
   _partial_: true
-z0_constraint: si_compartment
+z0_constraint:  no_recovered_compartment
 
 prior:
   _target_: src.priors.sis.PriorSis

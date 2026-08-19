@@ -77,17 +77,17 @@ def identity(free: Float[Array, "..."],
     return free
 
 
-def si_compartment(free: Float[Array, "..."],
+def no_recovered_compartment(free: Float[Array, "..."],
                    N_scaled: float,
-                   data_scaler: DataScaler) -> Float[Array, "2"]:
+                   data_scaler: DataScaler) -> Float[Array, "D"]:
     """
-    Mass-conserving z0 for 2-compartment models (SI, SIS): z0 = [S0, I0].
+    Mass-conservation z0 constraints for models without a recovered/removed compartment
     No terminal R compartment to append, so compartment_flow_early doesn't apply.
+    this is for SI, SIS, SEIS
     """
-    eps = 1e-10
-    I0 = jnp.clip(data_scaler.transform(jnn.softplus(free[0])), eps, N_scaled - eps)
-    S0 = jnp.asarray([N_scaled - I0], dtype=jnp.float32)
-    return jnp.concatenate([S0, jnp.asarray([I0], dtype=jnp.float32)])
+    free_processed = data_scaler.transform(jnn.softplus(free))
+    S0 = jnp.asarray([N_scaled - jnp.sum(free_processed)], dtype=jnp.float32)
+    return  jnp.concatenate([S0, free_processed])
 
 
 # Registry of available z0 constraints
@@ -95,7 +95,7 @@ z0_CONSTRAINT_REGISTRY: dict[str, z0Constraint] = {
     "positive": positive_z0,
     "compartment_flow_early" : compartment_flow_early,    # e.g seir
     "identity" : identity,
-    "si_compartment": si_compartment,
+    "no_recovered_compartment": no_recovered_compartment,
 }
 
 
