@@ -59,9 +59,7 @@
 
 \section{Universal differential equations}
 \label{sec:ude}
-This repository implements universal differential equations (UDEs), a particular hybrid model, which combine mechanistic priors and neural ordinary differential equations~\cite{rackauckas2020ude}.
-
-A UDE is a dynamical system which combines compartment models , a particular kind of ordinary differential equations, and learned components, a neural ordinary differential equation.
+This repository implements universal differential equations (UDEs), a particular hybrid model, which; compartment models, ordinary differential equation for epidemiology and neural ordinary differential equations~\cite{chen2018neuralode,rackauckas2020ude}.
 A compartment model represents a population by a collection of ``compartments'' and the processes that transfer population between them.
 We denote the compartment state by
 \[
@@ -107,15 +105,17 @@ derivative-level neural correction does not conserve total mass.
 
 \subsection{Taxonomy of UDE constructions}
 \label{sec:ude_taxonomy}
-In order to construct UDEs we have to think of where and how to connect the ODE with NNs.
-There are three layers in an ODE where we can introduce a learned component, and there are several mathematical ways to combine a learned component and a component of the ODE.
+In order to construct UDEs we have to think of where and how to connect a learned component to our ODE, in what follows we restrict to one learned component to preserve identifiability
+There are essentially three places or ``levels'' in a compartment model where we can introduce a learned component; 
+
 
 
 \paragraph{Derivative level.}
-The NN modify the derivative of the states themselves:
+The NN modify the derivative of the states:
 \[
  F_{\mathrm{deriv}}=\widetilde F_\theta(t,z).
 \]
+This UDE allows a NN to modify the rate of change of a compartment, e.g. $dS$.
 No interaction type automatically preserves population conservation or positivity at this level. One may be able to interpret these models then as having an external population source/sink.
 
 
@@ -124,28 +124,78 @@ The NN modifies the scalar transfer rates between compartments before assembly:
 \[
  F_{\mathrm{process}}=B\widetilde f_\theta(t,z).
 \]
+This UDE allows a NN to modify the magnitude of transfer between two compartments in the ODE, e.g one edge in any of the graph models defined in Section~\ref{sec:priors}. 
+We note that any interaction here must preserve the physical meaningful property that the process remain positive.
 
 
 
 \paragraph{Parameter level.}
-The NN modifies the selected kinetic parameter before assembly:
+The NN modifies a kinetic parameter before assembly:
 \[
  F_{\mathrm{param}}=Bf(t,z;\widetilde\eta_\theta(t,z)).
 \]
-The symmetries of the model are preserved, since they are encoded in
+This UDE allows a NN to modify the magnitude of a kinetic parameter.
+
+We note that any interaction here must preserve the physical meaningful property that the process remain positive. 
 
 
+
+
+Then, there are several mappings we can use to combine a learned component with the target in the ODE;
 \paragraph{Interaction type}
-
-
-If we denote by $m_{\theta}$ the output of the neural network and $\mathcal{O}$, the chosen layer we wish to correct, then we have the following methods of coupling
+There are many mappings we could use to combine the output of our NN with our ODE. 
+We denote by $m_{\theta}$ the output of the neural network and by $\mathcal{O}$ we denote the chosen object in the ODE we wish to target, e.g. a chosen kinetic parameter, then we have the following possibilities of coupling;
 \begin{align}
-\text{perturbative: }&  \, \mathcal{O} \mapsto   \mathcal{O},(1+  m_\theta) \\
-\text{gating: }& \, \mathcal{O} \mapsto \mathcal{O} m_{\theta} \\
-\text{additive: } & \, \mathcal{O} \mapsto \mathcal{O} + m_{\theta} \\
-\text{replacement:} & \, \mathcal{O} \mapsto m_{\theta}
+\text{perturbative: }&  \, \mathcal{O} \mapsto  \mathcal{O}(1+  m_\theta) \\
+\text{gating: }& \, \mathcal{O} \mapsto \mathcal{O} \cdot m_{\theta} \\
+\text{additive: }  & \, \mathcal{O} \mapsto \mathcal{O} + \alpha m_{\theta} \\
+\text{replacement:  } & \, \mathcal{O} \mapsto m_{\theta}
 \end{align}
+where $\alpha \in \mathbb{R}$, a coefficient chosen to be the same order of magnitude as $\mathcal{O}$. 
 
+
+
+Now that we have defined our ``where'' and ``how'' to include a learned component in our ODE we shall consider our possible choices a little more carefully. 
+
+\paragraph{Positivity} 
+Firstly, we note that both parameter level and process level UDEs must preserve the overall positivity of that component to preserve structure of the underlying ODE, if correcting either of these levels caused a process to go negative that is essentially inverting an arrow in the graph of the ODE, something we consider physically incorrect. Of course a derivative-level correction is allowed to go positive or negative. 
+
+
+\paragraph{ODE recovery}
+We further restrict ourself to choosing to recover the ODE exactly in the limit of no NN correction, this is because we view our learned component as a correction \textit{to} the ODE, i.e. our ODE is a good description of the system but it is incomplete. 
+
+
+\paragraph{Population conservation}
+An arbitrary derivative interaction can violate the mass conservation in the ODE model, and thus leading us to be modelling the wrong population, accordingly we also avoid this pathology. 
+%% I mean probably in the paper we actually want to use the N-cons experiment 
+
+
+
+
+
+Given these possible interactions the next thing to consider is the codomain of our learned component $m_{\theta}$ and whether this is compatible with the chosen interaction.
+
+
+
+% \centering
+% \begin{tabular}{|c|c|}
+% level & object constraint \\
+% \hline
+% additive & identity \\
+% process & positivity \\
+% parameter & positivity \\
+% \hline
+% \end{tabular}
+
+% \centering
+% \begin{tabular}{|c|c||c|c|c|}
+% 	level &  object constraint & interaction type & codomain of $m_{\theta}$  & NN output / processing function\\
+% 	\hline
+% 	derivative & identity & perturbative & $ \mathbb{R}$   &   identity \\
+% 	derivative & identity & gating & &  \\
+% 	derivative & & & \\
+% 	\hline
+% \end{tabular}
 
 
 
@@ -585,9 +635,14 @@ fast, so $A$ peaks both lower and earlier than $I$.}
 
 
 Both infectious classes contribute to transmission, so it is convenient to first define the
-total incidence
+force of infection $\lambda(t)$, the per-susceptible rate of infection appearing on the
+arrows out of $S$ in Figure~\ref{fig:siar_compartment_comb}, and the total incidence it
+produces
 \begin{equation}
+	\lambda(t) = \frac{\beta_{I}(t)}{N} I + \frac{\beta_{A}(t)}{N} A ,
+	\qquad
 	\text{incidence}_{\text{tot}}
+	= \lambda(t)\, S
 	= \frac{\beta_{I}(t)}{N} S I + \frac{\beta_{A}(t)}{N} S A ,
 \end{equation}
 from which the processes are
@@ -1191,32 +1246,33 @@ We utilise several libraries;
 \item \href{https://matplotlib.org/}{Matplotlib} --- plotting
 \end{itemize}
 
-
-
-\subsection{Anatomy of a run}         % NEW
+\subsection{Anatomy of a run}  
 \label{sec:anatomy}
   % CSV -> RawTimeSeries -> ExpData -> SeriesData
   %     -> (model, history) -> analysis -> .npz, figures
 
- $$\texttt{CSV} \to \texttt{RawTimeSeries} \to \texttt{ExpData} \to \texttt{SeriesData} \to \texttt{(model, history)} \to \texttt{analysis} \to \texttt{.npz, figures}$$
-
-%
-%
-
 This section follows a single experiment from the command line to the saved
 results. Everything is driven by \texttt{run\_forecast.py}, which executes six
-stages in order. Each stage produces one object, which is the only thing the
-next stage sees:
-
-\[
-\texttt{CSV}
-\;\to\; \texttt{RawTimeSeries}
-\;\to\; \texttt{ExpData}
-\;\to\; \texttt{SeriesData}
-\;\to\; (\texttt{model},\texttt{history})
-\;\to\; \texttt{analysis}
-\;\to\; \texttt{.npz},\ \text{figures}
-\]
+stages in order;
+% \[
+% \texttt{Configurations}
+% \;\to\; \texttt{Data}
+% \;\to\; \texttt{Model Construction}
+% \;\to\; \texttt{Training}
+% \;\to\; \texttt{Analysis}
+% \;\to\; \texttt{Output}
+% \]
+% Each stage produces custom class objects;
+% %
+% \[
+% \texttt{CSV}
+% \;\to\; \texttt{RawTimeSeries}
+% \;\to\; \texttt{ExpData}
+% \;\to\; \texttt{SeriesData}
+% \;\to\; (\texttt{model},\texttt{history})
+% \;\to\; \texttt{analysis}
+% \;\to\; \texttt{.npz},\ \text{figures}
+% \]
 
 \begin{table}[H]
 \centering
@@ -1957,6 +2013,21 @@ The agent can also be parallelised
 
 
 
+\bibliography{node.bib}
+	
+	
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -2174,14 +2245,6 @@ returns their product and evaluate this combined method at $(t,z)$.
 
 
 
-
-
-
-
-
-
-
-\end{document}
 
 
 
