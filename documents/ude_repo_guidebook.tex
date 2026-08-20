@@ -23,7 +23,7 @@
 %%%
 \usepackage{verbatim}
 \usepackage{listings}
-
+\input{listings-python.prf}
 \lstset{
   basicstyle=\ttfamily\small,
   breaklines=true,
@@ -1087,7 +1087,7 @@ equivalent.
 
 \begin{figure}[htbp]
 \centering
-\makebox[0.45\textwidth][c]{%
+\makebox[0.4\textwidth][c]{%
 \begin{tikzpicture}[
     >=Latex,
     scale=0.9,
@@ -1208,7 +1208,7 @@ Derivatives:
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.85\textwidth]{sepiar.pdf}
+\includegraphics[width=0.8\textwidth]{sepiar.pdf}
 \caption{SEPIAR dynamics for $\beta_{I} = \beta_{P} = 0.5$, $\beta_{A} = 0.25$,
 $\gamma_{I} = 0.1$, $\gamma_{A} = 0.2$, $\sigma = 0.2$, $\kappa = 0.2$, $p = 0.6$.
 The four-stage cascade $E \to P \to (I,A)$ is visible as a sequence of peaks near
@@ -1357,7 +1357,7 @@ every later stage:
       \texttt{forecast} mode it is anchored to the last \emph{training}
       timestep, not the end of the dataset --- otherwise the model would know
       how long the series runs, which is information it should not have.
-      Forecast timestamps then satisfy $t>1$, which is honest extrapolation.
+      Forecast timestamps then have $t>1$.
 \item $N_{\mathrm{scaled}} = \texttt{target\_scaler.transform}(N)$, the
       population expressed in the same units as the scaled observations, so the
       prior's $\beta S I / N$ term stays dimensionally consistent.
@@ -1365,7 +1365,7 @@ every later stage:
 
 The target scaler (Section~\ref{sec:data_code}) is fitted on the
 \emph{training window only} and then applied unchanged to the forecast window.
-Fitting it on the full series would leak the future into training.
+
 
 The resulting \texttt{ExpData} holds three \texttt{SeriesData} windows ---
 training, forecast, and their concatenation --- together with the split masks,
@@ -1408,53 +1408,31 @@ object.
 
 
 \subsubsection{Stage 4: training}   % orchestrator -> runner -> step
-  Training is three nested pieces, in \texttt{src/training/}:
-  \[
-  \texttt{orchestrator} \;\to\; \texttt{runner} \;\to\; \texttt{step}.
-  \]
-
-
-%
-%
 Training is three nested pieces, in \texttt{src/training/}:
 \[
 \texttt{orchestrator} \;\to\; \texttt{runner} \;\to\; \texttt{step}.
 \]
-\texttt{train\_orchestrator} builds the four runtime objects --- loss function,
-optimiser, optimiser state, and strategy --- and hands them to
-\texttt{training\_runner}, which owns the loop. Each epoch the strategy decides
-how much of the training window is visible and whether any parameters are
-frozen; the window is sliced accordingly and passed to \texttt{train\_step}.
-
-\texttt{train\_step} is the single \texttt{@eqx.filter\_jit} boundary in the
-codebase: it computes the loss and its gradient, applies any freezing, and
-updates the model and optimiser state. Everything outside it is ordinary Python.
-
-The loop also records per-epoch metrics into \texttt{history}, evaluates the
-more expensive diagnostics every \texttt{diag\_every} epochs, forwards both to
+\begin{itemize}
+	\item \texttt{train\_orchestrator} assembles the runtime objects; loss function,
+optimiser, optimiser state, and strategy,
+\item \texttt{training\_runner} controls the stage\footnote{for curriculum training} and epoch loops, as well as logging into \texttt{history},  forwards both to
 W\&B and MLflow if enabled, and stops early if the loss has not improved for
 \texttt{patience} epochs. It returns the trained model and \texttt{history}.
-
+\item \texttt{train\_step} is the \texttt{@eqx.filter\_jit} boundary in the
+repo: it computes the loss and its gradient, applies any freezing, and
+updates the model and optimiser state. 
+\end{itemize}
 
 \subsubsection{Stage 5: analysis}
- \texttt{build\_run\_analysis}
-%
-%
-
-
-
-
-%
 %
 \texttt{build\_run\_analysis} re-solves the trained model on the full
 train-plus-forecast window and applies the prediction map, then inverts the
-target scaler so that everything reported is in the original units of the data
---- cases per day, not scaled values. It computes error metrics separately on
-the training and forecast windows, their ratio, the timing and magnitude of the
-observed and predicted peaks, and model diagnostics along the final trajectory.
-For UDEs it also stores the learned correction $m_\theta(t)$ evaluated along the
-solution, alongside the uncorrected value of whatever object it corrects, so the
-two can be plotted together.
+target scaler so that everything reported is in the original units of the data. 
+It computes error metrics separately on
+the training and forecast windows, the timing and magnitude of the
+observed and predicted peaks, and model norm diagnostics along the final trajectory.
+It stores the learned correction $m_\theta(t)$ evaluated along the
+solution, alongside the uncorrected value of whatever object it corrects.
 
 
 
@@ -1466,13 +1444,6 @@ two can be plotted together.
 
 
 
-
-
-
-
-
-
-\bibliography{node}
 
 
 
@@ -1524,8 +1495,8 @@ configuration group:
 \toprule
 \textbf{Group} & \textbf{Selects} & \textbf{Example} \\
 \midrule
-\texttt{architecture}      & model architecture (UDE, MLP, NCDE, ...)            & \texttt{ude\_flow} \\
-\texttt{priors}      & prior (SIR/SEIR family)     							& \texttt{seir} \\
+\texttt{architecture}      & model architecture (UDE, MLP)            & \texttt{ude\_flow} \\
+\texttt{priors}      & prior						& \texttt{seir} \\
 \texttt{data}        & choice of data, scaling and preprocessing                  & \texttt{covid\_counts\_max} \\
 \texttt{experiments} & forecasting setup, logging, W\&B, plotting          & \texttt{frac\_holdout} \\
 \texttt{solvers}     & ODE solver and step-size control                    & \texttt{tsit5} \\
@@ -1779,7 +1750,7 @@ In this section we will discuss how we implemented UDEs.
 
 \subsubsection{Model structure}
 \label{sec:repo_model}
-We have just one model for all UDEs: \texttt{ude} at \texttt{src/models/}, which inherits from \texttt{base\_ode}.
+We have just one module for all UDEs: \texttt{ude.py} at \texttt{src/models/}, which inherits from \texttt{base\_ode}.
 But for each instance of a UDE we want we require a specific configuration file, e..g for a process correcting UDE e.g. \texttt{ude\_flow.yaml}.
 We construct our differential equations using \href{https://docs.kidger.site/equinox/}{Equinox} and solve using \href{https://docs.kidger.site/diffrax/}{Diffrax}.
 Many components (e.g. NN, prior, solver, prediction) are instantiated via \href{https://hydra.cc/}{Hydra},
@@ -1835,15 +1806,15 @@ All models first solve for a latent trajectory
 \[
 z(t) \xrightarrow{\texttt{prediction\_map}} \hat y(t) \, .
 \]
-Observation models are decoupled from dynamics via prediction maps\footnote{sometimes called observation maps.}, Each prediction map is given as a subclass of \texttt{PredictionMap} and can be found in \texttt{src/models/model\_utils/prediction\_maps}.
-The prediction maps are hydra instantiated based on the choice declared in the model config, e.g.
+Each prediction map is given as a subclass of \texttt{PredictionMap} and can be found in \texttt{src/models/model\_utils/prediction\_maps}.
+The prediction maps are hydra instantiated in the model config, e.g.
 
 \begin{lstlisting}
   prediction:
     _target_: src.models.model_utils.prediction_maps.PredictFlow
     flow_index: ${priors.pred_flow_index}
 \end{lstlisting}
-This allows a decoupling of the prediction layer from the models.
+
 
 
 
