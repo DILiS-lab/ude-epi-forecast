@@ -2,7 +2,7 @@
 preset_name : basic_run
 
 defaults:
-  - /architecture: ude_flow
+  - /architecture: process_perturbative
   - /priors: seir_constant #seir_constant
   - /data: early_covid_no_scaling
   - /experiments: frac_holdout
@@ -24,7 +24,8 @@ experiments:
 
 
 ### model options;
-# ude_derivs, ude_flow,  ude_para, mlp,  pure_prior
+# process_perturbative, parameter_perturbative, parameter_additive,
+# derivative_additive, mlp, pure_prior
 # mlp_uq, ude_uq,  (( require UQ training for loss function ))
 
 

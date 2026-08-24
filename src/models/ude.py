@@ -40,7 +40,7 @@ _ __call__
 """
 # pylint: disable=trailing-whitespace
 # pylint: disable=invalid-name
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 from omegaconf import DictConfig
 import hydra
 import jax
@@ -53,6 +53,7 @@ from src.data.data_scalings import DataScaler
 from src.models.base_ode import BaseODE
 from src.priors.base_compartment_model import CompartmentModelBase
 from src.models.model_utils.nn_utils import make_nn_input, scale_final_layer_weights
+from src.models.model_utils.ude_consistency import construction_factory
 
 
 class UDE(BaseODE):
@@ -65,9 +66,14 @@ class UDE(BaseODE):
 
 
     # static: control branches (if/elif)
-    # how & where the NN & ODE interact
-    interaction_type:  str = eqx.field(static=True)
+    # how & where the NN & ODE interact.
+    # only `construction` is set from config; the rest are derived from it, so a
+    # (level, type) pair outside CONSTRUCTIONS cannot be expressed
+    construction:      str = eqx.field(static=True)
     interaction_level: str = eqx.field(static=True)
+    interaction_type:  str = eqx.field(static=True)
+    link:         Callable = eqx.field(static=True)
+
 
     # what does the NN see
     nn_input_mode: str = eqx.field(static=True) # time v full_states
@@ -93,8 +99,7 @@ class UDE(BaseODE):
         N_model: float,
         # ude parameters
         alpha: tuple,
-        interaction_level: str,
-        interaction_type: str ,
+        construction: str,
         nn_input_mode: str = "full_state",
         autonomous: bool = False,
         transform_cfg: Optional[DictConfig] = None,):
@@ -116,10 +121,9 @@ class UDE(BaseODE):
             z0_constraint=z0_constraint,
         )
 
-        self.interaction_level = str(interaction_level).lower()
-        self.interaction_type  = str(interaction_type).lower()
-
-
+        self.construction = str(construction).lower()
+        self.interaction_level, self.interaction_type, self.link = \
+            construction_factory(self.construction)
 
         #--------------------------------------------#
         # Compartment prior
@@ -180,29 +184,23 @@ class UDE(BaseODE):
 
         interaction_type: (  how )
           "perturbative"   — obj[i]  * (1 + alpha_i * nn_i)
-          "gating"         — obj[i]  * nn_i
           "additive"       — obj[i]  + alpha_i * nn_i
           "replacement"    — obj[i]  = nn_i
         """
         output = jnp.asarray(obj)
 
         for idx, nn_i, alpha_i in zip(self.active_idx, nn, self.active_alpha):
-            scaled = alpha_i * jnp.squeeze(nn_i)
+            # link is set by the construction, not by the NN's final activation
+            scaled = alpha_i * self.link(jnp.squeeze(nn_i))
 
             if self.interaction_type == "perturbative":
-                # f[i]  * (1 + alpha_i * nn_i)
+                # f[i]  * (1 + alpha_i * L(nn_i))
                 output = output.at[idx].mul(1.0 + scaled)
 
-            elif self.interaction_type == "gating":
-                # f[i] * nn_i
-                output = output.at[idx].mul(jnp.squeeze(nn_i))
-
             elif self.interaction_type == "additive":
-                # f[i]  * (1 + alpha_i * nn_i)
+                # f[i]  + alpha_i * L(nn_i)
                 output = output.at[idx].add(scaled)
 
-            elif self.interaction_type == "replacement":
-                output = output.at[idx].set(jnp.squeeze(nn_i))
             else:
                 raise ValueError(f"Unknown interaction type: {self.interaction_type!r}")
         return output
@@ -220,7 +218,7 @@ class UDE(BaseODE):
         Evaluate m_theta(t) at each solved timestep. Cols match active_idx order.
         """
         def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
-            return jnp.stack(self._nn_outputs(t, z))
+            return jnp.stack(self.nn_outputs(t, z))
         return jax.vmap(_at)(ts, zs)
 
 
@@ -291,7 +289,7 @@ class UDE(BaseODE):
         return self.transform.pushforward(z_phys, dzdt)
 
 
-    def _nn_outputs(self,
+    def nn_outputs(self,
                      t: Float[Array, ""],
                      z: Float[Array, "D"],
                      ) -> tuple:
@@ -312,12 +310,12 @@ class UDE(BaseODE):
         prior.base_flows for deriv-level UDEs. Used by prediction maps
         """
         if self.interaction_level == "flow":
-            nn_outs = self._nn_outputs(t, z)
+            nn_outs = self.nn_outputs(t, z)
             flows = list(self.prior.base_flows(t, z, args))
             return self.interaction(flows, nn_outs)
 
         elif self.interaction_level == "parameter":
-            nn_outs = self._nn_outputs(t, z)
+            nn_outs = self.nn_outputs(t, z)
             names = self.prior.kinetic_parameter_names
             base_values = [getattr(self.prior, f"{n}_model")(t) for n in names]
             corrected = self.interaction(base_values, nn_outs)
@@ -344,6 +342,6 @@ class UDE(BaseODE):
             return self.prior.rhs(t, z, args, *mod)
 
         elif self.interaction_level == "deriv":  # deriv level — NN corrects assembled dz/dt components
-            nn_outs = self._nn_outputs(t, z)
+            nn_outs = self.nn_outputs(t, z)
             dzdt = self.prior.derivs(t, z, args)
             return self.interaction(dzdt, nn_outs)

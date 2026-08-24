@@ -1,28 +1,25 @@
 """
-UDE interaction consistency rules.
+UDE interaction consistency rules; based on theory work we focus on four types
+and instead of final activation functions we actually just use a link function
+and instead of an OmegaConf resolver we can use a factory
+
 
 The neural correction  range (its final activation) is depends on
  the object's domain and interaction type.
  this resolves that
 
 
-NOTE: alpha = 1 currently
+NOTE: alpha = 1
 - perturbative  f*(1 + alpha*m):  codomain(NN) =  (-1/alpha, inf);
-- gating        object*m: softplus keeps m >= 0 so the sign is preserved.
 - additive      object + alpha*m:  softplus keeps m >= 0 so the
 - replacement   the NN flow/par-> softplus; deriv -> identity.
 
 
 
-
-Probably will put stuff like
-
-- alpha > 1 , e.g. for SEIR alpha(t) propto S(t)*I(t)*\beta
-- scale NN_output for additive corrections?
-- NN init
-
 """
-from omegaconf import OmegaConf
+#from omegaconf import OmegaConf
+import jax
+import jax.numpy as jnp
 
 
 def identity(x):
@@ -30,34 +27,23 @@ def identity(x):
     return x
 
 
-# interaction_level -> object domain class
-_LEVEL_DOMAIN = {
-    "flow":      "positive",
-    "parameter": "positive",
-    "deriv":     "real",
-}
 
-# (domain, interaction_type) -> import path of the final activation
-_INTERACTION_ACTIVATION = {
-    ("positive", "perturbative"): "src.models.model_utils.ude_consistency.identity", #"jax.nn.tanh",
-    ("positive", "gating"):       "jax.nn.softplus",
-    ("positive", "additive"):     "jax.nn.softplus",
-    ("positive", "replacement"):  "jax.nn.softplus",
-    ("real",     "perturbative"): "jax.nn.tanh",
-    ("real",     "gating"):       "jax.nn.softplus",
-    ("real",     "additive"):     "src.models.model_utils.ude_consistency.identity",
-    ("real",     "replacement"):  "src.models.model_utils.ude_consistency.identity",
+CONSTRUCTIONS = {
+    "process_perturbative":   ("flow",      "perturbative", jnp.expm1),
+    "parameter_perturbative": ("parameter", "perturbative", jnp.expm1),
+    "parameter_additive":     ("parameter", "additive",     jax.nn.softplus),
+    "derivative_additive":    ("deriv",     "additive",     identity),
+    "none":                   ("flow",      None,           identity),
 }
 
 
-def interaction_activation(level, itype):
-    """Import path of the final activation for an (interaction_level, interaction_type)."""
-    domain = _LEVEL_DOMAIN[str(level).lower()]
-    return _INTERACTION_ACTIVATION[(domain, str(itype).lower())]
+def construction_factory(choice: str):
+    """Returns (level, type, link) from a string identifier in config."""
+    key = str(choice).lower()
 
+    if key not in CONSTRUCTIONS:
+        raise ValueError(
+            f"Unknown construction {key!r}. Available: {sorted(CONSTRUCTIONS)}"
+        )
 
-def register_interaction_resolvers():
-    """Register UDE-consistency resolvers with OmegaConf (call once at startup)."""
-    OmegaConf.register_new_resolver(
-        "interaction_activation", interaction_activation, replace=True,
-    )
+    return CONSTRUCTIONS[key]

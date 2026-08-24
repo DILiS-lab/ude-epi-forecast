@@ -1,0 +1,47 @@
+# Derivative UDE: NN modulates the assembled dz/dt vector directly.
+# dz_i -> dz_i + alpha_i * L(u_i)
+# N is NOT conserved -- choosing this level is claiming mass enters or leaves the system.
+name: derivative_additive
+family: ude
+
+mlp:
+  _target_: equinox.nn.MLP         #### constructable / class
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
+  out_size: 1
+  use_final_bias: false
+  width_size: 64      # neurons per hidden layer
+  depth: 2            # number of hidden layers
+
+  activation:
+    _target_: hydra.utils.get_method
+    path: jax.nn.tanh
+
+  # no final_activation: the link is applied in UDE.interaction
+
+
+model:
+  _target_: src.models.ude.UDE
+  nn_cfg: ${architecture.mlp}
+  prior_cfg: ${priors.prior}
+
+  construction: derivative_additive
+
+  alpha: ${priors.alpha_derivs}   # length = latent_dim
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictPriorFlow
+    flow_index: ${priors.pred_flow_index}
+    # _target_: src.models.model_utils.prediction_maps.PredictState
+    # idx: 2
+    # _target_: src.models.model_utils.prediction_maps.PredictDerivSum
+    # start: ${priors.pred_start}
+    # end: ${priors.pred_end}
+
+  _recursive_: false
+
+  nn_input_mode: full_state
+  autonomous: false
+  N_model: ${data.population}
+  integration: ${solvers}
+  init_strategy: ${priors.init_strategy}
+  z0_constraint: ${priors.z0_constraint}

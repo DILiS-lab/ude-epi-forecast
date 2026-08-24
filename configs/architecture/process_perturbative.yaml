@@ -1,12 +1,11 @@
-# Flow/Process UDE: NN modulates individual prior flows.
-# interaction_type (perturbative / gating / additive / replacement).
-name: ude_flow
+# Process UDE: NN modulates individual prior flows.
+# f_i -> f_i * (1 + alpha_i * L(u_i))
+name: process_perturbative
 family: ude
 
 mlp:
   _target_: equinox.nn.MLP
   in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
-  # old, need this new one for full compat ${add:${priors.latent_dim}, 1}
   out_size: 1
   use_final_bias: false
   width_size: 64
@@ -16,13 +15,7 @@ mlp:
     _target_: hydra.utils.get_method
     path: jax.nn.tanh
 
-  # output range is derived from (interaction_level, interaction_type) by the
-  # interaction_activation resolver (src/models/model_utils/ude_consistency.py)
-  final_activation:
-    _target_: hydra.utils.get_method
-    path: ${interaction_activation:${architecture.model.interaction_level},${architecture.model.interaction_type}}
-
-
+  # no final_activation: the link is applied in UDE.interaction
 
 
 model:
@@ -30,14 +23,7 @@ model:
   nn_cfg: ${architecture.mlp}
   prior_cfg: ${priors.prior}
 
-
-
-  interaction_level: flow
-  interaction_type: perturbative
-
-
-
-
+  construction: process_perturbative
 
   prediction:
     _target_: src.models.model_utils.prediction_maps.PredictFlow
@@ -45,16 +31,11 @@ model:
 
   _recursive_: false
 
-
   ## set up this way to have the architecture prior agnostic
   alpha: ${priors.alpha_flow}   # length = flow_dim
 
-
-
-
-
-  nn_input_mode: time # full_state # time #full_state # time #normalized_state #full_state
-  autonomous: false #true #false
+  nn_input_mode: time # full_state # time #normalized_state
+  autonomous: false
   N_model: ${data.population}
   integration: ${solvers}
   init_strategy: ${priors.init_strategy}

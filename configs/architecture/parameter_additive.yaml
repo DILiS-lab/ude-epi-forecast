@@ -1,12 +1,13 @@
 # Parameter UDE: NN corrects a kinetic parameter (e.g. beta) at time t,
 # before it feeds into the prior's own, unmodified flow equations.
-# interaction_type is swept in the preset (perturbative / gating / additive / replacement).
-name: ude_parameter
+# p_i -> p_i + alpha_i * lower_i * L(u_i)
+# Requires a parameterisation with a positive value_lower_bound (e.g. BoundedConstant).
+name: parameter_additive
 family: ude
 
 mlp:
   _target_: equinox.nn.MLP
-  in_size: ${add:${priors.latent_dim}, 1}
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
   out_size: 1
   use_final_bias: false
   width_size: 64
@@ -16,11 +17,7 @@ mlp:
     _target_: hydra.utils.get_method
     path: jax.nn.tanh
 
-  # output range is derived from (interaction_level, interaction_type) by the
-  # interaction_activation resolver (src/models/model_utils/ude_consistency.py)
-  final_activation:
-    _target_: hydra.utils.get_method
-    path: ${interaction_activation:${architecture.model.interaction_level},${architecture.model.interaction_type}}
+  # no final_activation: the link is applied in UDE.interaction
 
 
 model:
@@ -28,8 +25,7 @@ model:
   nn_cfg: ${architecture.mlp}
   prior_cfg: ${priors.prior}
 
-  interaction_level: parameter
-  interaction_type: additive
+  construction: parameter_additive
 
   prediction:
     _target_: src.models.model_utils.prediction_maps.PredictFlow
@@ -37,10 +33,8 @@ model:
 
   _recursive_: false
 
-  ## set up this way to have the architecture prior agnostic
   ## length must equal len(prior.kinetic_parameter_names), NOT flow_dim/latent_dim
   alpha: ${priors.alpha_parameter}
-
 
   nn_input_mode: full_state
   autonomous: false
