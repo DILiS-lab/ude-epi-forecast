@@ -394,6 +394,61 @@ To summarise, an unconstrained additive correction will violate the symmetry of 
 \end{enumerate}
 
 
+\section{Interpolating between additive and perturbative interactions}
+\label{sec:AdditiveInterp}
+Section~\eqref{sec:MassCons} shows that neither the additive nor the perturbative
+derivative correction preserves $N$, except in the trivial case of a global rescaling.
+This leaves open the possibility that some intermediate construction does better. Here we show a one parameter continuous interpolation between these two interaction types. As in
+Section~\eqref{sec:MassCons} we consider derivative corrections throughout, since
+parameter and process corrections preserve $N$ identically by $\mathbf{1}^{T}B = 0$.
+
+Let $\lambda \in [0,1]$, and write $\tilde{u} = \text{diag}(\alpha) u_{\theta}$ for the
+scaled correction. The interpolated interaction is
+\begin{equation}
+	\tilde{\dot{z}} = \dot{z}
+		+ \Big[ (1-\lambda) I + \lambda \, \text{diag}(\dot{z}) \Big] \tilde{u} \, .
+	\label{eq:additive_interp}
+\end{equation}
+Expanding the bracket, and using $\text{diag}(\dot{z}) \tilde{u} = \text{diag}(\tilde{u}) \dot{z}$,
+\begin{align}
+	\tilde{\dot{z}} & = (1-\lambda)\big[ \dot{z} + \tilde{u} \big]
+		  + \lambda \, \text{diag}(\mathbf{1} + \tilde{u}) \dot{z} \\
+	 & = (1-\lambda) \, \tilde{\dot{z}}_{\text{add}} + \lambda \, \tilde{\dot{z}}_{\text{pert}} \, ,
+	\label{eq:interp_convex}
+\end{align}
+so this family is 1 parameter convex combination of the two corrected vector fields, recovering the
+additive interaction at $\lambda = 0$ and the perturbative interaction at $\lambda = 1$.
+%
+%
+\paragraph{\textbf{Mass conservation:}}
+Acting on Equation~\eqref{eq:interp_convex} with $\mathbf{1}^{T}$, and substituting
+$\mathbf{1}^{T}\tilde{\dot{z}}_{\text{add}} = \mathbf{1}^{T} \tilde{u}$ and
+$\mathbf{1}^{T}\tilde{\dot{z}}_{\text{pert}} = \tilde{u}^{T} \dot{z}$ from
+Section~\eqref{sec:MassCons}, conservation of $N$ requires
+\begin{equation}
+	(1-\lambda) \, \mathbf{1}^{T} \tilde{u} + \lambda \, \tilde{u}^{T} \dot{z} = 0 \, .
+	\label{eq:interp_conservation}
+\end{equation}
+We take the two cases of Section~\eqref{sec:MassCons} in turn.
+
+For a single active correction, $\tilde{u} = \tilde{u}_{i} e_{i}$, this reads
+$\tilde{u}_{i} [ (1-\lambda) + \lambda \dot{z}_{i} ] = 0$, so either $\tilde{u}_{i} = 0$ or
+$\dot{z}_{i} = 1 - 1/\lambda$, which cannot hold along a trajectory in general.
+
+For the global rescaling $\tilde{u} = c\mathbf{1}$, the only correction the perturbative
+interaction admits, $\mathbf{1}^{T}\tilde{u} = cn$ while
+$\tilde{u}^{T}\dot{z} = c \mathbf{1}^{T}Bf = 0$, so
+\begin{equation}
+	(1-\lambda) \, c \, n = 0 \implies \lambda = 1 \quad \text{or} \quad c = 0 \, .
+\end{equation}
+The rescaling therefore survives only at $\lambda = 1$, since for any $\lambda < 1$ the
+additive component contributes $cn$, which nothing cancels. This implies that conservation
+does not degrade smoothly along the family, but instead holds only at the perturbative
+endpoint.
+Physically, this means that for any $\lambda < 1$ the correction violates mass conservation rather than just moving people between compartments, and the only correction which
+does not do this is a uniform speeding up or slowing down of the whole epidemic at
+$\lambda = 1$.
+
 \section{Consistency between neural network output and UDE}
 
 In this section we will use the results in the preceding sections to design a more consistent framework for our UDE repository;
