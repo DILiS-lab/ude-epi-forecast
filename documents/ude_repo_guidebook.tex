@@ -18,12 +18,30 @@
 \tikzcdset{scale cd/.style={every label/.append style={scale=#1},
     cells={nodes={scale=#1}}}}
 
+% Shared styles for the compartment-model diagrams.
+\tikzset{
+    >=latex,
+    compartment/.style={
+        draw,
+        rounded rectangle,
+        minimum width=2.7cm,
+        minimum height=1cm,
+        align=center,
+        font=\large
+    },
+    flowlabel/.style={
+        draw=none,
+        fill=none,
+        font=\small,
+        inner sep=1pt
+    }
+}
+
 \bibliographystyle{plainurl}
 \usepackage{booktabs}
 %%%
 \usepackage{verbatim}
 \usepackage{listings}
-\input{listings-python.prf}
 \lstset{
   basicstyle=\ttfamily\small,
   breaklines=true,
@@ -106,7 +124,7 @@ derivative-level neural correction does not conserve total mass.
 \subsection{Taxonomy of UDE constructions}
 \label{sec:ude_taxonomy}
 In order to construct UDEs we have to think of where and how to connect a learned component to our ODE, in what follows we restrict to one learned component to preserve identifiability
-There are essentially three places or ``levels'' in a compartment model where we can introduce a learned component; 
+There are essentially three places or ``levels'' in a compartment model where we can introduce a learned component;
 
 
 
@@ -124,7 +142,7 @@ The NN modifies the scalar transfer rates between compartments before assembly:
 \[
  F_{\mathrm{process}}=B\widetilde f_\theta(t,z).
 \]
-This UDE allows a NN to modify the magnitude of transfer between two compartments in the ODE, e.g one edge in any of the graph models defined in Section~\ref{sec:priors}. 
+This UDE allows a NN to modify the magnitude of transfer between two compartments in the ODE, e.g one edge in any of the graph models defined in Section~\ref{sec:priors}.
 We note that any interaction here must preserve the physical meaningful property that the process remain positive.
 
 
@@ -136,14 +154,14 @@ The NN modifies a kinetic parameter before assembly:
 \]
 This UDE allows a NN to modify the magnitude of a kinetic parameter.
 
-We note that any interaction here must preserve the physical meaningful property that the process remain positive. 
+We note that any interaction here must preserve the physical meaningful property that the process remain positive.
 
 
 
 
 Then, there are several mappings we can use to combine a learned component with the target in the ODE;
 \paragraph{Interaction type}
-There are many mappings we could use to combine the output of our NN with our ODE. 
+There are many mappings we could use to combine the output of our NN with our ODE.
 We denote by $m_{\theta}$ the output of the neural network and by $\mathcal{O}$ we denote the chosen object in the ODE we wish to target, e.g. a chosen kinetic parameter, then we have the following possibilities of coupling;
 \begin{align}
 \text{perturbative: }&  \, \mathcal{O} \mapsto  \mathcal{O}(1+  m_\theta) \\
@@ -151,23 +169,23 @@ We denote by $m_{\theta}$ the output of the neural network and by $\mathcal{O}$ 
 \text{additive: }  & \, \mathcal{O} \mapsto \mathcal{O} + \alpha m_{\theta} \\
 \text{replacement:  } & \, \mathcal{O} \mapsto m_{\theta}
 \end{align}
-where $\alpha \in \mathbb{R}$, a coefficient chosen to be the same order of magnitude as $\mathcal{O}$. 
+where $\alpha \in \mathbb{R}$, a coefficient chosen to be the same order of magnitude as $\mathcal{O}$.
 
 
 
-Now that we have defined our ``where'' and ``how'' to include a learned component in our ODE we shall consider our possible choices a little more carefully. 
+Now that we have defined our ``where'' and ``how'' to include a learned component in our ODE we shall consider our possible choices a little more carefully.
 
-\paragraph{Positivity} 
-Firstly, we note that both parameter level and process level UDEs must preserve the overall positivity of that component to preserve structure of the underlying ODE, if correcting either of these levels caused a process to go negative that is essentially inverting an arrow in the graph of the ODE, something we consider physically incorrect. Of course a derivative-level correction is allowed to go positive or negative. 
+\paragraph{Positivity}
+Firstly, we note that both parameter level and process level UDEs must preserve the overall positivity of that component to preserve structure of the underlying ODE, if correcting either of these levels caused a process to go negative that is essentially inverting an arrow in the graph of the ODE, something we consider physically incorrect. Of course a derivative-level correction is allowed to go positive or negative.
 
 
 \paragraph{ODE recovery}
-We further restrict ourself to choosing to recover the ODE exactly in the limit of no NN correction, this is because we view our learned component as a correction \textit{to} the ODE, i.e. our ODE is a good description of the system but it is incomplete. 
+We further restrict ourself to choosing to recover the ODE exactly in the limit of no NN correction, this is because we view our learned component as a correction \textit{to} the ODE, i.e. our ODE is a good description of the system but it is incomplete.
 
 
 \paragraph{Population conservation}
-An arbitrary derivative interaction can violate the mass conservation in the ODE model, and thus leading us to be modelling the wrong population, accordingly we also avoid this pathology. 
-%% I mean probably in the paper we actually want to use the N-cons experiment 
+An arbitrary derivative interaction can violate the mass conservation in the ODE model, and thus leading us to be modelling the wrong population, accordingly we also avoid this pathology.
+%% I mean probably in the paper we actually want to use the N-cons experiment
 
 
 
@@ -214,23 +232,7 @@ population is eventually absorbed into $I$.
 \begin{minipage}[c]{0.36\textwidth}
 \centering
 \resizebox{\linewidth}{!}{%
-\begin{tikzpicture}[
-    >=latex,
-    compartment/.style={
-        draw,
-        rounded rectangle,
-        minimum width=2.7cm,
-        minimum height=1cm,
-        align=center,
-        font=\large
-    },
-    flowlabel/.style={
-        draw=none,
-        fill=none,
-        font=\small,
-        inner sep=1pt
-    }
-]
+\begin{tikzpicture}
 % Nodes
 \node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
 \node[compartment, fill=red!20] (I) at (3.8,0)  {$I(t)$\\Infected};
@@ -280,23 +282,7 @@ the susceptible compartment.
 \begin{minipage}[c]{0.36\textwidth}
 \centering
 \resizebox{\linewidth}{!}{%
-\begin{tikzpicture}[
-    >=latex,
-    compartment/.style={
-        draw,
-        rounded rectangle,
-        minimum width=2.7cm,
-        minimum height=1cm,
-        align=center,
-        font=\large
-    },
-    flowlabel/.style={
-        draw=none,
-        fill=none,
-        font=\small,
-        inner sep=1pt
-    }
-]
+\begin{tikzpicture}
 % Nodes
 \node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
 \node[compartment, fill=red!20] (I) at (3.8,0)  {$I(t)$\\Infected};
@@ -358,23 +344,7 @@ State $z = (S,I,R)$. Recovery grants permanent protection, so $R$ only fills up:
 \resizebox{\linewidth}{!}{%
 %
 %
-\begin{tikzpicture}[
-    >=latex,
-    compartment/.style={
-        draw,
-        rounded rectangle,
-        minimum width=2.7cm,
-        minimum height=1cm,
-        align=center,
-        font=\large
-    },
-    flowlabel/.style={
-        draw=none,
-        fill=none,
-        font=\small,
-        inner sep=1pt
-    }
-]
+\begin{tikzpicture}
 % Nodes
 \node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
 \node[compartment, fill=red!20] (I) at (3.8,0)  {$I(t)$\\Infected};
@@ -455,23 +425,7 @@ endemic behaviour.
 \resizebox{\linewidth}{!}{%
 %
 %
-\begin{tikzpicture}[
-    >=latex,
-    compartment/.style={
-        draw,
-        rounded rectangle,
-        minimum width=2.7cm,
-        minimum height=1cm,
-        align=center,
-        font=\large
-    },
-    flowlabel/.style={
-        draw=none,
-        fill=none,
-        font=\small,
-        inner sep=1pt
-    }
-]
+\begin{tikzpicture}
 % Nodes
 \node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
 \node[compartment, fill=red!20] (I) at (3.8,0)  {$I(t)$\\Infected};
@@ -562,23 +516,7 @@ equivalent.
 \resizebox{\linewidth}{!}{%
 %
 %
-\begin{tikzpicture}[
-    >=Latex,
-    compartment/.style={
-        draw,
-        rounded rectangle,
-        minimum width=2.7cm,
-        minimum height=1cm,
-        align=center,
-        font=\large
-    },
-    flowlabel/.style={
-        draw=none,
-        fill=none,
-        font=\small,
-        inner sep=1pt
-    }
-]
+\begin{tikzpicture}[>=Latex]
 
 % Compartments
 \node[compartment, fill=blue!20] (S) at (0,0)
@@ -702,23 +640,7 @@ Derivatives:
 \resizebox{\linewidth}{!}{%
 %
 %
-\begin{tikzpicture}[
-    >=latex,
-    compartment/.style={
-        draw,
-        rounded rectangle,
-        minimum width=2.7cm,
-        minimum height=1cm,
-        align=center,
-        font=\large
-    },
-    flowlabel/.style={
-        draw=none,
-        fill=none,
-        font=\small,
-        inner sep=1pt
-    }
-]
+\begin{tikzpicture}
 % Nodes
 \node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
 \node[compartment, fill=orange!20] (E) at (3.8,0)  {$E(t)$\\Exposed};
@@ -767,23 +689,7 @@ State $z = (S,E,I,R)$. Adds a delay between catching it and becoming infectious 
 \centering
 
 \makebox[\textwidth][c]{%
-\begin{tikzpicture}[
-    >=latex,
-    compartment/.style={
-        draw,
-        rounded rectangle,
-        minimum width=2.7cm,
-        minimum height=1cm,
-        align=center,
-        font=\large
-    },
-    flowlabel/.style={
-        draw=none,
-        fill=none,
-        font=\small,
-        inner sep=1pt
-    }
-]
+\begin{tikzpicture}
 % Nodes
 \node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
 \node[compartment, fill=orange!20] (E) at (3.8,0)  {$E(t)$\\Exposed};
@@ -855,25 +761,7 @@ of SEIR with the $R \to S$ process of SIRS.
 \centering
 
 \makebox[\textwidth][c]{%
-\begin{tikzpicture}[
-    >=latex,
-    scale=0.9,
-    transform shape,
-    compartment/.style={
-        draw,
-        rounded rectangle,
-        minimum width=2.7cm,
-        minimum height=1cm,
-        align=center,
-        font=\large
-    },
-    flowlabel/.style={
-        draw=none,
-        fill=none,
-        font=\small,
-        inner sep=1pt
-    }
-]
+\begin{tikzpicture}[scale=0.9, transform shape]
 % Nodes
 \node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
 \node[compartment, fill=orange!20] (E) at (3.8,0)  {$E(t)$\\Exposed};
@@ -957,25 +845,7 @@ equivalent.
 \begin{figure}[htbp]
 \centering
 \makebox[\textwidth][c]{%
-\begin{tikzpicture}[
-    >=Latex,
-    scale=0.9,
-    transform shape,
-    compartment/.style={
-        draw,
-        rounded rectangle,
-        minimum width=2.7cm,
-        minimum height=1cm,
-        align=center,
-        font=\large
-    },
-    flowlabel/.style={
-        draw=none,
-        fill=none,
-        font=\small,
-        inner sep=1pt
-    }
-]
+\begin{tikzpicture}[>=Latex, scale=0.9, transform shape]
 
 % Compartments
 \node[compartment, fill=blue!20] (S) at (0,0)
@@ -1088,25 +958,7 @@ equivalent.
 \begin{figure}[htbp]
 \centering
 \makebox[0.4\textwidth][c]{%
-\begin{tikzpicture}[
-    >=Latex,
-    scale=0.9,
-    transform shape,
-    compartment/.style={
-        draw,
-        rounded rectangle,
-        minimum width=2.7cm,
-        minimum height=1cm,
-        align=center,
-        font=\large
-    },
-    flowlabel/.style={
-        draw=none,
-        fill=none,
-        font=\small,
-        inner sep=1pt
-    }
-]
+\begin{tikzpicture}[>=Latex, scale=0.9, transform shape]
 
 % Compartments
 \node[compartment, fill=blue!20] (S) at (0,0)
@@ -1246,7 +1098,7 @@ We utilise several libraries;
 \item \href{https://matplotlib.org/}{Matplotlib} --- plotting
 \end{itemize}
 
-\subsection{Anatomy of a run}  
+\subsection{Anatomy of a run}
 \label{sec:anatomy}
   % CSV -> RawTimeSeries -> ExpData -> SeriesData
   %     -> (model, history) -> analysis -> .npz, figures
@@ -1254,25 +1106,6 @@ We utilise several libraries;
 This section follows a single experiment from the command line to the saved
 results. Everything is driven by \texttt{run\_forecast.py}, which executes six
 stages in order;
-% \[
-% \texttt{Configurations}
-% \;\to\; \texttt{Data}
-% \;\to\; \texttt{Model Construction}
-% \;\to\; \texttt{Training}
-% \;\to\; \texttt{Analysis}
-% \;\to\; \texttt{Output}
-% \]
-% Each stage produces custom class objects;
-% %
-% \[
-% \texttt{CSV}
-% \;\to\; \texttt{RawTimeSeries}
-% \;\to\; \texttt{ExpData}
-% \;\to\; \texttt{SeriesData}
-% \;\to\; (\texttt{model},\texttt{history})
-% \;\to\; \texttt{analysis}
-% \;\to\; \texttt{.npz},\ \text{figures}
-% \]
 
 \begin{table}[H]
 \centering
@@ -1310,7 +1143,7 @@ what produced it. The seed is read here and used to create the single
 
 %
 %
-\paragraph{Loading dataset.}
+\paragraph{Loading a dataset for training.}
 %
 %
 \texttt{load\_preprocess} (\texttt{src/data/preprocess.py}) reads the CSV and
@@ -1324,23 +1157,9 @@ The two differ only when
 observation divided by the population. Keeping both means the analysis stage can
 always report results in the units of the original data.
 
-\paragraph{Splitting and Scaling}
-
-
-%
-Data preparation happens in two steps, in \texttt{src/data/}.
-
-\paragraph{Loading.}
-\texttt{load\_preprocess} reads the CSV, drops rows with missing observations,
-restricts to the configured dataset window, and builds the time axis --- either
-an integer column or the row index. It returns a \texttt{RawTimeSeries}, holding
-\texttt{ts\_raw}, the observations \texttt{y\_raw}, and \texttt{y\_model}, which
-is either the same counts or counts divided by the population when
-\texttt{observation\_space: fractions}.
-
 \paragraph{Splitting and scaling.}
 \texttt{build\_exp\_data} turns that into an \texttt{ExpData}. It first builds
-the train/forecast split, in one of two modes:
+the train/forecast split, in one of two modes, which differ only by how the length of the forecast window is controlled 
 \begin{itemize}
 \setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \texttt{forecast} --- train on $[\texttt{train\_start},\texttt{train\_end}]$
@@ -1398,9 +1217,7 @@ Construction assembles, in order: the solver and step-size controller; the
 trainable initial state \texttt{z0\_free}, seeded by the configured
 \texttt{init\_strategy}; the prediction map; the mechanistic prior, with its
 kinetic parameters; and one neural network per active correction. The final
-layer of each network is multiplied by $10^{-4}$, so training begins from a
-model that is numerically indistinguishable from the pure prior and departs from
-it only as the data demands.
+layer of each network is multiplied by $10^{-4}$, so training begins from the pure prior.
 
 The result is a single Equinox module. Every trainable quantity --- network
 weights, kinetic parameters, and the initial condition --- is a leaf of that one
@@ -1415,19 +1232,19 @@ Training is three nested pieces, in \texttt{src/training/}:
 \begin{itemize}
 	\item \texttt{train\_orchestrator} assembles the runtime objects; loss function,
 optimiser, optimiser state, and strategy,
-\item \texttt{training\_runner} controls the stage\footnote{for curriculum training} and epoch loops, as well as logging into \texttt{history},  forwards both to
+\item \texttt{train\_runner} controls the stage\footnote{for curriculum training} and epoch loops, as well as logging into \texttt{history},  forwards both to
 W\&B and MLflow if enabled, and stops early if the loss has not improved for
 \texttt{patience} epochs. It returns the trained model and \texttt{history}.
 \item \texttt{train\_step} is the \texttt{@eqx.filter\_jit} boundary in the
 repo: it computes the loss and its gradient, applies any freezing, and
-updates the model and optimiser state. 
+updates the model and optimiser state.
 \end{itemize}
 
 \subsubsection{Stage 5: analysis}
 %
 \texttt{build\_run\_analysis} re-solves the trained model on the full
 train-plus-forecast window and applies the prediction map, then inverts the
-target scaler so that everything reported is in the original units of the data. 
+target scaler so that everything reported is in the original units of the data.
 It computes error metrics separately on
 the training and forecast windows, the timing and magnitude of the
 observed and predicted peaks, and model norm diagnostics along the final trajectory.
@@ -1482,7 +1299,7 @@ The experiment pipeline follows a configuration-driven multi layer design:
 Each layer is modular and controlled entirely via configuration, allowing
 experiments to be modified without changing source code.
 
-The easiest point of entry is with presets in \texttt{configs/presets}
+The easiest point of entry is with presets in \texttt{configs/presets}, which are designed to be a full compilation
 
 \paragraph{Presets.}
 A preset defines a complete experiment by selecting one option from each
@@ -1564,7 +1381,6 @@ This means that upon full compilation of the primary config file, the value for 
 
 
 
-  \subsubsection{Presets and groups}  % group table first
   \subsubsection{Instantiation}       % _target_, get_method, ${...}
 
   Hydra constructs objects dynamically from configuration files via the \texttt{\_target\_} field, which specifies a Python class or callable to instantiate.
@@ -1587,74 +1403,12 @@ This means that upon full compilation of the primary config file, the value for 
 
 
 
-  \subsubsection{Overriding from the command line}
 
 \subsection{Code organisation}
 \label{sec:code_organisation}
-  \subsubsection{Repository structure}   % the directory list
-  The key directories have the following roles:
-  \begin{itemize}
-  	\setlength{\itemsep}{0.1pt}
-  	\setlength{\parskip}{0pt}
-  	\setlength{\parsep}{0pt}
-  \item \texttt{configs/} 	  --- Hydra configuration groups
-  \item \texttt{src/} 		  --- source code (models, training, utilities)
-  \item \texttt{data/} 		  --- datasets
-  \item \texttt{outputs/} 	  --- Hydra-generated outputs for single runs
-  \item \texttt{multirun/} 	  --- Hydra-generated outputs for sweep runs (one subdirectory per multirun)
-  \item \texttt{notebooks/} 	  --- dataset analysis, sweep aggregation
-  \item \texttt{documents/} 	  --- notes and guides
-  \item \texttt{tests/} 		  --- unit tests
-  \item \texttt{wandb\_sweeps/} --- W\&B sweep configuration files and aggregation utilities
+This section is a map of where code lives. What actually happens during a run is
+described in Section~\ref{sec:anatomy}; here we only name the modules.
 
-  \end{itemize}
-
-  \noindent
-  The source code structure is:
-  \begin{verbatim}
-  src/
-  |-- data/
-  |-- models/
-  |   |-- model_utils/
-  |-- priors/
-  |-- training/
-  `-- utils/
-  \end{verbatim}
-
-  \subsubsection{Data}                % MISSING TODAY
-  \label{sec:data_code}
-  \subsubsection{Models}              % base_ode, UDE, alpha, prediction maps
-  \subsubsection{Priors}
-
-  \subsubsection{Training}            % was "Training directory"
-  The training directory is structured as follows:
-  \begin{itemize}
-  	\setlength{\itemsep}{0.1pt}
-  	\setlength{\parskip}{0pt}
-  	\setlength{\parsep}{0pt}
-
-  \item \texttt{train\_orchestrator} --- top-level entry point for training; builds components and coordinates runner
-  \item \texttt{train\_runner} --- implements the main training loop (epochs, logging, early stopping)
-  \item \texttt{train\_step} --- single JIT-compiled optimisation step (forward + backward + update)
-  \item \texttt{training\_strategies} --- defines training policies (standard, curriculum, freezing)
-  \item \texttt{training\_utils} --- helper utilities (logging, diagnostics, slicing)
-  \item \texttt{loss\_functions} --- loss definitions (MSE, etc)
-  \end{itemize}
-  \noindent
-  The training pipeline follows a layered design:
-  \[
-  \texttt{orchestrator} \;\rightarrow\; \texttt{runner} \;\rightarrow\; \texttt{step} \;\rightarrow\; \texttt{model}.
-  \]
-
-
-
-
-
-
-  \subsubsection{Analysis and logging}
-  \paragraph{Dependency direction}    % one paragraph, the only "layer" talk
-
-\subsection{Repository structure}
 The key directories have the following roles:
 \begin{itemize}
 	\setlength{\itemsep}{0.1pt}
@@ -1668,9 +1422,7 @@ The key directories have the following roles:
 \item \texttt{notebooks/} 	  --- dataset analysis, sweep aggregation
 \item \texttt{documents/} 	  --- notes and guides
 \item \texttt{tests/} 		  --- unit tests
-\item \texttt{wandb/} 		  --- local W\&B artefact cache (auto-generated, not version-controlled)
 \item \texttt{wandb\_sweeps/} --- W\&B sweep configuration files and aggregation utilities
-
 \end{itemize}
 
 \noindent
@@ -1685,59 +1437,70 @@ src/
 `-- utils/
 \end{verbatim}
 
+\noindent
+Dependencies run in one direction only: \texttt{data} and \texttt{priors} import
+nothing else from \texttt{src/}, \texttt{models} builds on both, and
+\texttt{training} and \texttt{utils} sit on top. There are no cycles.
 
-\subsubsection{Configuration files}
-\href{https://hydra.cc/}{Hydra} requires the config files are yaml files.
-The configuration directory is structured as:
+\paragraph{\texttt{src/data/}}
+\label{sec:data_code}
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}
-	\setlength{\parskip}{0pt}
-	\setlength{\parsep}{0pt}
-
-\item \texttt{config.yaml} --- root configuration and default composition
-\item \texttt{data/} --- dataset definitions and preprocessing choices
-\item \texttt{experiments/} --- experiment-specific settings (forecasting setup), logging, wandb
-\item \texttt{launchers} --- local and slurm parallelisation
-\item \texttt{architecture/} --- model architectures (UDEs)
-\item \texttt{presets/} --- predefined experiment combinations (model + data + solver + training)
-\item \texttt{priors/} --- priors
-\item \texttt{solvers/} --- ODE solver configurations (e.g. Tsit5, step size control)
-\item \texttt{training/} --- training strategies (optimisers, schedules, curriculum)
+	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \texttt{data\_loader} --- top-level entry point for the data pipeline
+\item \texttt{preprocess} --- CSV reading, cleaning, windowing, conversion to fractions
+\item \texttt{experiment\_setup} --- train/forecast split, time scaling, target scaling
+\item \texttt{data\_scalings} --- scaler objects (\texttt{MaxScaler}, \texttt{StandardScaler}, \texttt{LogStdScaler}, \ldots)
+\item \texttt{data\_structures} --- \texttt{RawTimeSeries}, \texttt{SeriesData}, \texttt{ExpData} containers
 \end{itemize}
-Hydra constructs objects dynamically from configuration files via the \texttt{\_target\_} field, which specifies a Python class or callable to instantiate.
 
-For example, here is an excerpt that builds an MLP:
-\begin{lstlisting}
-mlp:
-  _target_: equinox.nn.MLP
-  in_size: 4
-  out_size: 3
-\end{lstlisting}
+\paragraph{\texttt{src/models/}}
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \texttt{base\_ode} --- base class for all ODE/UDE models; integration, scaling, readout
+\item \texttt{ude} --- the config-driven UDE builder (Section~\ref{sec:repo_model})
+\item \texttt{mlp} --- plain neural ODE, for comparison against the UDEs
+\item \texttt{model\_utils/prediction\_maps} --- latent trajectory $\to$ observed quantity
+\item \texttt{model\_utils/initial\_conditions} --- strategies for seeding \texttt{z0\_free}
+\item \texttt{model\_utils/z0\_constraints} --- maps unconstrained parameters to a valid $z_0$
+\item \texttt{model\_utils/ude\_consistency} --- interaction rules for combining NN and prior
+\item \texttt{model\_utils/nn\_utils} --- NN input construction, final-layer scaling
+\item \texttt{model\_utils/model\_transform} --- identity and log transforms of a model
+\item \texttt{model\_utils/model\_diagnostics} --- conservation checks, weight and sensitivity diagnostics
+\end{itemize}
 
-If the target is a function rather than a class, Hydra uses
-\texttt{hydra.utils.get\_method}:
-\begin{lstlisting}
-activation:
-  _target_: hydra.utils.get_method
-  path: jax.nn.tanh
-\end{lstlisting}
+\paragraph{\texttt{src/priors/}}
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \texttt{base\_compartment\_model} --- \texttt{CompartmentModelBase}, shared by every prior
+\item \texttt{kinetic\_params} --- parameterisations for time-varying kinetic parameters
+\item one module per compartment model --- \texttt{si}, \texttt{sis}, \texttt{sir},
+      \texttt{sir\_quad}, \texttt{sirs}, \texttt{siar}, \texttt{seis},
+      \texttt{seir}, \texttt{seirs}, \texttt{seiar}, \texttt{sepiar}
+      (Section~\ref{sec:prior_implementation})
+\end{itemize}
 
+\paragraph{\texttt{src/training/}}
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \texttt{train\_orchestrator} --- assembles the runtime objects and calls the runner
+\item \texttt{train\_runner} --- the stage and epoch loops, logging, early stopping
+\item \texttt{train\_step} --- single JIT-compiled optimisation step
+\item \texttt{training\_strategies} --- \texttt{standard}, \texttt{fixed\_curriculum\_cap}, \texttt{two\_stage\_freeze}
+\item \texttt{training\_utils} --- checkpointing, diagnostics, parameter norms
+\item \texttt{loss\_functions} --- MSE, MAE, RMSE, relative RMSE, NLL, MAPE
+\end{itemize}
 
-We can pull values from other config files. For example the ode parameter $N$, which is the population of a chosen country, is used in other parts of the configs too, so if a model needs it in its model configuration file, we can call it from the data configuration file like this:
-\begin{lstlisting}
-N: ${data.N}
-\end{lstlisting}
-This means that upon full compilation of the primary config file, the value for $N$ is pulled from the data config file.
-
-
-
-
-
-
-
-
-
-
+\paragraph{\texttt{src/utils/}}
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \texttt{post\_run\_analysis} --- \texttt{build\_run\_analysis}, metrics, peak detection
+\item \texttt{plotting} --- the master diagnostic panel and its constituent plots
+\item \texttt{plotting\_aggregate} --- ensemble and sweep-level plots
+\item \texttt{run\_logging} --- W\&B and MLflow logging
+\item \texttt{save\_run}, \texttt{load\_run} --- writing and reading the \texttt{.npz} results
+\item \texttt{hydra\_aggregator} --- aggregation across a local Hydra multirun
+\item \texttt{printing\_reporting} --- terminal reporting
+\end{itemize}
 
 \subsection{Implementation}
 \label{sec:implementation}
@@ -1755,7 +1518,7 @@ But for each instance of a UDE we want we require a specific configuration file,
 We construct our differential equations using \href{https://docs.kidger.site/equinox/}{Equinox} and solve using \href{https://docs.kidger.site/diffrax/}{Diffrax}.
 Many components (e.g. NN, prior, solver, prediction) are instantiated via \href{https://hydra.cc/}{Hydra},
 allowing models to be reconfigured without modifying source code.
-The connection between NN and ODE is controlled by coefficients $\alpha$, each prior config file contains
+The connection between NN and ODE is controlled by coefficients $\alpha$, each prior config file contains, e.g. in the case of SEIR
 \begin{lstlisting}
 	alpha_derivs:    [1, 0, 0, 0]   # correct dS (incidence-driven)
 	alpha_flow:      [1, 0, 0]      # correct incidence flow only
@@ -1806,7 +1569,7 @@ All models first solve for a latent trajectory
 \[
 z(t) \xrightarrow{\texttt{prediction\_map}} \hat y(t) \, .
 \]
-Each prediction map is given as a subclass of \texttt{PredictionMap} and can be found in \texttt{src/models/model\_utils/prediction\_maps}.
+Each prediction map is given as a subclass of \texttt{PredictionMap} and can be found in \\ \texttt{src/models/model\_utils/prediction\_maps}.
 The prediction maps are hydra instantiated in the model config, e.g.
 
 \begin{lstlisting}
@@ -1985,8 +1748,8 @@ The agent can also be parallelised
 
 
 \bibliography{node.bib}
-	
-	
+
+
 
 
 

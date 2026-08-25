@@ -142,7 +142,7 @@ where the preset is of the form
 # @package _global_
 preset_name: covid_seir
 defaults:
-  - /models: ude_flow
+  - /architecture: ude_flow
   - /priors: seir
   - /data: covid_counts_max
   - /experiments: frac_holdout
@@ -180,8 +180,8 @@ The project supports optional experiment tracking via [W&amp;B](https://wandb.ai
 │   ├── data/                     # Data source and scaling configs
 │   ├── experiments/              # Experiment configs (frac_holdout, forecast)
 │   ├── launchers/                # Execution backend configs (local, slurm)
-│   ├── priors/                   # Mechanistic prior configs (SI, SIS, SIR, SIRS, SIRD,
-│   │                              #   SEIR, SEIRS, SEIS, SEIRD, SIAR, SEIAR, none)
+│   ├── priors/                   # Mechanistic prior configs (SI, SIS, SIR, SIRS,
+│   │                              #   SEIR, SEIRS, SEIS, SIAR, SEIAR, none)
 │   ├── presets/                  # Full experiment presets (basic_run, prior_scan, etc.)
 │   ├── scripts/                  # Configs for standalone scripts (e.g. gen_prior.yaml)
 │   ├── solvers/                  # ODE solver configs (e.g., tsit5)
@@ -198,11 +198,11 @@ The project supports optional experiment tracking via [W&amp;B](https://wandb.ai
 │   │   ├── mlp.py                # Pure MLP neural ODE
 │   │   └── model_utils/          # Initial conditions, z0 constraints, prediction maps,
 │   │                              #   kinetic parameter functions, latent-space transforms, diagnostics
-│   ├── priors/                   # Mechanistic prior classes (SI, SIS, SIR, SIRS, SIRD,
-│   │                              #   SEIR, SEIRS, SEIS, SEIRD, SIAR, SEIAR, SEPIAR)
+│   ├── priors/                   # Mechanistic prior classes (SI, SIS, SIR, SIRS,
+│   │                              #   SEIR, SEIRS, SEIS, SIAR, SEIAR, SEPIAR)
 │   ├── training/                 # Training orchestrator, runner, loss functions, strategies
-│   └── utils/                    # Plotting, logging, saving, post-run analysis
-├── hydra_aggregators/            # Utilities for aggregating local Hydra multirun outputs
+│   └── utils/                    # Plotting, logging, saving, post-run analysis,
+│                                  #   and aggregation of local Hydra multirun outputs
 ├── wandb_sweeps/                 # W&B sweep config files and result aggregator
 ├── notebooks/                    # Jupyter notebooks for analysis
 ├── documents/                    # PDF guide and LaTeX source
@@ -217,7 +217,7 @@ The project supports optional experiment tracking via [W&amp;B](https://wandb.ai
 
 A detailed repository guide is available in:
 
-- `documents/node_guide.pdf`
+- `documents/ude_repo_guidebook.pdf`
 
 This includes:
 
