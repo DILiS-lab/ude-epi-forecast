@@ -121,9 +121,18 @@ class UDE(BaseODE):
             z0_constraint=z0_constraint,
         )
 
+        #------------------------------------------#
+        # Consistent UDE constructions
+        #------------------------------------------#
+        # construction comes from the config choice xxxx_yyyy
+        # this is based on the consistent UDE constructions
+        # from this string we extract the interaction level,type and link function
         self.construction = str(construction).lower()
         self.interaction_level, self.interaction_type, self.link = \
             construction_factory(self.construction)
+
+
+
 
         #--------------------------------------------#
         # Compartment prior
