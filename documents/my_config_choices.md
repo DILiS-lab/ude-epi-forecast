@@ -3,6 +3,33 @@
 Walked through the design-choice inventory in [pipeline_reference.md](pipeline_reference.md)
 one variable at a time. This records what was picked and why, where a reason was given.
 
+## Classification
+
+Two axes. The domain a knob belongs to, and whether it is set by us or by the optimiser.
+
+| Group | Encompasses | Trainable |
+|---|---|---|
+| **Physical model** | prior, `N`, parameterisation of each rate, `z0` `init_strategy` and `z0_constraint` | the kinetic rates, `z0` |
+| **Neural network** | width, depth, activation, `nn_input_mode`, `autonomous` | the weights |
+| **Training** | lr, schedule, strategy, epochs, loss, patience | — |
+| **ODE solver** | solver, `rtol`, `atol`, `dt0`, `max_steps`, adjoint | — |
+
+The physical model and the network each have a chosen shape and a learned content; training
+and solver are chosen all the way down.
+
+Note that `z0` is where "trainable" misleads most: it is a trainable leaf, but under a
+squared-error loss the first observation carries a negligible share of the total, so the
+data barely constrains it.
+
+Two things still to place:
+
+- **`alpha`.** Lives in the prior config but is neither physical nor neural: it is the
+  *coupling*, deciding which flows the network may touch.
+- **Data scaling** (`y_scaler`, `observation_space`). In none of the four, yet `y_scaler`
+  sets the units every other number lives in.
+
+## Choices
+
 | Variable | Choice | Reason / notes |
 |---|---|---|
 | `y_scaler` (target scaling) | `max` | Default across most shipped datasets. |

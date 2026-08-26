@@ -1645,7 +1645,217 @@ The choice of prior is made in the preset group  and then this line of code in \
 
 
 
+\newpage
 
+\subsection{Parameters, hyperparameters and choices}
+\label{sec:parameters_and_choices}
+In normal ML, call trainable parameters \emph{parameters} and choices the practicioner makes: \emph{hyperparameters},
+however UDEs have a far more murky situation.
+
+A UDE
+breaks that twice. The mechanistic rates $\beta$, $\sigma$, $\gamma$ are trainable here, so
+what is normally the scientific output becomes a parameter competing with the network. And
+several knobs are modelling claims rather than tuning dials: choosing SEIR over SIR asserts
+that a latent period exists.
+
+The knobs therefore sort into three tiers:
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}
+	\setlength{\parskip}{0pt}
+	\setlength{\parsep}{0pt}
+\item \textbf{Structural} --- prior, correction target, $\alpha$, $z_0$ constraint.
+      Epidemiological claims: selected and justified, not swept for performance.
+\item \textbf{Optimisation} --- learning rate, epochs, patience, loss, strategy. The only
+      tier where sweeping is uncontroversial.
+\item \textbf{Numerical} --- solver tolerances, \texttt{dt0}, \texttt{max\_steps}. The
+      adjoint differentiates through the solver steps, so loosening a tolerance changes the
+      gradients, not just the forward solution.
+\end{itemize}
+
+\subsubsection{Trainable parameters}
+Every trainable quantity is a leaf of the single Equinox module built in
+Stage~3 (Section~\ref{sec:anatomy}). There are three kinds:
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}
+	\setlength{\parskip}{0pt}
+	\setlength{\parsep}{0pt}
+\item \textbf{Neural network weights} --- one network per active correction index.
+\item \textbf{Kinetic parameters} --- the mechanistic rates, e.g.\ $\beta$, $\sigma$,
+      $\gamma$. These are Equinox modules in their own right
+      (\texttt{src/priors/kinetic\_params.py}), so a rate may be constant or time-varying
+      depending on the parameterisation chosen in the prior config.
+\item \textbf{The initial condition} --- stored as the unconstrained \texttt{z0\_free} and
+      mapped to a valid state $z_0$ by the configured \texttt{z0\_constraint}.
+\end{itemize}
+
+\noindent
+That the mechanistic rates are trainable alongside the network is the point of the hybrid
+model: the prior supplies structure, not fixed numbers.
+
+\subsubsection{Hyperparameters}
+These are set in configuration and held fixed for a run. Shipped defaults below are the
+values in \texttt{configs/training/standard.yaml} and the UDE architecture configs.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{} l l l @{}}
+\toprule
+\textbf{Hyperparameter} & \textbf{Set in} & \textbf{Shipped default} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Network}} \\
+\texttt{width\_size}        & \texttt{architecture}      & \texttt{64} \\
+\texttt{depth}              & \texttt{architecture}      & \texttt{2} \\
+\texttt{activation}         & \texttt{architecture}      & \texttt{jax.nn.tanh} \\
+\texttt{use\_final\_bias}   & \texttt{architecture}      & \texttt{false} \\
+\texttt{nn\_input\_mode}    & \texttt{architecture}      & \texttt{full\_state} \\
+\texttt{autonomous}         & \texttt{architecture}      & \texttt{false} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Training}} \\
+\texttt{num\_epochs}        & \texttt{training}          & \texttt{4000} \\
+learning rate               & \texttt{training}          & \texttt{2e-2}, \texttt{exponential\_decay}, \texttt{decay\_rate 0.9995} \\
+\texttt{patience}           & \texttt{training}          & \texttt{1000} \\
+\texttt{early\_stop\_tol}   & \texttt{training}          & \texttt{1e-7} \\
+\texttt{loss}               & \texttt{training}          & \texttt{mse} \\
+\texttt{strategy}           & \texttt{training}          & \texttt{standard} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Solver}} \\
+\texttt{rtol}, \texttt{atol} & \texttt{solvers}          & \texttt{1e-3}, \texttt{1e-6} \\
+\texttt{dt0}                & \texttt{solvers}          & \texttt{0.1} \\
+\texttt{max\_steps}         & \texttt{solvers}          & \texttt{100000} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Data}} \\
+\texttt{y\_scaler}          & \texttt{data}              & \texttt{max} \\
+\texttt{observation\_space} & \texttt{data}              & counts \\
+\bottomrule
+\end{tabular}
+\caption{Hyperparameters, the configuration group that sets each, and the shipped default.}
+\label{tab:hyperparameters}
+\end{table}
+
+\noindent
+\paragraph{Experiment-specific overrides.}
+Table~\ref{tab:hyperparameters} gives the shipped defaults; individual experiments override
+them, and the differences matter when comparing results. The N-conservation experiment
+(\texttt{configs/presets/nconservation.yaml}) changes three:
+
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}
+	\setlength{\parskip}{0pt}
+	\setlength{\parsep}{0pt}
+\item \textbf{Learning rate \texttt{5e-3}} rather than \texttt{2e-2} --- four times lower.
+      The default rate does not train these arms stably.
+\item \textbf{\texttt{num\_epochs: 5000}} rather than \texttt{4000}, the value in force when
+      those results were produced.
+\item \textbf{\texttt{patience: 1000000}}, which disables early stopping. Every arm then
+      trains for the full budget instead of stopping at its own plateau, so the comparison
+      is at equal compute.
+\end{itemize}
+
+\noindent
+Results from that experiment are therefore not directly comparable with a
+\texttt{basic\_run} baseline without accounting for all three.
+
+One value is not a configuration field but matters as much as any of them: the final layer of
+every correction network is multiplied by $10^{-4}$ at construction, so training begins from
+the pure prior rather than from a random perturbation of it.
+
+\subsubsection{What each knob can be}
+Several hyperparameters select from a registry, so the available options are fixed in code
+rather than open-ended:
+
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}
+	\setlength{\parskip}{0pt}
+	\setlength{\parsep}{0pt}
+\item \textbf{Loss} (\texttt{src/training/loss\_functions.py}) --- \texttt{mse},
+      \texttt{mae}, \texttt{rmse}, \texttt{rel\_rmse}, \texttt{nll}, \texttt{mape},
+      \texttt{poisson\_nll}, \texttt{log\_mse}, \texttt{compartment\_simplex}.
+\item \textbf{Training strategy} (\texttt{src/training/training\_strategies.py}) ---
+      \texttt{standard}, \texttt{fixed\_curriculum\_cap}, \texttt{two\_stage\_freeze}.
+\item \textbf{Target scaler} (\texttt{src/data/data\_scalings.py}) --- \texttt{max},
+      \texttt{minmax}, \texttt{standard}, \texttt{logstd}, \texttt{identity}. Note that
+      several of these accept more than one spelling.
+\item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---
+      \texttt{positive}, \texttt{compartment\_flow\_early}, \texttt{si\_compartment},
+      \texttt{identity}.
+\item \textbf{$z_0$ initialisation} (\texttt{src/models/model\_utils/initial\_conditions.py})
+      --- twelve strategies, split between data-derived (\texttt{sir\_data},
+      \texttt{seir\_data}, \texttt{seiar\_syn\_data}, \ldots) and random
+      (\texttt{si\_rand}, \texttt{sir\_rand}, \texttt{seir\_random\_normal}, \ldots).
+\item \textbf{Kinetic parameterisation} (\texttt{src/priors/kinetic\_params.py}) ---
+      \texttt{FixedConstant}, \texttt{BoundedConstant}, \texttt{GeneralizedLogistic},
+      \texttt{AsymmetricGaussian}, \texttt{DoubleLogistic}.
+\end{itemize}
+
+\subsubsection{Choices made, and why}
+The table below records the configuration actually used for the reported experiments,
+together with the reason where one was given. It is a record of decisions, not a
+recommendation.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} l l p{7.4cm} @{}}
+\toprule
+\textbf{Choice} & \textbf{Value} & \textbf{Reason} \\
+\midrule
+Correction target & kinetic parameter
+  & The network corrects $\beta(t)$ rather than a flow or the assembled derivative. \\
+Target scaling & \texttt{max}
+  & Purely multiplicative, so an empty compartment stays empty. \\
+Latent transform & none
+  & With \texttt{y\_scaler: max} the latent state already lives in the scaled observation
+    space, so a separate log transform was not seen as adding anything on top. \\
+Loss & \texttt{mse}
+  & Best in practice so far. \texttt{nll} is parked for a later uncertainty-focused run,
+    not rejected. \\
+Training strategy & \texttt{standard}
+  & \texttt{curriculum} is held as a stability rescue if \texttt{standard} diverges, not
+    used as a first choice. \\
+Network depth & \texttt{3}
+  & Deviates from the shipped default of \texttt{2}, to match the plain MLP baseline so the
+    two are comparable. \\
+$\beta$ parameterisation & \texttt{BoundedConstant}
+  & Constant in time, bounded through a sigmoid. \\
+Split mode & \texttt{forecast}
+  & Fixed training window and fixed horizon, rather than a fractional holdout. \\
+\bottomrule
+\end{tabular}
+\caption{Configuration choices and their stated reasons.}
+\label{tab:config_choices}
+\end{table}
+
+\subsubsection{Fixed, with no alternative}
+Three settings look like choices but are not, because only one option is implemented:
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}
+	\setlength{\parskip}{0pt}
+	\setlength{\parsep}{0pt}
+\item \textbf{Solver} --- \texttt{diffrax.Tsit5}, the only solver configuration shipped.
+\item \textbf{Optimiser} --- \texttt{optax.adam}, the only optimiser wired into any training
+      config.
+\item \textbf{Adjoint method} --- \texttt{diffrax.DirectAdjoint()}, hard-coded in
+      \texttt{base\_ode.py} and not exposed through configuration at all.
+\end{itemize}
+
+\subsubsection{Open decisions}
+These are recorded as open rather than settled:
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}
+	\setlength{\parskip}{0pt}
+	\setlength{\parsep}{0pt}
+\item \textbf{$z_0$ initialisation.} Leaning towards data-derived seeding from the first
+      observation over the current per-prior mix, but not finalised. Note that \texttt{si}
+      and \texttt{sis} have no data-derived initialiser, so a uniform policy would need one
+      added or an explicit fallback.
+\item \textbf{Kinetic parameter initialisation.} \texttt{BoundedConstant} has no
+      \texttt{init\_scale}; its raw parameter is always drawn from $\mathcal{N}(0,1)$.
+      \texttt{AsymmetricGaussian} and \texttt{DoubleLogistic} do expose \texttt{init\_scale}
+      (default \texttt{0.3}). Whether to add the knob or switch parameterisation is undecided.
+\item \textbf{Loss.} Whether an uncertainty-aware run should use \texttt{nll} in place of
+      \texttt{mse}.
+\end{itemize}
 
 \subsection{Running experiments}
 \label{sec:running_experiments}
@@ -1745,6 +1955,10 @@ The agent can also be parallelised
 	done
 \end{lstlisting}
 
+
+
+\section{Experimental setups}
+\label{sec:experimental_setups}
 
 
 \bibliography{node.bib}
