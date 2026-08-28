@@ -3,6 +3,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage[english]{babel}
 \usepackage{mathtools}
+\usepackage{amsthm}
 \usepackage[top = 2cm,bottom = 2.5cm, left =2.0cm ,right=3.5cm]{geometry}
 \usepackage{array,multirow} % for blue colour
 \usepackage[T1]{fontenc}
@@ -62,6 +63,10 @@
 % \everymath{\displaystyle}
 
 \newcommand\nn{\nonumber}
+
+% \begin{claim} ... \end{claim} — statement set in italic, numbered per section.
+\theoremstyle{plain}
+\newtheorem{claim}{Claim}[section]
 
 
 \title{Universal Differential Equations in Epidemiology}
@@ -164,12 +169,14 @@ Then, there are several mappings we can use to combine a learned component with 
 There are many mappings we could use to combine the output of our NN with our ODE.
 We denote by $m_{\theta}$ the output of the neural network and by $\mathcal{O}$ we denote the chosen object in the ODE we wish to target, e.g. a chosen kinetic parameter, then we have the following possibilities of coupling;
 \begin{align}
-\text{perturbative: }&  \, \mathcal{O} \mapsto  \mathcal{O}(1+  m_\theta) \\
+\text{perturbative: }&  \, \mathcal{O} \mapsto  \mathcal{O}(1+ \alpha m_\theta) \\
 \text{gating: }& \, \mathcal{O} \mapsto \mathcal{O} \cdot m_{\theta} \\
 \text{additive: }  & \, \mathcal{O} \mapsto \mathcal{O} + \alpha m_{\theta} \\
 \text{replacement:  } & \, \mathcal{O} \mapsto m_{\theta}
 \end{align}
-where $\alpha \in \mathbb{R}$, a coefficient chosen to be the same order of magnitude as $\mathcal{O}$.
+where $\alpha \in \mathbb{R}$ scales the correction, and is chosen to be the same order of magnitude as $\mathcal{O}$. Note that $\alpha$ enters the perturbative and additive couplings only; gating and replacement hand the network's output to the ODE unscaled.
+
+In the implementation $\alpha$ is not a single number but a vector with one entry per candidate object, and it carries a second role: an entry of zero means ``do not correct this object'', so the pattern of nonzeros selects which objects are corrected, and one network is built per selected object. See Section~\ref{sec:repo_model}.
 
 
 
@@ -215,6 +222,61 @@ Given these possible interactions the next thing to consider is the codomain of 
 % 	\hline
 % \end{tabular}
 
+
+\subsection{Notation}
+\label{sec:notation}
+The symbols below are used throughout, and each corresponds to a named quantity in the code.
+The right-hand column is the identifier to search for; where it is a configuration field the
+group is given.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} l p{7.6cm} l @{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} & \textbf{In the code} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Compartment model}} \\
+$z(t)\in\mathbb{R}^{n}$ & Compartment state; the latent variable that is integrated
+  & \texttt{sol.ys}, \texttt{zs} \\
+$n$              & Number of compartments & \texttt{latent\_dim} (\texttt{priors}) \\
+$f(t,z)\in\mathbb{R}^{m}$ & Vector of processes (scalar transfer rates, ``flows'')
+  & \texttt{base\_flows} \\
+$m$              & Number of processes & \texttt{flow\_dim} (\texttt{priors}) \\
+$B\in\mathbb{R}^{n\times m}$ & Assembly matrix; one column per process, giving how that
+  process moves population between compartments & implicit in \texttt{derivs} \\
+$F(t,z)=Bf(t,z)$ & The assembled vector field, $\dot z = F$ & \texttt{rhs},
+  \texttt{vector\_field} \\
+$N$              & Total population; fixed by the dataset & \texttt{N\_model},
+  \texttt{data.population} \\
+$\mathbf{1}$     & All-ones vector; $\mathbf{1}^{\top}B=0$ is mass conservation & --- \\
+$z_{0}$          & Initial condition, with $\mathbf{1}^{\top}z_{0}=N$ & \texttt{z0}, from
+  \texttt{z0\_free} through the \texttt{z0\_constraint} \\
+$\beta,\sigma,\gamma,\omega$ & Kinetic parameters: transmission, progression, recovery,
+  waning. Trainable, and possibly time-varying & \texttt{beta\_model},
+  \texttt{sigma\_model}, \ldots \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Learned component}} \\
+$\theta$         & All trainable parameters: network weights, kinetic parameters, $z_{0}$
+  & the array leaves of the model \\
+$m_{\theta}$     & Output of the neural network & \texttt{nn\_raw} applied to its input \\
+$\mathcal{O}$    & The object in the ODE that the network corrects: a derivative, a process,
+  or a kinetic parameter & set by \texttt{interaction\_level} \\
+$\alpha$         & Coupling coefficient, one entry per candidate object. A zero entry means
+  ``do not correct this one'', so $\alpha$ selects the targets as well as scaling the
+  correction & \texttt{alpha} (\texttt{priors}) \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Transformations}} \\
+$c$              & Multiplicative data scale; $\tilde z = z/c$, $\tilde N = N/c$
+  & the target scaler, e.g.\ \texttt{MaxScaler} \\
+$u$              & Log coordinates on the latent state, $u=\log z$ & \texttt{LogTransform} \\
+$t_{\mathrm{scale}}$ & Time scale used to normalise the solver's time axis
+  & \texttt{t\_scale} \\
+\bottomrule
+\end{tabular}
+\caption{Notation used throughout, and the corresponding name in the repository.}
+\label{tab:notation}
+\end{table}
 
 
 \newpage
@@ -1014,7 +1076,7 @@ equivalent.
 
 \end{tikzpicture}
 }
-\caption{Graph model of the SEIAR compartment model.}
+\caption{Graph model of the SEPIAR compartment model.}
 \label{fig:sepiar_compartment}
 \end{figure}
 
@@ -1118,7 +1180,7 @@ stages in order;
 2. Data          & \texttt{load\_preprocess}, \texttt{build\_exp\_data} & \texttt{ExpData} \\
 3. Model         & \texttt{hydra.utils.instantiate} & \texttt{BaseODE} subclass \\
 4. Training      & \texttt{train\_orchestrator}    & trained model, \texttt{history} \\
-5. Analysis      & \texttt{build\_run\_analysis}   & \texttt{analysis} dictionary \\
+5. Analysis      & \texttt{build\_run\_analysis}   & \texttt{(analysis, wandb\_store)} \\
 6. Output        & \texttt{plot\_master\_panel}, \texttt{save\_run} & figures, \texttt{.npz} \\
 \bottomrule
 \end{tabular}
@@ -1172,14 +1234,21 @@ Two scale constants are created here, and they are carried unchanged through
 every later stage:
 \begin{itemize}
 \setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
-\item $t_{\mathrm{scale}}$, so that the solver works on $t \in [0,1]$. In
+\item $t_{\mathrm{scale}}$, which brings the solver's time axis to order one. In
       \texttt{forecast} mode it is anchored to the last \emph{training}
       timestep, not the end of the dataset --- otherwise the model would know
       how long the series runs, which is information it should not have.
-      Forecast timestamps then have $t>1$.
-\item $N_{\mathrm{scaled}} = \texttt{target\_scaler.transform}(N)$, the
-      population expressed in the same units as the scaled observations, so the
-      prior's $\beta S I / N$ term stays dimensionally consistent.
+      Forecast timestamps then have $t>1$. In \texttt{frac\_holdout} the anchor is
+      the end of the windowed dataset instead, so the training window ends below
+      $1$. Note that this is not a guaranteed $[0,1]$ normalisation: with
+      \texttt{time\_scaling: none} the raw time axis is passed through unscaled
+      with $t_{\mathrm{scale}}=1$.
+\item $N_{\mathrm{scaled}}$, the population expressed in the same units as the
+      scaled observations, so the prior's $\beta S I / N$ term stays dimensionally
+      consistent. With \texttt{observation\_space: counts} this is
+      \texttt{target\_scaler.transform}(\texttt{data.population}); with
+      \texttt{fractions} the observations are already population-normalised and
+      $N_{\mathrm{scaled}} = 1$.
 \end{itemize}
 
 The target scaler (Section~\ref{sec:data_code}) is fitted on the
@@ -1235,10 +1304,16 @@ optimiser, optimiser state, and strategy,
 \item \texttt{train\_runner} controls the stage\footnote{for curriculum training} and epoch loops, as well as logging into \texttt{history},  forwards both to
 W\&B and MLflow if enabled, and stops early if the loss has not improved for
 \texttt{patience} epochs. It returns the trained model and \texttt{history}.
-\item \texttt{train\_step} is the \texttt{@eqx.filter\_jit} boundary in the
-repo: it computes the loss and its gradient, applies any freezing, and
+\item \texttt{train\_step} is the \texttt{@eqx.filter\_jit} boundary of the training
+loop: it computes the loss and its gradient, applies any freezing, and
 updates the model and optimiser state.
 \end{itemize}
+
+\noindent
+There is a second \texttt{@eqx.filter\_jit} boundary, on \texttt{BaseODE.\_\_call\_\_}
+(Section~\ref{sec:repo_model}), and the two nest: during training the model call is traced
+inside \texttt{train\_step}. It matters outside training, where it is the only one --- the
+analysis stage calls \texttt{solve} and the prediction map directly, and neither is jitted.
 
 \subsubsection{Stage 5: analysis}
 %
@@ -1313,8 +1388,8 @@ configuration group:
 \textbf{Group} & \textbf{Selects} & \textbf{Example} \\
 \midrule
 \texttt{architecture}      & model architecture (UDE, MLP)            & \texttt{ude\_flow} \\
-\texttt{priors}      & prior						& \texttt{seir} \\
-\texttt{data}        & choice of data, scaling and preprocessing                  & \texttt{covid\_counts\_max} \\
+\texttt{priors}      & prior						& \texttt{seir\_constant} \\
+\texttt{data}        & choice of data, scaling and preprocessing                  & \texttt{early\_covid\_no\_scaling} \\
 \texttt{experiments} & forecasting setup, logging, W\&B, plotting          & \texttt{frac\_holdout} \\
 \texttt{solvers}     & ODE solver and step-size control                    & \texttt{tsit5} \\
 \texttt{training}    & optimiser, schedule, strategy              & \texttt{standard} \\
@@ -1341,8 +1416,8 @@ COVID dataset (counts scaled using \texttt{MaxScaler}):
 
 	defaults:
 	  - /architecture: ude_flow
-	  - /priors: seir
-	  - /data: covid_counts_max
+	  - /priors: seir_constant
+	  - /data: early_covid_no_scaling
 	  - /experiments: frac_holdout
 	  - /solvers: tsit5
 	  - /training: standard
@@ -1371,11 +1446,11 @@ The configuration directory is structured as:
 
 
 
-We can pull values from other config files. For example the ode parameter $N$, which is the population of a chosen country, is used in other parts of the configs too, so if a model needs it in its model configuration file, we can call it from the data configuration file like this:
+We can pull values from other config files. For example the ode parameter $N$, which is the population of a chosen country, is set once in the data configuration file as \texttt{population}, and is needed again by the model. Rather than repeating the number, the architecture configuration file interpolates it:
 \begin{lstlisting}
-N: ${data.N}
+N_model: ${data.population}
 \end{lstlisting}
-This means that upon full compilation of the primary config file, the value for $N$ is pulled from the data config file.
+This means that upon full compilation of the primary config file, the value for $N$ is pulled from the data config file. The same interpolation is used by all five architecture configurations. Note that the data configs also use it internally, so that \texttt{modelling\_space.N} is itself defined as \texttt{\$\{data.population\}}.
 
 
 
@@ -1440,7 +1515,10 @@ src/
 \noindent
 Dependencies run in one direction only: \texttt{data} and \texttt{priors} import
 nothing else from \texttt{src/}, \texttt{models} builds on both, and
-\texttt{training} and \texttt{utils} sit on top. There are no cycles.
+\texttt{training} and \texttt{utils} sit on top. The one exception is inside
+\texttt{utils}, where \texttt{hydra\_aggregator} and \texttt{plotting\_aggregate} import each
+other, the cycle being broken by deferred imports inside function bodies. Nothing in the
+forecasting path depends on either.
 
 \paragraph{\texttt{src/data/}}
 \label{sec:data_code}
@@ -1487,7 +1565,10 @@ nothing else from \texttt{src/}, \texttt{models} builds on both, and
 \item \texttt{train\_step} --- single JIT-compiled optimisation step
 \item \texttt{training\_strategies} --- \texttt{standard}, \texttt{fixed\_curriculum\_cap}, \texttt{two\_stage\_freeze}
 \item \texttt{training\_utils} --- checkpointing, diagnostics, parameter norms
-\item \texttt{loss\_functions} --- MSE, MAE, RMSE, relative RMSE, NLL, MAPE
+\item \texttt{loss\_functions} --- the loss registry: MSE, MAE, RMSE, relative RMSE, NLL,
+      MAPE, Poisson NLL, log MSE, and the compartment-simplex regulariser
+      (Section~\ref{sec:parameters_and_choices}), together with \texttt{CombinedLoss} for
+      weighted sums of them
 \end{itemize}
 
 \paragraph{\texttt{src/utils/}}
@@ -1501,6 +1582,35 @@ nothing else from \texttt{src/}, \texttt{models} builds on both, and
 \item \texttt{hydra\_aggregator} --- aggregation across a local Hydra multirun
 \item \texttt{printing\_reporting} --- terminal reporting
 \end{itemize}
+
+\paragraph{\texttt{tests/}}
+Run the suite with
+\begin{lstlisting}
+uv run pytest tests/ -q
+\end{lstlisting}
+The integration test is marked, so \texttt{-m "not integration"} skips the slow one. What each
+file covers:
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \texttt{test\_prior\_common} --- properties every compartment model must satisfy,
+      applied across all priors
+\item \texttt{test\_sir} --- the SIR prior specifically, as a worked example of the pattern
+\item \texttt{test\_kinetic\_params} --- each kinetic parameterisation: output shape, dtype,
+      finiteness, and that gradients flow
+\item \texttt{test\_ude\_parameter\_level} --- the \texttt{parameter} interaction level, over
+      all four interaction types
+\item \texttt{test\_rhs\_finiteness} --- the non-finite $z$ and $\dot z$ guards in
+      \texttt{BaseODE.\_rhs}
+\item \texttt{test\_scalers} --- \texttt{MaxScaler} round-trip
+\item \texttt{test\_training} --- the loss functions on a minimal model
+\item \texttt{test\_aggregation} --- multirun aggregation helpers
+\item \texttt{test\_full\_pipeline} --- end-to-end, invoking \texttt{run\_forecast.py} as a
+      subprocess
+\end{itemize}
+
+\noindent
+The gaps worth knowing about: there are no tests for \texttt{z0\_constraints} or
+\texttt{initial\_conditions}, none for the prediction maps, and none for the data pipeline.
 
 \subsection{Implementation}
 \label{sec:implementation}
@@ -1544,21 +1654,16 @@ numerical integration, scaling, and the solve--prediction map interface.
 
 All models use the following \texttt{\_\_call\_\_} method, which is in \texttt{base\_ode}.
 \begin{lstlisting}
-  @eqx.filter_jit
+    @eqx.filter_jit
     def __call__(self,
                  *,
                  model_input: SeriesData,
                  args: Optional[Any] = None,
-                 )-> Float[Array, "T"]:
-        """
-        Solve nODE and read out predictions.
-        """
+                 ) -> Float[Array, "T"]:
         sol = self.solve(model_input=model_input, args=args)
         ts = cast(Float[Array, "T"], sol.ts)
         zs = cast(Float[Array, "T D"], sol.ys)
-        # choose observation function from latent space
-        preds = self.prediction(ts, zs, args)
-        return preds
+        return self.prediction(ts, zs, args)
 \end{lstlisting}
 
 These base classes are used to reduce unnecessary repetition.
@@ -1569,7 +1674,49 @@ All models first solve for a latent trajectory
 \[
 z(t) \xrightarrow{\texttt{prediction\_map}} \hat y(t) \, .
 \]
-Each prediction map is given as a subclass of \texttt{PredictionMap} and can be found in \\ \texttt{src/models/model\_utils/prediction\_maps}.
+Each prediction map is given as a subclass of \texttt{PredictionMap} and can be found in \\ \texttt{src/models/model\_utils/prediction\_maps}. Eight are implemented, in two families.
+
+The first five are deterministic, returning a single series $\hat y(t)$:
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \texttt{PredictState(idx)} --- read one compartment straight off the trajectory,
+      $\hat y(t) = z_{\texttt{idx}}(t)$.
+\item \texttt{PredictDerivSum(start, end)} --- sum a contiguous block of the vector field,
+      $\hat y(t) = \sum_{i=\texttt{start}}^{\texttt{end}-1} \dot z_{i}(t)$; for SEIR,
+      \texttt{start=2, end=4} gives incidence.
+\item \texttt{PredictReadout(readout\_cfg)} --- a learned map from the whole latent state,
+      $\hat y(t) = \mathrm{softplus}\!\left(g_\psi(z(t))\right)$, with the softplus applied
+      only when \texttt{positivity} is set.
+\item \texttt{PredictPriorFlow(flow\_index)} --- one flow of the \emph{uncorrected} prior,
+      $\hat y(t) = f^{(i)}(t,z)\, t_{\mathrm{scale}}$; used by \texttt{pure\_prior} and by any
+      non-UDE model.
+\item \texttt{PredictFlow(flow\_index)} --- the same flow after the network has modified it,
+      $\hat y(t) = \tilde f^{(i)}_\theta(t,z)\, t_{\mathrm{scale}}$. This is the usual choice
+      for a UDE, and it requires the model to expose \texttt{modulated\_flows}.
+\end{itemize}
+
+\noindent
+The factor $t_{\mathrm{scale}}$ appears because flows are evaluated in scaled time; it
+converts a rate per unit of scaled time back into a rate per day, so that the prediction is
+comparable with the observations.
+
+The remaining three are heteroscedastic: each returns a pair $(\mu(t), \log \sigma^2(t))$ and
+must be used with the \texttt{nll} loss. They differ only in where the mean comes from, the
+log-variance always being a small MLP evaluated on the population-normalised state $z/N$:
+\begin{itemize}
+	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+\item \texttt{HeteroscedasticReadout} --- both channels learned, a two-output readout giving
+      $\mu$ (softplus) and $\log\sigma^{2}$ (unconstrained).
+\item \texttt{HeteroscedasticPriorFlow(flow\_index)} --- mean from the uncorrected prior flow,
+      variance learned.
+\item \texttt{HeteroscedasticFlow(flow\_index)} --- mean from the modulated flow, variance
+      learned; this is what \texttt{ude\_uq.yaml} selects.
+\end{itemize}
+
+\noindent
+Conditioning the variance on $z$ rather than on $t$ means two time points with the same flow
+magnitude but different compartment compositions --- the same incidence on the way up and on
+the way down --- can be given different uncertainties.
 The prediction maps are hydra instantiated in the model config, e.g.
 
 \begin{lstlisting}
@@ -1708,7 +1855,7 @@ values in \texttt{configs/training/standard.yaml} and the UDE architecture confi
 \texttt{depth}              & \texttt{architecture}      & \texttt{2} \\
 \texttt{activation}         & \texttt{architecture}      & \texttt{jax.nn.tanh} \\
 \texttt{use\_final\_bias}   & \texttt{architecture}      & \texttt{false} \\
-\texttt{nn\_input\_mode}    & \texttt{architecture}      & \texttt{full\_state} \\
+\texttt{nn\_input\_mode}    & \texttt{architecture}      & \texttt{time} in \texttt{ude\_flow}, else \texttt{full\_state} \\
 \texttt{autonomous}         & \texttt{architecture}      & \texttt{false} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Training}} \\
@@ -1717,7 +1864,7 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 \texttt{patience}           & \texttt{training}          & \texttt{1000} \\
 \texttt{early\_stop\_tol}   & \texttt{training}          & \texttt{1e-7} \\
 \texttt{loss}               & \texttt{training}          & \texttt{mse} \\
-\texttt{strategy}           & \texttt{training}          & \texttt{standard} \\
+\texttt{strategy}           & \texttt{training}          & \texttt{\_target\_: \ldots training\_strategies.standard} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Solver}} \\
 \texttt{rtol}, \texttt{atol} & \texttt{solvers}          & \texttt{1e-3}, \texttt{1e-6} \\
@@ -1725,13 +1872,28 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 \texttt{max\_steps}         & \texttt{solvers}          & \texttt{100000} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Data}} \\
-\texttt{y\_scaler}          & \texttt{data}              & \texttt{max} \\
+\texttt{y\_scaler}          & \texttt{data}              & \texttt{none} in \texttt{early\_covid\_no\_scaling} \\
 \texttt{observation\_space} & \texttt{data}              & counts \\
 \bottomrule
 \end{tabular}
 \caption{Hyperparameters, the configuration group that sets each, and the shipped default.}
 \label{tab:hyperparameters}
 \end{table}
+
+\noindent
+Most of these are plain scalars, but \texttt{loss} and \texttt{strategy} are not alike:
+\texttt{loss} is a registry key (a string looked up in \texttt{LOSS\_REGISTRY}), whereas
+\texttt{strategy} is a mapping carrying a \texttt{\_target\_} and \texttt{\_partial\_: true},
+instantiated by Hydra into a callable. The practical consequence is that a strategy is changed
+by swapping the whole configuration group, \texttt{training=curriculum}, and not by overriding
+a single field.
+
+Two of these also sit deeper than the table suggests. \texttt{rtol} and \texttt{atol} are not
+top-level solver keys: they belong to the \texttt{stepsize\_controller}, a
+\texttt{diffrax.PIDController}, so the override path is
+\texttt{solvers.stepsize\_controller.rtol}. Only \texttt{dt0} and \texttt{max\_steps} sit at
+the top level of \texttt{tsit5.yaml}. Likewise \texttt{y\_scaler} and
+\texttt{observation\_space} live under \texttt{data.modelling\_space}.
 
 \noindent
 \paragraph{Experiment-specific overrides.}
@@ -1774,8 +1936,7 @@ rather than open-ended:
 \item \textbf{Training strategy} (\texttt{src/training/training\_strategies.py}) ---
       \texttt{standard}, \texttt{fixed\_curriculum\_cap}, \texttt{two\_stage\_freeze}.
 \item \textbf{Target scaler} (\texttt{src/data/data\_scalings.py}) --- \texttt{max},
-      \texttt{minmax}, \texttt{standard}, \texttt{logstd}, \texttt{identity}. Note that
-      several of these accept more than one spelling.
+      \texttt{minmax}, \texttt{standard}, \texttt{logstd}, \texttt{identity}. 
 \item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---
       \texttt{positive}, \texttt{compartment\_flow\_early}, \texttt{si\_compartment},
       \texttt{identity}.
@@ -1803,7 +1964,7 @@ recommendation.
 Correction target & kinetic parameter
   & The network corrects $\beta(t)$ rather than a flow or the assembled derivative. \\
 Target scaling & \texttt{max}
-  & Purely multiplicative, so an empty compartment stays empty. \\
+  & maybe better fitting . \\
 Latent transform & none
   & With \texttt{y\_scaler: max} the latent state already lives in the scaled observation
     space, so a separate log transform was not seen as adding anything on top. \\
@@ -1813,9 +1974,9 @@ Loss & \texttt{mse}
 Training strategy & \texttt{standard}
   & \texttt{curriculum} is held as a stability rescue if \texttt{standard} diverges, not
     used as a first choice. \\
-Network depth & \texttt{3}
-  & Deviates from the shipped default of \texttt{2}, to match the plain MLP baseline so the
-    two are comparable. \\
+Network depth & \texttt{2}
+  & The shipped default in the UDE architecture configs; \texttt{mlp.yaml} uses \texttt{3}.
+    Needs another sweep. \\
 $\beta$ parameterisation & \texttt{BoundedConstant}
   & Constant in time, bounded through a sigmoid. \\
 Split mode & \texttt{forecast}
@@ -1826,18 +1987,6 @@ Split mode & \texttt{forecast}
 \label{tab:config_choices}
 \end{table}
 
-\subsubsection{Fixed, with no alternative}
-Three settings look like choices but are not, because only one option is implemented:
-\begin{itemize}
-	\setlength{\itemsep}{0.1pt}
-	\setlength{\parskip}{0pt}
-	\setlength{\parsep}{0pt}
-\item \textbf{Solver} --- \texttt{diffrax.Tsit5}, the only solver configuration shipped.
-\item \textbf{Optimiser} --- \texttt{optax.adam}, the only optimiser wired into any training
-      config.
-\item \textbf{Adjoint method} --- \texttt{diffrax.DirectAdjoint()}, hard-coded in
-      \texttt{base\_ode.py} and not exposed through configuration at all.
-\end{itemize}
 
 \subsubsection{Open decisions}
 These are recorded as open rather than settled:
@@ -1860,7 +2009,7 @@ These are recorded as open rather than settled:
 \subsection{Running experiments}
 \label{sec:running_experiments}
   % single, multirun, W&B sweeps, slurm
-Our repository is designed for using UDEs for forecasting. It incorporates logging with Weights and Biases as well as MLflow. Sweeping through random seeds, models, priors, types of training etc can be Weights and Biases as well as Hydra.
+Our repository is designed for using UDEs based on compartment models for forecasting. It incorporates logging with Weights and Biases as well as MLflow. Sweeping through random seeds, models, priors, types of training etc can be Weights and Biases as well as Hydra.
 There are additional features such as uncertainty quantification.
 
 
@@ -1915,19 +2064,24 @@ python run_forecast.py -m experiments.seed=0,1,2 architecture.mlp.width_size=32,
 \end{lstlisting}
 This launches $3 \times 3 = 9$ runs, one per combination.
 Each run is saved to a separate subdirectory under \texttt{multirun/}.
-Results can then be aggregated using the scripts in \texttt{src/utils/hydra\_aggregators/}.
-There are also prepared multiruns e.g. \texttt{prior\_scan.yaml},
+Results can then be aggregated using \texttt{src/utils/hydra\_aggregator.py}.
+There are also prepared multiruns, which carry their own sweeper block so that no \texttt{-m}
+flag or command-line sweep is needed. For example \texttt{nconservation.yaml} sweeps the
+architecture as a config group, keeping each \texttt{interaction\_level} paired with its
+correctly-sized \texttt{alpha}:
 \begin{lstlisting}
 	hydra:
 	  mode: MULTIRUN
+	  sweep:
+	    dir: multirun/nconservation
 	  sweeper:
 	    params:
-	      priors: choice(si, sis, sir, seir, sepiar)
-	      experiments.seed: choice(4, 5)
+	      architecture: pure_prior,ude_flow,ude_derivs,ude_parameter
+	      ++architecture.model.interaction_type: perturbative
 \end{lstlisting}
 this can simply be run with
 \begin{lstlisting}
-uv run python run_forecast.py presets=rolling_origin
+uv run python run_forecast.py -m presets=nconservation
 \end{lstlisting}
 Hydra multirun can also be parallelised
 \begin{lstlisting}
@@ -1959,6 +2113,10 @@ The agent can also be parallelised
 
 \section{Experimental setups}
 \label{sec:experimental_setups}
+
+
+\subsection{Conservation of total population}
+
 
 
 \bibliography{node.bib}
@@ -2002,7 +2160,9 @@ We can write any compartment model as the form
 \end{equation}
 where $m$ is the number of processes in the model, all of the models such as this we consider have a conserved quantity
 \begin{equation}
-	N = \sum_{i} \, \dot{z}_{i} .
+	N = \sum_{i} \,  z_{i} ,
+	\qquad \text{conserved because} \qquad
+	\sum_{i} \, \dot{z}_{i} = \mathbf{1}^{\top} B f = 0 .
 \end{equation}
 Now we want to show the following is true, for data $(z_{0},N)$, and $c$ a  multiplicative scaler
 
@@ -2087,7 +2247,7 @@ In the implementation we actually use a regularised inverse $1/(z_i + \varepsilo
 with $\varepsilon = 10^{-8}$, to avoid division by zero when $z_i \to 0$.
 
 The initial condition is set in log-space. The physical $z_0$ is first constrained
-(e.g.\ the simplex constraint $\sum_i z_{0,i} = 1$) and then encoded as $u_0 = \log(z_0)$,
+(e.g.\ the constraint $\sum_i z_{0,i} = N$) and then encoded as $u_0 = \log(z_0)$,
 so that $u_0$ always decodes to a valid physical state.
 
 
