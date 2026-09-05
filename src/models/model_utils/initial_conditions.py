@@ -132,7 +132,7 @@ def si_rand(model_input: SeriesData,
             N_model: float = 1.0) -> Float[Array, "1"]:
     """
     Random I0 for SI / SIS models. Returns a single free parameter;
-    si_compartment z0 constraint handles mass conservation to [S0, I0].
+    no_recovered_compartment z0 constraint handles mass conservation to [S0, I0].
     """
     del model_input
     eps = 1e-10
@@ -234,6 +234,109 @@ def seir_data_informed(model_input: SeriesData,
     #     raise ValueError(f"Invalid initial condition: S0={S0} < 0")
     # y0_raw = jnp.array([S0, E0_raw, I0_raw, R0], dtype=jnp.float32)
     y0_initial_raw = jnp.stack([E0_raw, I0_raw])
+    return y0_initial_raw
+
+
+#-----------------------------------------#
+# SEIS
+#-----------------------------------------#
+
+def seis_data(model_input: SeriesData,
+              key: jax.Array,
+              N_model: float = 1.0,) -> Float[Array, "2"]:
+    """
+    uses data for initial guess
+
+    SEIS is (S, E, I) with recovery returning to S, so there is no removed
+    compartment and both E0 and I0 are free. Pair with the
+    no_recovered_compartment z0 constraint: [E0_raw, I0_raw] -> [S0, E0, I0].
+    """
+    del key, N_model
+    eps = 1e-10
+    cases0_safe = jnp.maximum(model_input.y[0], eps)
+    sigma_guess = 0.3   # incubation rate [1/time index]
+    gamma_guess = 0.2   # recovery rate   [1/time index]
+
+    E0_raw = cases0_safe / jnp.maximum(sigma_guess, eps)
+    I0_raw = (sigma_guess / jnp.maximum(gamma_guess, eps)) * E0_raw
+    y0_initial_raw = jnp.stack([E0_raw, I0_raw])
+    return y0_initial_raw
+
+
+def seis_rand(model_input: SeriesData,
+              key: jax.Array,
+              N_model: float = 1.0,) -> Float[Array, "2"]:
+    """
+    uses population for scale for random initial guess
+
+    Two free compartments (E0, I0) — SEIS has no removed compartment.
+    """
+    del model_input
+    N = N_model
+    eps = 1e-10
+    E0_max_frac: float = 1e-3
+    I0_max_frac: float = 1e-3
+
+    key_E0, key_I0 = jax.random.split(key, 2)
+    E0_raw = N * jax.random.uniform(
+        key_E0, shape=(), minval=eps, maxval=E0_max_frac
+    )
+    I0_raw = N * jax.random.uniform(
+        key_I0, shape=(), minval=eps, maxval=I0_max_frac
+    )
+    y0_initial_raw = jnp.stack([E0_raw, I0_raw])
+    return y0_initial_raw
+
+
+#-----------------------------------------#
+# SIAR
+#-----------------------------------------#
+
+def siar_data(model_input: SeriesData,
+              key: jax.Array,
+              N_model: float = 1.0,) -> Float[Array, "2"]:
+    """
+    uses data for initial guess
+
+    Observed cases are split between the symptomatic (I) and asymptomatic (A)
+    compartments by prob_sym_guess; SIAR has no E compartment so both are free.
+    """
+    del key, N_model
+    eps = 1e-10
+    obs0_safe = jnp.maximum(model_input.y[0], eps)
+
+    gamma_I_guess  = 1.0   # recovery rate, symptomatic  [/time unit]
+    gamma_A_guess  = 1.0   # recovery rate, asymptomatic [/time unit]
+    prob_sym_guess = 0.5
+
+    # Num Infected state vector at t=0 [people]
+    I0_raw = prob_sym_guess * obs0_safe / jnp.maximum(gamma_I_guess, eps)
+    A0_raw = (1.0 - prob_sym_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
+    # R0 = eps   # assumes start of outbreak, appended by compartment_flow_early
+    y0_initial_raw = jnp.array([I0_raw, A0_raw], dtype=jnp.float32)
+    return y0_initial_raw
+
+
+def siar_rand(model_input: SeriesData,
+              key: jax.Array,
+              N_model: float = 1.0,) -> Float[Array, "2"]:
+    """
+    uses population for scale for random initial guess
+    """
+    del model_input
+    N = N_model
+    eps = 1e-10
+    I0_max_frac = 1e-3
+    A0_max_frac = 1e-3
+
+    key_I0, key_A0 = jax.random.split(key, 2)
+    I0_raw = N * jax.random.uniform(
+        key_I0, shape=(), minval=eps, maxval=I0_max_frac
+    )
+    A0_raw = N * jax.random.uniform(
+        key_A0, shape=(), minval=eps, maxval=A0_max_frac
+    )
+    y0_initial_raw = jnp.stack([I0_raw, A0_raw])
     return y0_initial_raw
 
 
