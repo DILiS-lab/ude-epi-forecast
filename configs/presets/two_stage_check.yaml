@@ -1,0 +1,52 @@
+# @package _global_
+preset_name : two_stage_check
+
+# Sanity check for two-stage training, NOT a science run.
+#
+# Needs a prior whose kinetic parameters are actually trainable, otherwise phase 1 has
+# nothing to fit: seir_constant uses FixedConstant for beta/gamma/sigma, which are
+# eqx.field(static=True) and so are not parameters at all. sir_const has BoundedConstant
+# beta and gamma, on synthetic SIR data where the ground truth is known.
+#
+# NOTE sir_const's shipped bounds are warm-started for a different dataset (beta 0.34,
+# gamma 0.18). SIR_full_0.csv is beta 0.2, gamma 0.1 -- outside those bounds, which
+# collapses the fit to zero. Widened below to cover the truth.
+
+defaults:
+  - /architecture: ude_flow
+  - /priors: sir_const
+  - /data: sir_synthetic
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: two_stage
+  - /launchers: local
+
+
+priors:
+  prior:
+    beta_model:
+      lower: 0.05
+      upper: 0.6
+    gamma_model:
+      lower: 0.02
+      upper: 0.4
+
+
+experiments:
+  wandb:
+    enabled: false
+  local_save:
+    enabled: false
+  plotting:
+    master_panel: false
+    show: false
+
+
+# NOTE the data column is "Infected" = prevalence, but ude_flow predicts the incidence
+# flow. PredictState takes idx only, so overriding `prediction` from here would leave
+# flow_index behind and throw. Until that is sorted, run with:
+#
+#   uv run python run_forecast.py presets=two_stage_check \
+#     '~architecture.model.prediction.flow_index' \
+#     architecture.model.prediction._target_=src.models.model_utils.prediction_maps.PredictState \
+#     +architecture.model.prediction.idx=1

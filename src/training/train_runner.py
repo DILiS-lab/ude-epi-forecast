@@ -134,9 +134,6 @@ def training_runner(
         stage_best_loss   = float("inf")
         stage_no_improve  = 0
 
-        # tracks freeze->unfreeze transitions so the optimizer can be reset at the switch
-        previous_freeze = None
-
 
         # initialise current_n_train for this stage.
         # strategy controls the actual n_train used each epoch;
@@ -182,15 +179,9 @@ def training_runner(
 
             freeze = train_strategy.get("freeze", None)
 
-            # NOTE reset optimizer state when a freeze is lifted (two-stage switch).
-            # Adam keeps ONE global step count for the whole tree, so it advances during
-            # the frozen phase while the frozen subtree's mu/nu stay at zero. Without a
-            # reset the newly unfrozen parameters get a first update bias-corrected for
-            # steps they never took.
-            if previous_freeze is not None and freeze is None:
-                opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
-
-            previous_freeze = freeze
+            # NOTE no optimizer reset at the two-stage switch. train_step zeroes the
+            # update rather than the grad, so the frozen mu/nu stay warm and the first
+            # unfrozen step is already the right size
 
             # strategy may override n_train
             n_train_raw = train_strategy.get("n_train", n_stage_cap)
