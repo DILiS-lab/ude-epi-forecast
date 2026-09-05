@@ -198,7 +198,7 @@ class UDE(BaseODE):
                 output = output.at[idx].mul(jnp.squeeze(nn_i))
 
             elif self.interaction_type == "additive":
-                # f[i]  * (1 + alpha_i * nn_i)
+                # f[i]  + alpha_i * nn_i
                 output = output.at[idx].add(scaled)
 
             elif self.interaction_type == "replacement":
