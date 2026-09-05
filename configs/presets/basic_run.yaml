@@ -3,7 +3,7 @@ preset_name : basic_run
 
 defaults:
   - /architecture: ude_flow
-  - /priors: seir_trainable_constant #seir_constant
+  - /priors: seir_constant #seir_constant
   - /data: early_covid_no_scaling
   - /experiments: frac_holdout
   - /solvers: tsit5

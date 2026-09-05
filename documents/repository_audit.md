@@ -291,8 +291,8 @@ main()  [hydra.main]
         │              │           ┌─JIT─────────────────────────────────┐
         │              │           │ train_step(model, opt_state, …)     │
         │              │           │  filter_value_and_grad(loss_fn)     │
-        │              │           │  if freeze: zero grads subtree      │
-        │              │           │  optimizer.update                   │
+        │              │           │  if freeze: check names are fields  │
+        │              │           │  optimizer.update  (grads untouched)│
         │              │           │  if freeze: zero updates subtree    │
         │              │           │  apply_updates                      │
         │              │           └─────────────────────────────────────┘
@@ -424,7 +424,7 @@ The cycle is: `ude` → `training_utils` → `model_diagnostics` → `ude`. The 
 | Kinetic parameters (`FixedConstant`, `BoundedConstant`, `GeneralizedLogistic`, …) | **Partial** — 22 tests across 4 classes; `AsymmetricGaussian` + `DoubleLogistic` not yet covered                           |
 | `UDE` forward pass                                                                     | **Resolved** — `test_ude_parameter_level.py` (round-trip, hand-computed corrections, gradient flow, all 4 interaction_types) |
 | Prediction maps                                                                          | Open                                                                                                                                  |
-| Training strategies (`curriculum`, `two_stage_freeze`)                               | Open                                                                                                                                  |
+| Training strategies (`curriculum`, `two_stage_freeze`)                               | **Partial** — `two_stage_freeze` covered by `test_two_stage.py` (freeze holds under momentum, unknown-target guard, runner wiring); `curriculum` open |
 | Prior coverage in`test_prior_common.py`                                                | **Resolved** — all 10 priors covered (was SEIR-only, commented out)                                                            |
 | Data pipeline (`load_preprocess`, `build_exp_data`)                                  | Open                                                                                                                                  |
 | `z0_constraints` / `initial_conditions`                                              | Open                                                                                                                                  |
@@ -456,7 +456,7 @@ The cycle is: `ude` → `training_utils` → `model_diagnostics` → `ude`. The 
 | -- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | M1 | `UDE` forward pass — no unit test                       | **Resolved** — `test_ude_parameter_level.py`                                                                                                                                           |
 | M2 | Kinetic parameter classes                                  | **Partial** — `test_kinetic_params.py` covers 4 classes; `AsymmetricGaussian` + `DoubleLogistic` open (`MLPKinetic`/`LockdownBeta` removed from the codebase, no longer a gap) |
-| M3 | Training strategies (`curriculum`, `two_stage_freeze`) | Open                                                                                                                                                                                            |
+| M3 | Training strategies (`curriculum`, `two_stage_freeze`) | **Partial** — `two_stage_freeze` covered by `test_two_stage.py`; `curriculum` open                                                                          |
 | M4 | Prior coverage in`test_prior_common.py`                  | **Resolved** — all 10 priors covered                                                                                                                                                     |
 | M6 | `z0_constraints` and `initial_conditions` — no tests  | Open                                                                                                                                                                                            |
 
