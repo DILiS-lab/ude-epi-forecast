@@ -1,9 +1,9 @@
 """
-Init for preprocessing
+Init for preprocessing 
 
 layer 1 : load dataset + clean
 layer 2 : split + scale
-layer 3 : build model input
+layer 3 : build model input 
 """
 
 
@@ -28,7 +28,6 @@ from .preprocess import (
     _window_mask,
     _dataframe_cleaning,
     _convert_to_fractions,
-    _to_observations_units,
 )
 
 # --- Scalers ---
