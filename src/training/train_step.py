@@ -43,13 +43,20 @@ def train_step(model: eqx.Module,
     # freezing takes in ()
     if freeze is not None:
         for name in freeze:
-            if hasattr(grads, name):
-                subtree = getattr(grads, name)
-                grads = eqx.tree_at(
-                    lambda g, n=name: getattr(g, n),
-                    grads,
-                    jtu.tree_map(jnp.zeros_like, subtree),
+            # a name that is not a field of the model used to be skipped silently,
+            # so a stale freeze target disabled freezing without reporting anything
+            if not hasattr(grads, name):
+                raise AttributeError(
+                    f"unknown freeze target {name!r}: not a field of "
+                    f"{type(model).__name__}. Fields: "
+                    f"{tuple(type(model).__dataclass_fields__)}"
                 )
+            subtree = getattr(grads, name)
+            grads = eqx.tree_at(
+                lambda g, n=name: getattr(g, n),
+                grads,
+                jtu.tree_map(jnp.zeros_like, subtree),
+            )
     params_before = eqx.filter(model, eqx.is_array)
     updates, opt_state = optimizer.update(grads, opt_state, params = params_before)
     model = eqx.apply_updates(model, updates)
