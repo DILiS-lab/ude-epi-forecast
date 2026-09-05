@@ -1603,6 +1603,9 @@ file covers:
       \texttt{BaseODE.\_rhs}
 \item \texttt{test\_scalers} --- \texttt{MaxScaler} round-trip
 \item \texttt{test\_training} --- the loss functions on a minimal model
+\item \texttt{test\_two\_stage} --- two-stage training: that the freeze holds the
+      networks fixed once Adam has momentum, that an unknown freeze target raises, and
+      that the switch reaches \texttt{train\_step} through the runner
 \item \texttt{test\_aggregation} --- multirun aggregation helpers
 \item \texttt{test\_full\_pipeline} --- end-to-end, invoking \texttt{run\_forecast.py} as a
       subprocess
@@ -1936,7 +1939,7 @@ rather than open-ended:
 \item \textbf{Training strategy} (\texttt{src/training/training\_strategies.py}) ---
       \texttt{standard}, \texttt{fixed\_curriculum\_cap}, \texttt{two\_stage\_freeze}.
 \item \textbf{Target scaler} (\texttt{src/data/data\_scalings.py}) --- \texttt{max},
-      \texttt{minmax}, \texttt{standard}, \texttt{logstd}, \texttt{identity}. 
+      \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}. 
 \item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---
       \texttt{positive}, \texttt{compartment\_flow\_early}, \texttt{si\_compartment},
       \texttt{identity}.
