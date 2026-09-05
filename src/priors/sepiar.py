@@ -94,6 +94,7 @@ class PriorSepiar(CompartmentModelBase):
             "gamma_I":  self.gamma_I_model(t0),
             "gamma_A":  self.gamma_A_model(t0),
             "sigma"  :  self.sigma_model(t0),
+            "kappa"  :  self.kappa_model(t0),
             "prob_sym": self.prob_sym_model(t0),
         }
 
@@ -107,8 +108,8 @@ class PriorSepiar(CompartmentModelBase):
         if kinetic is None:
             kinetic = (self.beta_I_model(t), self.beta_A_model(t), self.beta_P_model(t),
                        self.gamma_I_model(t), self.gamma_A_model(t), self.sigma_model(t),
-                       self.prob_sym_model(t))
-        beta_I_t, beta_A_t, beta_P_t, gamma_I_t, gamma_A_t, sigma_t, prob_sym_t = kinetic
+                       self.kappa_model(t), self.prob_sym_model(t))
+        beta_I_t, beta_A_t, beta_P_t, gamma_I_t, gamma_A_t, sigma_t, kappa_t, prob_sym_t = kinetic
         S, E, P, I ,A , _ = z
 
         incidence_tot = (
@@ -120,11 +121,11 @@ class PriorSepiar(CompartmentModelBase):
         latent_progression = sigma_t * E
 
         symptomatic_progression = (
-            prob_sym_t * self.kappa_model(t) * P
+            prob_sym_t * kappa_t * P
         )
 
         asymptomatic_progression = (
-            (1.0 - prob_sym_t) * self.kappa_model(t) * P
+            (1.0 - prob_sym_t) * kappa_t * P
         )
 
         recovery_I = gamma_I_t * I

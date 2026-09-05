@@ -220,3 +220,46 @@ def test_prior_base_flows_are_finite_if_present(name, make_prior):
 
     assert bool(jnp.all(jnp.isfinite(flows)))
     assert bool(jnp.all(flows >= 0.0))
+
+
+def _kinetic_model_fields(prior):
+    return {f for f in prior.__dataclass_fields__ if f.endswith("_model")}
+
+
+# every kinetic model is reachable through kinetic_parameter_names
+@pytest.mark.parametrize("name, make_prior", PRIOR_CASES)
+def test_every_kinetic_model_is_exposed(name, make_prior):
+    """
+    Each <param>_model held by a prior must appear in kinetic_parameter_names.
+
+    src/models/ude.py builds the parameter-level correction tuple from
+    kinetic_parameter_names, so a model missing from it can never be
+    NN-corrected and is silently absent from logging and diagnostics.
+    """
+    prior, _ = make_prior()
+
+    exposed = {f"{n}_model" for n in prior.kinetic_parameter_names}
+
+    assert _kinetic_model_fields(prior) == exposed
+
+
+# kinetic tuple ordering contract
+@pytest.mark.parametrize("name, make_prior", PRIOR_CASES)
+def test_kinetic_tuple_order_matches_base_flows(name, make_prior):
+    """
+    Rebuilding the kinetic tuple in kinetic_parameter_names order and passing
+    it back must reproduce the default flows. ude.py relies on this ordering
+    when it hands a corrected tuple to base_flows.
+    """
+    prior, z = make_prior()
+    t = jnp.array(0.0)
+
+    kinetic = tuple(
+        getattr(prior, f"{n}_model")(t) for n in prior.kinetic_parameter_names
+    )
+
+    np.testing.assert_allclose(
+        np.asarray(jnp.asarray(prior.base_flows(t, z, None, kinetic))),
+        np.asarray(jnp.asarray(prior.base_flows(t, z))),
+        rtol=1e-6,
+    )
