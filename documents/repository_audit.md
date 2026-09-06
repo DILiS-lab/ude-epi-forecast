@@ -339,7 +339,6 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   │                         autonomous=True  → z
   │                         "time"           → [t]
   │                         "full_state"     → [t, z]
-  │                         "subset"         → [t, z[state_indices]]
   │                       nn_outs = tuple(squeeze(nn_i(x)) for nn_i in nn_raw)
   │                     ┌── if interaction_level in ("flow", "parameter"):
   │                     │     mod = modulated_flows(t, z)
