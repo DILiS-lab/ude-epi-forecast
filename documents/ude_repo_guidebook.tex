@@ -82,54 +82,28 @@
 
 \section{Universal differential equations}
 \label{sec:ude}
-This repository implements universal differential equations (UDEs), a particular hybrid model, which; compartment models, ordinary differential equation for epidemiology and neural ordinary differential equations~\cite{chen2018neuralode,rackauckas2020ude}.
+This repository implements universal differential equations (UDEs), a particular hybrid model, which; compartment models, ordinary differential equation for epidemiology and neural ordinary differential equations~\cite{chen2018neuralode,rackauckas2020ude}. They have already been applied in this setting, for example to COVID-19 case data with a behaviourally informed SIR prior~\cite{Kuwahara2024}.
 A compartment model represents a population by a collection of ``compartments'' and the processes that transfer population between them.
-We denote the compartment state by
-\[
-    z(t)\in\mathbb{R}^n
-\]
- and let
-\[
-    f(t,z)\in\mathbb{R}^m
-\]
-denote the vector of processes (scaler transfer rates / flows).
+We denote the compartment state by $ z(t)\in\mathbb{R}^n$. 
 The corresponding vector field is assembled as
 \begin{equation}
     \dot z = F(t,z) = Bf(t,z),
     \label{eq:compartment_general}
 \end{equation}
 where \(B\in\mathbb{R}^{n\times m}\) is the assembly matrix, with one
-column for each process. Thus \(B\) specifies how each process changes
+column for each process, and $f(t,z)\in\mathbb{R}^m $ denote the vector of processes (scaler transfer rates / flows). 
+Thus \(B\) specifies how each process changes
 the compartment state, while \(f\) specifies the rate at which each
 process occurs.
-
-
-\paragraph{Total population conservation.}
-In the repository, $N$ is a fixed parameter which comes from the choice of dataset, and we consider a family of vector fields
-\begin{equation}
-    F_N(t,z) = B f(t,z;N).
-\end{equation}
-The initial condition is chosen such that
-\begin{equation}
-	\mathbf{1}^{\top}z_0=N,  \qquad \text{where} \, \, \mathbf{1} = (1, \dots, 1)^{T} \in \mathbb{R}^{n} \, ,
-\end{equation}
-i.e. $\mathbf{1} \in \text{ker}(B^{T})$ equivalently $\mathbf{1} B = 0 $ .
-Alternatively, one may define a single vector field by recovering the total
-population from the state,
-\begin{equation}
-    F(t,z)
-    =
-    B f\bigl(t,z;\mathbf{1}^{\top}z\bigr).
-\end{equation}
-In particular, $N$ remains fixed even if a
-derivative-level neural correction does not conserve total mass.
+In the repository, $N$ is a fixed parameter which comes from the choice of dataset,
 
 
 
 \subsection{Taxonomy of UDE constructions}
 \label{sec:ude_taxonomy}
-In order to construct UDEs we have to think of where and how to connect a learned component to our ODE, in what follows we restrict to one learned component to preserve identifiability
-There are essentially three places or ``levels'' in a compartment model where we can introduce a learned component;
+In order to construct UDEs we have to think of where and how to connect a learned/data-driven component to our ODE. We restrict to one learned component to preserve identifiability
+There are essentially three places or \emph{levels} in a compartment model where we can introduce a learned component and then there are several ways to \emph{interact} the NN and ODE;
+Related work has also proposed a taxonomy of hybrid models, framed in terms of black-box and grey-box components~\cite{Gaskin2026}.
 
 
 
@@ -139,7 +113,7 @@ The NN modify the derivative of the states:
  F_{\mathrm{deriv}}=\widetilde F_\theta(t,z).
 \]
 This UDE allows a NN to modify the rate of change of a compartment, e.g. $dS$.
-No interaction type automatically preserves population conservation or positivity at this level. One may be able to interpret these models then as having an external population source/sink.
+No interaction type automatically preserves population conservation at this level, one may be able to interpret this then as having an external population source/sink.
 
 
 \paragraph{Process level.}
@@ -147,8 +121,8 @@ The NN modifies the scalar transfer rates between compartments before assembly:
 \[
  F_{\mathrm{process}}=B\widetilde f_\theta(t,z).
 \]
-This UDE allows a NN to modify the magnitude of transfer between two compartments in the ODE, e.g one edge in any of the graph models defined in Section~\ref{sec:priors}.
-We note that any interaction here must preserve the physical meaningful property that the process remain positive.
+This UDE allows a NN to modify the magnitude of transfer between two compartments in the ODE, e.g one edge in a graph models defined in Section~\ref{sec:priors}.
+An interaction here must preserve the physical meaningful property that the process remain positive.
 
 
 
@@ -158,76 +132,45 @@ The NN modifies a kinetic parameter before assembly:
  F_{\mathrm{param}}=Bf(t,z;\widetilde\eta_\theta(t,z)).
 \]
 This UDE allows a NN to modify the magnitude of a kinetic parameter.
-
-We note that any interaction here must preserve the physical meaningful property that the process remain positive.
+We note that any interaction here must preserve the physical meaningful property that the kinetic parameter remain positive.
 
 
 
 
 Then, there are several mappings we can use to combine a learned component with the target in the ODE;
 \paragraph{Interaction type}
-There are many mappings we could use to combine the output of our NN with our ODE.
-We denote by $m_{\theta}$ the output of the neural network and by $\mathcal{O}$ we denote the chosen object in the ODE we wish to target, e.g. a chosen kinetic parameter, then we have the following possibilities of coupling;
+We denote by $m_{\theta}$ the output of the NN and by $\mathcal{O}$ we denote the chosen object in the ODE we wish to target, e.g. a chosen kinetic parameter. 
+Then we have the following possible couplings;
 \begin{align}
 \text{perturbative: }&  \, \mathcal{O} \mapsto  \mathcal{O}(1+ \alpha m_\theta) \\
-\text{gating: }& \, \mathcal{O} \mapsto \mathcal{O} \cdot m_{\theta} \\
 \text{additive: }  & \, \mathcal{O} \mapsto \mathcal{O} + \alpha m_{\theta} \\
 \text{replacement:  } & \, \mathcal{O} \mapsto m_{\theta}
 \end{align}
-where $\alpha \in \mathbb{R}$ scales the correction, and is chosen to be the same order of magnitude as $\mathcal{O}$. Note that $\alpha$ enters the perturbative and additive couplings only; gating and replacement hand the network's output to the ODE unscaled.
-
-In the implementation $\alpha$ is not a single number but a vector with one entry per candidate object, and it carries a second role: an entry of zero means ``do not correct this object'', so the pattern of nonzeros selects which objects are corrected, and one network is built per selected object. See Section~\ref{sec:repo_model}.
-
+Note that $\alpha$ enters the perturbative and additive couplings only; gating and replacement hand the network's output to the ODE unscaled.
+In the repository $\alpha$ is a vector with one entry per candidate object, an entry of zero means ``do not correct this object''. See Section~\ref{sec:repo_model}.
 
 
 Now that we have defined our ``where'' and ``how'' to include a learned component in our ODE we shall consider our possible choices a little more carefully.
 
 \paragraph{Positivity}
-Firstly, we note that both parameter level and process level UDEs must preserve the overall positivity of that component to preserve structure of the underlying ODE, if correcting either of these levels caused a process to go negative that is essentially inverting an arrow in the graph of the ODE, something we consider physically incorrect. Of course a derivative-level correction is allowed to go positive or negative.
+Parameter level and process level UDEs must preserve the positivity to preserve the underlying ODE. A derivative-level correction is allowed to go positive or negative. The importance of this has also recently been pointed out in~\cite{philipps2024non}.
 
 
 \paragraph{ODE recovery}
-We further restrict ourself to choosing to recover the ODE exactly in the limit of no NN correction, this is because we view our learned component as a correction \textit{to} the ODE, i.e. our ODE is a good description of the system but it is incomplete.
-
+We restrict ourself to choosing to recover the ODE in the limit of no NN correction, this is because we view our learned component as a correction \textit{to} the ODE.
 
 \paragraph{Population conservation}
 An arbitrary derivative interaction can violate the mass conservation in the ODE model, and thus leading us to be modelling the wrong population, accordingly we also avoid this pathology.
-%% I mean probably in the paper we actually want to use the N-cons experiment
 
 
 
 
 
-Given these possible interactions the next thing to consider is the codomain of our learned component $m_{\theta}$ and whether this is compatible with the chosen interaction.
 
-
-
-% \centering
-% \begin{tabular}{|c|c|}
-% level & object constraint \\
-% \hline
-% additive & identity \\
-% process & positivity \\
-% parameter & positivity \\
-% \hline
-% \end{tabular}
-
-% \centering
-% \begin{tabular}{|c|c||c|c|c|}
-% 	level &  object constraint & interaction type & codomain of $m_{\theta}$  & NN output / processing function\\
-% 	\hline
-% 	derivative & identity & perturbative & $ \mathbb{R}$   &   identity \\
-% 	derivative & identity & gating & &  \\
-% 	derivative & & & \\
-% 	\hline
-% \end{tabular}
-
-
-\subsection{Notation}
+\subsection{Repository Notation}
 \label{sec:notation}
 The symbols below are used throughout, and each corresponds to a named quantity in the code.
-The right-hand column is the identifier to search for; where it is a configuration field the
-group is given.
+The right-hand column is the identifier to search for.
 
 \begin{table}[H]
 \centering
@@ -237,10 +180,10 @@ group is given.
 \textbf{Symbol} & \textbf{Meaning} & \textbf{In the code} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Compartment model}} \\
-$z(t)\in\mathbb{R}^{n}$ & Compartment state; the latent variable that is integrated
+$z(t)\in\mathbb{R}^{n}$ & Compartment state /  latent variable
   & \texttt{sol.ys}, \texttt{zs} \\
 $n$              & Number of compartments & \texttt{latent\_dim} (\texttt{priors}) \\
-$f(t,z)\in\mathbb{R}^{m}$ & Vector of processes (scalar transfer rates, ``flows'')
+$f(t,z)\in\mathbb{R}^{m}$ & Vector of processes ( ``flows'')
   & \texttt{base\_flows} \\
 $m$              & Number of processes & \texttt{flow\_dim} (\texttt{priors}) \\
 $B\in\mathbb{R}^{n\times m}$ & Assembly matrix; one column per process, giving how that
@@ -252,19 +195,18 @@ $N$              & Total population; fixed by the dataset & \texttt{N\_model},
 $\mathbf{1}$     & All-ones vector; $\mathbf{1}^{\top}B=0$ is mass conservation & --- \\
 $z_{0}$          & Initial condition, with $\mathbf{1}^{\top}z_{0}=N$ & \texttt{z0}, from
   \texttt{z0\_free} through the \texttt{z0\_constraint} \\
-$\beta,\sigma,\gamma,\omega$ & Kinetic parameters: transmission, progression, recovery,
-  waning. Trainable, and possibly time-varying & \texttt{beta\_model},
+$\beta,\sigma,\gamma,\omega$ & Kinetic parameters: transmission, progression, recovery.
+ Trainable, and possibly time-varying & \texttt{beta\_model},
   \texttt{sigma\_model}, \ldots \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Learned component}} \\
-$\theta$         & All trainable parameters: network weights, kinetic parameters, $z_{0}$
+$\theta$         & Trainable parameters; NN weights, kinetic parameters, $z_{0}$
   & the array leaves of the model \\
-$m_{\theta}$     & Output of the neural network & \texttt{nn\_raw} applied to its input \\
+$m_{\theta}$     & Output of the NN & \texttt{nn\_corrections} applied to its input \\
 $\mathcal{O}$    & The object in the ODE that the network corrects: a derivative, a process,
   or a kinetic parameter & set by \texttt{interaction\_level} \\
-$\alpha$         & Coupling coefficient, one entry per candidate object. A zero entry means
-  ``do not correct this one'', so $\alpha$ selects the targets as well as scaling the
-  correction & \texttt{alpha} (\texttt{priors}) \\
+$\alpha$         & Coupling coefficient, one entry per candidate object. A entry of $1$ means
+  ``correct''& \texttt{alpha} (\texttt{priors}) \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Transformations}} \\
 $c$              & Multiplicative data scale; $\tilde z = z/c$, $\tilde N = N/c$
@@ -283,7 +225,7 @@ $t_{\mathrm{scale}}$ & Time scale used to normalise the solver's time axis
 
 \section{Compartment models}
 \label{sec:priors}
-In this section we catalogue the mechanistic priors implemented in \texttt{src/priors/}, details of the implementation can be found in Section~\ref{sec:prior_implementation}. All of the graphs in this section were generated using \texttt{plot\_prior\_dynamics.py} in \texttt{scripts/}, and were produced with $N=500$.
+In this section we catalogue the mechanistic priors implemented in \texttt{src/priors/}, all of which descend from the compartmental treatment of epidemics introduced by Kermack and McKendrick~\cite{Kermack1927}. Details of the implementation can be found in Section~\ref{sec:prior_implementation}. All of the graphs in this section were generated using \texttt{plot\_prior\_dynamics.py} in \texttt{scripts/}, and were produced with $N=500$.
 
 \subsection{SI}
 \label{sec:prior_si}
@@ -1140,24 +1082,49 @@ In this section, we will give an overview of how to use the framework.
 
 
 
-\subsection{Getting started}          % was Dependencies
+\subsection{Getting started}
 \label{sec:getting_started}
-  % library table, uv sync, first command
 
+Installation and first run are documented in the repository's \texttt{README.md}
+which covers installing \href{https://docs.astral.sh/uv/}{uv},
+the three \texttt{uv sync} variants (CPU/Apple Silicon, \texttt{-{}-extra cuda12},
+\texttt{-{}-extra tpu}), the conda alternative, and the command that runs the default
+configuration. 
+
+One command is worth stating here, because the rest of this chapter depends on it. Hydra
+assembles a run from many small configuration files, and \texttt{-{}-cfg job} prints the
+single configuration they compose to, without running anything:
+\begin{lstlisting}
+uv run python run_forecast.py presets=basic_run --cfg job
+\end{lstlisting}
+Every table in this chapter records values that live in those files. Should a table and the
+repository ever disagree, the output of that command is the authority.
+
+\
 We utilise several libraries;
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}
-	\setlength{\parskip}{0pt}
-	\setlength{\parsep}{0pt}
 \item \href{https://jax.readthedocs.io/}{JAX} --- core numerical backend
+\item \href{https://docs.kidger.site/jaxtyping/}{jaxtyping} --- array shape and dtype
+      annotations
 \item \href{https://docs.kidger.site/equinox/}{Equinox} --- model building
 \item \href{https://docs.kidger.site/diffrax/}{Diffrax} --- differential equation solvers
 \item \href{https://hydra.cc/}{Hydra} --- configuration management
+\item \href{https://hydra.cc/docs/plugins/joblib_launcher/}{hydra-joblib-launcher} ---
+      multirun in parallel on one machine
+      (\texttt{launchers=local\_parallel})
+\item \href{https://hydra.cc/docs/plugins/submitit_launcher/}{hydra-submitit-launcher} ---
+      submit multirun to Slurm instead (\texttt{launchers=slurm})
 \item \href{https://optax.readthedocs.io/}{Optax} --- optimisation
+\item \href{https://numpy.org/}{NumPy} --- array handling outside the JAX-traced code,
+    
 \item \href{https://pandas.pydata.org/}{Pandas} --- dataset handling
 \item \href{https://wandb.ai/}{Weights \& Biases (W\&B)} --- experiment tracking
+\item \href{https://mlflow.org/}{MLflow} --- experiment tracking, logging locally to
+      \texttt{mlflow.db}
 \item \href{https://optuna.org/}{Optuna} --- hyperparameter optimisation
 \item \href{https://matplotlib.org/}{Matplotlib} --- plotting
+\item \href{https://plotly.com/python/}{Plotly} --- the interactive parallel-coordinates
+      plot over a sweep
 \end{itemize}
 
 \subsection{Anatomy of a run}
@@ -1223,7 +1190,6 @@ always report results in the units of the original data.
 \texttt{build\_exp\_data} turns that into an \texttt{ExpData}. It first builds
 the train/forecast split, in one of two modes, which differ only by how the length of the forecast window is controlled 
 \begin{itemize}
-\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \texttt{forecast} --- train on $[\texttt{train\_start},\texttt{train\_end}]$
       and forecast the next \texttt{horizon} steps;
 \item \texttt{frac\_holdout} --- train on the first \texttt{train\_fraction} of
@@ -1233,11 +1199,10 @@ the train/forecast split, in one of two modes, which differ only by how the leng
 Two scale constants are created here, and they are carried unchanged through
 every later stage:
 \begin{itemize}
-\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item $t_{\mathrm{scale}}$, which brings the solver's time axis to order one. In
       \texttt{forecast} mode it is anchored to the last \emph{training}
-      timestep, not the end of the dataset --- otherwise the model would know
-      how long the series runs, which is information it should not have.
+      timestep. Anchoring it to the end of the dataset would tell the model how
+      long the series runs, which is information it should not have.
       Forecast timestamps then have $t>1$. In \texttt{frac\_holdout} the anchor is
       the end of the windowed dataset instead, so the training window ends below
       $1$. Note that this is not a guaranteed $[0,1]$ normalisation: with
@@ -1245,7 +1210,9 @@ every later stage:
       with $t_{\mathrm{scale}}=1$.
 \item $N_{\mathrm{scaled}}$, the population expressed in the same units as the
       scaled observations, so the prior's $\beta S I / N$ term stays dimensionally
-      consistent. With \texttt{observation\_space: counts} this is
+      consistent.
+	  \\
+	   With \texttt{observation\_space: counts} this is
       \texttt{target\_scaler.transform}(\texttt{data.population}); with
       \texttt{fractions} the observations are already population-normalised and
       $N_{\mathrm{scaled}} = 1$.
@@ -1288,9 +1255,9 @@ trainable initial state \texttt{z0\_free}, seeded by the configured
 kinetic parameters; and one neural network per active correction. The final
 layer of each network is multiplied by $10^{-4}$, so training begins from the pure prior.
 
-The result is a single Equinox module. Every trainable quantity --- network
-weights, kinetic parameters, and the initial condition --- is a leaf of that one
-object.
+The result is a single Equinox module. Every trainable quantity; nn
+weights, ode parameters, and the initial condition becomes a leaf of a single Equinox module.
+
 
 
 \subsubsection{Stage 4: training}   % orchestrator -> runner -> step
@@ -1429,9 +1396,6 @@ COVID dataset (counts scaled using \texttt{MaxScaler}):
 \href{https://hydra.cc/}{Hydra} requires the config files are yaml files.
 The configuration directory is structured as:
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}
-	\setlength{\parskip}{0pt}
-	\setlength{\parsep}{0pt}
 
 \item \texttt{config.yaml} --- root configuration and default composition
 \item \texttt{data/} --- dataset definitions and preprocessing choices
@@ -1486,9 +1450,6 @@ described in Section~\ref{sec:anatomy}; here we only name the modules.
 
 The key directories have the following roles:
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}
-	\setlength{\parskip}{0pt}
-	\setlength{\parsep}{0pt}
 \item \texttt{configs/} 	  --- Hydra configuration groups
 \item \texttt{src/} 		  --- source code (models, training, utilities)
 \item \texttt{data/} 		  --- datasets
@@ -1523,7 +1484,6 @@ forecasting path depends on either.
 \paragraph{\texttt{src/data/}}
 \label{sec:data_code}
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \texttt{data\_loader} --- top-level entry point for the data pipeline
 \item \texttt{preprocess} --- CSV reading, cleaning, windowing, conversion to fractions
 \item \texttt{experiment\_setup} --- train/forecast split, time scaling, target scaling
@@ -1533,10 +1493,9 @@ forecasting path depends on either.
 
 \paragraph{\texttt{src/models/}}
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \texttt{base\_ode} --- base class for all ODE/UDE models; integration, scaling, readout
 \item \texttt{ude} --- the config-driven UDE builder (Section~\ref{sec:repo_model})
-\item \texttt{mlp} --- plain neural ODE, for comparison against the UDEs
+\item \texttt{mlp} --- plain NODE, for comparison against the UDEs
 \item \texttt{model\_utils/prediction\_maps} --- latent trajectory $\to$ observed quantity
 \item \texttt{model\_utils/initial\_conditions} --- strategies for seeding \texttt{z0\_free}
 \item \texttt{model\_utils/z0\_constraints} --- maps unconstrained parameters to a valid $z_0$
@@ -1548,9 +1507,8 @@ forecasting path depends on either.
 
 \paragraph{\texttt{src/priors/}}
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \texttt{base\_compartment\_model} --- \texttt{CompartmentModelBase}, shared by every prior
-\item \texttt{kinetic\_params} --- parameterisations for time-varying kinetic parameters
+\item \texttt{kinetic\_params} --- parameterisations for kinetic parameters
 \item one module per compartment model --- \texttt{si}, \texttt{sis}, \texttt{sir},
       \texttt{sir\_quad}, \texttt{sirs}, \texttt{siar}, \texttt{seis},
       \texttt{seir}, \texttt{seirs}, \texttt{seiar}, \texttt{sepiar}
@@ -1559,7 +1517,6 @@ forecasting path depends on either.
 
 \paragraph{\texttt{src/training/}}
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \texttt{train\_orchestrator} --- assembles the runtime objects and calls the runner
 \item \texttt{train\_runner} --- the stage and epoch loops, logging, early stopping
 \item \texttt{train\_step} --- single JIT-compiled optimisation step
@@ -1573,7 +1530,6 @@ forecasting path depends on either.
 
 \paragraph{\texttt{src/utils/}}
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \texttt{post\_run\_analysis} --- \texttt{build\_run\_analysis}, metrics, peak detection
 \item \texttt{plotting} --- the master diagnostic panel and its constituent plots
 \item \texttt{plotting\_aggregate} --- ensemble and sweep-level plots
@@ -1591,9 +1547,12 @@ uv run pytest tests/ -q
 The integration test is marked, so \texttt{-m "not integration"} skips the slow one. What each
 file covers:
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \texttt{test\_prior\_common} --- properties every compartment model must satisfy,
-      applied across all priors
+      applied across all priors: among them that each kinetic parameter's model is
+      exposed on the prior, and that rebuilding the parameter tuple in
+      \texttt{kinetic\_parameter\_names} order reproduces the default flows. Together
+      these catch a parameter that exists on the prior but is missing from the names
+      list, which would leave it silently unreachable by a parameter-level correction
 \item \texttt{test\_sir} --- the SIR prior specifically, as a worked example of the pattern
 \item \texttt{test\_kinetic\_params} --- each kinetic parameterisation: output shape, dtype,
       finiteness, and that gradients flow
@@ -1681,7 +1640,6 @@ Each prediction map is given as a subclass of \texttt{PredictionMap} and can be 
 
 The first five are deterministic, returning a single series $\hat y(t)$:
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \texttt{PredictState(idx)} --- read one compartment straight off the trajectory,
       $\hat y(t) = z_{\texttt{idx}}(t)$.
 \item \texttt{PredictDerivSum(start, end)} --- sum a contiguous block of the vector field,
@@ -1707,7 +1665,6 @@ The remaining three are heteroscedastic: each returns a pair $(\mu(t), \log \sig
 must be used with the \texttt{nll} loss. They differ only in where the mean comes from, the
 log-variance always being a small MLP evaluated on the population-normalised state $z/N$:
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
 \item \texttt{HeteroscedasticReadout} --- both channels learned, a two-output readout giving
       $\mu$ (softplus) and $\log\sigma^{2}$ (unconstrained).
 \item \texttt{HeteroscedasticPriorFlow(flow\_index)} --- mean from the uncorrected prior flow,
@@ -1799,36 +1756,56 @@ The choice of prior is made in the preset group  and then this line of code in \
 
 \subsection{Parameters, hyperparameters and choices}
 \label{sec:parameters_and_choices}
-In normal ML, call trainable parameters \emph{parameters} and choices the practicioner makes: \emph{hyperparameters},
-however UDEs have a far more murky situation.
+Quantities the optimiser fits are \emph{parameters}, and everything the user chooses before and holds fixed is a
+\emph{hyperparameter}. 
+The same test works for a UDE: a gradient either reaches a quantity or it does not. 
+But it groups together things that behave very differently. 
+A second question, whether the quantity carries physical
+meaning, splits them into four kinds:
 
-A UDE
-breaks that twice. The mechanistic rates $\beta$, $\sigma$, $\gamma$ are trainable here, so
-what is normally the scientific output becomes a parameter competing with the network. And
-several knobs are modelling claims rather than tuning dials: choosing SEIR over SIR asserts
-that a latent period exists.
-
-The knobs therefore sort into three tiers:
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}
-	\setlength{\parskip}{0pt}
-	\setlength{\parsep}{0pt}
+\item \textbf{Trained and physical} --- the kinetic rates $\beta$, $\sigma$, $\gamma$, and
+      the initial state $z_0$. These are the scientific output: what is normally read off a
+      fitted mechanistic model.
+\item \textbf{Trained and unphysical} --- the neural network weights. They have no
+      interpretation on their own, and they are fitted alongside the rates above, which
+      means the two can compensate for each other.
+\item \textbf{Configured and physical} --- choosing SEIR over SIR, which asserts a latent
+      period exists; the bounds on a \texttt{BoundedConstant}; the $z_0$ constraint; the
+      population $N$; which flow is treated as observed; and the zero/nonzero pattern of
+      $\alpha$, which declares where the prior is allowed to be wrong.
+\item \textbf{Configured and unphysical} --- network width and depth, learning rate,
+      epochs, solver tolerances, \texttt{dt0}, \texttt{y\_scaler}. Tuning dials.
+\end{itemize}
+
+\noindent
+The third kind deserves attention. Every epidemiological claim a run makes is set there, in
+a configuration file, alongside settings like \texttt{width\_size} that carry no claim at
+all.
+
+The boundary is sharp within a run, but where it falls is itself a configuration choice.
+$\beta$ is a trained physical parameter when the prior parameterises it as
+\texttt{BoundedConstant}, and a configured physical one when it uses \texttt{FixedConstant}:
+the same symbol in the same equation, on either side of the line depending on a
+\texttt{yaml} file. Note that this moves a quantity along the trained/configured axis only.
+Nothing crosses between the physical and unphysical kinds.
+
+The configured half subdivides further into three tiers:
+\begin{itemize}
 \item \textbf{Structural} --- prior, correction target, $\alpha$, $z_0$ constraint.
-      Epidemiological claims: selected and justified, not swept for performance.
+      These are epidemiological claims, so they should be selected and justified.
+      Sweeping them for performance would be choosing a hypothesis by its fit.
 \item \textbf{Optimisation} --- learning rate, epochs, patience, loss, strategy. The only
       tier where sweeping is uncontroversial.
 \item \textbf{Numerical} --- solver tolerances, \texttt{dt0}, \texttt{max\_steps}. The
-      adjoint differentiates through the solver steps, so loosening a tolerance changes the
-      gradients, not just the forward solution.
+      adjoint differentiates through the solver steps, so loosening a tolerance changes
+      the gradients as well as the forward solution.
 \end{itemize}
 
 \subsubsection{Trainable parameters}
 Every trainable quantity is a leaf of the single Equinox module built in
 Stage~3 (Section~\ref{sec:anatomy}). There are three kinds:
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}
-	\setlength{\parskip}{0pt}
-	\setlength{\parsep}{0pt}
 \item \textbf{Neural network weights} --- one network per active correction index.
 \item \textbf{Kinetic parameters} --- the mechanistic rates, e.g.\ $\beta$, $\sigma$,
       $\gamma$. These are Equinox modules in their own right
@@ -1840,7 +1817,7 @@ Stage~3 (Section~\ref{sec:anatomy}). There are three kinds:
 
 \noindent
 That the mechanistic rates are trainable alongside the network is the point of the hybrid
-model: the prior supplies structure, not fixed numbers.
+model. The prior supplies the structure of the dynamics and leaves the values to be fitted.
 
 \subsubsection{Hyperparameters}
 These are set in configuration and held fixed for a run. Shipped defaults below are the
@@ -1851,7 +1828,7 @@ values in \texttt{configs/training/standard.yaml} and the UDE architecture confi
 \renewcommand{\arraystretch}{1.25}
 \begin{tabular}{@{} l l l @{}}
 \toprule
-\textbf{Hyperparameter} & \textbf{Set in} & \textbf{Shipped default} \\
+\textbf{Hyperparameter} & \textbf{Set in} & \textbf{Standard usage} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Network}} \\
 \texttt{width\_size}        & \texttt{architecture}      & \texttt{64} \\
@@ -1900,22 +1877,17 @@ the top level of \texttt{tsit5.yaml}. Likewise \texttt{y\_scaler} and
 
 \noindent
 \paragraph{Experiment-specific overrides.}
-Table~\ref{tab:hyperparameters} gives the shipped defaults; individual experiments override
-them, and the differences matter when comparing results. The N-conservation experiment
-(\texttt{configs/presets/nconservation.yaml}) changes three:
+Table~\ref{tab:hyperparameters} gives the shipped defaults. A preset overrides them, so the
+table is never a description of what a particular run used. To see what a preset resolved
+to, ask it with \texttt{-{}-cfg job} (Section~\ref{sec:getting_started}).
 
-\begin{itemize}
-	\setlength{\itemsep}{0.1pt}
-	\setlength{\parskip}{0pt}
-	\setlength{\parsep}{0pt}
-\item \textbf{Learning rate \texttt{5e-3}} rather than \texttt{2e-2} --- four times lower.
-      The default rate does not train these arms stably.
-\item \textbf{\texttt{num\_epochs: 5000}} rather than \texttt{4000}, the value in force when
-      those results were produced.
-\item \textbf{\texttt{patience: 1000000}}, which disables early stopping. Every arm then
-      trains for the full budget instead of stopping at its own plateau, so the comparison
-      is at equal compute.
-\end{itemize}
+The shipped defaults are shared across every experiment and are retuned from time to
+time. An experiment that inherits a value picks up the new one, so its published numbers can
+stop reproducing without anything in its own configuration having changed. This happened to
+the N-conservation experiment: it inherited the learning rate and the epoch count, both were
+later retuned, and all of its UDE arms collapsed to the predict-zero solution. To avoid
+this, pin every quantity a reported result depends on inside the preset instead of
+inheriting it. \texttt{configs/presets/nconservation.yaml} shows what that involves.
 
 \noindent
 Results from that experiment are therefore not directly comparable with a
@@ -1930,9 +1902,6 @@ Several hyperparameters select from a registry, so the available options are fix
 rather than open-ended:
 
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}
-	\setlength{\parskip}{0pt}
-	\setlength{\parsep}{0pt}
 \item \textbf{Loss} (\texttt{src/training/loss\_functions.py}) --- \texttt{mse},
       \texttt{mae}, \texttt{rmse}, \texttt{rel\_rmse}, \texttt{nll}, \texttt{mape},
       \texttt{poisson\_nll}, \texttt{log\_mse}, \texttt{compartment\_simplex}.
@@ -1954,8 +1923,8 @@ rather than open-ended:
 
 \subsubsection{Choices made, and why}
 The table below records the configuration actually used for the reported experiments,
-together with the reason where one was given. It is a record of decisions, not a
-recommendation.
+together with the reason where one was given. It records what was done in these
+experiments, and other settings may suit other data.
 
 \begin{table}[H]
 \centering
@@ -1994,9 +1963,6 @@ Split mode & \texttt{forecast}
 \subsubsection{Open decisions}
 These are recorded as open rather than settled:
 \begin{itemize}
-	\setlength{\itemsep}{0.1pt}
-	\setlength{\parskip}{0pt}
-	\setlength{\parsep}{0pt}
 \item \textbf{$z_0$ initialisation.} Leaning towards data-derived seeding from the first
       observation over the current per-prior mix, but not finalised. Note that \texttt{si}
       and \texttt{sis} have no data-derived initialiser, so a uniform policy would need one
@@ -2111,14 +2077,6 @@ The agent can also be parallelised
 	  wandb agent mia-svartur235-freie-universit-t-berlin/neural_ode/bynxnzxr &
 	done
 \end{lstlisting}
-
-
-
-\section{Experimental setups}
-\label{sec:experimental_setups}
-
-
-\subsection{Conservation of total population}
 
 
 
