@@ -1756,10 +1756,9 @@ The choice of prior is made in the preset group  and then this line of code in \
 
 \subsection{Parameters, hyperparameters and choices}
 \label{sec:parameters_and_choices}
-Quantities the optimiser fits are \emph{parameters}, and everything the user chooses before and holds fixed is a
+Quantities the optimiser fits are \emph{parameters}, and everything the user chooses is a
 \emph{hyperparameter}. 
-The same test works for a UDE: a gradient either reaches a quantity or it does not. 
-But it groups together things that behave very differently. 
+This split is also true for UDEs,  but it groups together things that behave very differently. 
 A second question, whether the quantity carries physical
 meaning, splits them into four kinds:
 
@@ -1767,39 +1766,35 @@ meaning, splits them into four kinds:
 \item \textbf{Trained and physical} --- the kinetic rates $\beta$, $\sigma$, $\gamma$, and
       the initial state $z_0$. These are the scientific output: what is normally read off a
       fitted mechanistic model.
-\item \textbf{Trained and unphysical} --- the neural network weights. They have no
-      interpretation on their own, and they are fitted alongside the rates above, which
+\item \textbf{Trained and unphysical} --- NN weights. They have no
+      interpretation on their own. Also trained alongside physical parameters, which
       means the two can compensate for each other.
-\item \textbf{Configured and physical} --- choosing SEIR over SIR, which asserts a latent
-      period exists; the bounds on a \texttt{BoundedConstant}; the $z_0$ constraint; the
-      population $N$; which flow is treated as observed; and the zero/nonzero pattern of
-      $\alpha$, which declares where the prior is allowed to be wrong.
+\item \textbf{Configured and physical} --- prior choice, the bounds on a kinetic parameter, the $z_0$ constraint, the
+      population $N$, prediction map, choice of NN correction.
 \item \textbf{Configured and unphysical} --- network width and depth, learning rate,
-      epochs, solver tolerances, \texttt{dt0}, \texttt{y\_scaler}. Tuning dials.
+      epochs, solver tolerances, \texttt{dt0}, scaling of dataset. 
 \end{itemize}
 
 \noindent
-The third kind deserves attention. Every epidemiological claim a run makes is set there, in
-a configuration file, alongside settings like \texttt{width\_size} that carry no claim at
-all.
+
 
 The boundary is sharp within a run, but where it falls is itself a configuration choice.
 $\beta$ is a trained physical parameter when the prior parameterises it as
 \texttt{BoundedConstant}, and a configured physical one when it uses \texttt{FixedConstant}:
 the same symbol in the same equation, on either side of the line depending on a
 \texttt{yaml} file. Note that this moves a quantity along the trained/configured axis only.
-Nothing crosses between the physical and unphysical kinds.
+
 
 The configured half subdivides further into three tiers:
 \begin{itemize}
-\item \textbf{Structural} --- prior, correction target, $\alpha$, $z_0$ constraint.
+\item \textbf{Structural} --- prior, correction target, $z_0$ constraint.
       These are epidemiological claims, so they should be selected and justified.
-      Sweeping them for performance would be choosing a hypothesis by its fit.
+	  
 \item \textbf{Optimisation} --- learning rate, epochs, patience, loss, strategy. The only
       tier where sweeping is uncontroversial.
-\item \textbf{Numerical} --- solver tolerances, \texttt{dt0}, \texttt{max\_steps}. The
-      adjoint differentiates through the solver steps, so loosening a tolerance changes
-      the gradients as well as the forward solution.
+	  
+\item \textbf{Numerical} --- solver tolerances, \texttt{dt0}, \texttt{max\_steps}. 
+
 \end{itemize}
 
 \subsubsection{Trainable parameters}
@@ -1815,12 +1810,10 @@ Stage~3 (Section~\ref{sec:anatomy}). There are three kinds:
       mapped to a valid state $z_0$ by the configured \texttt{z0\_constraint}.
 \end{itemize}
 
-\noindent
-That the mechanistic rates are trainable alongside the network is the point of the hybrid
-model. The prior supplies the structure of the dynamics and leaves the values to be fitted.
+
 
 \subsubsection{Hyperparameters}
-These are set in configuration and held fixed for a run. Shipped defaults below are the
+These are set in configuration and held fixed for a run. Defaults below are the
 values in \texttt{configs/training/standard.yaml} and the UDE architecture configs.
 
 \begin{table}[H]
@@ -1861,14 +1854,18 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 \end{table}
 
 \noindent
-Most of these are plain scalars, but \texttt{loss} and \texttt{strategy} are not alike:
-\texttt{loss} is a registry key (a string looked up in \texttt{LOSS\_REGISTRY}), whereas
-\texttt{strategy} is a mapping carrying a \texttt{\_target\_} and \texttt{\_partial\_: true},
-instantiated by Hydra into a callable. The practical consequence is that a strategy is changed
+Most of these are plain scalars except
+\begin{itemize}
+	\item \texttt{loss} is a registry key (a string looked up in \texttt{LOSS\_REGISTRY}) 
+	\item \texttt{strategy} is a mapping carrying a \texttt{\_target\_} and \texttt{\_partial\_: true},
+instantiated by Hydra into a callable.
+\end{itemize} 
+
+The practical consequence is that a strategy is changed
 by swapping the whole configuration group, \texttt{training=curriculum}, and not by overriding
 a single field.
 
-Two of these also sit deeper than the table suggests. \texttt{rtol} and \texttt{atol} are not
+Also \texttt{rtol} and \texttt{atol} are not
 top-level solver keys: they belong to the \texttt{stepsize\_controller}, a
 \texttt{diffrax.PIDController}, so the override path is
 \texttt{solvers.stepsize\_controller.rtol}. Only \texttt{dt0} and \texttt{max\_steps} sit at
