@@ -15,9 +15,9 @@ ude-epidemiology/
 │
 ├── configs/                   ← Hydra configuration tree
 │   ├── config.yaml            ← Root: delegates to preset
-│   ├── presets/               ← 12 end-to-end preset files
+│   ├── presets/               ← 9 end-to-end preset files
 │   ├── architecture/          ← Model architectures (7 variants + 2 transforms)
-│   ├── priors/                ← Compartment model configs (12 priors)
+│   ├── priors/                ← Compartment model configs (14 priors)
 │   ├── training/              ← Optimizer / strategy configs
 │   ├── data/                  ← Dataset configs
 │   ├── experiments/           ← Experiment-mode configs (forecast, frac_holdout)
@@ -41,7 +41,7 @@ ude-epidemiology/
 │   │   ├── base_compartment_model.py   ← CompartmentModelBase (eqx.Module); instantiate_kinetic,
 │   │   │                                  require_kinetic_models shared across all subclasses
 │   │   ├── kinetic_params.py          ← KineticParameter base + GeneralizedLogistic, AsymmetricGaussian,
-│   │   │                                  DoubleLogistic, BoundedConstant, FixedConstant, BoundedBelowConstant
+│   │   │                                  DoubleLogistic, BoundedConstant, FixedConstant
 │   │   └── si.py  sir.py  sis.py  seis.py  sirs.py  seirs.py  siar.py  seiar.py  seir.py  sepiar.py
 │   │       (every kinetic parameter on every prior is a `*_model` field, config-swappable via kinetic_params.py)
 │   │
@@ -378,18 +378,23 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   └── prediction(ts, zs)
         transform.decode(zs) → zs_phys  [if transform active]
         predictor(ts, zs_phys, model) →
-          PredictionPriorBaseFlow         → prior.base_flows[:, flow_index] * t_scale
-          PredictStateIndex               → zs[:, idx]
-          PredictionReadout               → softplus(readout_mlp(zs))
-          HeteroscedasticFlowPrediction   → (physics mean, MLP log_var) tuple
+          PredictState                    → zs[:, idx]
+          PredictDerivSum                 → sum(dz[start:end])
+          PredictReadout                  → softplus(readout_mlp(zs))
+          PredictPriorFlow                → prior.base_flows[:, flow_index] * t_scale
+                                            (uncorrected prior flow)
+          PredictFlow                     → modulated_flows[:, flow_index] * t_scale
+                                            (NN-corrected flow)
           HeteroscedasticReadout          → (learned mean, learned log_var) tuple
+          HeteroscedasticPriorFlow        → (uncorrected prior flow mean, log_var) tuple
+          HeteroscedasticFlow             → (modulated flow mean, log_var) tuple
 ```
 
 ---
 
 ### Architectural Issues
 
-**A2 — Circular import resolved by lazy local import** *(open)*
+**A2 — Unnecessary deferred import in `compute_diags`** *(open, not a cycle)*
 `src/models/model_utils/model_diagnostics.py`
 
 ```python
@@ -397,17 +402,17 @@ def compute_diags(model, ...):
     from src.models.ude import UDE  # deferred to break cycle
 ```
 
-The cycle is: `ude` → `training_utils` → `model_diagnostics` → `ude`. The lazy import is a working workaround but is a symptom that `model_diagnostics` has too much knowledge of concrete model classes.
+There is no import cycle. `ude.py` imports nothing from `src.training`, so the first edge does not exist and the deferred import is unnecessary — `repo_cleaning` hoists it to module level and the package still imports cleanly in either order. What remains is not a cycle but a coupling: `model_diagnostics` has direct knowledge of concrete model classes.
 
 ---
 
 ### Missing Tests
 
-**Total test suite: 86 tests across 9 files** (`tests/*.py`) — `test_aggregation.py` (5), `test_full_pipeline.py` (3, integration/subprocess), `test_kinetic_params.py` (22), `test_prior_common.py` (30), `test_rhs_finiteness.py` (9), `test_scalers.py` (1), `test_sir.py` (4), `test_training.py` (2), `test_ude_parameter_level.py` (10).
+**Total test suite: 97 tests across 9 files** (`tests/*.py`) — `test_aggregation.py` (5), `test_full_pipeline.py` (3, integration/subprocess), `test_kinetic_params.py` (33), `test_prior_common.py` (30), `test_rhs_finiteness.py` (9), `test_scalers.py` (1), `test_sir.py` (4), `test_training.py` (2), `test_ude_parameter_level.py` (10).
 
 | Area                                                                                     | Status                                                                                                                                |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Kinetic parameters (`FixedConstant`, `BoundedConstant`, `GeneralizedLogistic`, …) | **Partial** — 22 tests across 4 classes; `AsymmetricGaussian` + `DoubleLogistic` not yet covered                           |
+| Kinetic parameters (`FixedConstant`, `BoundedConstant`, `GeneralizedLogistic`, …) | **Resolved** — 33 tests covering all five concrete classes; `AsymmetricGaussian` and `DoubleLogistic` now included                           |
 | `UDE` forward pass                                                                     | **Resolved** — `test_ude_parameter_level.py` (round-trip, hand-computed corrections, gradient flow, all 4 interaction_types) |
 | Prediction maps                                                                          | Open                                                                                                                                  |
 | Training strategies (`curriculum`, `two_stage_freeze`)                               | Open                                                                                                                                  |
@@ -432,7 +437,7 @@ The cycle is: `ude` → `training_utils` → `model_diagnostics` → `ude`. The 
 
 | #  | Issue                                                         | Location                 | Status |
 | -- | ------------------------------------------------------------- | ------------------------ | ------ |
-| H2 | Circular import via lazy local`import` in `compute_diags` | `model_diagnostics.py` | Open   |
+| H2 | Unnecessary deferred`import` in `compute_diags` (no cycle exists) | `model_diagnostics.py` | Open   |
 
 ---
 
@@ -441,7 +446,7 @@ The cycle is: `ude` → `training_utils` → `model_diagnostics` → `ude`. The 
 | #  | Gap                                                        | Status                                                                                                                                                                                          |
 | -- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | M1 | `UDE` forward pass — no unit test                       | **Resolved** — `test_ude_parameter_level.py`                                                                                                                                           |
-| M2 | Kinetic parameter classes                                  | **Partial** — `test_kinetic_params.py` covers 4 classes; `AsymmetricGaussian` + `DoubleLogistic` open (`MLPKinetic`/`LockdownBeta` removed from the codebase, no longer a gap) |
+| M2 | Kinetic parameter classes                                  | **Resolved** — `test_kinetic_params.py` covers all five concrete classes (`MLPKinetic`/`LockdownBeta` removed from the codebase, no longer a gap) |
 | M3 | Training strategies (`curriculum`, `two_stage_freeze`) | Open                                                                                                                                                                                            |
 | M4 | Prior coverage in`test_prior_common.py`                  | **Resolved** — all 10 priors covered                                                                                                                                                     |
 | M6 | `z0_constraints` and `initial_conditions` — no tests  | Open                                                                                                                                                                                            |
