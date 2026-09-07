@@ -387,14 +387,6 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
 
 ---
 
-## Phase 3 — Issues Found
-
-### Bugs
-
-*(No known bugs as of 2026-07-01)*
-
----
-
 ### Architectural Issues
 
 **A2 — Circular import resolved by lazy local import** *(open)*
@@ -406,12 +398,6 @@ def compute_diags(model, ...):
 ```
 
 The cycle is: `ude` → `training_utils` → `model_diagnostics` → `ude`. The lazy import is a working workaround but is a symptom that `model_diagnostics` has too much knowledge of concrete model classes.
-
----
-
-### Dead Code
-
-*(None identified as of 2026-07-01)*
 
 ---
 

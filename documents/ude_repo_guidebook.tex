@@ -82,8 +82,9 @@
 
 \section{Universal differential equations}
 \label{sec:ude}
-This repository implements universal differential equations (UDEs), a particular hybrid model, which; compartment models, ordinary differential equation for epidemiology and neural ordinary differential equations~\cite{chen2018neuralode,rackauckas2020ude}. They have already been applied in this setting, for example to COVID-19 case data with a behaviourally informed SIR prior~\cite{Kuwahara2024}.
-A compartment model represents a population by a collection of ``compartments'' and the processes that transfer population between them.
+This repository implements universal differential equations (UDEs), a particular hybrid model, which combines compartment models, ordinary differential equations (ODEs) for epidemiology, and neural ordinary differential equations~\cite{chen2018neuralode,rackauckas2020ude}. They have already been applied in this setting, for example to COVID-19 case data with a behaviourally informed SIR prior~\cite{Kuwahara2024}, also in the case of wastewater epidemiology~\cite{Schmid2026}. This is in contrast to Physics informed machine learning, wherein one encodes physical information in penalising terms in a loss function~\cite{Rama2026}. 
+
+For our ODEs we will focus on compartment models. A compartment model represents a population by a collection of ``compartments'' and the processes that transfer population between them.
 We denote the compartment state by $ z(t)\in\mathbb{R}^n$. 
 The corresponding vector field is assembled as
 \begin{equation}
@@ -91,18 +92,18 @@ The corresponding vector field is assembled as
     \label{eq:compartment_general}
 \end{equation}
 where \(B\in\mathbb{R}^{n\times m}\) is the assembly matrix, with one
-column for each process, and $f(t,z)\in\mathbb{R}^m $ denote the vector of processes (scaler transfer rates / flows). 
+column for each process, and $f(t,z)\in\mathbb{R}^m $ denote the vector of processes (scalar transfer rates / flows). 
 Thus \(B\) specifies how each process changes
 the compartment state, while \(f\) specifies the rate at which each
 process occurs.
-In the repository, $N$ is a fixed parameter which comes from the choice of dataset,
+In the repository, $N$ is a fixed parameter which comes from the choice of dataset.
 
 
 
 \subsection{Taxonomy of UDE constructions}
 \label{sec:ude_taxonomy}
-In order to construct UDEs we have to think of where and how to connect a learned/data-driven component to our ODE. We restrict to one learned component to preserve identifiability
-There are essentially three places or \emph{levels} in a compartment model where we can introduce a learned component and then there are several ways to \emph{interact} the NN and ODE;
+In order to construct UDEs we have to think of where and how to connect a learned/data-driven component to our ODE. We restrict to one learned component to preserve identifiability.
+There are essentially three places or \emph{levels} in a compartment model where we can introduce a learned component and then there are several ways to \emph{interact} the NN and ODE:
 Related work has also proposed a taxonomy of hybrid models, framed in terms of black-box and grey-box components~\cite{Gaskin2026}.
 
 
@@ -140,13 +141,12 @@ We note that any interaction here must preserve the physical meaningful property
 Then, there are several mappings we can use to combine a learned component with the target in the ODE;
 \paragraph{Interaction type}
 We denote by $m_{\theta}$ the output of the NN and by $\mathcal{O}$ we denote the chosen object in the ODE we wish to target, e.g. a chosen kinetic parameter. 
-Then we have the following possible couplings;
+Then we have the following possible couplings:
 \begin{align}
 \text{perturbative: }&  \, \mathcal{O} \mapsto  \mathcal{O}(1+ \alpha m_\theta) \\
 \text{additive: }  & \, \mathcal{O} \mapsto \mathcal{O} + \alpha m_{\theta} \\
 \text{replacement:  } & \, \mathcal{O} \mapsto m_{\theta}
 \end{align}
-Note that $\alpha$ enters the perturbative and additive couplings only; gating and replacement hand the network's output to the ODE unscaled.
 In the repository $\alpha$ is a vector with one entry per candidate object, an entry of zero means ``do not correct this object''. See Section~\ref{sec:repo_model}.
 
 
@@ -167,69 +167,18 @@ An arbitrary derivative interaction can violate the mass conservation in the ODE
 
 
 
-\subsection{Repository Notation}
-\label{sec:notation}
-The symbols below are used throughout, and each corresponds to a named quantity in the code.
-The right-hand column is the identifier to search for.
-
-\begin{table}[H]
-\centering
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{@{} l p{7.6cm} l @{}}
-\toprule
-\textbf{Symbol} & \textbf{Meaning} & \textbf{In the code} \\
-\midrule
-\multicolumn{3}{@{}l}{\emph{Compartment model}} \\
-$z(t)\in\mathbb{R}^{n}$ & Compartment state /  latent variable
-  & \texttt{sol.ys}, \texttt{zs} \\
-$n$              & Number of compartments & \texttt{latent\_dim} (\texttt{priors}) \\
-$f(t,z)\in\mathbb{R}^{m}$ & Vector of processes ( ``flows'')
-  & \texttt{base\_flows} \\
-$m$              & Number of processes & \texttt{flow\_dim} (\texttt{priors}) \\
-$B\in\mathbb{R}^{n\times m}$ & Assembly matrix; one column per process, giving how that
-  process moves population between compartments & implicit in \texttt{derivs} \\
-$F(t,z)=Bf(t,z)$ & The assembled vector field, $\dot z = F$ & \texttt{rhs},
-  \texttt{vector\_field} \\
-$N$              & Total population; fixed by the dataset & \texttt{N\_model},
-  \texttt{data.population} \\
-$\mathbf{1}$     & All-ones vector; $\mathbf{1}^{\top}B=0$ is mass conservation & --- \\
-$z_{0}$          & Initial condition, with $\mathbf{1}^{\top}z_{0}=N$ & \texttt{z0}, from
-  \texttt{z0\_free} through the \texttt{z0\_constraint} \\
-$\beta,\sigma,\gamma,\omega$ & Kinetic parameters: transmission, progression, recovery.
- Trainable, and possibly time-varying & \texttt{beta\_model},
-  \texttt{sigma\_model}, \ldots \\
-\midrule
-\multicolumn{3}{@{}l}{\emph{Learned component}} \\
-$\theta$         & Trainable parameters; NN weights, kinetic parameters, $z_{0}$
-  & the array leaves of the model \\
-$m_{\theta}$     & Output of the NN & \texttt{nn\_corrections} applied to its input \\
-$\mathcal{O}$    & The object in the ODE that the network corrects: a derivative, a process,
-  or a kinetic parameter & set by \texttt{interaction\_level} \\
-$\alpha$         & Coupling coefficient, one entry per candidate object. A entry of $1$ means
-  ``correct''& \texttt{alpha} (\texttt{priors}) \\
-\midrule
-\multicolumn{3}{@{}l}{\emph{Transformations}} \\
-$c$              & Multiplicative data scale; $\tilde z = z/c$, $\tilde N = N/c$
-  & the target scaler, e.g.\ \texttt{MaxScaler} \\
-$u$              & Log coordinates on the latent state, $u=\log z$ & \texttt{LogTransform} \\
-$t_{\mathrm{scale}}$ & Time scale used to normalise the solver's time axis
-  & \texttt{t\_scale} \\
-\bottomrule
-\end{tabular}
-\caption{Notation used throughout, and the corresponding name in the repository.}
-\label{tab:notation}
-\end{table}
 
 
-\newpage
 
 \section{Compartment models}
 \label{sec:priors}
-In this section we catalogue the mechanistic priors implemented in \texttt{src/priors/}, all of which descend from the compartmental treatment of epidemics introduced by Kermack and McKendrick~\cite{Kermack1927}. Details of the implementation can be found in Section~\ref{sec:prior_implementation}. All of the graphs in this section were generated using \texttt{plot\_prior\_dynamics.py} in \texttt{scripts/}, and were produced with $N=500$.
+In this section we catalogue the mechanistic priors implemented in \texttt{src/priors/}, all of which descend from the compartmental treatment of epidemics introduced by Kermack and McKendrick~\cite{Kermack1927}, and developed further many works e.g.~\cite{MathematicsCompartmentModels}. 
+Details of our implementation can be found in Section~\ref{sec:prior_implementation}. 
+All of the graphs in this section were generated using \texttt{plot\_prior\_dynamics.py} in \texttt{scripts/}, and were produced with $N=500$.
 
 \subsection{SI}
 \label{sec:prior_si}
-State $z = (S,I)$. People catch it and never leave the infected state, so everyone ends up infected permanently. Infection is irreversible and the whole
+State $z = (S,I)$. People catch the infection and never leave the infected state, so everyone ends up infected permanently. Eventually the whole
 population is eventually absorbed into $I$.
 \begin{figure}[H]
 \centering
@@ -239,7 +188,7 @@ population is eventually absorbed into $I$.
 \begin{tikzpicture}
 % Nodes
 \node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
-\node[compartment, fill=red!20] (I) at (3.8,0)  {$I(t)$\\Infected};
+\node[compartment, fill=red!20]    (I) at (3.8,0)  {$I(t)$\\Infected};
 
 % Arrows
 \draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
@@ -954,6 +903,7 @@ State $z = (S,E,P,I,A,R)$. Adds a stage where people are already spreading it be
 the symptomatic/asymptomatic split: $E$ is infected but not yet infectious, whereas $P$
 already transmits. All three of $P$, $I$ and $A$ contribute to transmission with separate
 rates, and the split into $I$ and $A$ occurs on leaving $P$ at rate $\kappa(t)$.
+This model has been studied in~\cite{Subramanian_SEPIAR}.
 
 This model has parameters, $\kappa(t)$ and $p(t)$, which each enter more than one flow, so this is an
 example where parameter-correcting and process-correcting UDE constructions are not
@@ -1081,18 +1031,72 @@ In this section, we will give an overview of how to use the framework.
 
 
 
+\subsection{Repository Notation}
+\label{sec:notation}
+The symbols below are used throughout, and each corresponds to a named quantity in the code.
+The right-hand column is the identifier to search for.
 
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} l p{7.6cm} l @{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} & \textbf{In the code} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Compartment model}} \\
+$z(t)\in\mathbb{R}^{n}$ & Compartment state /  latent variable
+  & \texttt{sol.ys}, \texttt{zs} \\
+$n$              & Number of compartments & \texttt{latent\_dim} (\texttt{priors}) \\
+$f(t,z)\in\mathbb{R}^{m}$ & Vector of processes ( ``flows'')
+  & \texttt{base\_flows} \\
+$m$              & Number of processes & \texttt{flow\_dim} (\texttt{priors}) \\
+$B\in\mathbb{R}^{n\times m}$ & Assembly matrix; one column per process, giving how that
+  process moves population between compartments & implicit in \texttt{derivs} \\
+$F(t,z)$ & The assembled vector field, $\dot z = F$ & \texttt{rhs},
+  \texttt{vector\_field} \\
+$N$              & Total population; fixed by the dataset & \texttt{N\_model},
+  \texttt{data.population} \\
+$\mathbf{1}$     & All-ones vector; $\mathbf{1}^{\top}B=0$ is mass conservation & --- \\
+$z_{0}$          & Initial condition, with $\mathbf{1}^{\top}z_{0}=N$ & \texttt{z0}, from
+  \texttt{z0\_free} via \texttt{z0\_constraint} \\
+$\beta,\sigma,\gamma,\omega$ & Kinetic parameters: transmission, progression, recovery.
+ Trainable, and possibly time-varying & \texttt{beta\_model},
+  \texttt{sigma\_model}, \ldots \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Learned component}} \\
+$\theta$         & Trainable parameters; NN weights, kinetic parameters, $z_{0}$
+  & the array leaves of the model \\
+$m_{\theta}$     & Output of the NN & \texttt{nn\_corrections} applied to its input \\
+$\mathcal{O}$    & The object in the ODE that the network corrects: a derivative, a process,
+  or a kinetic parameter & set by \texttt{interaction\_level} \\
+$\alpha$         & Coupling coefficient, one entry per candidate object. An entry of $1$ means
+  ``correct''& \texttt{alpha} (\texttt{priors}) \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Transformations}} \\
+$c$              & Multiplicative data scale; $\tilde z = z/c$, $\tilde N = N/c$
+  & the target scaler, e.g.\ \texttt{MaxScaler} \\
+$u$              & Log coordinates on the latent state, $u=\log z$ & \texttt{LogTransform} \\
+$t_{\mathrm{scale}}$ & Time scale used to normalise the solver's time axis
+  & \texttt{t\_scale} \\
+\bottomrule
+\end{tabular}
+\caption{Notation used throughout, and the corresponding name in the repository.}
+\label{tab:notation}
+\end{table}
+
+\newpage
 \subsection{Getting started}
 \label{sec:getting_started}
 
 Installation and first run are documented in the repository's \texttt{README.md}
 which covers installing \href{https://docs.astral.sh/uv/}{uv},
-the three \texttt{uv sync} variants (CPU/Apple Silicon, \texttt{-{}-extra cuda12},
+the three \texttt{uv sync} variants,
 \texttt{-{}-extra tpu}), the conda alternative, and the command that runs the default
 configuration. 
 
-One command is worth stating here, because the rest of this chapter depends on it. Hydra
-assembles a run from many small configuration files, and \texttt{-{}-cfg job} prints the
+One command worth stating is \texttt{-{}-cfg job} , since Hydra
+assembles a run from many small configuration files. 
+This prints the
 single configuration they compose to, without running anything:
 \begin{lstlisting}
 uv run python run_forecast.py presets=basic_run --cfg job
@@ -1252,7 +1256,7 @@ model = model_ctor(
 Construction assembles, in order: the solver and step-size controller; the
 trainable initial state \texttt{z0\_free}, seeded by the configured
 \texttt{init\_strategy}; the prediction map; the mechanistic prior, with its
-kinetic parameters; and one neural network per active correction. The final
+kinetic parameters; and one NN per active correction. The final
 layer of each network is multiplied by $10^{-4}$, so training begins from the pure prior.
 
 The result is a single Equinox module. Every trainable quantity; nn
@@ -1310,7 +1314,7 @@ solution, alongside the uncorrected value of whatever object it corrects.
 
 
 
-\subsubsection{Stage 6 output}
+\subsubsection{Stage 6: output}
  The master diagnostic panel to
 \texttt{plots/}, the metrics and arrays to a \texttt{.npz} file via
 \texttt{save\_run}, and, if enabled, the same summaries to W\&B and MLflow.
@@ -1759,15 +1763,12 @@ The choice of prior is made in the preset group  and then this line of code in \
 Quantities the optimiser fits are \emph{parameters}, and everything the user chooses is a
 \emph{hyperparameter}. 
 This split is also true for UDEs,  but it groups together things that behave very differently. 
-A second question, whether the quantity carries physical
-meaning, splits them into four kinds:
+Whether the quantity carries physical meaning splits them into four cases:
 
 \begin{itemize}
-\item \textbf{Trained and physical} --- the kinetic rates $\beta$, $\sigma$, $\gamma$, and
-      the initial state $z_0$. These are the scientific output: what is normally read off a
-      fitted mechanistic model.
-\item \textbf{Trained and unphysical} --- NN weights. They have no
-      interpretation on their own. Also trained alongside physical parameters, which
+\item \textbf{Trained and physical} --- the kinetic parameters $\beta$, $\sigma$, $\gamma$, and
+      the initial state $z_0$. These are the scientific output. 
+\item \textbf{Trained and unphysical} --- NN weights. Trained alongside physical parameters, which
       means the two can compensate for each other.
 \item \textbf{Configured and physical} --- prior choice, the bounds on a kinetic parameter, the $z_0$ constraint, the
       population $N$, prediction map, choice of NN correction.
@@ -1778,12 +1779,8 @@ meaning, splits them into four kinds:
 \noindent
 
 
-The boundary is sharp within a run, but where it falls is itself a configuration choice.
-$\beta$ is a trained physical parameter when the prior parameterises it as
-\texttt{BoundedConstant}, and a configured physical one when it uses \texttt{FixedConstant}:
-the same symbol in the same equation, on either side of the line depending on a
-\texttt{yaml} file. Note that this moves a quantity along the trained/configured axis only.
-
+But it is a bit subtle, $\beta$ is a trained physical parameter when the prior parameterises it as
+\texttt{BoundedConstant}, and a configured physical one when it uses \texttt{FixedConstant}.
 
 The configured half subdivides further into three tiers:
 \begin{itemize}
@@ -1849,7 +1846,7 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 \texttt{observation\_space} & \texttt{data}              & counts \\
 \bottomrule
 \end{tabular}
-\caption{Hyperparameters, the configuration group that sets each, and the shipped default.}
+\caption{Hyperparameters, the configuration group that sets each, some standard usages}
 \label{tab:hyperparameters}
 \end{table}
 
@@ -1874,8 +1871,9 @@ the top level of \texttt{tsit5.yaml}. Likewise \texttt{y\_scaler} and
 
 \noindent
 \paragraph{Experiment-specific overrides.}
-Table~\ref{tab:hyperparameters} gives the shipped defaults. A preset overrides them, so the
-table is never a description of what a particular run used. To see what a preset resolved
+Table~\ref{tab:hyperparameters} gives the shipped defaults. 
+A preset overrides them, so the table is not always a description of what a particular run used. 
+To see what a preset resolved
 to, ask it with \texttt{-{}-cfg job} (Section~\ref{sec:getting_started}).
 
 The shipped defaults are shared across every experiment and are retuned from time to
@@ -1888,7 +1886,7 @@ inheriting it. \texttt{configs/presets/nconservation.yaml} shows what that invol
 
 \noindent
 Results from that experiment are therefore not directly comparable with a
-\texttt{basic\_run} baseline without accounting for all three.
+\texttt{basic\_run} baseline without accounting for changes. 
 
 One value is not a configuration field but matters as much as any of them: the final layer of
 every correction network is multiplied by $10^{-4}$ at construction, so training begins from
@@ -2114,7 +2112,7 @@ One of the challenges of UDEs on real life data is wildly varying scales. For ex
 \subsection{Equivariance of compartment model under multiplicative scaling}
 We can write any compartment model as the form
 \begin{equation}
-	 z = B f(z,t) \, , \qquad z \in \mathbb{R}^{n} \, , B \in \mathbb{R}^{n \times m} \,  ,
+	 \dot z = B f(t,z) \, , \qquad z \in \mathbb{R}^{n} \, , B \in \mathbb{R}^{n \times m} \,  ,
 \end{equation}
 where $m$ is the number of processes in the model, all of the models such as this we consider have a conserved quantity
 \begin{equation}
@@ -2122,7 +2120,7 @@ where $m$ is the number of processes in the model, all of the models such as thi
 	\qquad \text{conserved because} \qquad
 	\sum_{i} \, \dot{z}_{i} = \mathbf{1}^{\top} B f = 0 .
 \end{equation}
-Now we want to show the following is true, for data $(z_{0},N)$, and $c$ a  multiplicative scaler
+Now we want to show the following is true, for data $(z_{0},N)$, and $c$ a  multiplicative scalar
 
 \begin{equation}
     \tilde z = \frac{z}{c},
@@ -2179,8 +2177,7 @@ There are essentially two ways we can think of implementing a log transform;
 	\end{equation}
 	\item passive transformation,
 	\begin{equation}
-		\frac{dz}{dt} = \exp(-u)  \odot F_{\text{prior}}(t, \exp(u)) .
-	\end{equation}
+		\frac{du}{dt} = \exp(-u)  \odot F_{\text{prior}}(t, \exp(u)) .
 \end{enumerate}
 We focus on the passive transformation, an active transformation is really a different model rather than a change of coordinate system.
 \noindent
