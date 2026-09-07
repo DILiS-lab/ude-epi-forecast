@@ -40,12 +40,6 @@ priors:
 # `if stage_no_improve >= patience: break` never triggers since patience > num_epochs).
 training:
   patience: 1000000
-  # standard.yaml is now 4000; this experiment's results were made at 5000
-  num_epochs: 5000
-  # basic_run uses 2e-2, this seems to need 5e-3
-  optimizer:
-    learning_rate:
-      init_value: 5e-3
 
 experiments:
   # Train only on the growth phase, cutting off just before the day-51 peak. This

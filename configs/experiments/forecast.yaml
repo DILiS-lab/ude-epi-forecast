@@ -50,3 +50,4 @@ plotting:
   save_individual: false # also save each sub-plot separately
 
 save_model: false   # set true to serialise trained weights to <run_dir>/<model>_seed<N>.eqx
+
