@@ -25,7 +25,15 @@
 #                               will override what the preset loaded.
 #                               Placing _self_ last means this file has final say.
 
+#     - nn: standard         <- correction-network capacity (width, depth,
+#                               activation, final bias). Composed here rather
+#                               than in each preset so every run has it; a preset
+#                               that wants different capacity adds `- /nn: large`
+#                               to its own defaults. Sweep it with
+#                               `-m nn=small,standard,large`.
+
 defaults:
+  - nn: standard
   - presets: basic_run
   - _self_
 
