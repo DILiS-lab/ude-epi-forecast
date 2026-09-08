@@ -38,10 +38,39 @@ priors:
 # of loss plateau, so all arms get an equal, fixed compute budget rather than each
 # stopping whenever its own loss happens to plateau (src/training/train_runner.py's
 # `if stage_no_improve >= patience: break` never triggers since patience > num_epochs).
+#
+# Everything below that this experiment's numbers depend on is pinned HERE rather than
+# inherited, because `configs/training/standard.yaml` is shared and gets retuned: an
+# `init_value` change (5e-3 -> 2e-2) and a `num_epochs` change (5000 -> 4000) landed
+# after the reported results were produced, and silently collapsed all three UDE arms
+# to the predict-zero solution. `loss`, `transition_steps` and `decay_rate` match
+# standard.yaml's current values exactly -- they change nothing today, they just stop
+# the same thing happening again.
 training:
   patience: 1000000
+  # standard.yaml is now 4000; this experiment's results were made at 5000
+  num_epochs: 5000
+  loss: mse
+  # basic_run uses 2e-2, this seems to need 5e-3
+  optimizer:
+    learning_rate:
+      init_value: 5e-3
+      transition_steps: 1
+      decay_rate: 0.9995
+
+# Pinned for the same reason: the observable is counts scaled by its maximum, and every
+# reported number is in that space. Overrides configs/data/sir_quad_nconservation.yaml.
+# NOTE: if that dataset is ever regenerated in fractions, this block must be updated too
+# -- it wins over the data config.
+data:
+  modelling_space:
+    observation_space: counts
+    y_scaler: max
 
 experiments:
+  # Pinned, not inherited: frac_holdout.yaml is shared, and the seed decides the whole
+  # run. Its train_fraction default (0.6) is likewise overridden below.
+  seed: 0
   # Train only on the growth phase, cutting off just before the day-51 peak. This
   # matches the early-outbreak forecasting theme and keeps the derivative correction
   # gentle enough to stay integrable; the forecast (days 51-100) is where N-drift shows.
@@ -62,6 +91,12 @@ hydra:
     params:
       architecture: pure_prior,ude_flow,ude_derivs,ude_parameter
       ++architecture.model.interaction_type: perturbative
+      # `perturbative` fixes each arm's final activation through the
+      # interaction_activation resolver (src/models/model_utils/ude_consistency.py):
+      # flow -> identity, parameter -> identity, derivs -> tanh. The first two are
+      # identity only because _INTERACTION_ACTIVATION currently maps
+      # (positive, perturbative) that way, which is marked as provisional until alpha
+      # is scalable -- if that entry becomes tanh, these two arms change with it.
       # NN sees only the compartments (S, I, R), not time: drops the `full_state`
       # [t, S, I, R] input down to just [S, I, R]. mlp.in_size must drop the +1 to
       # match (was latent_dim + 1 for [t, z]). No-op for pure_prior (nn_cfg: null).
