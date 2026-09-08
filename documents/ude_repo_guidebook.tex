@@ -1,0 +1,2314 @@
+\documentclass[a4paper]{article}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage[top = 2cm,bottom = 2.5cm, left =2.0cm ,right=3.5cm]{geometry}
+\usepackage{array,multirow} % for blue colour
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+% Diagrams
+\usepackage{tikz-cd}        % TikZ commutative diagrams
+\usetikzlibrary{shapes.geometric}
+\usetikzlibrary{shapes,arrows,positioning}
+\usetikzlibrary{matrix,calc,scopes,decorations.markings,intersections}
+\usetikzlibrary{arrows.meta}
+\usetikzlibrary{decorations.pathreplacing,angles,quotes}
+\usetikzlibrary{external}
+\tikzcdset{scale cd/.style={every label/.append style={scale=#1},
+    cells={nodes={scale=#1}}}}
+
+% Shared styles for the compartment-model diagrams.
+\tikzset{
+    >=latex,
+    compartment/.style={
+        draw,
+        rounded rectangle,
+        minimum width=2.7cm,
+        minimum height=1cm,
+        align=center,
+        font=\large
+    },
+    flowlabel/.style={
+        draw=none,
+        fill=none,
+        font=\small,
+        inner sep=1pt
+    }
+}
+
+\bibliographystyle{plainurl}
+\usepackage{booktabs}
+%%%
+\usepackage{verbatim}
+\usepackage{listings}
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  columns=fullflexible
+}
+
+%%%%
+%  doesn't work \usepackage{markdown}
+%%%
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{makecell}
+\usepackage{xcolor}
+\usepackage{float} % to put a picture exactly where I want it
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{hyperref}
+% \everymath{\displaystyle}
+
+\newcommand\nn{\nonumber}
+
+% \begin{claim} ... \end{claim} — statement set in italic, numbered per section.
+\theoremstyle{plain}
+\newtheorem{claim}{Claim}[section]
+
+
+\title{Universal Differential Equations in Epidemiology}
+\author{Mia Conlon}
+
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+
+\section{Universal differential equations}
+\label{sec:ude}
+This repository implements universal differential equations (UDEs), a particular hybrid model, which combines compartment models, ordinary differential equations (ODEs) for epidemiology, and neural ordinary differential equations~\cite{chen2018neuralode,rackauckas2020ude}. They have already been applied in this setting, for example to COVID-19 case data with a behaviourally informed SIR prior~\cite{Kuwahara2024}, also in the case of wastewater epidemiology~\cite{Schmid2026}. This is in contrast to Physics Informed Neural Networks, wherein one encodes physical information in penalising terms in a loss function~\cite{Rama2026}. 
+
+For our ODEs we will focus on compartment models. A compartment model represents a population by a collection of ``compartments'' and the processes that transfer population between them.
+We denote the compartment state by $ z(t)\in\mathbb{R}^n$. 
+The corresponding vector field is assembled as
+\begin{equation}
+    \dot z = F(t,z) = Bf(t,z),
+    \label{eq:compartment_general}
+\end{equation}
+where \(B\in\mathbb{R}^{n\times m}\) is the assembly matrix, with one
+column for each process, and $f(t,z)\in\mathbb{R}^m $ denote the vector of processes (scalar transfer rates / flows). 
+Thus \(B\) specifies how each process changes
+the compartment state, while \(f\) specifies the rate at which each
+process occurs.
+In the repository, $N$ is a fixed parameter which comes from the choice of dataset.
+
+
+
+\subsection{Taxonomy of UDE constructions}
+\label{sec:ude_taxonomy}
+In order to construct UDEs we have to think of where and how to connect a learned/data-driven component to our ODE. We restrict to one learned component to preserve identifiability.
+There are essentially three places or \emph{levels} in a compartment model where we can introduce a learned component and then there are several ways to \emph{interact} the NN and ODE:
+Related work has also proposed a taxonomy of hybrid models, framed in terms of black-box and grey-box components~\cite{Gaskin2026}.
+
+
+
+\paragraph{Derivative level.}
+The NN modify the derivative of the states:
+\[
+ F_{\mathrm{deriv}}=\widetilde F_\theta(t,z).
+\]
+This UDE allows a NN to modify the rate of change of a compartment, e.g. $dS$.
+No interaction type automatically preserves population conservation at this level, one may be able to interpret this then as having an external population source/sink.
+
+
+\paragraph{Process level.}
+The NN modifies the scalar transfer rates between compartments before assembly:
+\[
+ F_{\mathrm{process}}=B\widetilde f_\theta(t,z).
+\]
+This UDE allows a NN to modify the magnitude of transfer between two compartments in the ODE, e.g one edge in a graph models defined in Section~\ref{sec:priors}.
+An interaction here must preserve the physical meaningful property that the process remain positive.
+
+
+
+\paragraph{Parameter level.}
+The NN modifies a kinetic parameter before assembly:
+\[
+ F_{\mathrm{param}}=Bf(t,z;\widetilde\eta_\theta(t,z)).
+\]
+This UDE allows a NN to modify the magnitude of a kinetic parameter.
+We note that any interaction here must preserve the physical meaningful property that the kinetic parameter remain positive.
+
+
+
+
+Then, there are several mappings we can use to combine a learned component with the target in the ODE;
+\paragraph{Interaction type}
+We denote by $m_{\theta}$ the output of the NN and by $\mathcal{O}$ we denote the chosen object in the ODE we wish to target, e.g. a chosen kinetic parameter. 
+Then we have the following possible couplings:
+\begin{align}
+\text{perturbative: }&  \, \mathcal{O} \mapsto  \mathcal{O}(1+ \alpha m_\theta) \\
+\text{additive: }  & \, \mathcal{O} \mapsto \mathcal{O} + \alpha m_{\theta} \\
+\text{replacement:  } & \, \mathcal{O} \mapsto m_{\theta}
+\end{align}
+In the repository $\alpha$ is a vector with one entry per candidate object, an entry of zero means ``do not correct this object''. See Section~\ref{sec:repo_model}.
+
+
+Now that we have defined our ``where'' and ``how'' to include a learned component in our ODE we shall consider our possible choices a little more carefully.
+
+\paragraph{Positivity}
+Parameter level and process level UDEs must preserve the positivity to preserve the underlying ODE. A derivative-level correction is allowed to go positive or negative. The importance of this has also recently been pointed out in~\cite{philipps2024non}.
+
+
+\paragraph{ODE recovery}
+We restrict ourself to choosing to recover the ODE in the limit of no NN correction, this is because we view our learned component as a correction \textit{to} the ODE.
+
+\paragraph{Population conservation}
+An arbitrary derivative interaction can violate the mass conservation in the ODE model, and thus leading us to be modelling the wrong population, accordingly we also avoid this pathology.
+
+
+
+
+
+
+
+
+
+\section{Compartment models}
+\label{sec:priors}
+In this section we catalogue the mechanistic priors implemented in \texttt{src/priors/}, all of which descend from the compartmental treatment of epidemics introduced by Kermack and McKendrick~\cite{Kermack1927}, and developed further many works e.g.~\cite{MathematicsCompartmentModels}. 
+Details of our implementation can be found in Section~\ref{sec:prior_implementation}. 
+All of the graphs in this section were generated using \texttt{plot\_prior\_dynamics.py} in \texttt{scripts/}, and were produced with $N=500$.
+
+\subsection{SI}
+\label{sec:prior_si}
+State $z = (S,I)$. People catch the infection and never leave the infected state, so everyone ends up infected permanently. Eventually the whole
+population is eventually absorbed into $I$.
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.36\textwidth}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}
+% Nodes
+\node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
+\node[compartment, fill=red!20]    (I) at (3.8,0)  {$I(t)$\\Infected};
+
+% Arrows
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (S.east) -- (I.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\beta SI$};
+
+\end{tikzpicture}%
+}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.60\textwidth}
+\centering
+\includegraphics[width=0.7\linewidth]{si_compact.pdf}
+\end{minipage}
+\caption{The SI model. Left: compartment graph. Right: dynamics for $\beta = 0.5$,
+with $N = 500$ and a single index case. Infection is irreversible, so $I$ rises
+monotonically to $N$ and there is no peak.}
+\label{fig:si_compartment}
+\end{figure}
+
+
+
+Processes:
+\begin{equation}
+	\text{incidence} = \frac{\beta}{N} S I .
+\end{equation}
+Derivatives:
+\begin{align}
+	\dot{S} & = - \,\text{incidence},  &
+	\dot{I} & = \phantom{-} \text{incidence} .
+\end{align}
+Assembly map $F = B f$, columns ordered as the processes are listed above:
+\begin{equation}
+	B = \begin{pmatrix*}[r] -1 \\ 1 \end{pmatrix*} .
+\end{equation}
+
+
+\subsection{SIS}
+\label{sec:prior_sis}
+State $z = (S,I)$. People recover but gain no protection, so they can catch it again and the infection can persist indefinitely instead of burning out. Recovery confers no immunity, so recovered individuals return directly to
+the susceptible compartment.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.36\textwidth}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}
+% Nodes
+\node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
+\node[compartment, fill=red!20] (I) at (3.8,0)  {$I(t)$\\Infected};
+
+% Arrows
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (S.east) -- (I.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\beta SI$};
+
+% Recovery without immunity
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (I.south) to[out=-55, in=-125, looseness=1.15] (S.south);
+
+\node[flowlabel,scale=1.1] at (1.9,-1.35) {$\gamma I$};
+
+\end{tikzpicture}%
+}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.60\textwidth}
+\centering
+\includegraphics[width=\textwidth]{sis.pdf}
+\end{minipage}
+\caption{SIS dynamics for $\beta = 0.5$, $\gamma = 0.1$ (so $R_{0} = \beta/\gamma = 5$).
+Because recovery confers no immunity the epidemic does not burn out: $I$ settles at the
+endemic level $I^{*} = N(1 - 1/R_{0}) = 400$ and $S$ never reaches zero.}
+\label{fig:sis_combined}
+\end{figure}
+
+
+Processes:
+\begin{equation}
+	\text{incidence} = \frac{\beta}{N} S I , \qquad
+	\text{recovery}  = \gamma I .
+\end{equation}
+Derivatives:
+\begin{align}
+	\dot{S} & = - \,\text{incidence} + \text{recovery} , &
+	\dot{I} & = \phantom{-} \text{incidence} - \text{recovery} .
+\end{align}
+Assembly map $F = B f$, columns ordered as the processes are listed above:
+\begin{equation}
+	B = \begin{pmatrix*}[r] -1 & 1 \\ 1 & -1 \end{pmatrix*} .
+\end{equation}
+
+
+
+\subsection{SIR}
+\label{sec:prior_sir}
+State $z = (S,I,R)$. Recovery grants permanent protection, so $R$ only fills up: the outbreak burns through susceptibles once and then ends for good. Recovery confers permanent immunity: $R$ is an absorbing compartment.
+
+
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.46\textwidth}
+\centering
+%
+%
+\resizebox{\linewidth}{!}{%
+%
+%
+\begin{tikzpicture}
+% Nodes
+\node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
+\node[compartment, fill=red!20] (I) at (3.8,0)  {$I(t)$\\Infected};
+\node[compartment, fill=green!20]    (R) at (7.6,0)  {$R(t)$\\Recovered};
+% \node[compartment, fill=green!20]  (R) at (11.4,0) {$R(t)$\\Recovered};
+
+% Arrows
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (S.east) -- (I.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\beta SI$};
+
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (I.east) -- (R.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\gamma I$};
+
+% \draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+%     (I.east) -- (R.west)
+%     node[midway, above, yshift=0.25cm, flowlabel] {$\gamma I$};
+
+\end{tikzpicture}%
+%
+%
+%
+}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.50\textwidth}
+\centering
+\includegraphics[width=\textwidth]{sir.pdf}
+\end{minipage}
+
+\caption{
+SIR dynamics for $\beta = 0.5$, $\gamma = 0.1$ ($R_{0} = 5$).
+A single epidemic wave: $I$ peaks near day~20 and then burns out as the susceptible
+pool is exhausted, leaving $R$ close to $N$.
+}
+
+\label{fig:sir_compartment_comb}
+\end{figure}
+
+
+
+Processes:
+\begin{equation}
+	\text{incidence} = \frac{\beta}{N} S I , \qquad
+	\text{recovery}  = \gamma I .
+\end{equation}
+Assembly map $F = B f$, columns ordered as the flows are listed above:
+\begin{equation}
+	B = \begin{pmatrix*}[r] -1 & 0 \\ 1 & -1 \\ 0 & 1 \end{pmatrix*} .
+\end{equation}
+Derivatives:
+\begin{align}
+	\dot{S} & = - \,\text{incidence} , \qquad \qquad
+	\dot{I}   = \phantom{-} \text{incidence} - \text{recovery} , \\
+	\dot{R} & = \phantom{-} \text{recovery} .
+\end{align}
+
+
+
+
+
+
+
+
+\subsection{SIRS}
+\label{sec:prior_sirs}
+State $z = (S,I,R)$. Like SIR, but protection wears off over time and people return to susceptible, allowing repeated waves rather than a single one. SIR model with waning immunity: the recovered compartment drains
+back into $S$ at rate $\omega(t)$, so $R$ is no longer absorbing and the model admits
+endemic behaviour.
+
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.46\textwidth}
+\centering
+%
+%
+\resizebox{\linewidth}{!}{%
+%
+%
+\begin{tikzpicture}
+% Nodes
+\node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
+\node[compartment, fill=red!20] (I) at (3.8,0)  {$I(t)$\\Infected};
+\node[compartment, fill=green!20]    (R) at (7.6,0)  {$R(t)$\\Recovered};
+% \node[compartment, fill=green!20]  (R) at (11.4,0) {$R(t)$\\Recovered};
+
+% Arrows
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (S.east) -- (I.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\beta SI$};
+
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (I.east) -- (R.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\gamma I$};
+
+% Recovery without immunity
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (R.south) to[out=-55, in=-100, looseness=0.44] (S.south);
+
+\node[flowlabel,scale=1.2] at (3.4,-1.15) {$\omega R$};
+
+% \draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+%     (I.east) -- (R.west)
+%     node[midway, above, yshift=0.25cm, flowlabel] {$\gamma I$};
+
+\end{tikzpicture}%
+%
+%
+%
+}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.50\textwidth}
+\centering
+\includegraphics[width=\textwidth]{sirs.pdf}
+\end{minipage}
+
+\caption{
+SIRS dynamics for $\beta = 0.5$, $\gamma = 0.1$, $\omega = 0.05$.
+The transmission and recovery rates are those of Figure~\ref{fig:sir_compartment_comb}, so the
+only change is waning immunity. This converts the burnout of SIR into a single overshoot
+followed by settling at the endemic level $I^{*} = 133$.
+}
+
+\label{fig:sirs_compartment_comb}
+\end{figure}
+
+
+
+
+
+Processes:
+\begin{equation}
+	\text{incidence} = \frac{\beta}{N} S I , \qquad
+	\text{waning}    = \omega R           , \qquad
+	\text{recovery}  = \gamma I .
+\end{equation}
+Assembly map:
+\begin{equation}
+	B = \begin{pmatrix*}[r] -1 & 1 & 0 \\ 1 & 0 & -1 \\ 0 & -1 & 1 \end{pmatrix*} .
+\end{equation}
+Derivatives:
+\begin{align}
+	\dot{S} & = - \,\text{incidence} + \text{waning} , \qquad \qquad
+	\dot{I}   = \phantom{-} \text{incidence} - \text{recovery} , \\
+	\dot{R} & = \phantom{-} \text{recovery}   - \text{waning} .
+\end{align}
+
+
+
+\subsection{SIAR}
+\label{sec:prior_siar}
+State $z = (S,I,A,R)$. Splits newly infected people into those who show symptoms and those who do not, with the two groups allowed to recover at different rates, and both ending permanently protected. Infections are split at the point of \emph{incidence} into a
+symptomatic class $I$ (with probability $p(t)$) and an asymptomatic class $A$, which
+transmit and recover at separate rates. This should be contrasted with SEIAR
+(Section~\ref{sec:prior_seiar}), where the split instead occurs on leaving the exposed
+compartment.
+
+This model has parameters, $\beta_{I}(t)$, $\beta_{A}(t)$ and $p(t)$, which each enter more than one flow, so this is an
+example where parameter-correcting and process-correcting UDE constructions are not
+equivalent.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.46\textwidth}
+\centering
+%
+%
+\resizebox{\linewidth}{!}{%
+%
+%
+\begin{tikzpicture}[>=Latex]
+
+% Compartments
+\node[compartment, fill=blue!20] (S) at (0,0)
+    {$S(t)$\\Susceptible};
+
+\node[compartment, fill=red!20] (I) at (5.2,1.7)
+    {$I(t)$\\Symptomatic};
+
+\node[compartment, fill=pink!25] (A) at (5.2,-1.7)
+    {$A(t)$\\Asymptomatic};
+
+\node[compartment, fill=green!20] (R) at (9.6,0)
+    {$R(t)$\\Recovered};
+
+% Infection split directly from S
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (S.north east) -- (I.west)
+    node[midway, above, yshift=0.20cm, xshift=-0.45cm, flowlabel]
+    {$p \,\lambda S$};
+
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (S.south east) -- (A.west)
+    node[midway, below, yshift=-0.15cm, xshift=-0.55cm, flowlabel]
+    {$(1-p )\,\lambda S$};
+
+% Recovery
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (I.east) -- (R.north west)
+    node[midway, above, yshift=0.2cm, flowlabel]
+    {$\gamma_I I$};
+
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (A.east) -- (R.south west)
+    node[midway, below, yshift=-0.2cm, flowlabel]
+    {$\gamma_A A$};
+\end{tikzpicture}
+%
+%
+%
+}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.50\textwidth}
+\centering
+\includegraphics[width=\textwidth]{siar.pdf}
+\end{minipage}
+
+\caption{SIAR dynamics for $\beta_{I} = 0.5$, $\beta_{A} = 0.25$, $\gamma_{I} = 0.1$,
+$\gamma_{A} = 0.2$, $p = 0.6$. Asymptomatics are half as transmissible and clear twice as
+fast, so $A$ peaks both lower and earlier than $I$.}
+
+\label{fig:siar_compartment_comb}
+\end{figure}
+
+
+
+Both infectious classes contribute to transmission, so it is convenient to first define the
+force of infection $\lambda(t)$, the per-susceptible rate of infection appearing on the
+arrows out of $S$ in Figure~\ref{fig:siar_compartment_comb}, and the total incidence it
+produces
+\begin{equation}
+	\lambda(t) = \frac{\beta_{I}(t)}{N} I + \frac{\beta_{A}(t)}{N} A ,
+	\qquad
+	\text{incidence}_{\text{tot}}
+	= \lambda(t)\, S
+	= \frac{\beta_{I}(t)}{N} S I + \frac{\beta_{A}(t)}{N} S A ,
+\end{equation}
+from which the processes are
+\begin{align}
+	\text{incidence}_{p}       & = p\,     \text{incidence}_{\text{tot}} , &
+	\text{incidence}_{\bar{p}} & = (1-p)\, \text{incidence}_{\text{tot}} , \\
+	\text{recovery}_{I}        & = \gamma_{I} I , &
+	\text{recovery}_{A}        & = \gamma_{A} A .
+\end{align}
+Assembly map:
+\begin{equation}
+	B = \begin{pmatrix*}[r]
+		-1 & -1 &  0 &  0 \\
+		 1 &  0 & -1 &  0 \\
+		 0 &  1 &  0 & -1 \\
+		 0 &  0 &  1 &  1
+	\end{pmatrix*} .
+\end{equation}
+Derivatives:
+\begin{align}
+	\dot{S} & = - \,\text{incidence}_{\text{tot}} , &
+	\dot{I} & = \phantom{-} \text{incidence}_{p}       - \text{recovery}_{I} , \\
+	\dot{A} & = \phantom{-} \text{incidence}_{\bar{p}} - \text{recovery}_{A} , &
+	\dot{R} & = \phantom{-} \text{recovery}_{I}        + \text{recovery}_{A} ,
+\end{align}
+where $\text{incidence}_{\text{tot}} = \text{incidence}_{p} + \text{incidence}_{\bar{p}}$ is
+reassembled from the two returned flows.
+
+\subsection{SEIS}
+\label{sec:prior_seis}
+State $z = (S,E,I)$. Adds a delay between catching it and becoming infectious, and recovery gives no protection, so the infection can keep circulating. Compartment $E$ delays the onset of infectiousness, but
+recovery confers no immunity and returns individuals to $S$.
+
+Processes:
+\begin{equation}
+	\text{incidence}   = \frac{\beta}{N} S I , \qquad
+	\text{progression} = \sigma E            , \qquad
+	\text{recovery}    = \gamma I .
+\end{equation}
+Assembly map:
+\begin{equation}
+	B = \begin{pmatrix*}[r] -1 & 0 & 1 \\ 1 & -1 & 0 \\ 0 & 1 & -1 \end{pmatrix*} .
+\end{equation}
+Derivatives:
+\begin{align}
+	\dot{S} & = - \,\text{incidence}   + \text{recovery}    , \qquad \qquad
+	\dot{E}   = \phantom{-} \text{incidence}   - \text{progression} , \\
+	\dot{I} & = \phantom{-} \text{progression} - \text{recovery} .
+\end{align}
+
+
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.36\textwidth}
+\centering
+\resizebox{\linewidth}{!}{%
+%
+%
+\begin{tikzpicture}
+% Nodes
+\node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
+\node[compartment, fill=orange!20] (E) at (3.8,0)  {$E(t)$\\Exposed};
+\node[compartment, fill=red!20]    (I) at (7.6,0)  {$I(t)$\\Infected};
+
+
+% Arrows
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (S.east) -- (E.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\beta SI$};
+
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (E.east) -- (I.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\sigma E$};
+
+% Recovery without immunity
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (I.south) to[out=-55, in=-100, looseness=0.44] (S.south);
+
+\node[flowlabel,scale=1.1] at (3.6,-1.15) {$\gamma I $};
+
+
+\end{tikzpicture}%
+%
+%
+%
+}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.60\textwidth}
+\centering
+\includegraphics[width=\textwidth]{seis.pdf}
+\end{minipage}
+\caption{
+SEIS dynamics for $\beta = 0.5$, $\gamma = 0.1$, $\sigma = 0.2$.
+The latent compartment delays the epidemic relative to SIS, and with no immunity both
+$E$ and $I$ settle at non-zero endemic levels ($I^{*} = 267$).
+}
+\label{fig:seis_combined}
+\end{figure}
+
+
+\subsection{SEIR}
+\label{sec:prior_seir}
+State $z = (S,E,I,R)$. Adds a delay between catching it and becoming infectious before permanent protection, which slows and shifts the peak compared with SIR. A latent compartment $E$ combined with permanent immunity.
+\begin{figure}[h]
+\centering
+
+\makebox[\textwidth][c]{%
+\begin{tikzpicture}
+% Nodes
+\node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
+\node[compartment, fill=orange!20] (E) at (3.8,0)  {$E(t)$\\Exposed};
+\node[compartment, fill=red!20]    (I) at (7.6,0)  {$I(t)$\\Infected};
+\node[compartment, fill=green!20]  (R) at (11.4,0) {$R(t)$\\Recovered};
+
+% Arrows
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (S.east) -- (E.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\beta SI$};
+
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (E.east) -- (I.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\sigma E$};
+
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (I.east) -- (R.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\gamma I$};
+
+\end{tikzpicture}%
+}
+
+\caption{Graph model of SEIR compartment model. }
+\label{fig:seir}
+\end{figure}
+
+Processes:
+\begin{equation}
+	\text{incidence}   = \frac{\beta}{N} S I , \qquad
+	\text{progression} = \sigma E            , \qquad
+	\text{recovery}    = \gamma I .
+\end{equation}
+Assembly map:
+\begin{equation}
+	B = \begin{pmatrix*}[r]
+		-1 &  0 &  0 \\
+		 1 & -1 &  0 \\
+		 0 &  1 & -1 \\
+		 0 &  0 &  1
+	\end{pmatrix*} .
+\end{equation}
+Derivatives:
+\begin{align}
+	\dot{S} & = - \,\text{incidence} , &
+	\dot{E} & = \phantom{-} \text{incidence}   - \text{progression} , \\
+	\dot{I} & = \phantom{-} \text{progression} - \text{recovery} , &
+	\dot{R} & = \phantom{-} \text{recovery} .
+\end{align}
+where $\beta$ controls transmission rate, $\sigma$ controls incubation rate, $\gamma$ controls recovery rate.
+
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{seir.pdf}
+\caption{SEIR dynamics for $\beta = 0.5$, $\gamma = 0.1$, $\sigma = 0.2$.
+The transmission and recovery rates match Figure~\ref{fig:sir_compartment_comb}, so the latent
+compartment is the only difference: $E$ peaks ahead of $I$, and the delay pushes the
+infected peak from day~20 to day~47.}
+\label{fig:seir_dynamics}
+\end{figure}
+
+
+\subsection{SEIRS}
+\label{sec:prior_seirs}
+State $z = (S,E,I,R)$. SEIR plus fading protection, so it can produce repeated waves separated by the incubation delay. The SEIR model with waning immunity, combining the latent compartment
+of SEIR with the $R \to S$ process of SIRS.
+\begin{figure}[h]
+\centering
+
+\makebox[\textwidth][c]{%
+\begin{tikzpicture}[scale=0.9, transform shape]
+% Nodes
+\node[compartment, fill=blue!20]   (S) at (0,0)    {$S(t)$\\Susceptible};
+\node[compartment, fill=orange!20] (E) at (3.8,0)  {$E(t)$\\Exposed};
+\node[compartment, fill=red!20]    (I) at (7.6,0)  {$I(t)$\\Infected};
+\node[compartment, fill=green!20]  (R) at (11.4,0) {$R(t)$\\Recovered};
+
+% Arrows
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (S.east) -- (E.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\beta SI$};
+
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (E.east) -- (I.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\sigma E$};
+
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (I.east) -- (R.west)
+    node[midway, above, yshift=0.25cm, flowlabel] {$\gamma I$};
+
+% Recovery without immunity
+\draw[->, thick, shorten >=0.2cm, shorten <=0.2cm]
+    (R.south) to[out=-55, in=-100, looseness=0.4] (S.south);
+
+ \node[flowlabel,scale=1.1] at (5.7,-1.45) {$\omega R$};
+
+\end{tikzpicture}%
+}
+
+\caption{Graph model of SEIRS compartment model. }
+\label{fig:seirs}
+\end{figure}
+
+Processes:
+\begin{align}
+	\text{incidence}   & = \frac{\beta}{N} S I , &
+	\text{progression} & = \sigma E , \\
+	\text{waning}      & = \omega R , &
+	\text{recovery}    & = \gamma I .
+\end{align}
+Assembly map:
+\begin{equation}
+	B = \begin{pmatrix*}[r]
+		-1 &  0 &  1 &  0 \\
+		 1 & -1 &  0 &  0 \\
+		 0 &  1 &  0 & -1 \\
+		 0 &  0 & -1 &  1
+	\end{pmatrix*} .
+\end{equation}
+Derivatives:
+\begin{align}
+	\dot{S} & = - \,\text{incidence}   + \text{waning} , &
+	\dot{E} & = \phantom{-} \text{incidence}   - \text{progression} , \\
+	\dot{I} & = \phantom{-} \text{progression} - \text{recovery} , &
+	\dot{R} & = \phantom{-} \text{recovery}    - \text{waning} .
+\end{align}
+
+
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{seirs.pdf}
+\caption{SEIRS dynamics for $\beta = 0.5$, $\gamma = 0.1$, $\sigma = 0.2$,
+$\omega = 0.05$. Combines the latent delay of SEIR with the waning immunity of SIRS:
+a delayed wave that overshoots and then settles at $I^{*} = 114$.}
+\label{fig:seirs_dynamics}
+\end{figure}
+
+\subsection{SEIAR}
+\label{sec:prior_seiar}
+State $z = (S,E,I,A,R)$. The same symptomatic/asymptomatic split as SIAR, but with an incubation delay before people become infectious. Individuals first enter a latent compartment $E$, and on leaving it
+become symptomatic with probability $p(t)$ and asymptomatic otherwise. Both infectious
+classes transmit, with separate transmission and recovery rates. Unlike SIAR
+(Section~\ref{sec:prior_siar}), the symptomatic/asymptomatic split occurs at
+\emph{incubation} rather than at incidence, so every new infection passes through $E$.
+
+This model has parameters, $\sigma(t)$ and $p(t)$, which each enter more than one flow, so this is an
+example where parameter-correcting and process-correcting UDE constructions are not
+equivalent.
+
+\begin{figure}[htbp]
+\centering
+\makebox[\textwidth][c]{%
+\begin{tikzpicture}[>=Latex, scale=0.9, transform shape]
+
+% Compartments
+\node[compartment, fill=blue!20] (S) at (0,0)
+    {$S(t)$\\Susceptible};
+
+\node[compartment, fill=yellow!25] (E) at (3.8,0)
+    {$E(t)$\\Exposed};
+
+\node[compartment, fill=red!20] (I) at (8.6,1.7)
+    {$I(t)$\\Symptomatic};
+
+\node[compartment, fill=pink!25] (A) at (8.6,-1.7)
+    {$A(t)$\\Asymptomatic};
+
+\node[compartment, fill=green!20] (R) at (12.8,0)
+    {$R(t)$\\Recovered};
+
+% Infection
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (S.east) -- (E.west)
+    node[midway, above, yshift=0.4cm, flowlabel]
+    {$\mathrm{incidence}_{\mathrm{tot}}$};
+
+% Incubation split
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (E.east) -- (I.west)
+    node[midway, above, yshift=0.25cm, xshift=-0.45cm, flowlabel]
+    {$p \,\sigma E$};
+
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (E.east) -- (A.west)
+    node[midway, below, yshift=-0.15cm, xshift=-0.65cm, flowlabel]
+    {$(1-p )\,\sigma E$};
+
+% Recovery
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (I.east) -- (R.north west)
+    node[midway, above, yshift=0.2cm, flowlabel]
+    {$\gamma_I I$};
+
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (A.east) -- (R.south west)
+    node[midway, below, yshift=-0.2cm, flowlabel]
+    {$\gamma_A A$};
+
+\end{tikzpicture}
+}
+\caption{Graph model of the SEIAR compartment model.}
+\label{fig:seiar_compartment}
+\end{figure}
+
+
+Writing the total incidence and the total incubation flow as
+\begin{equation}
+	\text{incidence}_{\text{tot}}
+	= \frac{\beta_{I}(t)}{N} S I + \frac{\beta_{A}(t)}{N} S A , \qquad
+	\text{incubation} = \sigma(t) E ,
+\end{equation}
+the remaining flows are
+\begin{align}
+	\text{incubation}_{p}       & = p\,     \text{incubation} , &
+	\text{incubation}_{\bar{p}} & = (1-p)\, \text{incubation} , \\
+	\text{recovery}_{I}         & = \gamma_{I} I , &
+	\text{recovery}_{A}         & = \gamma_{A} A .
+\end{align}
+Assembly map:
+\begin{equation}
+	B = \begin{pmatrix*}[r]
+		-1 &  0 &  0 &  0 &  0 \\
+		 1 & -1 & -1 &  0 &  0 \\
+		 0 &  1 &  0 & -1 &  0 \\
+		 0 &  0 &  1 &  0 & -1 \\
+		 0 &  0 &  0 &  1 &  1
+	\end{pmatrix*} .
+\end{equation}
+Derivatives:
+\begin{align}
+	\dot{S} & = - \,\text{incidence}_{\text{tot}} , &
+	\dot{E} & = \phantom{-} \text{incidence}_{\text{tot}} - \text{incubation} , \\
+	\dot{I} & = \phantom{-} \text{incubation}_{p}       - \text{recovery}_{I} , &
+	\dot{A} & = \phantom{-} \text{incubation}_{\bar{p}} - \text{recovery}_{A} , \\
+	\dot{R} & = \phantom{-} \text{recovery}_{I} + \text{recovery}_{A} , &&
+\end{align}
+where $\text{incubation} = \text{incubation}_{p} + \text{incubation}_{\bar{p}}$.
+
+
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{seiar.pdf}
+\caption{SEIAR dynamics for $\beta_{I} = 0.5$, $\beta_{A} = 0.25$, $\gamma_{I} = 0.1$,
+$\gamma_{A} = 0.2$, $\sigma = 0.2$, $p = 0.6$. The same asymptomatic split as
+Figure~\ref{fig:siar_compartment_comb}, but taken on leaving $E$, so every infection passes
+through the latent compartment first.}
+\label{fig:seiar_dynamics}
+\end{figure}
+
+\subsection{SEPIAR}
+\label{sec:prior_sepiar}
+State $z = (S,E,P,I,A,R)$. Adds a stage where people are already spreading it before symptoms appear, then splits into symptomatic and asymptomatic, both ending permanently protected. Includes a presymptomatic infectious compartment $P$ between compartment $E$ and
+the symptomatic/asymptomatic split: $E$ is infected but not yet infectious, whereas $P$
+already transmits. All three of $P$, $I$ and $A$ contribute to transmission with separate
+rates, and the split into $I$ and $A$ occurs on leaving $P$ at rate $\kappa(t)$.
+This model has been studied in~\cite{Subramanian_SEPIAR}.
+
+This model has parameters, $\kappa(t)$ and $p(t)$, which each enter more than one flow, so this is an
+example where parameter-correcting and process-correcting UDE constructions are not
+equivalent.
+
+\begin{figure}[htbp]
+\centering
+\makebox[0.4\textwidth][c]{%
+\begin{tikzpicture}[>=Latex, scale=0.9, transform shape]
+
+% Compartments
+\node[compartment, fill=blue!20] (S) at (0,0)
+    {$S(t)$\\Susceptible};
+
+\node[compartment, fill=yellow!25] (E) at (3.8,0)
+    {$E(t)$\\Exposed};
+
+\node[compartment, fill=orange!30] (P) at (7.6,0)
+    {$P(t)$\\Presymptomatic};
+
+\node[compartment, fill=red!20] (I) at (11.8,1.7)
+    {$I(t)$\\Symptomatic};
+
+\node[compartment, fill=pink!25] (A) at (11.8,-1.7)
+    {$A(t)$\\Asymptomatic};
+
+\node[compartment, fill=green!20] (R) at (16,0)
+    {$R(t)$\\Recovered};
+
+% Infection and latent progression
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (S.east) -- (E.west)
+    node[midway, above, yshift=0.2cm, flowlabel]
+    {$\mathrm{incidence}_{\mathrm{tot}}$};
+
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (E.east) -- (P.west)
+    node[midway, above, yshift=0.2cm, flowlabel]
+    {$\sigma E$};
+
+% Presymptomatic split
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (P.north east) -- (I.west)
+    node[midway, above, yshift=0.2cm, xshift=-0.3cm, flowlabel]
+    {$p \,\kappa P$};
+
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (P.south east) -- (A.west)
+    node[midway, below, yshift=-0.15cm, xshift=-1.0cm, flowlabel]
+    {$(1-p )\,\kappa P$};
+
+% Recovery
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (I.east) -- (R.north west)
+    node[midway, above, yshift=0.2cm, flowlabel]
+    {$\gamma_I I$};
+
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (A.east) -- (R.south west)
+    node[midway, below, yshift=-0.2cm, flowlabel]
+    {$\gamma_A A$};
+
+\end{tikzpicture}
+}
+\caption{Graph model of the SEPIAR compartment model.}
+\label{fig:sepiar_compartment}
+\end{figure}
+
+
+
+The total incidence is
+\begin{equation}
+	\text{incidence}_{\text{tot}}
+	= \frac{S}{N}\Big( \beta_{P} P + \beta_{I} I + \beta_{A} A \Big) ,
+\end{equation}
+and the remaining flows are
+\begin{align}
+	\text{latent progression}       & = \sigma E , &
+	\text{symptomatic progression}  & = p\, \kappa P , \\
+	\text{recovery}_{I}             & = \gamma_{I} I , &
+	\text{asymptomatic progression} & = (1-p)\, \kappa P , \\
+	\text{recovery}_{A}             & = \gamma_{A} A . &&
+\end{align}
+Assembly map:
+\begin{equation}
+	B = \begin{pmatrix*}[r]
+		-1 &  0 &  0 &  0 &  0 &  0 \\
+		 1 & -1 &  0 &  0 &  0 &  0 \\
+		 0 &  1 & -1 & -1 &  0 &  0 \\
+		 0 &  0 &  1 &  0 & -1 &  0 \\
+		 0 &  0 &  0 &  1 &  0 & -1 \\
+		 0 &  0 &  0 &  0 &  1 &  1
+	\end{pmatrix*} .
+\end{equation}
+Derivatives:
+\begin{align}
+	\dot{S} & = - \,\text{incidence}_{\text{tot}} , \\
+	\dot{E} & = \phantom{-} \text{incidence}_{\text{tot}} - \text{latent progression} , \\
+	\dot{P} & = \phantom{-} \text{latent progression}
+	            - \text{symptomatic progression}
+	            - \text{asymptomatic progression} , \\
+	\dot{I} & = \phantom{-} \text{symptomatic progression}  - \text{recovery}_{I} , \\
+	\dot{A} & = \phantom{-} \text{asymptomatic progression} - \text{recovery}_{A} , \\
+	\dot{R} & = \phantom{-} \text{recovery}_{I} + \text{recovery}_{A} .
+\end{align}
+
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{sepiar.pdf}
+\caption{SEPIAR dynamics for $\beta_{I} = \beta_{P} = 0.5$, $\beta_{A} = 0.25$,
+$\gamma_{I} = 0.1$, $\gamma_{A} = 0.2$, $\sigma = 0.2$, $\kappa = 0.2$, $p = 0.6$.
+The four-stage cascade $E \to P \to (I,A)$ is visible as a sequence of peaks near
+days~36, 42 and 48.}
+\label{fig:sepiar_dynamics}
+\end{figure}
+
+
+\newpage
+
+\section{Repository guide}
+\label{sec:repo}
+In this section, we will give an overview of how to use the framework.
+
+
+
+\subsection{Repository Notation}
+\label{sec:notation}
+The symbols below are used throughout, and each corresponds to a named quantity in the code.
+The right-hand column is the identifier to search for.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} l p{7.6cm} l @{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} & \textbf{In the code} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Compartment model}} \\
+$z(t)\in\mathbb{R}^{n}$ & Compartment state /  latent variable
+  & \texttt{sol.ys}, \texttt{zs} \\
+$n$              & Number of compartments & \texttt{latent\_dim} (\texttt{priors}) \\
+$f(t,z)\in\mathbb{R}^{m}$ & Vector of processes ( ``flows'')
+  & \texttt{base\_flows} \\
+$m$              & Number of processes & \texttt{flow\_dim} (\texttt{priors}) \\
+$B\in\mathbb{R}^{n\times m}$ & Assembly matrix; one column per process, giving how that
+  process moves population between compartments & implicit in \texttt{derivs} \\
+$F(t,z)$ & The assembled vector field, $\dot z = F$ & \texttt{rhs},
+  \texttt{vector\_field} \\
+$N$              & Total population; fixed by the dataset & \texttt{N\_model},
+  \texttt{data.population} \\
+$\mathbf{1}$     & All-ones vector; $\mathbf{1}^{\top}B=0$ is mass conservation & --- \\
+$z_{0}$          & Initial condition, with $\mathbf{1}^{\top}z_{0}=N$ & \texttt{z0}, from
+  \texttt{z0\_free} via \texttt{z0\_constraint} \\
+$\beta,\sigma,\gamma,\omega$ & Kinetic parameters: transmission, progression, recovery.
+ Trainable, and possibly time-varying & \texttt{beta\_model},
+  \texttt{sigma\_model}, \ldots \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Learned component}} \\
+$\theta$         & Trainable parameters; NN weights, kinetic parameters, $z_{0}$
+  & the array leaves of the model \\
+$m_{\theta}$     & Output of the NN & \texttt{nn\_corrections} applied to its input \\
+$\mathcal{O}$    & The object in the ODE that the network corrects: a derivative, a process,
+  or a kinetic parameter & set by \texttt{interaction\_level} \\
+$\alpha$         & Coupling coefficient, one entry per candidate object. An entry of $1$ means
+  ``correct''& \texttt{alpha} (\texttt{priors}) \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Transformations}} \\
+$c$              & Multiplicative data scale; $\tilde z = z/c$, $\tilde N = N/c$
+  & the target scaler, e.g.\ \texttt{MaxScaler} \\
+$u$              & Log coordinates on the latent state, $u=\log z$ & \texttt{LogTransform} \\
+$t_{\mathrm{scale}}$ & Time scale used to normalise the solver's time axis
+  & \texttt{t\_scale} \\
+\bottomrule
+\end{tabular}
+\caption{Notation used throughout, and the corresponding name in the repository.}
+\label{tab:notation}
+\end{table}
+
+\newpage
+\subsection{Getting started}
+\label{sec:getting_started}
+
+Installation and first run are documented in the repository's \texttt{README.md}
+which covers installing \href{https://docs.astral.sh/uv/}{uv},
+the three \texttt{uv sync} variants,
+\texttt{-{}-extra tpu}), the conda alternative, and the command that runs the default
+configuration. 
+
+One command worth stating is \texttt{-{}-cfg job} , since Hydra
+assembles a run from many small configuration files. 
+This prints the
+single configuration they compose to, without running anything:
+\begin{lstlisting}
+uv run python run_forecast.py presets=basic_run --cfg job
+\end{lstlisting}
+Every table in this chapter records values that live in those files. Should a table and the
+repository ever disagree, the output of that command is the authority.
+
+\
+We utilise several libraries;
+\begin{itemize}
+\item \href{https://jax.readthedocs.io/}{JAX} --- core numerical backend
+\item \href{https://docs.kidger.site/jaxtyping/}{jaxtyping} --- array shape and dtype
+      annotations
+\item \href{https://docs.kidger.site/equinox/}{Equinox} --- model building
+\item \href{https://docs.kidger.site/diffrax/}{Diffrax} --- differential equation solvers
+\item \href{https://hydra.cc/}{Hydra} --- configuration management
+\item \href{https://hydra.cc/docs/plugins/joblib_launcher/}{hydra-joblib-launcher} ---
+      multirun in parallel on one machine
+      (\texttt{launchers=local\_parallel})
+\item \href{https://hydra.cc/docs/plugins/submitit_launcher/}{hydra-submitit-launcher} ---
+      submit multirun to Slurm instead (\texttt{launchers=slurm})
+\item \href{https://optax.readthedocs.io/}{Optax} --- optimisation
+\item \href{https://numpy.org/}{NumPy} --- array handling outside the JAX-traced code,
+    
+\item \href{https://pandas.pydata.org/}{Pandas} --- dataset handling
+\item \href{https://wandb.ai/}{Weights \& Biases (W\&B)} --- experiment tracking
+\item \href{https://mlflow.org/}{MLflow} --- experiment tracking, logging locally to
+      \texttt{mlflow.db}
+\item \href{https://optuna.org/}{Optuna} --- hyperparameter optimisation
+\item \href{https://matplotlib.org/}{Matplotlib} --- plotting
+\item \href{https://plotly.com/python/}{Plotly} --- the interactive parallel-coordinates
+      plot over a sweep
+\end{itemize}
+
+\subsection{Anatomy of a run}
+\label{sec:anatomy}
+  % CSV -> RawTimeSeries -> ExpData -> SeriesData
+  %     -> (model, history) -> analysis -> .npz, figures
+
+This section follows a single experiment from the command line to the saved
+results. Everything is driven by \texttt{run\_forecast.py}, which executes six
+stages in order;
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} l l l @{}}
+\toprule
+\textbf{Stage} & \textbf{Entry point} & \textbf{Produces} \\
+\midrule
+1. Configuration & \texttt{@hydra.main}            & \texttt{DictConfig} \\
+2. Data          & \texttt{load\_preprocess}, \texttt{build\_exp\_data} & \texttt{ExpData} \\
+3. Model         & \texttt{hydra.utils.instantiate} & \texttt{BaseODE} subclass \\
+4. Training      & \texttt{train\_orchestrator}    & trained model, \texttt{history} \\
+5. Analysis      & \texttt{build\_run\_analysis}   & \texttt{(analysis, wandb\_store)} \\
+6. Output        & \texttt{plot\_master\_panel}, \texttt{save\_run} & figures, \texttt{.npz} \\
+\bottomrule
+\end{tabular}
+\caption{The six stages of a run and the object each hands to the next.}
+\label{tab:run_stages}
+\end{table}
+
+
+\subsubsection{Stage 1: configurations}
+%
+%
+Hydra composes the seven configuration groups into a single \texttt{DictConfig}
+(Section~\ref{sec:configuration}). The resolved configuration is written to
+\texttt{hydra\_config/} inside the run directory, so every run records exactly
+what produced it. The seed is read here and used to create the single
+\texttt{jax.random.PRNGKey} from which all model randomness is derived.
+
+
+\subsubsection{Stage 2: data}     % preprocess.py, experiment_setup.py
+%
+%
+
+%
+%
+\paragraph{Loading a dataset for training.}
+%
+%
+\texttt{load\_preprocess} (\texttt{src/data/preprocess.py}) reads the CSV and
+returns a \texttt{RawTimeSeries}. Time is from the column indices.
+
+
+The returned object holds three arrays: the time axis \texttt{ts\_raw}, the
+observations as they appear in the file \texttt{y\_raw}, and \texttt{y\_model},
+The two differ only when
+\texttt{observation\_space: fractions}, where \texttt{y\_model} is the
+observation divided by the population. Keeping both means the analysis stage can
+always report results in the units of the original data.
+
+\paragraph{Splitting and scaling.}
+\texttt{build\_exp\_data} turns that into an \texttt{ExpData}. It first builds
+the train/forecast split, in one of two modes, which differ only by how the length of the forecast window is controlled 
+\begin{itemize}
+\item \texttt{forecast} --- train on $[\texttt{train\_start},\texttt{train\_end}]$
+      and forecast the next \texttt{horizon} steps;
+\item \texttt{frac\_holdout} --- train on the first \texttt{train\_fraction} of
+      the window and forecast the remainder.
+\end{itemize}
+
+Two scale constants are created here, and they are carried unchanged through
+every later stage:
+\begin{itemize}
+\item $t_{\mathrm{scale}}$, which brings the solver's time axis to order one. In
+      \texttt{forecast} mode it is anchored to the last \emph{training}
+      timestep. Anchoring it to the end of the dataset would tell the model how
+      long the series runs, which is information it should not have.
+      Forecast timestamps then have $t>1$. In \texttt{frac\_holdout} the anchor is
+      the end of the windowed dataset instead, so the training window ends below
+      $1$. Note that this is not a guaranteed $[0,1]$ normalisation: with
+      \texttt{time\_scaling: none} the raw time axis is passed through unscaled
+      with $t_{\mathrm{scale}}=1$.
+\item $N_{\mathrm{scaled}}$, the population expressed in the same units as the
+      scaled observations, so the prior's $\beta S I / N$ term stays dimensionally
+      consistent.
+	  \\
+	   With \texttt{observation\_space: counts} this is
+      \texttt{target\_scaler.transform}(\texttt{data.population}); with
+      \texttt{fractions} the observations are already population-normalised and
+      $N_{\mathrm{scaled}} = 1$.
+\end{itemize}
+
+The target scaler (Section~\ref{sec:data_code}) is fitted on the
+\emph{training window only} and then applied unchanged to the forecast window.
+
+
+The resulting \texttt{ExpData} holds three \texttt{SeriesData} windows ---
+training, forecast, and their concatenation --- together with the split masks,
+the fitted scaler, the raw arrays, and the two scale constants. \texttt{SeriesData}
+is a pair $(\texttt{ts},\texttt{y})$ and is the only data container a model
+ever sees.
+
+
+\subsubsection{Stage 3: model construction}
+%
+%
+
+
+The architecture config is instantiated as a partial object and then called with
+the four runtime quantities that only exist once the data is prepared:
+
+\begin{lstlisting}
+model_ctor = instantiate(cfg.architecture.model, _partial_=True)
+model = model_ctor(
+    key=key,
+    model_input=exp_data.training,
+    t_scale=float(exp_data.t_scale),
+    target_scaler=exp_data.target_scaler,
+    N_model=float(exp_data.N_scaled),
+)
+\end{lstlisting}
+
+\noindent
+Construction assembles, in order: the solver and step-size controller; the
+trainable initial state \texttt{z0\_free}, seeded by the configured
+\texttt{init\_strategy}; the prediction map; the mechanistic prior, with its
+kinetic parameters; and one NN per active correction. The final
+layer of each network is multiplied by $10^{-4}$, so training begins from the pure prior.
+
+The result is a single Equinox module. Every trainable quantity; nn
+weights, ode parameters, and the initial condition becomes a leaf of a single Equinox module.
+
+
+
+\subsubsection{Stage 4: training}   % orchestrator -> runner -> step
+Training is three nested pieces, in \texttt{src/training/}:
+\[
+\texttt{orchestrator} \;\to\; \texttt{runner} \;\to\; \texttt{step}.
+\]
+\begin{itemize}
+	\item \texttt{train\_orchestrator} assembles the runtime objects; loss function,
+optimiser, optimiser state, and strategy,
+\item \texttt{train\_runner} controls the stage\footnote{for curriculum training} and epoch loops, as well as logging into \texttt{history},  forwards both to
+W\&B and MLflow if enabled, and stops early if the loss has not improved for
+\texttt{patience} epochs. It returns the trained model and \texttt{history}.
+\item \texttt{train\_step} is the \texttt{@eqx.filter\_jit} boundary of the training
+loop: it computes the loss and its gradient, applies any freezing, and
+updates the model and optimiser state.
+\end{itemize}
+
+\noindent
+There is a second \texttt{@eqx.filter\_jit} boundary, on \texttt{BaseODE.\_\_call\_\_}
+(Section~\ref{sec:repo_model}), and the two nest: during training the model call is traced
+inside \texttt{train\_step}. It matters outside training, where it is the only one --- the
+analysis stage calls \texttt{solve} and the prediction map directly, and neither is jitted.
+
+\subsubsection{Stage 5: analysis}
+%
+\texttt{build\_run\_analysis} re-solves the trained model on the full
+train-plus-forecast window and applies the prediction map, then inverts the
+target scaler so that everything reported is in the original units of the data.
+It computes error metrics separately on
+the training and forecast windows, the timing and magnitude of the
+observed and predicted peaks, and model norm diagnostics along the final trajectory.
+It stores the learned correction $m_\theta(t)$ evaluated along the
+solution, alongside the uncorrected value of whatever object it corrects.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+\subsubsection{Stage 6: output}
+ The master diagnostic panel to
+\texttt{plots/}, the metrics and arrays to a \texttt{.npz} file via
+\texttt{save\_run}, and, if enabled, the same summaries to W\&B and MLflow.
+Single runs are written to \texttt{outputs/}, sweeps to \texttt{multirun/};
+neither is tracked by Git.
+%
+%
+
+
+
+
+
+
+
+
+
+
+
+\subsection{Configuration}            % merge both current config sections
+\label{sec:configuration}
+
+The repository is configured using \texttt{Hydra}, which composes configurations
+from multiple groups (model, data, solver, training) into a single experiment.
+The experiment pipeline follows a configuration-driven multi layer design:
+\[
+\texttt{configs} \;\rightarrow\; \texttt{data} \;\rightarrow\; \texttt{model} \;\rightarrow\; \texttt{training} \;\rightarrow\; \texttt{post run analysis }.
+\]
+Each layer is modular and controlled entirely via configuration, allowing
+experiments to be modified without changing source code.
+
+The easiest point of entry is with presets in \texttt{configs/presets}, which are designed to be a full compilation
+
+\paragraph{Presets.}
+A preset defines a complete experiment by selecting one option from each
+configuration group:
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} l p{7.2cm} l @{}}
+\toprule
+\textbf{Group} & \textbf{Selects} & \textbf{Example} \\
+\midrule
+\texttt{architecture}      & model architecture (UDE, MLP)            & \texttt{ude\_flow} \\
+\texttt{priors}      & prior						& \texttt{seir\_constant} \\
+\texttt{data}        & choice of data, scaling and preprocessing                  & \texttt{early\_covid\_no\_scaling} \\
+\texttt{experiments} & forecasting setup, logging, W\&B, plotting          & \texttt{frac\_holdout} \\
+\texttt{solvers}     & ODE solver and step-size control                    & \texttt{tsit5} \\
+\texttt{training}    & optimiser, schedule, strategy              & \texttt{standard} \\
+\texttt{launchers}   & local vs.\ Slurm execution                          & \texttt{local} \\
+\bottomrule
+\end{tabular}
+\caption{Hydra configuration groups selected by a preset.}
+\label{tab:preset_groups}
+\end{table}
+
+
+Each preset must include a global identifier and a preset\_name:
+\begin{lstlisting}
+# @package _global_
+preset_name: basic_run
+\end{lstlisting}
+
+
+Here is an example preset using process correcting UDE with standard training on the
+COVID dataset (counts scaled using \texttt{MaxScaler}):
+\begin{lstlisting}
+	# @package _global_
+	preset_name : basic_run
+
+	defaults:
+	  - /architecture: ude_flow
+	  - /priors: seir_constant
+	  - /data: early_covid_no_scaling
+	  - /experiments: frac_holdout
+	  - /solvers: tsit5
+	  - /training: standard
+	  - /launchers: local
+\end{lstlisting}
+
+
+
+\href{https://hydra.cc/}{Hydra} requires the config files are yaml files.
+The configuration directory is structured as:
+\begin{itemize}
+
+\item \texttt{config.yaml} --- root configuration and default composition
+\item \texttt{data/} --- dataset definitions and preprocessing choices
+\item \texttt{experiments/} --- experiment-specific settings (forecasting setup), logging, wandb
+\item \texttt{launchers} --- local and slurm parallelisation
+\item \texttt{architecture/} --- model architectures (UDEs)
+\item \texttt{presets/} --- predefined experiment combinations (model + data + solver + training)
+\item \texttt{priors/} --- priors
+\item \texttt{solvers/} --- ODE solver configurations (e.g. Tsit5, step size control)
+\item \texttt{training/} --- training strategies (optimisers, schedules, curriculum)
+\end{itemize}
+
+
+
+We can pull values from other config files. For example the ode parameter $N$, which is the population of a chosen country, is set once in the data configuration file as \texttt{population}, and is needed again by the model. Rather than repeating the number, the architecture configuration file interpolates it:
+\begin{lstlisting}
+N_model: ${data.population}
+\end{lstlisting}
+This means that upon full compilation of the primary config file, the value for $N$ is pulled from the data config file. The same interpolation is used by all five architecture configurations. Note that the data configs also use it internally, so that \texttt{modelling\_space.N} is itself defined as \texttt{\$\{data.population\}}.
+
+
+
+
+
+  \subsubsection{Instantiation}       % _target_, get_method, ${...}
+
+  Hydra constructs objects dynamically from configuration files via the \texttt{\_target\_} field, which specifies a Python class or callable to instantiate.
+
+  For example, here is an excerpt that builds an MLP:
+  \begin{lstlisting}
+  mlp:
+    _target_: equinox.nn.MLP
+    in_size: 4
+    out_size: 3
+  \end{lstlisting}
+
+  If the target is a function rather than a class, Hydra uses
+  \texttt{hydra.utils.get\_method}:
+  \begin{lstlisting}
+  activation:
+    _target_: hydra.utils.get_method
+    path: jax.nn.tanh
+  \end{lstlisting}
+
+
+
+
+\subsection{Code organisation}
+\label{sec:code_organisation}
+This section is a map of where code lives. What actually happens during a run is
+described in Section~\ref{sec:anatomy}; here we only name the modules.
+
+The key directories have the following roles:
+\begin{itemize}
+\item \texttt{configs/} 	  --- Hydra configuration groups
+\item \texttt{src/} 		  --- source code (models, training, utilities)
+\item \texttt{data/} 		  --- datasets
+\item \texttt{outputs/} 	  --- Hydra-generated outputs for single runs
+\item \texttt{multirun/} 	  --- Hydra-generated outputs for sweep runs (one subdirectory per multirun)
+\item \texttt{notebooks/} 	  --- dataset analysis, sweep aggregation
+\item \texttt{documents/} 	  --- notes and guides
+\item \texttt{tests/} 		  --- unit tests
+\item \texttt{wandb\_sweeps/} --- W\&B sweep configuration files and aggregation utilities
+\end{itemize}
+
+\noindent
+The source code structure is:
+\begin{verbatim}
+src/
+|-- data/
+|-- models/
+|   |-- model_utils/
+|-- priors/
+|-- training/
+`-- utils/
+\end{verbatim}
+
+\noindent
+Dependencies run in one direction only: \texttt{data} and \texttt{priors} import
+nothing else from \texttt{src/}, \texttt{models} builds on both, and
+\texttt{training} and \texttt{utils} sit on top. The one exception is inside
+\texttt{utils}, where \texttt{hydra\_aggregator} and \texttt{plotting\_aggregate} import each
+other, the cycle being broken by deferred imports inside function bodies. Nothing in the
+forecasting path depends on either.
+
+\paragraph{\texttt{src/data/}}
+\label{sec:data_code}
+\begin{itemize}
+\item \texttt{data\_loader} --- top-level entry point for the data pipeline
+\item \texttt{preprocess} --- CSV reading, cleaning, windowing, conversion to fractions
+\item \texttt{experiment\_setup} --- train/forecast split, time scaling, target scaling
+\item \texttt{data\_scalings} --- scaler objects (\texttt{MaxScaler}, \texttt{StandardScaler}, \texttt{LogStdScaler}, \ldots)
+\item \texttt{data\_structures} --- \texttt{RawTimeSeries}, \texttt{SeriesData}, \texttt{ExpData} containers
+\end{itemize}
+
+\paragraph{\texttt{src/models/}}
+\begin{itemize}
+\item \texttt{base\_ode} --- base class for all ODE/UDE models; integration, scaling, readout
+\item \texttt{ude} --- the config-driven UDE builder (Section~\ref{sec:repo_model})
+\item \texttt{mlp} --- plain NODE, for comparison against the UDEs
+\item \texttt{model\_utils/prediction\_maps} --- latent trajectory $\to$ observed quantity
+\item \texttt{model\_utils/initial\_conditions} --- strategies for seeding \texttt{z0\_free}
+\item \texttt{model\_utils/z0\_constraints} --- maps unconstrained parameters to a valid $z_0$
+\item \texttt{model\_utils/ude\_consistency} --- interaction rules for combining NN and prior
+\item \texttt{model\_utils/nn\_utils} --- NN input construction, final-layer scaling
+\item \texttt{model\_utils/model\_transform} --- identity and log transforms of a model
+\item \texttt{model\_utils/model\_diagnostics} --- conservation checks, weight and sensitivity diagnostics
+\end{itemize}
+
+\paragraph{\texttt{src/priors/}}
+\begin{itemize}
+\item \texttt{base\_compartment\_model} --- \texttt{CompartmentModelBase}, shared by every prior
+\item \texttt{kinetic\_params} --- parameterisations for kinetic parameters
+\item one module per compartment model --- \texttt{si}, \texttt{sis}, \texttt{sir},
+      \texttt{sir\_quad}, \texttt{sirs}, \texttt{siar}, \texttt{seis},
+      \texttt{seir}, \texttt{seirs}, \texttt{seiar}, \texttt{sepiar}
+      (Section~\ref{sec:prior_implementation})
+\end{itemize}
+
+\paragraph{\texttt{src/training/}}
+\begin{itemize}
+\item \texttt{train\_orchestrator} --- assembles the runtime objects and calls the runner
+\item \texttt{train\_runner} --- the stage and epoch loops, logging, early stopping
+\item \texttt{train\_step} --- single JIT-compiled optimisation step
+\item \texttt{training\_strategies} --- \texttt{standard}, \texttt{fixed\_curriculum\_cap}, \texttt{two\_stage\_freeze}
+\item \texttt{training\_utils} --- checkpointing, diagnostics, parameter norms
+\item \texttt{loss\_functions} --- the loss registry: MSE, MAE, RMSE, relative RMSE, NLL,
+      MAPE, Poisson NLL, log MSE, and the compartment-simplex regulariser
+      (Section~\ref{sec:parameters_and_choices}), together with \texttt{CombinedLoss} for
+      weighted sums of them
+\end{itemize}
+
+\paragraph{\texttt{src/utils/}}
+\begin{itemize}
+\item \texttt{post\_run\_analysis} --- \texttt{build\_run\_analysis}, metrics, peak detection
+\item \texttt{plotting} --- the master diagnostic panel and its constituent plots
+\item \texttt{plotting\_aggregate} --- ensemble and sweep-level plots
+\item \texttt{run\_logging} --- W\&B and MLflow logging
+\item \texttt{save\_run}, \texttt{load\_run} --- writing and reading the \texttt{.npz} results
+\item \texttt{hydra\_aggregator} --- aggregation across a local Hydra multirun
+\item \texttt{printing\_reporting} --- terminal reporting
+\end{itemize}
+
+\paragraph{\texttt{tests/}}
+Run the suite with
+\begin{lstlisting}
+uv run pytest tests/ -q
+\end{lstlisting}
+The integration test is marked, so \texttt{-m "not integration"} skips the slow one. What each
+file covers:
+\begin{itemize}
+\item \texttt{test\_prior\_common} --- properties every compartment model must satisfy,
+      applied across all priors: among them that each kinetic parameter's model is
+      exposed on the prior, and that rebuilding the parameter tuple in
+      \texttt{kinetic\_parameter\_names} order reproduces the default flows. Together
+      these catch a parameter that exists on the prior but is missing from the names
+      list, which would leave it silently unreachable by a parameter-level correction
+\item \texttt{test\_sir} --- the SIR prior specifically, as a worked example of the pattern
+\item \texttt{test\_kinetic\_params} --- each kinetic parameterisation: output shape, dtype,
+      finiteness, and that gradients flow
+\item \texttt{test\_ude\_parameter\_level} --- the \texttt{parameter} interaction level, over
+      all four interaction types
+\item \texttt{test\_rhs\_finiteness} --- the non-finite $z$ and $\dot z$ guards in
+      \texttt{BaseODE.\_rhs}
+\item \texttt{test\_scalers} --- \texttt{MaxScaler} round-trip
+\item \texttt{test\_training} --- the loss functions on a minimal model
+\item \texttt{test\_two\_stage} --- two-stage training: that the freeze holds the
+      networks fixed once Adam has momentum, that an unknown freeze target raises, and
+      that the switch reaches \texttt{train\_step} through the runner
+\item \texttt{test\_aggregation} --- multirun aggregation helpers
+\item \texttt{test\_full\_pipeline} --- end-to-end, invoking \texttt{run\_forecast.py} as a
+      subprocess
+\end{itemize}
+
+\noindent
+The gaps worth knowing about: there are no tests for \texttt{z0\_constraints} or
+\texttt{initial\_conditions}, none for the prediction maps, and none for the data pipeline.
+
+\subsection{Implementation}
+\label{sec:implementation}
+In this section we will discuss how we implemented UDEs.
+
+
+
+
+
+
+\subsubsection{Model structure}
+\label{sec:repo_model}
+We have just one module for all UDEs: \texttt{ude.py} at \texttt{src/models/}, which inherits from \texttt{base\_ode}.
+But for each instance of a UDE we want we require a specific configuration file, e..g for a process correcting UDE e.g. \texttt{ude\_flow.yaml}.
+We construct our differential equations using \href{https://docs.kidger.site/equinox/}{Equinox} and solve using \href{https://docs.kidger.site/diffrax/}{Diffrax}.
+Many components (e.g. NN, prior, solver, prediction) are instantiated via \href{https://hydra.cc/}{Hydra},
+allowing models to be reconfigured without modifying source code.
+The connection between NN and ODE is controlled by coefficients $\alpha$, each prior config file contains, e.g. in the case of SEIR
+\begin{lstlisting}
+	alpha_derivs:    [1, 0, 0, 0]   # correct dS (incidence-driven)
+	alpha_flow:      [1, 0, 0]      # correct incidence flow only
+	alpha_parameter: [1, 0, 0]      # beta
+	alpha_zero:      [0, 0, 0]
+\end{lstlisting}
+Then in the UDE config file we choose which \texttt{alpha} to call
+for example for a process correcting UDE
+\begin{lstlisting}
+	  alpha: ${priors.alpha_flow}   # length = flow_dim
+\end{lstlisting}
+If one wanted to make a pure prior ode ( not a UDE) one can use \texttt{ude.py} but with
+\begin{lstlisting}
+	  alpha: ${priors.alpha_zero}
+\end{lstlisting}
+in the config file, see \texttt{pure\_prior.yaml}.
+
+\paragraph{Base classes}
+We make frequent use of base classes e.g. \texttt{base\_ode}, \texttt{PredictionMap}, \texttt{CompartmentModelBase}.
+All ODEs inherit from \texttt{base\_ode}
+, which handles
+numerical integration, scaling, and the solve--prediction map interface.
+
+All models use the following \texttt{\_\_call\_\_} method, which is in \texttt{base\_ode}.
+\begin{lstlisting}
+    @eqx.filter_jit
+    def __call__(self,
+                 *,
+                 model_input: SeriesData,
+                 args: Optional[Any] = None,
+                 ) -> Float[Array, "T"]:
+        sol = self.solve(model_input=model_input, args=args)
+        ts = cast(Float[Array, "T"], sol.ts)
+        zs = cast(Float[Array, "T D"], sol.ys)
+        return self.prediction(ts, zs, args)
+\end{lstlisting}
+
+These base classes are used to reduce unnecessary repetition.
+
+\paragraph{Prediction maps}
+All models first solve for a latent trajectory
+\(\,z(t)\,\), and then apply a prediction map to obtain our prediction for the observed quantity:
+\[
+z(t) \xrightarrow{\texttt{prediction\_map}} \hat y(t) \, .
+\]
+Each prediction map is given as a subclass of \texttt{PredictionMap} and can be found in \\ \texttt{src/models/model\_utils/prediction\_maps}. Eight are implemented, in two families.
+
+The first five are deterministic, returning a single series $\hat y(t)$:
+\begin{itemize}
+\item \texttt{PredictState(idx)} --- read one compartment straight off the trajectory,
+      $\hat y(t) = z_{\texttt{idx}}(t)$.
+\item \texttt{PredictDerivSum(start, end)} --- sum a contiguous block of the vector field,
+      $\hat y(t) = \sum_{i=\texttt{start}}^{\texttt{end}-1} \dot z_{i}(t)$; for SEIR,
+      \texttt{start=2, end=4} gives incidence.
+\item \texttt{PredictReadout(readout\_cfg)} --- a learned map from the whole latent state,
+      $\hat y(t) = \mathrm{softplus}\!\left(g_\psi(z(t))\right)$, with the softplus applied
+      only when \texttt{positivity} is set.
+\item \texttt{PredictPriorFlow(flow\_index)} --- one flow of the \emph{uncorrected} prior,
+      $\hat y(t) = f^{(i)}(t,z)\, t_{\mathrm{scale}}$; used by \texttt{pure\_prior} and by any
+      non-UDE model.
+\item \texttt{PredictFlow(flow\_index)} --- the same flow after the network has modified it,
+      $\hat y(t) = \tilde f^{(i)}_\theta(t,z)\, t_{\mathrm{scale}}$. This is the usual choice
+      for a UDE, and it requires the model to expose \texttt{modulated\_flows}.
+\end{itemize}
+
+\noindent
+The factor $t_{\mathrm{scale}}$ appears because flows are evaluated in scaled time; it
+converts a rate per unit of scaled time back into a rate per day, so that the prediction is
+comparable with the observations.
+
+The remaining three are heteroscedastic: each returns a pair $(\mu(t), \log \sigma^2(t))$ and
+must be used with the \texttt{nll} loss. They differ only in where the mean comes from, the
+log-variance always being a small MLP evaluated on the population-normalised state $z/N$:
+\begin{itemize}
+\item \texttt{HeteroscedasticReadout} --- both channels learned, a two-output readout giving
+      $\mu$ (softplus) and $\log\sigma^{2}$ (unconstrained).
+\item \texttt{HeteroscedasticPriorFlow(flow\_index)} --- mean from the uncorrected prior flow,
+      variance learned.
+\item \texttt{HeteroscedasticFlow(flow\_index)} --- mean from the modulated flow, variance
+      learned; this is what \texttt{ude\_uq.yaml} selects.
+\end{itemize}
+
+\noindent
+Conditioning the variance on $z$ rather than on $t$ means two time points with the same flow
+magnitude but different compartment compositions --- the same incidence on the way up and on
+the way down --- can be given different uncertainties.
+The prediction maps are hydra instantiated in the model config, e.g.
+
+\begin{lstlisting}
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictFlow
+    flow_index: ${priors.pred_flow_index}
+\end{lstlisting}
+
+
+
+
+
+
+\subsubsection{Compartment models priors.}
+\label{sec:prior_implementation}
+All compartment models are implemented as sub-classes of \\ \texttt{CompartmentModelBase} in
+\texttt{src/priors/base\_compartment\_model.py}.
+Each prior has it's own module in \texttt{src/priors/}.
+All priors all have two key methods;
+\begin{itemize}
+\item \texttt{base\_flows}: processes between compartments (e.g incidence)
+\item \texttt{derivs}: construction of the ODE system (e.g. $dS/dt$)
+\end{itemize}
+This allows easy integration in UDEs. All priors also expose metadata such
+as compartment names via \texttt{state\_names}, which enables automated
+labelling in plots.
+All kinetic parameters can be time-varying and are Equinox modules built from
+\newline \texttt{src/priors/kinetic\_params.py}, whose
+parameterisation is selected in the prior configuration file.
+
+The choice of prior is made in the preset group  and then this line of code in \texttt{ude.py} is all we need to make a UDE
+
+
+\begin{lstlisting}
+ self.prior = hydra.utils.instantiate(prior_cfg,
+                                       N=self.N,   # scaled
+                                       t_scale=self.t_scale,
+                                       key=key_prior,
+                                       )
+\end{lstlisting}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+\newpage
+
+\subsection{Parameters, hyperparameters and choices}
+\label{sec:parameters_and_choices}
+Quantities the optimiser fits are \emph{parameters}, and everything the user chooses is a
+\emph{hyperparameter}. 
+This split is also true for UDEs,  but it groups together things that behave very differently. 
+Whether the quantity carries physical meaning splits them into four cases:
+
+\begin{itemize}
+\item \textbf{Trained and physical} --- the kinetic parameters $\beta$, $\sigma$, $\gamma$, and
+      the initial state $z_0$. These are the scientific output. 
+\item \textbf{Trained and unphysical} --- NN weights. Trained alongside physical parameters, which
+      means the two can compensate for each other.
+\item \textbf{Configured and physical} --- prior choice, the bounds on a kinetic parameter, the $z_0$ constraint, the
+      population $N$, prediction map, choice of NN correction.
+\item \textbf{Configured and unphysical} --- network width and depth, learning rate,
+      epochs, solver tolerances, \texttt{dt0}, scaling of dataset. 
+\end{itemize}
+
+\noindent
+
+
+But it is a bit subtle, $\beta$ is a trained physical parameter when the prior parameterises it as
+\texttt{BoundedConstant}, and a configured physical one when it uses \texttt{FixedConstant}.
+
+The configured half subdivides further into three tiers:
+\begin{itemize}
+\item \textbf{Structural} --- prior, correction target, $z_0$ constraint.
+      These are epidemiological claims, so they should be selected and justified.
+	  
+\item \textbf{Optimisation} --- learning rate, epochs, patience, loss, strategy. The only
+      tier where sweeping is uncontroversial.
+	  
+\item \textbf{Numerical} --- solver tolerances, \texttt{dt0}, \texttt{max\_steps}. 
+
+\end{itemize}
+
+\subsubsection{Trainable parameters}
+Every trainable quantity is a leaf of the single Equinox module built in
+Stage~3 (Section~\ref{sec:anatomy}). There are three kinds:
+\begin{itemize}
+\item \textbf{Neural network weights} --- one network per active correction index.
+\item \textbf{Kinetic parameters} --- the mechanistic rates, e.g.\ $\beta$, $\sigma$,
+      $\gamma$. These are Equinox modules in their own right
+      (\texttt{src/priors/kinetic\_params.py}), so a rate may be constant or time-varying
+      depending on the parameterisation chosen in the prior config.
+\item \textbf{The initial condition} --- stored as the unconstrained \texttt{z0\_free} and
+      mapped to a valid state $z_0$ by the configured \texttt{z0\_constraint}.
+\end{itemize}
+
+
+
+\subsubsection{Hyperparameters}
+These are set in configuration and held fixed for a run. Defaults below are the
+values in \texttt{configs/training/standard.yaml} and the UDE architecture configs.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{} l l l @{}}
+\toprule
+\textbf{Hyperparameter} & \textbf{Set in} & \textbf{Standard usage} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Network}} \\
+\texttt{width\_size}        & \texttt{architecture}      & \texttt{64} \\
+\texttt{depth}              & \texttt{architecture}      & \texttt{2} \\
+\texttt{activation}         & \texttt{architecture}      & \texttt{jax.nn.tanh} \\
+\texttt{use\_final\_bias}   & \texttt{architecture}      & \texttt{false} \\
+\texttt{nn\_input\_mode}    & \texttt{architecture}      & \texttt{time} in \texttt{ude\_flow}, else \texttt{full\_state} \\
+\texttt{autonomous}         & \texttt{architecture}      & \texttt{false} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Training}} \\
+\texttt{num\_epochs}        & \texttt{training}          & \texttt{4000} \\
+learning rate               & \texttt{training}          & \texttt{2e-2}, \texttt{exponential\_decay}, \texttt{decay\_rate 0.9995} \\
+\texttt{patience}           & \texttt{training}          & \texttt{1000} \\
+\texttt{early\_stop\_tol}   & \texttt{training}          & \texttt{1e-7} \\
+\texttt{loss}               & \texttt{training}          & \texttt{mse} \\
+\texttt{strategy}           & \texttt{training}          & \texttt{\_target\_: \ldots training\_strategies.standard} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Solver}} \\
+\texttt{rtol}, \texttt{atol} & \texttt{solvers}          & \texttt{1e-3}, \texttt{1e-6} \\
+\texttt{dt0}                & \texttt{solvers}          & \texttt{0.1} \\
+\texttt{max\_steps}         & \texttt{solvers}          & \texttt{100000} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Data}} \\
+\texttt{y\_scaler}          & \texttt{data}              & \texttt{none} in \texttt{early\_covid\_no\_scaling} \\
+\texttt{observation\_space} & \texttt{data}              & counts \\
+\bottomrule
+\end{tabular}
+\caption{Hyperparameters, the configuration group that sets each, some standard usages}
+\label{tab:hyperparameters}
+\end{table}
+
+\noindent
+Most of these are plain scalars except
+\begin{itemize}
+	\item \texttt{loss} is a registry key (a string looked up in \texttt{LOSS\_REGISTRY}) 
+	\item \texttt{strategy} is a mapping carrying a \texttt{\_target\_} and \texttt{\_partial\_: true},
+instantiated by Hydra into a callable.
+\end{itemize} 
+
+The practical consequence is that a strategy is changed
+by swapping the whole configuration group, \texttt{training=curriculum}, and not by overriding
+a single field.
+
+Also \texttt{rtol} and \texttt{atol} are not
+top-level solver keys: they belong to the \texttt{stepsize\_controller}, a
+\texttt{diffrax.PIDController}, so the override path is
+\texttt{solvers.stepsize\_controller.rtol}. Only \texttt{dt0} and \texttt{max\_steps} sit at
+the top level of \texttt{tsit5.yaml}. Likewise \texttt{y\_scaler} and
+\texttt{observation\_space} live under \texttt{data.modelling\_space}.
+
+\noindent
+\paragraph{Experiment-specific overrides.}
+Table~\ref{tab:hyperparameters} gives the shipped defaults. 
+A preset overrides them, so the table is not always a description of what a particular run used. 
+To see what a preset resolved
+to, ask it with \texttt{-{}-cfg job} (Section~\ref{sec:getting_started}).
+
+The shipped defaults are shared across every experiment and are retuned from time to
+time. An experiment that inherits a value picks up the new one, so its published numbers can
+stop reproducing without anything in its own configuration having changed. This happened to
+the N-conservation experiment: it inherited the learning rate and the epoch count, both were
+later retuned, and all of its UDE arms collapsed to the predict-zero solution. To avoid
+this, pin every quantity a reported result depends on inside the preset instead of
+inheriting it. \texttt{configs/presets/nconservation.yaml} shows what that involves.
+
+\noindent
+Results from that experiment are therefore not directly comparable with a
+\texttt{basic\_run} baseline without accounting for changes. 
+
+One value is not a configuration field but matters as much as any of them: the final layer of
+every correction network is multiplied by $10^{-4}$ at construction, so training begins from
+the pure prior rather than from a random perturbation of it.
+
+\subsubsection{What each knob can be}
+Several hyperparameters select from a registry, so the available options are fixed in code
+rather than open-ended:
+
+\begin{itemize}
+\item \textbf{Loss} (\texttt{src/training/loss\_functions.py}) --- \texttt{mse},
+      \texttt{mae}, \texttt{rmse}, \texttt{rel\_rmse}, \texttt{nll}, \texttt{mape},
+      \texttt{poisson\_nll}, \texttt{log\_mse}, \texttt{compartment\_simplex}.
+\item \textbf{Training strategy} (\texttt{src/training/training\_strategies.py}) ---
+      \texttt{standard}, \texttt{fixed\_curriculum\_cap}, \texttt{two\_stage\_freeze}.
+\item \textbf{Target scaler} (\texttt{src/data/data\_scalings.py}) --- \texttt{max},
+      \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}. 
+\item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---
+      \texttt{positive}, \texttt{compartment\_flow\_early}, \texttt{si\_compartment},
+      \texttt{identity}.
+\item \textbf{$z_0$ initialisation} (\texttt{src/models/model\_utils/initial\_conditions.py})
+      --- twelve strategies, split between data-derived (\texttt{sir\_data},
+      \texttt{seir\_data}, \texttt{seiar\_syn\_data}, \ldots) and random
+      (\texttt{si\_rand}, \texttt{sir\_rand}, \texttt{seir\_random\_normal}, \ldots).
+\item \textbf{Kinetic parameterisation} (\texttt{src/priors/kinetic\_params.py}) ---
+      \texttt{FixedConstant}, \texttt{BoundedConstant}, \texttt{GeneralizedLogistic},
+      \texttt{AsymmetricGaussian}, \texttt{DoubleLogistic}.
+\end{itemize}
+
+\subsubsection{Choices made, and why}
+The table below records the configuration actually used for the reported experiments,
+together with the reason where one was given. It records what was done in these
+experiments, and other settings may suit other data.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} l l p{7.4cm} @{}}
+\toprule
+\textbf{Choice} & \textbf{Value} & \textbf{Reason} \\
+\midrule
+Correction target & kinetic parameter
+  & The network corrects $\beta(t)$ rather than a flow or the assembled derivative. \\
+Target scaling & \texttt{max}
+  & maybe better fitting . \\
+Latent transform & none
+  & With \texttt{y\_scaler: max} the latent state already lives in the scaled observation
+    space, so a separate log transform was not seen as adding anything on top. \\
+Loss & \texttt{mse}
+  & Best in practice so far. \texttt{nll} is parked for a later uncertainty-focused run,
+    not rejected. \\
+Training strategy & \texttt{standard}
+  & \texttt{curriculum} is held as a stability rescue if \texttt{standard} diverges, not
+    used as a first choice. \\
+Network depth & \texttt{2}
+  & The shipped default in the UDE architecture configs; \texttt{mlp.yaml} uses \texttt{3}.
+    Needs another sweep. \\
+$\beta$ parameterisation & \texttt{BoundedConstant}
+  & Constant in time, bounded through a sigmoid. \\
+Split mode & \texttt{forecast}
+  & Fixed training window and fixed horizon, rather than a fractional holdout. \\
+\bottomrule
+\end{tabular}
+\caption{Configuration choices and their stated reasons.}
+\label{tab:config_choices}
+\end{table}
+
+
+\subsubsection{Open decisions}
+These are recorded as open rather than settled:
+\begin{itemize}
+\item \textbf{$z_0$ initialisation.} Leaning towards data-derived seeding from the first
+      observation over the current per-prior mix, but not finalised. Note that \texttt{si}
+      and \texttt{sis} have no data-derived initialiser, so a uniform policy would need one
+      added or an explicit fallback.
+\item \textbf{Kinetic parameter initialisation.} \texttt{BoundedConstant} has no
+      \texttt{init\_scale}; its raw parameter is always drawn from $\mathcal{N}(0,1)$.
+      \texttt{AsymmetricGaussian} and \texttt{DoubleLogistic} do expose \texttt{init\_scale}
+      (default \texttt{0.3}). Whether to add the knob or switch parameterisation is undecided.
+\item \textbf{Loss.} Whether an uncertainty-aware run should use \texttt{nll} in place of
+      \texttt{mse}.
+\end{itemize}
+
+\subsection{Running experiments}
+\label{sec:running_experiments}
+  % single, multirun, W&B sweeps, slurm
+Our repository is designed for using UDEs based on compartment models for forecasting. It incorporates logging with Weights and Biases as well as MLflow. Sweeping through random seeds, models, priors, types of training etc can be Weights and Biases as well as Hydra.
+There are additional features such as uncertainty quantification.
+
+
+
+\paragraph{Running experiments.}
+The top-level entry point \texttt{run\_forecast.py} executes the full pipeline:
+(configuration, data preprocessing, model construction, training, and analysis ).
+
+Running without specifying a preset will use the default preset \texttt{configs/presets/basic\_run}:
+\begin{lstlisting}
+python run_forecast.py
+\end{lstlisting}
+
+
+
+This can be overridden to use a specific preset:
+\begin{lstlisting}
+python run_forecast.py presets=basic_run
+\end{lstlisting}
+
+
+
+\paragraph{Overriding configuration.}
+Individual configuration fields can be overridden directly from the command line:
+\begin{lstlisting}
+python run_forecast.py experiments.wandb.enabled=true
+\end{lstlisting}
+
+Multiple overrides can be combined:
+\begin{lstlisting}
+python run_forecast.py presets=basic_run training.num_epochs=200
+\end{lstlisting}
+or
+\begin{lstlisting}
+uv run python run_forecast.py presets=basic_run training=curriculum
+\end{lstlisting}
+
+\paragraph{Inspecting the composed configuration.}
+To print the fully resolved configuration without running the experiment, use the \texttt{--cfg job} flag:
+\begin{lstlisting}
+python run_forecast.py presets=basic_run --cfg job
+\end{lstlisting}
+This is useful for verifying that all overrides and preset compositions resolve as expected before committing to a full run.
+
+
+
+
+\paragraph{Hydra multirun.}
+Hydra's \texttt{-m} flag activates multirun mode, sweeping over all combinations of the specified values:
+\begin{lstlisting}
+python run_forecast.py -m experiments.seed=0,1,2 architecture.mlp.width_size=32,64,128
+\end{lstlisting}
+This launches $3 \times 3 = 9$ runs, one per combination.
+Each run is saved to a separate subdirectory under \texttt{multirun/}.
+Results can then be aggregated using \texttt{src/utils/hydra\_aggregator.py}.
+There are also prepared multiruns, which carry their own sweeper block so that no \texttt{-m}
+flag or command-line sweep is needed. For example \texttt{nconservation.yaml} sweeps the
+architecture as a config group, keeping each \texttt{interaction\_level} paired with its
+correctly-sized \texttt{alpha}:
+\begin{lstlisting}
+	hydra:
+	  mode: MULTIRUN
+	  sweep:
+	    dir: multirun/nconservation
+	  sweeper:
+	    params:
+	      architecture: pure_prior,ude_flow,ude_derivs,ude_parameter
+	      ++architecture.model.interaction_type: perturbative
+\end{lstlisting}
+this can simply be run with
+\begin{lstlisting}
+uv run python run_forecast.py -m presets=nconservation
+\end{lstlisting}
+Hydra multirun can also be parallelised
+\begin{lstlisting}
+	OMP_NUM_THREADS=4 uv run python run_forecast.py presets=rolling_origin hydra/launcher=joblib hydra.launcher.n_jobs=3
+\end{lstlisting}
+
+\paragraph{Weights \& Biases sweeps.}
+For hyperparameter sweeps, \href{https://wandb.ai/}{W\&B} sweeps can be used.
+First, initialise a sweep from a configuration file in \texttt{wandb\_sweeps/}:
+\begin{lstlisting}
+wandb sweep wandb_sweeps/ude_seed_sweep.yaml
+\end{lstlisting}
+This registers the sweep on the W\&B server and returns a \texttt{SWEEP\_ID}.
+Then launch an agent to execute runs:
+\begin{lstlisting}
+wandb agent <ENTITY>/neural_ode/<SWEEP_ID>
+\end{lstlisting}
+Each agent pulls run configurations from the W\&B server and executes them sequentially,
+logging results back to the project dashboard.
+The agent can also be parallelised
+\begin{lstlisting}
+	for i in {1..3}; do
+	  OMP_NUM_THREADS=2 XLA_FLAGS="--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=2" \
+	  wandb agent mia-svartur235-freie-universit-t-berlin/neural_ode/bynxnzxr &
+	done
+\end{lstlisting}
+
+
+
+\bibliography{node.bib}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+\end{document}
+
+
+
+\section{Transformations of universal differential equations}
+\label{sec:transformations}
+One of the challenges of UDEs on real life data is wildly varying scales. For example, population counts can vary from single digits to millions, this can lead to stiffness in ode solvers~\cite{suyond2021stiffnode}.
+
+
+
+
+
+
+\subsection{Equivariance of compartment model under multiplicative scaling}
+We can write any compartment model as the form
+\begin{equation}
+	 \dot z = B f(t,z) \, , \qquad z \in \mathbb{R}^{n} \, , B \in \mathbb{R}^{n \times m} \,  ,
+\end{equation}
+where $m$ is the number of processes in the model, all of the models such as this we consider have a conserved quantity
+\begin{equation}
+	N = \sum_{i} \,  z_{i} ,
+	\qquad \text{conserved because} \qquad
+	\sum_{i} \, \dot{z}_{i} = \mathbf{1}^{\top} B f = 0 .
+\end{equation}
+Now we want to show the following is true, for data $(z_{0},N)$, and $c$ a  multiplicative scalar
+
+\begin{equation}
+    \tilde z = \frac{z}{c},
+    \qquad
+    \tilde N = \frac{N}{c}.
+\end{equation}
+We scale the observations $z$ by a multiplicative scalar e.g. \texttt{MaxScaler} in \texttt{src/data/data\_scalings.py} :
+\begin{equation}
+	z \mapsto \tilde{z} = \frac{z}{c} , \qquad c > 0  ,
+\end{equation}
+
+
+
+
+We focus on SIR system:
+\begin{equation}
+	\frac{dS}{dt} = - \frac{\beta}{N} S I , \qquad \frac{dI}{dt} = \frac{\beta}{N} S I - \gamma I , \qquad \frac{dR}{dt} = \gamma I .
+	\label{eq:SIR}
+\end{equation}
+ Under a multiplicative transformation, the latent states scale as
+\begin{equation}
+	\tilde{S} = \frac{S}{c} , \qquad \tilde{I} = \frac{I}{c} , \qquad \tilde{R} = \frac{R}{c} \,,
+\end{equation}
+and the derivatives of these latent states are
+\begin{equation}
+	\frac{d \tilde{S}}{dt} = \frac{1}{c} \frac{dS}{dt} , \qquad
+	\frac{d \tilde{I}}{dt} = \frac{1}{c} \frac{dI}{dt}, \qquad
+	\frac{d \tilde{R}}{dt} = \frac{1}{c} \frac{dR}{dt} \ .
+\end{equation}
+We can then substitute this into $F_{\text{SIR}}$
+\begin{align}
+	\frac{d \tilde{S}}{dt} & =- \frac{ \beta }{\tilde{N}} \tilde{S}\tilde{I}  \\
+	\frac{d \tilde{I}}{dt} & = \frac{\beta}{\tilde{N}} \tilde{S} \tilde{I} - \gamma \tilde{I}  \\
+	\frac{d \tilde{R}}{dt} & = \gamma \tilde{I} ,
+\end{align}
+where $ \tilde{N} = \frac{N}{c}$.
+ Now we resubstitute the original variables
+ \begin{align}
+	 \frac{1}{c} \frac{dS}{dt} & = - \frac{1}{c} \frac{\beta  }{N} S I , \\
+	 \frac{1}{c} \frac{dI}{dt} &  = \phantom{-} \frac{1}{c} (\frac{\beta}{N} SI - \gamma I), \\
+	 \frac{1}{c} \frac{dR}{dt} &  = \phantom{-} \frac{1}{c}  \gamma I .
+\end{align}
+So we can see the common factor of $c^{-1}$, and hence as long as we handle $\tilde{N}$ correctly, the equations are invariant.
+
+
+
+
+\subsection{Log transformation of compartment models}
+There are essentially two ways we can think of implementing a log transform;
+\begin{enumerate}
+	\item active transformation
+	\begin{equation}
+		\frac{dz}{dt} = \log ( F_{\text{prior}}(t,z(t)))
+	\end{equation}
+	\item passive transformation,
+	\begin{equation}
+		\frac{du}{dt} = \exp(-u)  \odot F_{\text{prior}}(t, \exp(u)) .
+\end{enumerate}
+We focus on the passive transformation, an active transformation is really a different model rather than a change of coordinate system.
+\noindent
+We first define the transformed states
+\begin{equation}
+	u(t) = \log z(t) \, , \qquad z(t) = \exp(u(t)) ,
+	\label{eq:ulog}
+\end{equation}
+and use the chain rule on $u$ to get
+\begin{equation}
+	\frac{du_{i}}{dt} = \frac{1}{z_{i}} \frac{d z_{i} }{dt},
+	\label{eq:log_chain}
+\end{equation}
+where division is component wise.
+Hence the dynamical system in log space evolves as
+\begin{equation}
+	\frac{du}{dt} = \text{exp}(-u) \odot F_{\text{prior}}( t, \text{exp}(u)) \, .
+\end{equation}
+The mechanistic vector field is evaluated in the physical state
+$z=\exp(u)$, and then rescaled component wise by $1/z$.
+In the implementation we actually use a regularised inverse $1/(z_i + \varepsilon)$,
+with $\varepsilon = 10^{-8}$, to avoid division by zero when $z_i \to 0$.
+
+The initial condition is set in log-space. The physical $z_0$ is first constrained
+(e.g.\ the constraint $\sum_i z_{0,i} = N$) and then encoded as $u_0 = \log(z_0)$,
+so that $u_0$ always decodes to a valid physical state.
+
+
+
+
+
+
+
+
+We can apply this to the SIR  dynamical system, with coordinates in log space as
+\begin{equation}
+	S = \exp(u_{S}) , \qquad I = \exp(u_{I}) , \qquad R = \exp(u_{R}) .
+\end{equation}
+The physical flows rewritten in terms of $u$ are
+\begin{equation}
+	f^{(1)}_{log} = \frac{\beta}{N} \exp(u_{S} + u_{I}) , \qquad  \qquad
+	f^{(2)}_{log} = \gamma \exp(u_{I}) .
+\end{equation}
+The log-transformed ODE system is given by
+\begin{align}
+	\frac{du_{S}}{dt} & = \frac{1}{S} \frac{dS}{dt}  = - \frac{\beta}{N} I , \\
+	\frac{du_{I}}{dt} & = \frac{1}{I} \frac{dI}{dt}  =   \frac{\beta}{N} S - \gamma ,\\
+	\frac{du_{R}}{dt} & = \frac{1}{R} \frac{dR}{dt}  =   \gamma \frac{I}{R} .
+	\label{eq:logSIR}
+\end{align}
+We introduce log-coordinates
+\begin{equation}
+	u = \log z, \qquad z = \exp(u).
+\end{equation}
+Applying the chain rule componentwise gives
+\begin{equation}
+	\frac{du_i}{dt}
+	=
+	\frac{1}{z_i}\frac{dz_i}{dt},
+\end{equation}
+Substituting this into the additive vector field we get
+\begin{equation}
+	\frac{du}{dt} = \frac{1}{z} \odot  F_{\text{tot}}(t, z) =\frac{1}{z} \odot (F_{\text{prior}} + F_{\theta})(t,z)  =  \frac{1}{z} \odot \big( F_{\text{prior}}(t,z) + F_{\theta}(t,z) \big) ,
+\end{equation}
+where division is component wise.
+Using distributivity of componentwise multiplication, we obtain
+\begin{equation}
+	\frac{du}{dt}
+	=
+	\frac{1}{z}\odot F_{\text{prior}}(t,z)
+	+
+	\frac{1}{z}\odot F_{\theta}(t,z).
+\end{equation}
+We substitute $z = \exp(u)$ to get
+\begin{equation}
+	\frac{du}{dt} = \exp(-u) \odot F_{\text{prior}} (t , \exp(u) ) + \exp(-u) \odot F_{\theta}(t , \exp(u)).
+\end{equation}
+Therefore both the prior and the neural components must be rescaled by a factor of $1/z$,
+due to the Jacobian of the coordinate change, which therefore acts on the entire vector field.
+If we only rescaled the prior by $1/z$, then transforming back to physical coordinates would give
+\begin{equation}
+	\frac{dz}{dt} = F_{\text{prior}}(t,z) + z \odot F_{\theta}(t,z) ,
+\end{equation}
+which is not the original model.
+For process modulating UDE we have
+\begin{equation}
+	\frac{dz}{dt} = \text{Derivs}(f^{(i)}(t,z) \odot m_{\theta}(t,z)) = \text{Derivs}( f^{(i)} \odot m_{\theta})(t,z) ,
+\end{equation}
+where by $\text{Derivs}$ we mean the assembly map.
+Introducing log-coordinates $u = \log(z)$ and applying the chain rule gives
+\begin{equation}
+		\frac{du}{dt}  = \frac{1}{z} \text{Derivs}( f^{(i)} \odot m_{\theta})(t,z)
+\end{equation}
+Substituting $z=\exp(u)$ gives
+\begin{align}
+	\frac{du}{dt}
+	& =
+	\exp(-u)\odot
+	\mathrm{Derivs}\big(f^{(i)}(t,\exp(u))\odot m_{\theta}(t,\exp(u))\big) \\
+	& = \exp(-u) \odot
+	\text{Derivs}[ \, (f^{(i)} \odot m_{\theta})(t, \exp(u)) \, ] \,.
+\end{align}
+where in the last equality we use the pointwise definition of the
+product of functions, namely
+\begin{equation}
+	(f \odot m_\theta)(t,z) := f(t,z)\odot m_\theta(t,z).
+\end{equation}
+Equivalently, one may either evaluate $f$ and $m_\theta$ at $(t,z)$ and
+then multiply componentwise, or first form the combined map
+$f \odot m_\theta$ and then evaluate it at $(t,z)$.
+
+
+In our framework, this corresponds to the fact that one may either evaluate
+\texttt{prior.base\_flows} and the modulation $m_\theta$ separately at
+$(t,z)$ and then multiply componentwise, or define a combined method which
+returns their product and evaluate this combined method at $(t,z)$.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+\end{document}
