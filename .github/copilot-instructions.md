@@ -22,7 +22,7 @@ src/
   models/                # BaseNODE → MlpNode, StateCorrectionUDE (additive), FlowUDE (multiplicative), NCDE
     priors/              # MechanicalPriorBase → PriorSir, PriorSeir, PriorSeiar, PriorLotkaVolterra, etc.
     prediction_maps.py   # Observation mappings: PredictStateIndex, PredictInfectionIncidence, PredictCaseIncidence
-  training/              # train_step (JIT), training_runner (epoch loop), strategies (standard/curriculum/two_stage)
+  training/              # train_step (JIT), training_runner (epoch loop), strategies (standard/curriculum)
     loss_functions.py    # mse_loss, mae_loss, rmse_loss, rel_rmse_loss — signature: loss_fn(model, model_input, args)
   utils/                 # plotting, save/load runs, W&B logging, post-run analysis
 configs/                 # Hydra composable YAML — see configs/README.md

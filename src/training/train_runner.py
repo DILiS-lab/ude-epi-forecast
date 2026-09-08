@@ -77,8 +77,6 @@ def training_runner(
     Runner script that has the possibility for;
     1) standard
     2) curriculum with optimizer reset
-    3) two-stage
-    4) per epoch overrides, allowing for adaptive training strat within a fixed cap
     """
     train_cfg = cfg.training
     start_train_time = time.time()
@@ -172,13 +170,11 @@ def training_runner(
             #---------------------------------
             # Construct training strategy
             #--------------------------------
-            # e.g. freeze, two-stage
+            # e.g. curriculum
             # strategy sees full training input not sub-sliced
             train_strategy = strategy_fn(
                 state=current_state,
             )
-
-            freeze = train_strategy.get("freeze", None)
 
             # strategy may override n_train
             n_train_raw = train_strategy.get("n_train", n_stage_cap)
@@ -226,7 +222,6 @@ def training_runner(
                 optimizer,
                 loss_fn,
                 model_input=epoch_model_input,
-                freeze=freeze,
                 args=args # needed since we call model
             )
             #----#

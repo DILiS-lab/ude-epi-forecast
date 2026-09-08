@@ -88,6 +88,5 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
     ├── curriculum.yaml
     ├── minimal_debug.yaml
     ├── standard.yaml
-    ├── standard_uncertainty.yaml
-    └── two_stage.yaml
+    └── standard_uncertainty.yaml
 ```

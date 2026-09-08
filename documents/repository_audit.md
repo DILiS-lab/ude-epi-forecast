@@ -291,9 +291,7 @@ main()  [hydra.main]
         │              │           ┌─JIT─────────────────────────────────┐
         │              │           │ train_step(model, opt_state, …)     │
         │              │           │  filter_value_and_grad(loss_fn)     │
-        │              │           │  if freeze: zero grads subtree      │
         │              │           │  optimizer.update                   │
-        │              │           │  if freeze: zero updates subtree    │
         │              │           │  apply_updates                      │
         │              │           └─────────────────────────────────────┘
         │              │           compute_metrics(epoch, loss, model)
@@ -415,7 +413,7 @@ There is no import cycle. `ude.py` imports nothing from `src.training`, so the f
 | Kinetic parameters (`FixedConstant`, `BoundedConstant`, `GeneralizedLogistic`, …) | **Resolved** — 33 tests covering all five concrete classes; `AsymmetricGaussian` and `DoubleLogistic` now included                           |
 | `UDE` forward pass                                                                     | **Resolved** — `test_ude_parameter_level.py` (round-trip, hand-computed corrections, gradient flow, all 4 interaction_types) |
 | Prediction maps                                                                          | Open                                                                                                                                  |
-| Training strategies (`curriculum`, `two_stage_freeze`)                               | Open                                                                                                                                  |
+| Training strategies (`curriculum`)                                                   | Open                                                                                                                                  |
 | Prior coverage in`test_prior_common.py`                                                | **Resolved** — all 10 priors covered (was SEIR-only, commented out)                                                            |
 | Data pipeline (`load_preprocess`, `build_exp_data`)                                  | Open                                                                                                                                  |
 | `z0_constraints` / `initial_conditions`                                              | Open                                                                                                                                  |
@@ -447,7 +445,7 @@ There is no import cycle. `ude.py` imports nothing from `src.training`, so the f
 | -- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | M1 | `UDE` forward pass — no unit test                       | **Resolved** — `test_ude_parameter_level.py`                                                                                                                                           |
 | M2 | Kinetic parameter classes                                  | **Resolved** — `test_kinetic_params.py` covers all five concrete classes (`MLPKinetic`/`LockdownBeta` removed from the codebase, no longer a gap) |
-| M3 | Training strategies (`curriculum`, `two_stage_freeze`) | Open                                                                                                                                                                                            |
+| M3 | Training strategies (`curriculum`) | Open                                                                                                                                                                                            |
 | M4 | Prior coverage in`test_prior_common.py`                  | **Resolved** — all 10 priors covered                                                                                                                                                     |
 | M6 | `z0_constraints` and `initial_conditions` — no tests  | Open                                                                                                                                                                                            |
 

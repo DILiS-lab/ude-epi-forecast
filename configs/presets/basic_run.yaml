@@ -40,7 +40,7 @@ experiments:
 
 
 ### training options
-#  curriculum,  two_stage,
+#  curriculum,
 #   standard , standard_uncertainty
 
 
