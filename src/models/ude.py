@@ -198,7 +198,7 @@ class UDE(BaseODE):
                 output = output.at[idx].mul(jnp.squeeze(nn_i))
 
             elif self.interaction_type == "additive":
-                # f[i]  * (1 + alpha_i * nn_i)
+                # f[i]  + alpha_i * nn_i
                 output = output.at[idx].add(scaled)
 
             elif self.interaction_type == "replacement":
@@ -347,3 +347,8 @@ class UDE(BaseODE):
             nn_outs = self._nn_outputs(t, z)
             dzdt = self.prior.derivs(t, z, args)
             return self.interaction(dzdt, nn_outs)
+
+        else:
+            # without this an unknown level falls off the end and returns None,
+            # which the solver then sees as the vector field. interaction() raises
+            raise ValueError(f"Unknown interaction level: {self.interaction_level!r}")

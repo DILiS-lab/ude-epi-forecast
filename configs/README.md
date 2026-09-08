@@ -22,7 +22,7 @@ Any config value can be overridden from the command line, and config groups (the
 uv run python run_forecast.py architecture=ude_flow priors=sir training.num_epochs=500
 ```
 
-A `presets/` file bundles a full set of group choices (see `presets/basic_run.yaml` for the default combination). Sweeps over multiple group choices / params are run via `hydra.mode=MULTIRUN` (see `presets/prior_scan.yaml`).
+A `presets/` file bundles a full set of group choices (see `presets/basic_run.yaml` for the default combination). Sweeps over multiple group choices / params are run via `hydra.mode=MULTIRUN` (see `presets/nconservation.yaml`).
 
 ## Config  Structure
 
@@ -33,45 +33,51 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 │   ├── mlp.yaml
 │   ├── mlp_uq.yaml
 │   ├── pure_prior.yaml
+│   ├── transforms
+│   │   ├── log.yaml
+│   │   └── no_transform.yaml
 │   ├── ude_derivs.yaml
 │   ├── ude_flow.yaml
+│   ├── ude_parameter.yaml
 │   └── ude_uq.yaml
 ├── data
 │   ├── covid_counts_max.yaml
-│   ├── covid_counts_time_indices_max.yaml
+│   ├── early_covid_no_scaling.yaml
 │   ├── seir_misspec_syn.yaml
 │   ├── seir_syn.yaml
 │   ├── seir_syn_index.yaml
+│   ├── sir_quad_nconservation.yaml
 │   └── sir_synthetic.yaml
 ├── experiments
 │   ├── forecast.yaml
 │   └── frac_holdout.yaml
 ├── launchers
 │   ├── local.yaml
+│   ├── local_parallel.yaml
 │   └── slurm.yaml
 ├── presets
-│   ├── alpha_scan_baseline.yaml
-│   ├── alpha_scan_derivs.yaml
-│   ├── alpha_scan_flow.yaml
 │   ├── basic_run.yaml
 │   ├── basic_slurm_allegro_test.yaml
-│   ├── prior_scan.yaml
+│   ├── heteroscedastic.yaml
+│   ├── nconservation.yaml
+│   ├── nconservation_repair.yaml
 │   ├── rolling_origin.yaml
+│   ├── smoke_ude_interactions.yaml
 │   ├── testing.yaml
-│   └── ude_interaction_rolling_origin.yaml
+│   └── type_scan.yaml
 ├── priors
-│   ├── none.yaml
 │   ├── seiar.yaml
 │   ├── seir.yaml
 │   ├── seir_beta_asym_gaussian.yaml
 │   ├── seir_beta_dub_logistic.yaml
-│   ├── seird.yaml
+│   ├── seir_constant.yaml
 │   ├── seirs.yaml
 │   ├── seis.yaml
 │   ├── si.yaml
 │   ├── siar.yaml
 │   ├── sir.yaml
-│   ├── sird.yaml
+│   ├── sir_const.yaml
+│   ├── sir_quad.yaml
 │   ├── sirs.yaml
 │   └── sis.yaml
 ├── scripts
@@ -81,7 +87,6 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 └── training
     ├── curriculum.yaml
     ├── minimal_debug.yaml
-    ├── short.yaml
     ├── standard.yaml
     ├── standard_uncertainty.yaml
     └── two_stage.yaml

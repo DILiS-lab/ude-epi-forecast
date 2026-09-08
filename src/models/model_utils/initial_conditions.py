@@ -4,8 +4,10 @@ Script to compute initial guesses for the trainable parameters in (y0) for neura
 **** Note : the output of each constructor is the raw trainable parameters,
 **** so, e.g. for SEIR, the constructor outputs E0_raw, I0_raw, where *_raw is signals a trainable parameter
 
-every model gets at least two constructors : data & rand
-New initial conditions should be added to the registry to be used in the builder
+
+
+A constructor is selected by naming it in the prior config
+as `init_strategy._target_` with `_partial_: true`.
 """
 from __future__ import annotations
 import jax
@@ -227,7 +229,7 @@ def seir_data_informed(model_input: SeriesData,
     gamma_guess = 0.2 # recovery rate [/time unit]
 
     E0_raw =  cases0_safe / jnp.maximum(sigma_guess, eps)
-    I0_raw = (sigma_guess / jnp.maximum(gamma_guess, eps) ) * E0_raw
+    I0_raw = (sigma_guess / jnp.maximum(gamma_guess, eps)) * E0_raw
     # R0 = eps
     # S0 = float(N) - E0_raw - I0_raw - R0
     # if S0 < 0:
@@ -366,4 +368,35 @@ def seiar_syn_data(model_input: SeriesData,
     # S0 = jnp.maximum(N - E0_raw - I0_raw - A0_raw - R0, eps)
     # y0_initial = jnp.array([S0, E0_raw, I0_raw, A0_raw, R0], dtype=jnp.float32)
     y0_initial_raw = jnp.array([E0_raw, I0_raw, A0_raw],dtype=jnp.float32)
+    return y0_initial_raw
+
+
+#-----------------------------------------#
+# SEPIAR
+#-----------------------------------------#
+def sepiar_syn_data(model_input: SeriesData,
+                    key: jax.Array,
+                    N_model: float = 1.0,) -> Float[Array, "4"]:
+    """
+    uses data for initial guess
+
+    Free compartments are (E, P, I, A); compartment_flow_early derives S and R.
+    Each compartment is guessed as inflow / outflow-rate at t=0.
+    """
+    del key, N_model
+    eps = 1e-10
+    obs0_safe = jnp.maximum(model_input.y[0], eps)
+
+    sigma_guess    = 1.0   # E -> P latent progression rate [/time unit]
+    kappa_guess    = 1.0   # P -> I/A progression rate [/time unit]
+    gamma_I_guess  = 1.0   # recovery rate [/time unit]
+    gamma_A_guess  = 1.0   # recovery rate [/time unit]
+    prob_sym_guess = 0.5
+
+    E0_raw =  obs0_safe / jnp.maximum(sigma_guess, eps)
+    P0_raw =  obs0_safe / jnp.maximum(kappa_guess, eps)
+    I0_raw =  prob_sym_guess * obs0_safe / jnp.maximum(gamma_I_guess, eps)
+    A0_raw = (1.0 - prob_sym_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
+
+    y0_initial_raw = jnp.array([E0_raw, P0_raw, I0_raw, A0_raw],dtype=jnp.float32)
     return y0_initial_raw

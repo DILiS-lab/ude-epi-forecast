@@ -24,6 +24,7 @@ from src.data.data_structures import ExpData
 from src.models.model_utils.model_diagnostics import (
     compute_diags as _compute_diags,
 )
+from src.data.preprocess import _to_observations_units
 
 
 def build_run_analysis(cfg: DictConfig,
@@ -51,14 +52,19 @@ def build_run_analysis(cfg: DictConfig,
     # UQ branch: ProbabilisticReadout returns (mean, log_var)
     if isinstance(raw_pred, tuple):
         mean_pred, log_var = raw_pred
-        preds_raw = np.asarray(target_scaler.inverse_transform(np.asarray(mean_pred)))
-        preds_std_raw = np.sqrt(np.exp(np.asarray(log_var))) * float(
-            getattr(target_scaler, "max_val", 1.0)
+        preds_raw = _to_observations_units(
+            target_scaler.inverse_transform(np.asarray(mean_pred)), cfg.data
+        )
+        preds_std_raw = _to_observations_units(
+            np.sqrt(np.exp(np.asarray(log_var)))
+            * float(getattr(target_scaler, "max_val", 1.0)),
+            cfg.data,
         )
     else:
-        preds_raw = np.asarray(target_scaler.inverse_transform(np.asarray(raw_pred)))
+        preds_raw = _to_observations_units(
+            target_scaler.inverse_transform(np.asarray(raw_pred)), cfg.data
+        )
         preds_std_raw = None
-
 
 
 
@@ -182,7 +188,9 @@ def build_run_analysis(cfg: DictConfig,
         "ts_raw": exp_data.raw.ts_raw[full_mask],
         "y_raw": obs_full,
         "preds_raw": preds_raw,
-        "compartments_raw": np.asarray(target_scaler.inverse_transform(np.asarray(sol.ys))),
+        "compartments_raw": _to_observations_units(
+            target_scaler.inverse_transform(np.asarray(sol.ys)), cfg.data
+            ),
     })
     if preds_std_raw is not None:
         common["preds_std_raw"] = np.asarray(preds_std_raw)

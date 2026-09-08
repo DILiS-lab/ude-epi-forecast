@@ -32,14 +32,14 @@ def get_kinetic_parameters(model: BaseODE) -> dict[str, Any]:
     return {}
 
 
-LOSSES = {"mse", "rmse", "rel_rmse", "huber", "log_mse", "mae"}
-
 def print_header(model: Any, loss_name: str = "loss") -> None:
     """
     prints header for node simulations in terminal
     """
     loss_col = loss_name.upper()
-    show_rmse = loss_name.lower() in LOSSES
+    # train/rmse is sqrt(train_loss), so it is only a real RMSE when the loss is mse.
+    # used to show for mae/rel_rmse/log_mse too, where sqrt(loss) means nothing
+    show_rmse = loss_name.lower() == "mse"
 
     columns = ["Epoch", loss_col]
     widths   = [6, 13]
@@ -77,7 +77,7 @@ def print_update(model: Any,
         f"{epoch:6d}",
         f"{loss:13.3e}",
     ]
-    if loss_name.lower() in LOSSES:
+    if loss_name.lower() == "mse":   # see print_header
         rmse = float(metrics.get("train/rmse", float("nan")))
         values.append(f"{'—':>13}" if math.isnan(rmse) else f"{rmse:13.3e}")
     values.append(f"{elapsed:10.2f}")

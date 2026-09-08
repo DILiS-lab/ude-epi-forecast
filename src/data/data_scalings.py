@@ -275,16 +275,11 @@ class LogStdScaler(DataScaler):
 
 SCALER_REGISTRY: dict[str,type[DataScaler]] = {
     "standard" : StandardScaler,
-    "std" : StandardScaler,
     "max" : MaxScaler,
     "minmax" : MinMaxScaler,
-    "min max" : MinMaxScaler,
     # identity / no scaling
     "identity" : IdentityScaler,
-    "none" : IdentityScaler,
-    "null" : IdentityScaler,
     # log
-    "logstd" : LogStdScaler,
     "log_standard": LogStdScaler,
 }
 
