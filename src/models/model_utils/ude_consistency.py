@@ -9,15 +9,13 @@ The neural correction  range (its final activation) is depends on
  this resolves that
 
 
-NOTE: alpha = 1
+NOTE: max(alpha) = 1
 - perturbative  f*(1 + alpha*m):  codomain(NN) =  (-1/alpha, inf);
 - additive      object + alpha*m:  softplus keeps m >= 0 so the
 - replacement   the NN flow/par-> softplus; deriv -> identity.
 
-
-
 """
-#from omegaconf import OmegaConf
+
 import jax
 import jax.numpy as jnp
 
@@ -27,11 +25,12 @@ def identity(x):
     return x
 
 
-
+# None is for pure ODE
 CONSTRUCTIONS = {
     "process_perturbative":   ("flow",      "perturbative", jnp.expm1),
     "parameter_perturbative": ("parameter", "perturbative", jnp.expm1),
     "parameter_additive":     ("parameter", "additive",     jax.nn.softplus),
+    "process_replacement":    ("flow",      "replacement",  jax.nn.softplus),
     "derivative_additive":    ("deriv",     "additive",     identity),
     "none":                   ("flow",      None,           identity),
 }

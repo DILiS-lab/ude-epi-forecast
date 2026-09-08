@@ -12,12 +12,14 @@ The derivs are assembled from linear combinations of the flows
 interaction_level : "flow"      — NN modifies individual prior flows; dz/dt
                                     assembled via prior.derivs.
                     "deriv"     — NN modifies the assembled dz/dt vector directly.
-                    "parameter" -
+                    "parameter" — NN modifies a kinetic rate before it feeds the
+                                    flow equations.
 
-interaction_type  : "perturbative"   — obj  *  (1 + alpha * nn)
-                    "gating"         — obj  *  nn
-                    "additive"       — obj  + alpha * nn
-                    "replacement"    — obj  = nn
+interaction_type  : "perturbative"   — obj  *  (1 + alpha * link(nn))
+                    "additive"       — obj  + alpha * link(nn)
+
+Only the pairings named in CONSTRUCTIONS (model_utils/ude_consistency.py) are
+permitted; level, type and link are chosen together by construction name.
 
 
 The initial condition for integration is handled as:
@@ -194,13 +196,16 @@ class UDE(BaseODE):
         interaction_type: (  how )
           "perturbative"   — obj[i]  * (1 + alpha_i * nn_i)
           "additive"       — obj[i]  + alpha_i * nn_i
-          "replacement"    — obj[i]  = nn_i
+          "replacement"    — obj[i]  = L(nn_i); the prior flow at i is
+                             discarded, so alpha selects the index but does
+                             not scale
         """
         output = jnp.asarray(obj)
 
         for idx, nn_i, alpha_i in zip(self.active_idx, nn, self.active_alpha):
             # link is set by the construction, not by the NN's final activation
-            scaled = alpha_i * self.link(jnp.squeeze(nn_i))
+            linked = self.link(jnp.squeeze(nn_i))
+            scaled = alpha_i * linked
 
             if self.interaction_type == "perturbative":
                 # f[i]  * (1 + alpha_i * L(nn_i))
@@ -210,6 +215,12 @@ class UDE(BaseODE):
                 # f[i]  + alpha_i * L(nn_i)
                 output = output.at[idx].add(scaled)
 
+            elif self.interaction_type == "replacement":
+                # f[i]  = L(nn_i). The prior flow at i is declared unknown, so
+                # there is nothing for alpha to scale against; alpha only
+                # decides which indices are active.
+                output = output.at[idx].set(linked)
+
             else:
                 raise ValueError(f"Unknown interaction type: {self.interaction_type!r}")
         return output
@@ -218,16 +229,65 @@ class UDE(BaseODE):
 
 
 
+    def _correction_object(
+        self,
+        t: Float[Array, ""],
+        z: Float[Array, "D"],
+    ) -> Float[Array, "n_obj"]:
+        """
+        The full uncorrected object the construction acts on at (t, z):
+        prior flows, kinetic parameter values, or the assembled derivative.
+
+        Full, not just the active entries, because interaction() indexes into
+        it with active_idx.
+        """
+        if self.interaction_level == "parameter":
+            names = self.prior.kinetic_parameter_names
+            return jnp.stack([getattr(self.prior, f"{n}_model")(t) for n in names])
+        if self.interaction_level == "flow":
+            return jnp.stack(list(self.prior.base_flows(t, z)))
+        return self.prior.derivs(t, z)
+
+
+    def evaluate_nn_output(
+        self,
+        ts: Float[Array, "T"],
+        zs: Float[Array, "T D"],
+    ) -> Float[Array, "T n_active"]:
+        """
+        Raw network output m_theta(t) at each solved timestep, before the link.
+        Diagnostic only: this is not the correction the model applied -- see
+        evaluate_correction for that. Cols match active_idx order.
+        """
+        def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
+            return jnp.stack(self.nn_outputs(t, z))
+        return jax.vmap(_at)(ts, zs)
+
+
     def evaluate_correction(
         self,
         ts: Float[Array, "T"],
         zs: Float[Array, "T D"],
     ) -> Float[Array, "T n_active"]:
         """
-        Evaluate m_theta(t) at each solved timestep. Cols match active_idx order.
+        The correction actually applied at each active index: corrected - base.
+
+        Goes through interaction(), so it is the same arithmetic the integrator
+        used and cannot drift from it. Together with evaluate_base_values this
+        gives
+
+            base + correction == the corrected object
+
+        for every construction, replacement included -- so anything downstream
+        can reconstruct the corrected object without knowing the link, alpha,
+        or whether the rule was multiplicative.
+
+        Cols match active_idx order.
         """
         def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
-            return jnp.stack(self.nn_outputs(t, z))
+            obj = self._correction_object(t, z)
+            corrected = self.interaction(obj, self.nn_outputs(t, z))
+            return jnp.stack([corrected[i] - obj[i] for i in self.active_idx])
         return jax.vmap(_at)(ts, zs)
 
 
@@ -245,16 +305,8 @@ class UDE(BaseODE):
         Cols match active_idx order, same shape as evaluate_correction's output,
         """
         def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
-            if self.interaction_level == "parameter":
-                names = self.prior.kinetic_parameter_names
-                values = [getattr(self.prior, f"{names[i]}_model")(t) for i in self.active_idx]
-            elif self.interaction_level == "flow":
-                flows = self.prior.base_flows(t, z)
-                values = [flows[i] for i in self.active_idx]
-            else:  # deriv
-                dzdt = self.prior.derivs(t, z)
-                values = [dzdt[i] for i in self.active_idx]
-            return jnp.stack(values)
+            obj = self._correction_object(t, z)
+            return jnp.stack([obj[i] for i in self.active_idx])
         return jax.vmap(_at)(ts, zs)
 
 

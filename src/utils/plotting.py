@@ -624,8 +624,8 @@ def plot_flow_components(ax,
     (model_diagnostics.py) actually produced, rather than assuming flow.
 
     base / corrected object go on the left axis. The correction term (a
-    dimensionless multiplier for flow-level perturbative/gating, an absolute
-    delta for deriv/parameter) goes on the right axis.
+    dimensionless multiplier for perturbative constructions, an absolute
+    delta for additive ones) goes on the right axis.
     """
     diagnostics = extract_diagnostics(analysis)
     ts = np.asarray(analysis["ts_raw"])
