@@ -16,7 +16,6 @@ pred_flow_index: 1    # E -> I progression (observed new cases)
 
 #### input to the NN
 # NN_input_mode : full_state
-# state_idx: [0]
 
 
 

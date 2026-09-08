@@ -51,7 +51,7 @@ OmegaConf.register_new_resolver("multi", lambda x, y: x * y, replace=True)
 # correction MLP's in_size depends on autonomous and nn_input_mode:
 # autonomous=True drops t entirely (make_nn_input returns z alone, in_size=
 # latent_dim, regardless of mode); else "time" drops z entirely (in_size=1);
-# else (full_state/subset) keeps the latent_dim+1 shape. Without this,
+# else (full_state/normalized_state) keeps the latent_dim+1 shape. Without this,
 # overriding either field alone silently mismatches mlp.in_size and crashes
 # with a raw dot_general shape error at first call.
 OmegaConf.register_new_resolver(
@@ -119,6 +119,8 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     # Build the neural differential equation
     #--------------------------------------------------#
     # we pass train_input to initial condition constructor
+    # The two-step build is because hydra converts objects passed as instantiate
+    # kwargs into DictConfig -- target_scaler arrives as a DictConfig
     model_ctor = instantiate(cfg.architecture.model,  _partial_=True)
 
     model = model_ctor(

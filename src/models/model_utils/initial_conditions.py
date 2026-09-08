@@ -4,8 +4,10 @@ Script to compute initial guesses for the trainable parameters in (y0) for neura
 **** Note : the output of each constructor is the raw trainable parameters,
 **** so, e.g. for SEIR, the constructor outputs E0_raw, I0_raw, where *_raw is signals a trainable parameter
 
-every model gets at least two constructors : data & rand
-New initial conditions should be added to the registry to be used in the builder
+
+
+A constructor is selected by naming it in the prior config
+as `init_strategy._target_` with `_partial_: true`.
 """
 from __future__ import annotations
 import jax

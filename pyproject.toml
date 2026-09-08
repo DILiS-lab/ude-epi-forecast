@@ -28,7 +28,9 @@ dependencies = [
   "hydra-joblib-launcher>=1.2.0",
   "mlflow>=3.13.0",
   "hydra-submitit-launcher>=1.2.0",
-  "sns>=0.1",
+  # plotly + kaleido are used by plot_parcoords_scan (plotting_aggregate.py)
+  "plotly",
+  "kaleido",
 ]
 
 [build-system]
