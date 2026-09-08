@@ -7,13 +7,13 @@ mlp:
   _target_: equinox.nn.MLP         #### constructable / class
   in_size: ${add:${priors.latent_dim}, 1}
   out_size: 1
-  use_final_bias: false
-  width_size: 64      # neurons per hidden layer
-  depth: 2            # number of hidden layers
 
-  activation:
-    _target_: hydra.utils.get_method
-    path: jax.nn.tanh
+  # capacity comes from the `nn` config group (configs/nn/), so it is identical
+  # across architectures and sweepable with `-m nn=small,standard,large`
+  use_final_bias: ${nn.use_final_bias}
+  width_size: ${nn.width_size}
+  depth: ${nn.depth}
+  activation: ${nn.activation}
 
   # output range is derived from (interaction_level, interaction_type) by the
   # interaction_activation resolver (src/models/model_utils/ude_consistency.py)

@@ -1,0 +1,17 @@
+# Correction-network capacity — larger than the shipped default.
+#
+# Double the width and one more hidden layer. The high end of a capacity sweep.
+#
+# Note this is deliberately not the same as the NODE baselines' MLP
+# (configs/architecture/mlp.yaml, width 64 / depth 3): there the network is the
+# entire model rather than a correction to a prior, so its capacity is chosen
+# against a different job and is not part of this group.
+#
+# See standard.yaml for why only capacity lives in this group.
+width_size: 128     # neurons per hidden layer
+depth: 3            # number of hidden layers
+use_final_bias: false
+
+activation:
+  _target_: hydra.utils.get_method
+  path: jax.nn.tanh
