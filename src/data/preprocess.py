@@ -134,3 +134,15 @@ def _convert_to_fractions(y: np.ndarray, population: float) -> np.ndarray:
         raise ValueError("Population must be greater than zero for fractions of population modelling ")
     y_frac = y / float(population)
     return np.asarray(y_frac)
+
+
+
+def _to_observations_units(y_model : np.ndarray , data_cfg: DictConfig) -> np.ndarray:
+    """
+    inverse observation mapping
+    if chosen to work in fractions maps back to observed data
+    """
+    y =  np.asarray(y_model)
+    if str(data_cfg.modelling_space.observation_space).lower() == "fractions":
+        return y * float(data_cfg.population)
+    return y
