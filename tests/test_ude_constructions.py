@@ -102,7 +102,11 @@ def test_every_construction_resolves_to_a_usable_triple():
     """Guards against a malformed CONSTRUCTIONS entry: each must give a level,
     a type, and a callable link."""
     for name in CONSTRUCTIONS:
-        level, itype, link = construction_factory(name)
+        level, itype, link, link_inv = construction_factory(name)
+        # additive corrects in an unconstrained coordinate, so it is the one
+        # type that needs the link's inverse
+        if itype == "additive":
+            assert callable(link_inv), name
         assert level in ("flow", "parameter", "deriv"), name
         assert itype in ("perturbative", "additive", "replacement", None), name
         assert callable(link), name
@@ -113,7 +117,7 @@ def test_only_the_permissible_pairings_are_declared():
     rather than something that slips in unnoticed."""
     pairings = {
         (level, itype)
-        for level, itype, _ in CONSTRUCTIONS.values()
+        for level, itype, _, _ in CONSTRUCTIONS.values()
         if itype is not None
     }
     assert pairings == {

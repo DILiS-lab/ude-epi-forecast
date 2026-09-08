@@ -122,8 +122,12 @@ def ude_diagnostics(
     )
 
     def _nn_outs(t, z):
+        # The link must be applied here, not left to the caller: it used to be the
+        # MLP's final_activation, so nn(x) came back already linked. It is now the
+        # construction's, applied in UDE.interaction, so nn(x) is the raw output and
+        # every expression below would otherwise disagree with what was integrated.
         x = make_nn_input(t, z, model.autonomous, model.nn_input_mode, N=model.N)
-        return jnp.stack([jnp.squeeze(nn(x)) for nn in model.nn_raw])
+        return jnp.stack([model.link(jnp.squeeze(nn(x))) for nn in model.nn_raw])
 
     nn_outputs = jax.vmap(_nn_outs)(ts, zs)  # (T, n_active)
     eps = 1e-10
@@ -137,9 +141,6 @@ def ude_diagnostics(
             if model.interaction_type == "perturbative":
                 modulator = 1.0 + alpha_i * nn_out
                 mod_flow  = base * modulator
-            elif model.interaction_type == "gating":
-                modulator = nn_out
-                mod_flow  = base * nn_out
             elif model.interaction_type == "additive":
                 modulator = alpha_i * nn_out
                 mod_flow  = base + modulator
@@ -167,9 +168,6 @@ def ude_diagnostics(
             if model.interaction_type == "perturbative":
                 correction = base * alpha_i * nn_out
                 total      = base * (1.0 + alpha_i * nn_out)
-            elif model.interaction_type == "gating":
-                correction = base * nn_out - base
-                total      = base * nn_out
             elif model.interaction_type == "additive":
                 correction = alpha_i * nn_out
                 total      = base + correction
@@ -194,9 +192,6 @@ def ude_diagnostics(
             if model.interaction_type == "perturbative":
                 correction = prior_deriv * alpha_i * nn_out
                 total      = prior_deriv * (1.0 + alpha_i * nn_out)
-            elif model.interaction_type == "gating":
-                correction = prior_deriv * nn_out - prior_deriv
-                total      = prior_deriv * nn_out
             elif model.interaction_type == "additive":
                 correction = alpha_i * nn_out
                 total      = prior_deriv + correction

@@ -119,11 +119,45 @@ def _select(cfg, key: str, default="none"):
     (e.g. pure MLPs or pure priors).
 
     Example:
-        _select(cfg, "architecture.model.interaction_type")
+        _select(cfg, "architecture.model.construction")
     returns "none" if the path is missing or explicitly None.
     """
     value = OmegaConf.select(cfg, key, default=default)
     return default if value is None else value
+
+
+def _construction_name(cfg) -> str:
+    """
+    The construction named in the architecture config, or "none" for models that
+    have no construction at all (pure MLP NODEs).
+    """
+    return str(_select(cfg, "architecture.model.construction"))
+
+
+def _construction_part(cfg, index: int) -> str:
+    """
+    Interaction level (index 0) or type (index 1), derived from the construction.
+
+    These used to be config fields read directly. They are now derived inside
+    UDE.__init__ from `construction`, so reading the old paths silently yields
+    "none" for every row. Deriving them here keeps the aggregated columns
+    meaningful without asking every consumer to learn about constructions.
+    """
+    from src.models.model_utils.ude_consistency import CONSTRUCTIONS
+
+    name = _construction_name(cfg).lower()
+
+    # "none" covers both a pure prior and a pure MLP NODE: neither corrects
+    # anything, so neither has a level or a type. CONSTRUCTIONS["none"] nominally
+    # carries "flow", which is only there to pick a code path when there are no
+    # active indices; reporting it here would be misleading.
+    if name == "none":
+        return "none"
+
+    entry = CONSTRUCTIONS.get(name)
+    if entry is None or entry[index] is None:
+        return "none"
+    return str(entry[index])
 
 
 
@@ -527,8 +561,12 @@ def extract_scalar_row(
         "training": str(_select(cfg, "training.name")),
         "seed": int(_select(cfg, "experiments.seed", default=-1)),
 
-        "interaction_level": str(_select(cfg, "architecture.model.interaction_level")),
-        "interaction_type": str(_select(cfg, "architecture.model.interaction_type")),
+        # `construction` is the config field; level and type are derived from it so
+        # existing consumers that group on interaction_level keep working (e.g.
+        # plotting_aggregate.plot_interp_lambda_sweep's group_col default).
+        "construction": _construction_name(cfg),
+        "interaction_level": _construction_part(cfg, 0),
+        "interaction_type": _construction_part(cfg, 1),
         "interp_lambda": float(_select(cfg, "architecture.model.interp_lambda", default=0.0)),
         "loss": str(_select(cfg, "training.loss")),
 

@@ -75,6 +75,10 @@ class UDE(BaseODE):
     interaction_level: str = eqx.field(static=True)
     interaction_type:  str = eqx.field(static=True)
     link:         Callable = eqx.field(static=True)
+    # inverse of `link`, used by additive constructions to move the object into
+    # an unconstrained coordinate before the correction is added. None where the
+    # construction has no use for it (perturbative, replacement).
+    link_inv: Optional[Callable] = eqx.field(static=True)
 
 
     # what does the NN see
@@ -130,7 +134,7 @@ class UDE(BaseODE):
         # this is based on the consistent UDE constructions
         # from this string we extract the interaction level,type and link function
         self.construction = str(construction).lower()
-        self.interaction_level, self.interaction_type, self.link = \
+        self.interaction_level, self.interaction_type, self.link, self.link_inv = \
             construction_factory(self.construction)
 
 
@@ -194,17 +198,28 @@ class UDE(BaseODE):
                          assembled via prior.base_flows(kinetic=...)
 
         interaction_type: (  how )
-          "perturbative"   — obj[i]  * (1 + alpha_i * nn_i)
-          "additive"       — obj[i]  + alpha_i * nn_i
+          "perturbative"   — obj[i]  * (1 + alpha_i * L(nn_i))
+          "additive"       — obj[i]  = L(L_inv(obj[i]) + alpha_i * nn_i)
           "replacement"    — obj[i]  = L(nn_i); the prior flow at i is
                              discarded, so alpha selects the index but does
                              not scale
+
+        Note the asymmetry in where the link sits. For perturbative and
+        replacement the constraint on the corrected object is met by
+        constraining the network's output, so L acts on nn_i. For additive it is
+        not: adding a non-negative quantity to a positive one keeps it positive,
+        but only by forbidding the correction from ever reducing the object, and
+        it leaves L(0) as an offset at initialisation. So additive instead moves
+        the object into the coordinate where it is unconstrained, adds there, and
+        maps back -- admissible for any nn_i, exactly neutral at nn_i = 0, and
+        free to move the object in either direction.
         """
         output = jnp.asarray(obj)
 
         for idx, nn_i, alpha_i in zip(self.active_idx, nn, self.active_alpha):
             # link is set by the construction, not by the NN's final activation
-            linked = self.link(jnp.squeeze(nn_i))
+            raw    = jnp.squeeze(nn_i)
+            linked = self.link(raw)
             scaled = alpha_i * linked
 
             if self.interaction_type == "perturbative":
@@ -212,8 +227,12 @@ class UDE(BaseODE):
                 output = output.at[idx].mul(1.0 + scaled)
 
             elif self.interaction_type == "additive":
-                # f[i]  + alpha_i * L(nn_i)
-                output = output.at[idx].add(scaled)
+                # f[i]  = L(L_inv(f[i]) + alpha_i * nn_i)
+                # L/L_inv are the identity at deriv level, where the object is
+                # already unconstrained, so this reduces to f[i] + alpha_i*nn_i.
+                output = output.at[idx].set(
+                    self.link(self.link_inv(output[idx]) + alpha_i * raw)
+                )
 
             elif self.interaction_type == "replacement":
                 # f[i]  = L(nn_i). The prior flow at i is declared unknown, so

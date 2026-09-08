@@ -1,20 +1,33 @@
 """
-UDE interaction consistency rules; based on theory work we focus on four types
-and instead of final activation functions we actually just use a link function
-and instead of an OmegaConf resolver we can use a factory
+UDE interaction consistency rules; based on theory work we focus on a small set
+of named constructions, and instead of final activation functions we use a link
+applied in UDE.interaction, resolved by a factory rather than an OmegaConf
+resolver.
 
+Each construction is (interaction_level, interaction_type, link, link_inv).
 
-The neural correction  range (its final activation) is depends on
- the object's domain and interaction type.
- this resolves that
+The physical constraint is on the CORRECTED object, not on the network's output.
+Where the two coincide the link alone is enough; where they do not, the
+correction is applied in an unconstrained coordinate and mapped back:
 
+- perturbative  obj*(1 + alpha*link(u)).  link = expm1, so at alpha = 1 this is
+                obj*exp(u): positive for any u, and exactly obj at u = 0.
+                NOTE the positivity here holds at alpha = 1 only --
+                1 + 2*expm1(-1) = -0.264.
+- additive      link(link_inv(obj) + alpha*u).  The correction is added in the
+                coordinate where obj is unconstrained, then mapped back, so the
+                result is admissible by construction AND u = 0 returns obj
+                exactly. For a positive object link/link_inv are
+                softplus/softplus_inv; for a real one (deriv level) both are the
+                identity, which reduces to plain obj + alpha*u.
+- replacement   link(u).  obj is discarded, so there is nothing to invert;
+                softplus keeps the replacement non-negative.
 
-NOTE: max(alpha) = 1
-- perturbative  f*(1 + alpha*m):  codomain(NN) =  (-1/alpha, inf);
-- additive      object + alpha*m:  softplus keeps m >= 0 so the
-- replacement   the NN flow/par-> softplus; deriv -> identity.
-
+alpha selects which indices are corrected. It scales the correction for
+perturbative and additive; a replacement has no prior object to scale against.
 """
+
+from typing import NamedTuple, Callable
 
 import jax
 import jax.numpy as jnp
@@ -25,19 +38,54 @@ def identity(x):
     return x
 
 
-# None is for pure ODE
+class Link(NamedTuple):
+    """
+    The map between the coordinate a correction is applied in and the one the
+    object lives in.
+
+    `forward` is what perturbative and replacement apply to the network output.
+    `inverse` is what additive needs to move the object into the coordinate
+    where it is unconstrained. Keeping them together means a construction can
+    never carry a forward map without the inverse that matches it.
+    """
+    forward: Callable
+    inverse: Callable
+
+
+POSITIVE = Link(jax.nn.softplus, lambda y: softplus_inv(y))
+REAL     = Link(identity, identity)
+EXPM1    = Link(jnp.expm1, None)   # perturbative: obj*(1 + a*expm1(u)), no inverse needed
+
+
+def softplus_inv(y):
+    """
+    Inverse of jax.nn.softplus: maps (0, inf) onto the whole real line.
+
+    softplus_inv(softplus(x)) == x, so applying a correction in this coordinate
+    and mapping back with softplus keeps the result strictly positive while
+    leaving a zero correction exactly neutral.
+
+    Written as y + log(-expm1(-y)) rather than log(exp(y) - 1) so it does not
+    overflow for large y, where it tends to y.
+    """
+    return y + jnp.log(-jnp.expm1(-y))
+
+
+# None is for pure ODE.
+# link_inv is only meaningful for `additive`: perturbative applies the link to
+# the network output, and replacement discards the object entirely.
 CONSTRUCTIONS = {
-    "process_perturbative":   ("flow",      "perturbative", jnp.expm1),
-    "parameter_perturbative": ("parameter", "perturbative", jnp.expm1),
-    "parameter_additive":     ("parameter", "additive",     jax.nn.softplus),
-    "process_replacement":    ("flow",      "replacement",  jax.nn.softplus),
-    "derivative_additive":    ("deriv",     "additive",     identity),
-    "none":                   ("flow",      None,           identity),
+    "process_perturbative":   ("flow",      "perturbative", jnp.expm1,       None),
+    "parameter_perturbative": ("parameter", "perturbative", jnp.expm1,       None),
+    "parameter_additive":     ("parameter", "additive",     jax.nn.softplus, softplus_inv),
+    "process_replacement":    ("flow",      "replacement",  jax.nn.softplus, None),
+    "derivative_additive":    ("deriv",     "additive",     identity,        identity),
+    "none":                   ("flow",      None,           identity,        None),
 }
 
 
 def construction_factory(choice: str):
-    """Returns (level, type, link) from a string identifier in config."""
+    """Returns (level, type, link, link_inv) from a string identifier in config."""
     key = str(choice).lower()
 
     if key not in CONSTRUCTIONS:

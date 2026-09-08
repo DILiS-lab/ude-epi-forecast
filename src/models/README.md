@@ -21,11 +21,12 @@ This base class handles the integration parameters, autonomous, some useful stat
 
 ### UDE
 
-Combines a mechanistic prior (from `src/priors/`) with a neural network correction. One config field, `construction`, names one of four valid combinations of level, interaction and link:
+Combines a mechanistic prior (from `src/priors/`) with a neural network correction. One config field, `construction`, names one of five valid combinations of level, interaction and link:
 
 - `process_perturbative`: `f * (1 + alpha * expm1(u))`
 - `parameter_perturbative`: `p * (1 + alpha * expm1(u))`
 - `parameter_additive`: `p + alpha * softplus(u)`
+- `process_replacement`: `f -> softplus(u)` — the prior flow is discarded, so `alpha` selects which flows are replaced but does not scale the replacement
 - `derivative_additive`: `dz + alpha * u`
 
 Plus `none` for `pure_prior`. The other combinations are invalid (see `documents/mia_results.tex`) and have no name. The set lives in `CONSTRUCTIONS` in `model_utils/ude_consistency.py`.

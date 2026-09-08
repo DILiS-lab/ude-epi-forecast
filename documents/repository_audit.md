@@ -183,10 +183,11 @@ eqx.Module
     │                   transform decode. vector_field is abstract.
     │
     ├── UDE             Prior ODE + NN correction (flow, deriv, or parameter level).
-    │                   interaction_type: "perturbative"  obj*(1+α·m_θ)
-    │                                     "gating"        obj*m_θ
-    │                                     "additive"      obj + α·m_θ
-    │                                     "replacement"   m_θ
+    │                   interaction_type: "perturbative"  obj*(1+α·L(m_θ))
+    │                                     "additive"      obj + α·L(m_θ)
+    │                                     "replacement"   L(m_θ)
+    │                   L is the construction's link; see CONSTRUCTIONS in
+    │                   model_utils/ude_consistency.py
     │                   interaction_level: "flow" — corrects mechanistic flows before assembly
     │                                     "deriv" — corrects assembled dz/dt directly
     │                                     "parameter" — corrects a kinetic rate (e.g. beta)
@@ -358,10 +359,10 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   │                     interaction(obj, nn):  [shared by all 3 levels]
   │                       output = jnp.asarray(obj)
   │                       for idx, nn_i, alpha_i in zip(active_idx, nn, active_alpha):
-  │                         perturbative: output.at[idx].mul(1 + alpha_i·nn_i)
-  │                         gating:       output.at[idx].mul(nn_i)
-  │                         additive:     output.at[idx].add(alpha_i·nn_i)
-  │                         replacement:  output.at[idx].set(nn_i)
+  │                         linked = link(nn_i)   [link set by the construction]
+  │                         perturbative: output.at[idx].mul(1 + alpha_i·linked)
+  │                         additive:     output.at[idx].add(alpha_i·linked)
+  │                         replacement:  output.at[idx].set(linked)
   │                     return t_scale * assembled
   │
   ├── evaluate_correction(ts, zs)     → vmaps _nn_outputs over a solved trajectory;
