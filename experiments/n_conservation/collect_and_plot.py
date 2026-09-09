@@ -105,9 +105,9 @@ def ground_truth_compartments(ts: np.ndarray) -> np.ndarray:
     key = jax.random.PRNGKey(0)
     prior = PriorSirQuad(
         N=10000.0, t_scale=1.0, key=key,
-        beta_model=FixedConstant(t_scale=1.0, key=key, value=0.34),
-        gamma_model=FixedConstant(t_scale=1.0, key=key, value=0.18),
-        sigma_model=FixedConstant(t_scale=1.0, key=key, value=0.00005),
+        beta_model=FixedConstant( key=key, value=0.34),
+        gamma_model=FixedConstant(key=key, value=0.18),
+        sigma_model=FixedConstant(key=key, value=0.00005),
     )
     ts_j = jnp.asarray(ts, dtype=jnp.float32)
     sol = dfx.diffeqsolve(

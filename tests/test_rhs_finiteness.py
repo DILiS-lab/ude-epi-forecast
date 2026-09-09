@@ -21,14 +21,13 @@ from src.priors.seir import PriorSeir
 class _ConstantBeta(eqx.Module):
     value: jnp.ndarray
 
-    def __call__(self, t):
+    def __call__(self):
         return self.value
 
 
 def _make_sir():
     prior = PriorSir(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
         beta_model=_ConstantBeta(jnp.array(0.4)),
         gamma_model=_ConstantBeta(jnp.array(0.2)),
@@ -40,7 +39,6 @@ def _make_sir():
 def _make_seir():
     prior = PriorSeir(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(1),
         beta_model=_ConstantBeta(jnp.array(0.5)),
         gamma_model=_ConstantBeta(jnp.array(0.1)),

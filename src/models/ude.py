@@ -126,7 +126,6 @@ class UDE(BaseODE):
         #--------------------------------------------#
         self.prior = hydra.utils.instantiate(prior_cfg,
                                              N=self.N,   # scaled
-                                             t_scale=self.t_scale,
                                              key=key_prior,
                                              )
 
@@ -240,7 +239,7 @@ class UDE(BaseODE):
         def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
             if self.interaction_level == "parameter":
                 names = self.prior.kinetic_parameter_names
-                values = [getattr(self.prior, f"{names[i]}_model")(t) for i in self.active_idx]
+                values = [getattr(self.prior, f"{names[i]}_model")() for i in self.active_idx]
             elif self.interaction_level == "flow":
                 flows = self.prior.base_flows(t, z)
                 values = [flows[i] for i in self.active_idx]
@@ -319,7 +318,7 @@ class UDE(BaseODE):
         elif self.interaction_level == "parameter":
             nn_outs = self._nn_outputs(t, z)
             names = self.prior.kinetic_parameter_names
-            base_values = [getattr(self.prior, f"{n}_model")(t) for n in names]
+            base_values = [getattr(self.prior, f"{n}_model")() for n in names]
             corrected = self.interaction(base_values, nn_outs)
             return self.prior.base_flows(t, z, args, kinetic=tuple(corrected))
 

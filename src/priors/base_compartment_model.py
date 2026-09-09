@@ -23,21 +23,19 @@ FlowTuple = tuple[Float[Array, ""], ...]
 
 class CompartmentModelBase(eqx.Module):
     """
-    Base class for compartment model priors (e.g. SIR, SEIR).
+    Base class for compartment model priors.
     """
     N: float = eqx.field(static=True)
-    t_scale: float = eqx.field(static=True)
 
     @staticmethod
     def instantiate_kinetic(cfg_or_module: "eqx.Module | DictConfig",
-                             t_scale: float,
                              key: jax.Array) -> eqx.Module:
         """
         Hydra-instantiate a kinetic parameter (e.g. BoundedConstant,
         GeneralizedLogistic) from its config
         """
         if isinstance(cfg_or_module, DictConfig):
-            return hydra.utils.instantiate(cfg_or_module, t_scale=t_scale, key=key)
+            return hydra.utils.instantiate(cfg_or_module, key=key)
         return cfg_or_module
 
     @staticmethod
@@ -50,8 +48,7 @@ class CompartmentModelBase(eqx.Module):
         if missing:
             raise ValueError(f"{prior_name} requires {', '.join(missing)} in prior_cfg")
 
-    def __init__(self, N: float, t_scale: float):
-        self.t_scale = float(t_scale)
+    def __init__(self, N: float):
         self.N = float(N)
 
     @property

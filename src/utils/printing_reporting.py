@@ -221,8 +221,7 @@ def print_initial_diags(cfg: DictConfig,
     #----------------------------------------------------#
     if hasattr(model, "prior"):
         params = get_kinetic_parameters(model)
-        t_scale = float(getattr(model.prior, "t_scale", None) or
-                        getattr(model,       "t_scale", 1.0))
+        t_scale = float(getattr(model, "t_scale", 1.0))
         col_w = 10
         header = f"{'Parameter':<12} {'Scaled (1/t_s)':>{col_w}}   {'Physical (/day)':>{col_w}}"
         print(header)
@@ -366,8 +365,7 @@ def print_final_diags(model: Any,
 
     if hasattr(model, "prior"):
         params = get_kinetic_parameters(model)
-        t_scale = float(getattr(model.prior, "t_scale", None) or
-                        getattr(model,       "t_scale", 1.0))
+        t_scale = float(getattr(model, "t_scale", 1.0))
         col_w = 10
         header = f"{'Parameter':<12} {'Scaled (1/t_s)':>{col_w}}   {'Physical (/day)':>{col_w}}"
         print(header)

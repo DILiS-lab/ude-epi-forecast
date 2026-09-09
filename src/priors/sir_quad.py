@@ -47,21 +47,20 @@ class PriorSirQuad(CompartmentModelBase):
 
     def __init__(self,
                  N: float,
-                 t_scale: float,
                  key: jax.Array,
                  beta_model:  eqx.Module | None = None,
                  gamma_model: eqx.Module | None = None,
                  sigma_model: eqx.Module | None = None,
                  ):
-        super().__init__(N=N, t_scale=t_scale)
+        super().__init__(N=N)
         sigma_key, gamma_key, beta_key = jax.random.split(key, 3)
 
         self.require_kinetic_models(
             "PriorSirQuad", beta_model=beta_model, gamma_model=gamma_model, sigma_model=sigma_model)
 
-        self.beta_model  = self.instantiate_kinetic(beta_model,  self.t_scale, beta_key)
-        self.gamma_model = self.instantiate_kinetic(gamma_model, self.t_scale, gamma_key)
-        self.sigma_model = self.instantiate_kinetic(sigma_model, self.t_scale, sigma_key)
+        self.beta_model  = self.instantiate_kinetic(beta_model,  beta_key)
+        self.gamma_model = self.instantiate_kinetic(gamma_model, gamma_key)
+        self.sigma_model = self.instantiate_kinetic(sigma_model, sigma_key)
 
 
     @property
@@ -69,11 +68,10 @@ class PriorSirQuad(CompartmentModelBase):
         """
         kinetic dict
         """
-        t0 = jnp.asarray(0.0, dtype=jnp.float32)
         return {
-            "beta":  self.beta_model(t0),
-            "gamma": self.gamma_model(t0),
-            "sigma": self.sigma_model(t0),
+            "beta":  self.beta_model(),
+            "gamma": self.gamma_model(),
+            "sigma": self.sigma_model(),
         }
 
 
@@ -87,7 +85,7 @@ class PriorSirQuad(CompartmentModelBase):
         outputs untrained compartment flows
         """
         if kinetic is None:
-            kinetic = (self.beta_model(t), self.gamma_model(t), self.sigma_model(t))
+            kinetic = (self.beta_model(), self.gamma_model(), self.sigma_model())
         beta_t, gamma_t, sigma_t = kinetic
         S, I, _ = z
         incidence      = (beta_t/self.N)  * S * I

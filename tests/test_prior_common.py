@@ -19,7 +19,7 @@ class ConstantKineticPara(eqx.Module):
     """
     value: jnp.ndarray
 
-    def __call__(self, t):
+    def __call__(self):
         return jnp.asarray(self.value)
 
 
@@ -27,7 +27,6 @@ class ConstantKineticPara(eqx.Module):
 def make_si():
     prior = PriorSi(
         N = 1.0,
-        t_scale= 1.0,
         key = jax.random.PRNGKey(1),
         beta_model=ConstantKineticPara(0.5),
     )
@@ -38,7 +37,6 @@ def make_si():
 def make_sir():
     prior = PriorSir(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
         beta_model=ConstantKineticPara(0.5),
         gamma_model=ConstantKineticPara(0.2),
@@ -51,7 +49,6 @@ def make_sir():
 def make_seir():
     prior = PriorSeir(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(1),
         beta_model=ConstantKineticPara(0.5),
         gamma_model=ConstantKineticPara(0.2),
@@ -64,7 +61,6 @@ def make_seir():
 def make_siar():
     prior = PriorSiar(
         N = 1.0,
-        t_scale = 1.0,
         key=jax.random.PRNGKey(1),
         beta_I_model=ConstantKineticPara(0.5),
         beta_A_model=ConstantKineticPara(0.5),
@@ -80,7 +76,6 @@ def make_siar():
 def make_sis():
     prior = PriorSis(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
         beta_model=ConstantKineticPara(0.5),
         gamma_model=ConstantKineticPara(0.2),
@@ -92,7 +87,6 @@ def make_sis():
 def make_seis():
     prior = PriorSeis(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
         beta_model=ConstantKineticPara(0.5),
         gamma_model=ConstantKineticPara(0.2),
@@ -105,7 +99,6 @@ def make_seis():
 def make_sirs():
     prior = PriorSirs(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
         beta_model=ConstantKineticPara(0.5),
         gamma_model=ConstantKineticPara(0.2),
@@ -118,7 +111,6 @@ def make_sirs():
 def make_seirs():
     prior = PriorSeirs(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
         beta_model=ConstantKineticPara(0.5),
         gamma_model=ConstantKineticPara(0.2),
@@ -132,7 +124,6 @@ def make_seirs():
 def make_seiar():
     prior = PriorSeiar(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
         beta_I_model=ConstantKineticPara(0.5),
         beta_A_model=ConstantKineticPara(0.3),
@@ -148,7 +139,6 @@ def make_seiar():
 def make_sepiar():
     prior = PriorSepiar(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
         beta_I_model=ConstantKineticPara(0.5),
         beta_A_model=ConstantKineticPara(0.3),
@@ -255,7 +245,7 @@ def test_kinetic_tuple_order_matches_base_flows(name, make_prior):
     t = jnp.array(0.0)
 
     kinetic = tuple(
-        getattr(prior, f"{n}_model")(t) for n in prior.kinetic_parameter_names
+        getattr(prior, f"{n}_model")() for n in prior.kinetic_parameter_names
     )
 
     np.testing.assert_allclose(

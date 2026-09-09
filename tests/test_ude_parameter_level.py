@@ -21,7 +21,7 @@ class ConstantKineticPara(eqx.Module):
     """Deterministic kinetic parameter: t -> fixed value."""
     value: jnp.ndarray
 
-    def __call__(self, t):
+    def __call__(self):
         return jnp.asarray(self.value)
 
 
@@ -41,7 +41,6 @@ def _make_sir_ude(alpha, interaction_type, nn_values):
     """
     prior = PriorSir(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
         beta_model=ConstantKineticPara(jnp.asarray(0.5)),
         gamma_model=ConstantKineticPara(jnp.asarray(0.2)),

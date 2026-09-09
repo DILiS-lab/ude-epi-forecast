@@ -23,5 +23,5 @@ This base class handles the integration parameters, autonomous, some useful stat
 
 Combines a mechanistic prior (from `src/priors/`) with a neural network correction. Two config fields control how the NN contributes:
 
-- `interaction_level`: `flow` (NN modifies individual prior flows; dz/dt assembled via `prior.derivs`), `parameter` (NN modifies a kinetic parameter before assembly), or `deriv` (NN modifies the assembled dz/dt directly)
-- `interaction_type`: `perturbative` (`flow * (1 + alpha * nn)`), `gating` (`flow * nn`), `additive` (`flow + alpha * nn`), or `replacement` (`flow = nn`)
+- `interaction_level`: process (NN modifies individual prior process (movement of population form one compartment to another); dz/dt assembled via `prior.derivs`), `parameter` (NN modifies a kinetic parameter before assembly), or `deriv` (NN modifies the assembled dz/dt directly)
+- `interaction_type`: `perturbative` (`process * (1 + nn)`), `additive` ( process` + nn`), or `replacement` (`process = nn`)

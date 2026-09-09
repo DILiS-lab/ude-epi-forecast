@@ -17,10 +17,14 @@ prior:
   _recursive_: false
 
   beta_I_model:
-    _target_: src.priors.kinetic_params.GeneralizedLogistic
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.05
+    upper: 2.0
 
   beta_A_model:
-    _target_: src.priors.kinetic_params.GeneralizedLogistic
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.05
+    upper: 2.0
 
   gamma_I_model:
     _target_: src.priors.kinetic_params.BoundedConstant

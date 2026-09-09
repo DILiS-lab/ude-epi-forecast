@@ -41,7 +41,6 @@ from src.priors import (
 # Shared backbone
 # --------------------------------------------------------------------------- #
 N       = 500.0    # total population
-T_SCALE = 1.0
 I0      = 1.0      # single index case, seeded in the earliest infected compartment
 
 BETA     = 0.5     # transmission rate            -> R0 = beta/gamma = 5
@@ -82,7 +81,7 @@ OUT_DIR = Path(__file__).resolve().parent.parent / "documents" / "figures"
 
 def const(value: float, key: jax.Array) -> FixedConstant:
     """A non-trainable kinetic parameter fixed to `value`."""
-    return FixedConstant(t_scale=T_SCALE, key=key, value=value)
+    return FixedConstant(key=key, value=value)
 
 
 def build_priors() -> dict[str, tuple]:
@@ -99,7 +98,7 @@ def build_priors() -> dict[str, tuple]:
         const(BETA, k), const(GAMMA, k), const(SIGMA, k), const(OMEGA, k),
         const(PROB_SYM, k), const(BETA_A, k), const(GAMMA_A, k), const(KAPPA, k),
     )
-    base = {"N": N, "t_scale": T_SCALE, "key": k}
+    base = {"N": N, "key": k}
 
     return {
         # beta only: SI has no dimensionless group at all, beta just sets the speed.

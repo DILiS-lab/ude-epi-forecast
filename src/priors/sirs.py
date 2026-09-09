@@ -38,32 +38,30 @@ class PriorSirs(CompartmentModelBase):
 
     def __init__(self,
                  N: float,
-                 t_scale: float,
                  key: jax.Array,
                  beta_model:  eqx.Module | None = None,
                  gamma_model: eqx.Module | None = None,
                  omega_model: eqx.Module | None = None,
                  ):
-        super().__init__(N=N, t_scale=t_scale)
+        super().__init__(N=N)
         beta_key, gamma_key, omega_key = jax.random.split(key, 3)
 
         self.require_kinetic_models(
             "PriorSirs", beta_model=beta_model, gamma_model=gamma_model, omega_model=omega_model)
 
-        self.beta_model  = self.instantiate_kinetic(beta_model,  self.t_scale, beta_key)
-        self.gamma_model = self.instantiate_kinetic(gamma_model, self.t_scale, gamma_key)
-        self.omega_model = self.instantiate_kinetic(omega_model, self.t_scale, omega_key)
+        self.beta_model  = self.instantiate_kinetic(beta_model,  beta_key)
+        self.gamma_model = self.instantiate_kinetic(gamma_model, gamma_key)
+        self.omega_model = self.instantiate_kinetic(omega_model, omega_key)
 
     @property
     def kinetic_parameters(self)-> dict[str, Float[Array, ""]]:
         """
         Kinetic para dict to allow generic UDE constructors
         """
-        t0 = jnp.asarray(0.0, dtype=jnp.float32)
         return {
-        "beta":  self.beta_model(t0),
-        "gamma": self.gamma_model(t0),
-        "omega": self.omega_model(t0),
+        "beta":  self.beta_model(),
+        "gamma": self.gamma_model(),
+        "omega": self.omega_model(),
     }
 
 
@@ -77,7 +75,7 @@ class PriorSirs(CompartmentModelBase):
         outputs untrained Sirs compartment flows
         """
         if kinetic is None:
-            kinetic = (self.beta_model(t), self.gamma_model(t), self.omega_model(t))
+            kinetic = (self.beta_model(), self.gamma_model(), self.omega_model())
         beta_t, gamma_t, omega_t = kinetic
         S, I, R = z
         incidence       = (beta_t/self.N)  * S * I

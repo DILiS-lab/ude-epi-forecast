@@ -17,10 +17,9 @@ prior:
   _recursive_: false
 
   # betas are bounded trainable constants; bounds mirror siar.yaml.
-  # NOTE: GeneralizedLogistic betas (as in seiar.yaml) make this 6-compartment
-  # system stiff enough to exhaust the solver step budget -- three simultaneous
-  # time-varying transmission routes. Swap them in only with a raised
-  # solvers.max_steps.
+  # NOTE: GeneralizedLogistic betas make this 6-compartment system stiff enough
+  # to exhaust the solver step budget -- three simultaneous time-varying
+  # transmission routes. Swap them in only with a raised solvers.max_steps.
   beta_I_model:
     _target_: src.priors.kinetic_params.BoundedConstant
     lower: 0.05

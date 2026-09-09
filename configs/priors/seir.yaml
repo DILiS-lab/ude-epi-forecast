@@ -1,5 +1,4 @@
 # SEIR prior
-# This config gives a demonstration of all the possibilities
 #
 latent_dim: 4          # S E I R
 flow_dim: 3            # incidence, progression, recovery
@@ -14,35 +13,16 @@ z0_constraint: compartment_flow_early
 pred_flow_index: 1    # E -> I progression (observed new cases)
 
 
-#### input to the NN
-# NN_input_mode : full_state
-
-
 
 prior:
   _target_: src.priors.seir.PriorSeir
   _recursive_ : false
 
-  #-------------------------------------------------#
-  # Options for the kinetic parameters
-  #-------------------------------------------------#
 
   beta_model:
-    _target_: src.priors.kinetic_params.GeneralizedLogistic
-    lower: 0.05   # same bounds as the BoundedConstant alternative below -- K was
-    upper: 2.0    # previously softplus-only (unbounded above), letting it drift arbitrarily
-
-  # beta_model:
-  #   _target_: src.priors.kinetic_params.BoundedConstant
-  #   lower: 0.05
-  #   upper: 2.0
-
-  # beta_model:
-  #   _target_: src.priors.kinetic_params.FixedConstant
-  #   value: 0.3
-
-  # beta_model:
-  #   _target_: src.priors.kinetic_params.RandomConstant
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.05
+    upper: 2.0
 
 
   # --- gamma_model: recovery rate (BoundedConstant, time-independent) ---
