@@ -1105,6 +1105,9 @@ Every table in this chapter records values that live in those files. Should a ta
 repository ever disagree, the output of that command is the authority.
 
 \
+We utilise several libraries;
+\begin{itemize}
+\item \href{https://jax.readthedocs.io/}{JAX} --- core numerical backend
 \item \href{https://docs.kidger.site/jaxtyping/}{jaxtyping} --- array shape and dtype
       annotations
 \item \href{https://docs.kidger.site/equinox/}{Equinox} --- model building
@@ -1521,7 +1524,6 @@ forecasting path depends on either.
 \item \texttt{train\_orchestrator} --- assembles the runtime objects and calls the runner
 \item \texttt{train\_runner} --- the stage and epoch loops, logging, early stopping
 \item \texttt{train\_step} --- single JIT-compiled optimisation step
-\item \texttt{training\_strategies} --- \texttt{standard}, \texttt{fixed\_curriculum\_cap}
 \item \texttt{training\_utils} --- checkpointing, diagnostics, parameter norms
 \item \texttt{loss\_functions} --- the loss registry: MSE, MAE, RMSE, relative RMSE, NLL,
       MAPE, Poisson NLL, log MSE, and the compartment-simplex regulariser
@@ -1563,6 +1565,9 @@ file covers:
       \texttt{BaseODE.\_rhs}
 \item \texttt{test\_scalers} --- \texttt{MaxScaler} round-trip
 \item \texttt{test\_training} --- the loss functions on a minimal model
+\item \texttt{test\_curriculum} --- curriculum staging in the runner: which stage caps get
+      built, that an uneven step still ends on the full dataset, that standard training
+      builds no stages, and that \texttt{start\_n\_train} below 2 raises
 \item \texttt{test\_aggregation} --- multirun aggregation helpers
 \item \texttt{test\_full\_pipeline} --- end-to-end, invoking \texttt{run\_forecast.py} as a
       subprocess
@@ -1832,7 +1837,7 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 \texttt{patience}           & \texttt{training}          & \texttt{1000} \\
 \texttt{early\_stop\_tol}   & \texttt{training}          & \texttt{1e-7} \\
 \texttt{loss}               & \texttt{training}          & \texttt{mse} \\
-\texttt{strategy}           & \texttt{training}          & \texttt{\_target\_: \ldots training\_strategies.standard} \\
+\texttt{curriculum}         & \texttt{training}          & absent (standard training) \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Solver}} \\
 \texttt{rtol}, \texttt{atol} & \texttt{solvers}          & \texttt{1e-3}, \texttt{1e-6} \\
@@ -1898,9 +1903,10 @@ rather than open-ended:
 \item \textbf{Loss} (\texttt{src/training/loss\_functions.py}) --- \texttt{mse},
       \texttt{mae}, \texttt{rmse}, \texttt{rel\_rmse}, \texttt{nll}, \texttt{mape},
       \texttt{poisson\_nll}, \texttt{log\_mse}, \texttt{compartment\_simplex}.
-\item \textbf{Training strategy} (\texttt{src/training/training\_strategies.py}) ---
-      \texttt{standard}, \texttt{fixed\_curriculum\_cap}.
-      \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}. 
+\item \textbf{Training mode} (\texttt{src/training/train\_runner.py}) --- standard, or
+      curriculum when the training config carries a \texttt{curriculum} block.
+\item \textbf{Target scaler} (\texttt{src/data/data\_scalings.py}) --- \texttt{max},
+      \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}.
 \item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---
       \texttt{positive}, \texttt{compartment\_flow\_early}, \texttt{si\_compartment},
       \texttt{identity}.
