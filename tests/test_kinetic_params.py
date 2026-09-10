@@ -12,9 +12,7 @@ import numpy as np
 import pytest
 
 from src.priors.kinetic_params import (
-    AsymmetricGaussian,
     BoundedConstant,
-    DoubleLogistic,
     FixedConstant,
     GeneralizedLogistic,
 )
@@ -36,12 +34,6 @@ def make_bounded():
 def make_gen_logistic():
     return GeneralizedLogistic(t_scale=1.0, key=key)
 
-def make_asym_gaussian():
-    return AsymmetricGaussian(lower=0.05, upper=1.5, min_sigma=0.05, max_sigma=1.0, t_scale=1.0, key=key)
-
-def make_double_logistic():
-    return DoubleLogistic(lower=0.05, upper=1.5, t_scale=1.0, key=key)
-
 def _has_nonzero_grad(model):
     grad = eqx.filter_grad(lambda m: m(jnp.array(0.5)))(model)
     arrays = jax.tree_util.tree_leaves(eqx.filter(grad, eqx.is_array))
@@ -52,15 +44,11 @@ ALL_CLASSES = [
     ("FixedConstant",        make_fixed),
     ("BoundedConstant",      make_bounded),
     ("GeneralizedLogistic",  make_gen_logistic),
-    ("AsymmetricGaussian",   make_asym_gaussian),
-    ("DoubleLogistic",       make_double_logistic),
 ]
 
 TRAINABLE_CLASSES = [
     ("BoundedConstant",      make_bounded),
     ("GeneralizedLogistic",  make_gen_logistic),
-    ("AsymmetricGaussian",   make_asym_gaussian),
-    ("DoubleLogistic",       make_double_logistic),
 ]
 
 
@@ -167,60 +155,8 @@ def test_generalized_logistic_K_in_bounds():
     assert lower < float(model.K) < upper, f"GeneralizedLogistic.K {float(model.K)} not in ({lower}, {upper})"
 
 
-# ---------------------------------------------------------------------------
-# AsymmetricGaussian
-# ---------------------------------------------------------------------------
-
-def test_asymmetric_gaussian_properties_in_bounds():
-    lower, upper, min_sigma, max_sigma = 0.05, 1.5, 0.05, 1.0
-    model = AsymmetricGaussian(
-        lower=lower, upper=upper, min_sigma=min_sigma, max_sigma=max_sigma, t_scale=1.0, key=key,
-    )
-    assert lower < float(model.K) < upper, f"AsymmetricGaussian.K {float(model.K)} not in ({lower}, {upper})"
-    assert lower <= float(model.A) <= float(model.K), f"AsymmetricGaussian.A {float(model.A)} not in [{lower}, K]"
-    assert 0.0 < float(model.M) < 1.0, f"AsymmetricGaussian.M {float(model.M)} not in (0, 1)"
-    assert min_sigma < float(model.sigma_L) < max_sigma, "AsymmetricGaussian.sigma_L out of bounds"
-    assert min_sigma < float(model.sigma_R) < max_sigma, "AsymmetricGaussian.sigma_R out of bounds"
-
-
-def test_asymmetric_gaussian_output_in_bounds():
-    # A <= output <= K everywhere: it's a bump between the floor and the peak
-    lower, upper = 0.05, 1.5
-    model = AsymmetricGaussian(lower=lower, upper=upper, t_scale=1.0, key=key)
-    for t in time_values:
-        out = float(model(t))
-        assert float(model.A) - 1e-6 <= out <= float(model.K) + 1e-6, \
-            f"AsymmetricGaussian output {out} not in [A, K] at t={t}"
-
-
-# ---------------------------------------------------------------------------
-# DoubleLogistic
-# ---------------------------------------------------------------------------
-
-def test_double_logistic_properties_in_bounds():
-    lower, upper = 0.05, 1.5
-    model = DoubleLogistic(lower=lower, upper=upper, t_scale=1.0, key=key)
-    assert lower < float(model.K) < upper, f"DoubleLogistic.K {float(model.K)} not in ({lower}, {upper})"
-    assert lower <= float(model.A) <= float(model.K), f"DoubleLogistic.A {float(model.A)} not in [{lower}, K]"
-    assert 0.0 < float(model.M_L) < 1.0, f"DoubleLogistic.M_L {float(model.M_L)} not in (0, 1)"
-    assert float(model.M_R) >= float(model.M_L), "DoubleLogistic.M_R must be >= M_L"
-
-
-def test_double_logistic_output_in_bounds():
-    # A <= output <= K everywhere: bump shaped by rise/fall sigmoids
-    lower, upper = 0.05, 1.5
-    model = DoubleLogistic(lower=lower, upper=upper, t_scale=1.0, key=key)
-    for t in time_values:
-        out = float(model(t))
-        assert float(model.A) - 1e-6 <= out <= float(model.K) + 1e-6, \
-            f"DoubleLogistic output {out} not in [A, K] at t={t}"
-
-
-
 @pytest.mark.parametrize("name, make", [
     ("GeneralizedLogistic", lambda ts: GeneralizedLogistic(t_scale=ts, key=key)),
-    ("AsymmetricGaussian",  lambda ts: AsymmetricGaussian(lower=0.05, upper=1.5, t_scale=ts, key=key)),
-    ("DoubleLogistic",      lambda ts: DoubleLogistic(lower=0.05, upper=1.5, t_scale=ts, key=key)),
 ])
 def test_curve_is_frame_independent_in_physical_time(name, make):
     T = 50.0

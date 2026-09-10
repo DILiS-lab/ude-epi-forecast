@@ -288,10 +288,7 @@ def compute_diags(model: Any,
     """
     Dispatch to the diagnostics for the model's type.
     """
-    registry = {
-        UDE: ude_diagnostics,
-    }
-    fn = registry.get(type(model), node_diagnostics) # fall back
+    fn = ude_diagnostics if isinstance(model, UDE) else node_diagnostics
     return fn(model, model_input=model_input, args=args, zs=zs)
 
 

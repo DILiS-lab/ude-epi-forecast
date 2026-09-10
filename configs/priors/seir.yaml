@@ -27,15 +27,11 @@ prior:
   # Options for the kinetic parameters
   #-------------------------------------------------#
 
-  beta_model:
-    _target_: src.priors.kinetic_params.GeneralizedLogistic
-    lower: 0.05   # same bounds as the BoundedConstant alternative below -- K was
-    upper: 2.0    # previously softplus-only (unbounded above), letting it drift arbitrarily
 
-  # beta_model:
-  #   _target_: src.priors.kinetic_params.BoundedConstant
-  #   lower: 0.05
-  #   upper: 2.0
+  beta_model:
+    _target_: src.priors.kinetic_params.BoundedConstant
+    lower: 0.05
+    upper: 2.0
 
   # beta_model:
   #   _target_: src.priors.kinetic_params.FixedConstant

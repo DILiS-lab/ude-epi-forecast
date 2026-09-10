@@ -40,8 +40,8 @@ ude-epidemiology/
 │   ├── priors/                ← Epidemiological compartment ODE priors
 │   │   ├── base_compartment_model.py   ← CompartmentModelBase (eqx.Module); instantiate_kinetic,
 │   │   │                                  require_kinetic_models shared across all subclasses
-│   │   ├── kinetic_params.py          ← KineticParameter base + GeneralizedLogistic, AsymmetricGaussian,
-│   │   │                                  DoubleLogistic, BoundedConstant, FixedConstant
+│   │   ├── kinetic_params.py          ← KineticParameter base + GeneralizedLogistic,
+│   │   │                                  BoundedConstant, FixedConstant
 │   │   └── si.py  sir.py  sis.py  seis.py  sirs.py  seirs.py  siar.py  seiar.py  seir.py  sepiar.py
 │   │       (every kinetic parameter on every prior is a `*_model` field, config-swappable via kinetic_params.py)
 │   │
