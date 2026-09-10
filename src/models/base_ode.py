@@ -136,7 +136,12 @@ class BaseODE(eqx.Module):
             args=args,
             saveat=dfx.SaveAt(ts=ts),
             stepsize_controller=self.step_control,
-            adjoint=dfx.DirectAdjoint(),
+            # diffrax's default. DirectAdjoint was here, but it only earns its keep if you
+            # need forward AND reverse mode through the solve -- we only need reverse
+            # (training is filter_value_and_grad; the jacfwd in model_transform is inside
+            # the vector field, not through diffeqsolve). its cost also grows with
+            # max_steps even when those steps aren't taken, and tsit5.yaml asks for 100000
+            adjoint=dfx.RecursiveCheckpointAdjoint(),
             max_steps=int(self.max_steps),
         )
         return sol

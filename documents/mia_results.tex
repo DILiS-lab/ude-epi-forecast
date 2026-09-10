@@ -1,0 +1,734 @@
+\documentclass[a4paper]{article}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{mathtools}
+\usepackage[top = 2cm,bottom = 2.5cm, left =2.0cm ,right=3.5cm]{geometry}
+\usepackage{array,multirow} % for blue colour
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+% Diagrams
+\usepackage{tikz-cd}        % TikZ commutative diagrams
+\usetikzlibrary{shapes.geometric}
+\usetikzlibrary{shapes,arrows,positioning}
+\usetikzlibrary{matrix,calc,scopes,decorations.markings,intersections}
+\usetikzlibrary{arrows.meta}
+\usetikzlibrary{decorations.pathreplacing,angles,quotes}
+\usetikzlibrary{external}
+\tikzcdset{scale cd/.style={every label/.append style={scale=#1},
+    cells={nodes={scale=#1}}}}
+
+\bibliographystyle{plainurl}
+\usepackage{booktabs}
+%%%
+\usepackage{verbatim}
+\usepackage{listings}
+\input{listings-python.prf}
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  columns=fullflexible
+}
+
+%%%%
+%  doesn't work \usepackage{markdown}
+%%%
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{makecell}
+\usepackage{xcolor}
+\usepackage{float} % to put a picture exactly where I want it
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{hyperref}
+% \everymath{\displaystyle}
+
+\newcommand\nn{\nonumber}
+
+
+\title{Universal Differential Equations derivations}
+\author{Mia Conlon}
+
+\begin{document}
+
+
+
+\newpage
+
+
+\section{Compartment models and universal differential equations}
+\label{sec:CompartmentUDE}
+We restrict ourself to compartment models, which can be written as
+\begin{equation}
+	\dot{z} = Bf \, , 
+\end{equation}
+where $B \in \mathbb{R}^{n \times m}$ is the assembly matrix, for an ODE with $n$ compartments, $z \in \mathbb{R}^{n}$ and $m$ processes $f \in \mathbb{R}^{m}$. 
+We can also view compartment models as a directed graph $G = (V,E)$ with $|V|=n$ and $|E|=m$. Then a can process is $e: v_{i} \rightarrow v_{j}$. 
+For many of the results in the following sections we need some minor observations
+
+\begin{enumerate}
+	\item The assembly matrix $B$ has one $+1$ and one $-1$ in each column, therefore
+	\begin{equation}
+		\mathbf{1}^{T} B = 0 \implies \mathbf{1} \in \text{ker}(B^{T}) \, ,
+	\end{equation}
+	where $B^{T}$ is the adjoint matrix of $B$, $\text{ker}(B^{T})$ is the left nullspace of $B$ a subsapce of $\mathbb{R}^{n}$,  and $\mathbf{1}$ is really working as a summation operator, since 
+	\begin{equation}
+		\mathbf{1}^{T} v = \sum_i v_i
+	\end{equation}
+	The nullspace of $B$ and $B^{T}$ live in different spaces and play different roles. In the state space we have
+	\begin{equation}
+		\text{ker}(B^{T}) \subseteq \mathbb{R}^{n} \, , \qquad \text{dim}(\text{ker}(B^{T})) = n - \text{rank}(B) \, ,
+	\end{equation}
+	whereas in the process space we have
+	\begin{equation}
+		\text{ker}(B) \subseteq \mathbb{R}^{m} \, , \qquad \text{dim}(\text{ker}(B)) = m - \text{rank}(B) \, .
+	\end{equation}
+	For a connected graph $\text{rank}(B) = n-1$, and hence
+	\begin{equation}
+		\text{dim}(\text{ker}(B^{T})) = 1 \, , \qquad \& \qquad \text{dim}(\text{ker}(B)) = m - n + 1 \, .
+	\end{equation}
+	So, $\text{ker}(B^{T}) = \text{span}\{\mathbf{1}\}$, and from which it follows that the unique linear conserved quantity is the total population $N$; 
+	\item Compartment models have a mass conservation: $\sum_{i=1}^{n} z_{i} = N$. Physically this conservation is equivalent to the absence of sources or sinks in the graph model. 
+\end{enumerate}
+
+
+There are several ways to couple a neural network to a compartment model (see earlier sections), and the different levels of correction (parameter, process, derivative) have physical properties that must be preserved.
+ 
+ 
+In what follows we shall denote by $u_{\theta}$ the output of a neural network, we use $x$ to denote the physical quantity being corrected, i.e. $x$ could be $\beta$ or $dS/dt$ etc, and we will use $\tilde{x}$ for the corrected quantity, i.e. the image of the physical quantity combined with the neural network correction.
+
+\paragraph{Physical constraints}
+For the different UDE targets we we have the physical constraints.
+Explicitly, if we define $\mathcal{O}$ as the operator that couples the NN and the chosen object to correct;
+
+\begin{align}
+	& \text{Im}(\tilde{\dot{z}}) = \text{Im}(\mathcal{O}(dC)) = \mathbb{R} \\
+	& \text{Im}(\tilde{f}) = \text{Im}(\mathcal{O}(f)) = \mathbb{R}_{\geq 0} \\
+	& \text{Im}(\tilde{\lambda}) = \text{Im}(\mathcal{O}(\lambda)) = \mathbb{R}_{> 0}
+	\label{eq:physical_constraints}
+\end{align}
+We note that for process correcting UDEs in early outbreak we may have $R \simeq 0$, and hence for models such as SIRS [REF] the process $\omega R \simeq 0 $
+
+\section{Equivalence of gating and perturbative interaction}
+\label{sec:EquivGatingPertub}
+We will focus on the following two interactions and we aim to show that we do not need to compare these interactions as an axis but in fact they are equivalent.
+We first define
+\begin{equation}
+	\mathcal{U} = \{ \, u_{\theta} \, | \, \theta \in \Theta \, \} \, , 
+\end{equation}
+which is the set of functionals the neural network can represent for all values of the weights and biases. The interactions are defined as:
+\begin{equation}
+	\mathcal{P}(u) := x\,(1 + u) \, , \qquad \mathcal{G}(u) := x \, u \, , \qquad u \in \mathcal{U} \, ,
+\end{equation}
+where $x$ is the quantity being corrected, subject to it's physical constraint in Equation~\eqref{eq:physical_constraints}.  In order to compare whether a gating interaction is equivalent to a perturbative interaction, we are interested in the collection of points reachable as we vary the output of the neural network.
+
+For parameter correcting UDEs, we have $x > 0$, so multiplicative by $x \cdot $ is injective and we can factor it out hence
+\begin{equation}
+	\text{Im}(\mathcal{P}) = \text{Im}(\mathcal{G}) \iff 1 + \mathcal{U} = \mathcal{U} 
+	\label{eq:IntervalEquivalence}
+\end{equation}
+where the right hand side is pointwise addition of a constant function on a set of functions. 
+
+
+
+However for process UDEs, we can have $x \approx 0$, due to a compartment $z \approx 0$ we have at that point 
+\begin{equation}
+	\mathcal{G}\restriction_{x=0}(u) = 0 \, , \qquad \mathcal{P}\restriction_{x=0}(u) = 0 \, , \qquad \forall u \in \mathcal{U} \, ,
+\end{equation}
+so the two interactions also agree at this point.  Therefore also for process correcting UDEs, we have that Equation~\eqref{eq:IntervalEquivalence} holds.
+
+
+
+
+
+\paragraph{No final activation function, and a final bias. }
+We first focus on the case where there is no final activation function, but there is a final bias. We can write the output of our feed forward NN as
+\begin{equation}
+	u_{\theta} = (w \, l_{i-1} + b) \, , 
+\end{equation}
+where $\, l_{i-1}$ is the output on the second last layer, $w$ is the weight vector for the last layer and $b$ is the final bias, so $\mathcal{U}$ is the set of affine functionals of $l_{i-1}$.
+Then under a perturbation interaction
+\begin{equation}
+  \mathcal{P}(u_{\theta}) = x (1 + u_{\theta}) = x (1 + w \, l_{i-1} + b ),
+\end{equation}
+and under a gating interaction, for a network sharing the same hidden layers but with final weight $w'$ and final bias $b'$, we have
+\begin{equation}
+ \mathcal{G}(u_{\theta}) = x \, u_{\theta} = x (w' \, l_{i-1} + b') \, ,
+\end{equation}
+then the two interactions coincide as functionals of $l_{i-1}$, in the absence of a final activation function, by a shift in the final bias;
+\begin{equation}
+	b' = b+1 \, , \qquad \& \qquad  w' = w \, .
+\end{equation}
+We note that the set of affine functions is closed under addition by a constant function, hence the equivalence is satisfied here.
+
+
+\paragraph{No final activation function and no final bias. }
+If instead we assume no final bias and no final activation function, then 
+\begin{equation}
+	\mathcal{P}(u) = x (1 + w \, l_{i-1}) \, , \qquad \& \qquad \mathcal{G}(u) = x \, w \, l_{i-1} .
+\end{equation}
+and hence $\mathcal{U}$ is the set of linear functionals of $l_{i-1}$. 
+So,
+\begin{equation}
+	1 + \mathcal{U} = \{\, 1 + w \, l_{i-1} \, \} \, ,
+\end{equation}
+is a set of function who are affine with intercept at $1$, and therefore are not linear functions, so in this case $1 + \mathcal{U} \neq \mathcal{U}$.
+
+
+
+
+
+
+
+\paragraph{Derivative level UDE. }
+
+The criterion we established in Equation~\eqref{eq:IntervalEquivalence} is level independent, however our further analysis used the fact that $x \geq 0 $. For derivative correction $x = \dot{z}_{i}$ , so $x$
+can take either sign, but injectivity requires only $x \neq 0$, so the factorisation is
+unaffected. The derivative vanishes at a turning point of the corresponding compartment,
+and there $\mathcal{P}(u) = \mathcal{G}(u) = 0$ for all $u \in \mathcal{U}$, so the two
+interactions again agree trivially.
+
+Furthermore, equation~\eqref{eq:physical_constraints} gives us
+$\text{Im}(\tilde{dC}) = \mathbb{R}$, so there is no constraint placed on
+$\text{Im}(\mathcal{F})$, so for a network with no final activation
+function the equivalence also holds here. 
+In comparison for process and parameter
+levels, where the physical constraint forced $\text{Im}(\mathcal{F})$ to be bounded below
+and so the equivalence could not hold. 
+So if we did choose a bounded activation function at the derivative level, we would be breaking the equivalence without any physical reason to do so.
+
+
+
+
+
+
+
+
+
+
+
+\paragraph{Including a final activation function.} 
+
+Now suppose we did include a final activation function, which we denote by $\mathcal{F}$, then
+\begin{equation}
+	u_{\theta}  = \mathcal{F} (w \, l_{i-1} + b)  \, , 
+\end{equation}
+and hence $u_{\theta}$ takes values in $\text{Im}(\mathcal{F})$.
+Equation~\eqref{eq:IntervalEquivalence} requires
+\begin{equation}
+	1 + \text{Im}(\mathcal{F}) = \text{Im}(\mathcal{F}) \, .
+\end{equation}
+So, since $\text{Im}(\mathcal{F})$ is an interval for continuous functions, so we must have $\text{Im}(\mathcal{F}) = \mathbb{R} $.
+if we look at the common possible final activation functions in Equinox [REF];
+\begin{align}
+	\text{Im}(\text{tanh}(u) )    = & \, (-1, 1) \\
+	\text{Im}(\text{sigmoid}(u))  = & \, (0, 1) \\
+	\text{Im}(\text{softplus}(u)) = & \, (0, \infty) \\
+	\text{Im}(\text{ReLU}(u))     = & \, [0, \infty) 
+\end{align}
+Then we see that none of these functions satisfy the criterion.
+For tanh and sigmoid, this addition by a constant function (a shifted set of values) can leave the range entirely e.g. $1 + (-1, 1) = (0,2)$ which contains values that are not in the range of tanh. 
+For softplus and Relu, the shifted set remains inside the range, however it is strictly a subset, hence the perturbative interaction never reaches the interval below $1$;
+\begin{align}
+	1 + (0, \infty)  = & \, (1, \infty) \, , \\
+	1 + [0, \infty)  = & \, [1, \infty) \, ,
+\end{align}
+Physically, the perturbative interaction can not suppress $x$ only amplify. 
+
+Furthermore, we could also consider a leaky Relu final activation function since $\text{Im}(\text{leaky\_relu}) = \mathbb{R}$, so it may look like this is a final activation under which the two operators would be equivalent, but we will show this is not the case. 
+For $\alpha >0$
+\begin{align}
+	\text{lr}(y) &= y \qquad y \geq 0 , \\
+	&= \alpha y \qquad y < 0 \, ,
+\end{align}
+but for equivalence we'd need
+\begin{equation}
+	\text{lr}(w' l +b') = 1 + \text{lr}(wl +b ) \, , \qquad \forall l  \,,
+\end{equation}
+but rhs has a kink at $l = - b/w $ and the lhs has a kink at $l= -b'/w'$, so in order for these piecewise linear functions to be equivalent the slopes and kinks must agree; so we must have from matching slopes that $w' = w$, and then from matching the kink locations this tells us that $b' = b$.
+but then we can just evaluate at the kink point the left hand side gives $lr(0) = 0 $ and the right hand side gives $1 + lr(0) = 1$, hence there doesn't exist $w',b'$.   This shows that having $\text{Im}(\mathcal{F}) = \mathbb{R}$ is necessary but not sufficient for the equivalence. 
+ 
+Furthermore, if we consider the physical constraints in Equation~\eqref{eq:physical_constraints}, then  for process correction
+\begin{align}
+	\text{Gating}: \qquad & \mathcal{G}(u)  \geq 0    \longrightarrow \text{Im}(\mathcal{F}) \subseteq [0, \infty) \\
+	\text{Perturbative}: \qquad & \mathcal{P}(u)  \geq 0    \longrightarrow \text{Im}(\mathcal{F}) \subseteq [-1, \infty)
+\end{align}
+hence, both are bounded below and therefore neither can be equal to $\mathbb{R}$. 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+\section{Mass conservation in derivative corrections}
+\label{sec:MassCons}
+In this section we will focus on derivative correcting UDEs. 
+Let $u_{\theta} \in \mathbb{R}^{n}$ be the vector of corrections.
+Let $\mathcal{A} \subseteq \{1,\dots,n\} $be the active set, with $(u_\theta)_i = 0 $ for $ i \notin \mathcal{A}$.
+There are two possible interaction types to consider;
+%
+%
+
+%
+%
+\paragraph{\textbf{Perturbative interaction:}}
+
+%
+%
+\begin{equation}
+			\tilde{\dot{z}}  = \text{diag}(\mathbf{1} + u_{\theta}) \dot{z} =\text{diag}(\mathbf{1} + u_{\theta}) \cdot (B f) 
+\end{equation}
+where $\text{diag}(\mathbf{1} + u_{\theta})$ is an $n \times n$ matrix. 
+
+We first act on the left by $\mathbf{1}^{T}$, which is a $1 \times n $ vector
+\begin{align}
+	\mathbf{1}^{T} \tilde{\dot{z}} & = \mathbf{1}^{T} \text{diag}(\mathbf{1} + u_{\theta}) Bf \\
+		& = (\mathbf{1} + u_{\theta})^{T} Bf \\
+		& = \mathbf{1}^{T}  Bf + u_{\theta}^{T} Bf \\
+	 	& = 0 + u_{\theta}^{T}(Bf) \\
+	\mathbf{1}^{T}	\tilde{\dot{z}} & =  u_{\theta}^{T} \cdot \dot{z}  .
+\end{align}
+In order for the rhs to vanish, i.e. for conservation to be preserved we must have that 
+\begin{equation}
+	u_{\theta} \perp \dot{z} \, . 
+\end{equation}
+%
+%
+Additionally since $u_{\theta}^{T} B = u_{\theta}^{T} (B^{T})^{T} = (B^{T} u_{\theta})^{T}$, 
+\begin{equation}
+	u_{\theta}^{T} Bf = (B^{T}u_{\theta})^{T} f = 0 
+\end{equation} 
+but this must hold for all $f$ so this implies 
+\begin{equation}
+	(B^{T} u_{\theta}) = 0 \implies u_{\theta} \in \text{ker}(B^{T}) .
+\end{equation}
+For the graphs corresponding to our compartment models
+\begin{equation}
+	\text{ker}(B^{T}) = \text{span}\{  \mathbf{1} \} \, ,
+\end{equation}
+so this implies $u_{\theta} = c \mathbf{1}$, for some $c \in \mathbb{R}$ .
+so this implies that
+\begin{equation}
+	\tilde{\dot{z}} = (1 + c ) Bf 
+\end{equation}
+This tells us that the only mass preserving, perturbative, derivative corrections, are in fact, a global multiplicative rescaling of this component of the vector field. 
+
+
+\paragraph{\textbf{Additive interaction:}}
+%
+%
+\begin{equation}
+ \tilde{\dot{z}}  = \dot{z} + u_{\theta} = (Bf) + u_{\theta} 
+\end{equation}
+We once again act on the left with $\mathbf{1}^{T}$
+\begin{align}
+	\mathbf{1}^{T} \tilde{\dot{z}} & = \mathbf{1}^{T} Bf + \mathbf{1}^{T} u_{\theta} \\
+	\mathbf{1}^{T} \tilde{\dot{z}} & = 0 +   \mathbf{1}^{T} u_{\theta}  \\
+	\mathbf{1}^{T} \tilde{\dot{z}} & =   \mathbf{1}^{T} u_{\theta}  
+\end{align}
+So, this requires $u_{\theta} \in \text{Im}(B)$, therefore $u_{\theta} = Bq$, for some $q$, a process, hence, a $N$ preserving derivative correction is in fact a process correction. 
+
+
+
+So we can compare;
+
+\vspace{10pt}
+\begin{center}
+\begin{tabular}{c|c|c}
+	\hline
+perturbative & $\mathbf{1}^{T}	\tilde{\dot{z}}  = u_{\theta}^{T}(Bf) $ & depends explicitly on state \\
+additive & 	$\mathbf{1}^{T} \tilde{\dot{z}}  =   \mathbf{1}^{T} u_{\theta} $ & depends on $u_{\theta}$ \\ 
+\hline
+\end{tabular}
+\end{center}
+
+This implies several things about mass conservation;
+\begin{enumerate}
+	\item for perturbative interactions to be meaningful we would have to impose a constraint at every point of the trajectory (since it depends on $\dot{z}$)
+	\item for a single active additive correction it is impossible to preserve the mass conservation since $u_\theta = u_i e_i, $ and $ \mathbf{1}^T u_{\theta}  = u_{i} \neq 0, $.
+	\end{enumerate}
+
+Let A be the set of active corrections then;
+\begin{center}
+\begin{tabular}{c|c|c}
+	\hline
+	$|A|$ & perturbative & additive \\
+	\hline
+	$1$ & $u_{\theta} = 0$ & $u_{\theta} = 0$ \\
+	$2 \leq A| < n$ & $u_{\theta} = 0$ & $u_{\theta} \in \text{Im}(B)$ \\
+	$|A| = n$ & $u_{\theta} = c \mathbf{1}$ & $u_{\theta} \in \text{Im}(B)$ \\
+	\hline
+\end{tabular}
+\end{center}
+A correction for which $ u_{\theta} \in \text{Im}(B)$, is in fact a process correcting UDE. 
+
+However we note that saying a permissible derivative correction with an additive interaction \underline{is} an additive process correction is not exactly true. A process correction must satisfy $f + q \geq 0 $, wheras a derivative correction has no such constraint. Therefore this is not a priori an equivalence. Additionally $q$ is determined only up to terms in $\ker(B)$, but for models like SIS which have a non trivial $\ker(B)$, in particular $\text{dim}(\text{ker}(B)) = 1$, there is a non uniqueness of such a $q$. This may limit the identifiability because modifying $q$ by any $\delta q \in \text{ker}(B)$ gives $B(q + \delta q) = Bq$, and hence an entire family of $q$ leading to the same derivative correction
+
+
+To summarise, an unconstrained additive correction will violate the symmetry of the system, thus violating the underlying graph structure. Hence a (derivative, additive) UDE is either
+\begin{enumerate}
+	\item unconstrained and therefore will violate the compartment model ,
+	\item is constrained further, and is then a process correcting UDE .
+\end{enumerate}
+
+
+\section{Interpolating between additive and perturbative interactions}
+\label{sec:AdditiveInterp}
+Section~\eqref{sec:MassCons} shows that neither the additive nor the perturbative
+derivative correction preserves $N$, except in the trivial case of a global rescaling.
+This leaves open the possibility that some intermediate construction does better. Here we show a one parameter continuous interpolation between these two interaction types. As in
+Section~\eqref{sec:MassCons} we consider derivative corrections throughout, since
+parameter and process corrections preserve $N$ identically by $\mathbf{1}^{T}B = 0$.
+
+Let $\lambda \in [0,1]$, and write $\tilde{u} = \text{diag}(\alpha) u_{\theta}$ for the
+scaled correction. The interpolated interaction is
+\begin{equation}
+	\tilde{\dot{z}} = \dot{z}
+		+ \Big[ (1-\lambda) I + \lambda \, \text{diag}(\dot{z}) \Big] \tilde{u} \, .
+	\label{eq:additive_interp}
+\end{equation}
+Expanding the bracket, and using $\text{diag}(\dot{z}) \tilde{u} = \text{diag}(\tilde{u}) \dot{z}$,
+\begin{align}
+	\tilde{\dot{z}} & = (1-\lambda)\big[ \dot{z} + \tilde{u} \big]
+		  + \lambda \, \text{diag}(\mathbf{1} + \tilde{u}) \dot{z} \\
+	 & = (1-\lambda) \, \tilde{\dot{z}}_{\text{add}} + \lambda \, \tilde{\dot{z}}_{\text{pert}} \, ,
+	\label{eq:interp_convex}
+\end{align}
+so this family is 1 parameter convex combination of the two corrected vector fields, recovering the
+additive interaction at $\lambda = 0$ and the perturbative interaction at $\lambda = 1$.
+%
+%
+\paragraph{\textbf{Mass conservation:}}
+Acting on Equation~\eqref{eq:interp_convex} with $\mathbf{1}^{T}$, and substituting
+$\mathbf{1}^{T}\tilde{\dot{z}}_{\text{add}} = \mathbf{1}^{T} \tilde{u}$ and
+$\mathbf{1}^{T}\tilde{\dot{z}}_{\text{pert}} = \tilde{u}^{T} \dot{z}$ from
+Section~\eqref{sec:MassCons}, conservation of $N$ requires
+\begin{equation}
+	(1-\lambda) \, \mathbf{1}^{T} \tilde{u} + \lambda \, \tilde{u}^{T} \dot{z} = 0 \, .
+	\label{eq:interp_conservation}
+\end{equation}
+We take the two cases of Section~\eqref{sec:MassCons} in turn.
+
+For a single active correction, $\tilde{u} = \tilde{u}_{i} e_{i}$, this reads
+$\tilde{u}_{i} [ (1-\lambda) + \lambda \dot{z}_{i} ] = 0$, so either $\tilde{u}_{i} = 0$ or
+$\dot{z}_{i} = 1 - 1/\lambda$, which cannot hold along a trajectory in general.
+
+For the global rescaling $\tilde{u} = c\mathbf{1}$, the only correction the perturbative
+interaction admits, $\mathbf{1}^{T}\tilde{u} = cn$ while
+$\tilde{u}^{T}\dot{z} = c \mathbf{1}^{T}Bf = 0$, so
+\begin{equation}
+	(1-\lambda) \, c \, n = 0 \implies \lambda = 1 \quad \text{or} \quad c = 0 \, .
+\end{equation}
+The rescaling therefore survives only at $\lambda = 1$, since for any $\lambda < 1$ the
+additive component contributes $cn$, which nothing cancels. This implies that conservation
+does not degrade smoothly along the family, but instead holds only at the perturbative
+endpoint.
+Physically, this means that for any $\lambda < 1$ the correction violates mass conservation rather than just moving people between compartments, and the only correction which
+does not do this is a uniform speeding up or slowing down of the whole epidemic at
+$\lambda = 1$.
+
+\section{Consistency between neural network output and UDE}
+
+In this section we will use the results in the preceding sections to design a more consistent framework for our UDE repository;
+\begin{enumerate}
+	\item Section~\eqref{sec:CompartmentUDE}: the different UDE levels have physically meaningful constraints that must be imposed on the image of the correction. 
+	\item Section~\eqref{sec:MassCons}: if we are to study derivative level corrections at all, it is only meaningful to use additive interactions, but one must additionally implement a conservation of $N$,
+	\item Section~\eqref{sec:EquivGatingPertub}: for equivalence between different interaction types we should restrict any processing to within the \texttt{ude} script and leave the final activation functions as identity.
+\end{enumerate}
+
+So, given this information what are the good design structures we want?
+\begin{enumerate}
+	\item \textbf{ODE recovery.} \\
+	we must have a "easy" to arrive at limit to pure ODE: $u_{\theta}= 0 \implies \tilde{F}=F$,
+	\item \textbf{Physical constraints.} \\
+	 must preserve the physical constraints; $lambda >0$ , $f \geq 0$, $\dot{z} \in \mathbb{R}$, $N$ constant,
+	% \item 
+	\item \textbf{Graph compatibility.} \\
+for derivative corrections we must have $\tilde{\dot{z}} \in \text{Im}(B)$s
+\end{enumerate}
+
+Let's consider a list of possible (non-exhaustive) list of link functions for perturbative interaction
+\begin{center}
+\begin{tabular}{|c|c|c|}
+	\hline
+	link: $\mathcal{L}$    &   perturbative:  1 + $\mathcal{L}(u_{\theta})$  &  Note\\
+	\hline
+	identity &  $\mathbb{R}$      &        crosses zero (sign flip) \\
+	softplus & $ (1, \infty) $    &        amplify only  \\
+	tanh    &   $(0, 2) $       &         capped at 2x\\ 
+	expm1    &  $(0, \infty) $       &    uncapped     \\
+	\hline
+\end{tabular}
+\end{center}
+It seems that $expm1$ is the best choice since it allows for both amplification and shrinking as well as having a well defined limit to recover the underlying compartment model.
+
+
+
+Our table of reasonable interactions
+\begin{center}
+\begin{tabular}{|c|c|c|c|c|}
+	\hline
+	Level & Image constraint & Interaction & Link function & Note \\
+	\hline
+	parameter & positivity & perturbative & $expm1$ & in \texttt{ude.py} \\
+	parameter & positivity & additive & clip($\tilde{x}$)(*) &  gradient problems, (*) \\
+	\hline
+	\hline
+	process & non-negativity & perturbative & $expm1$ & in \texttt{ude.py} \\
+	process & non-negativity & additive & clip($\tilde{x}$) & gradient problems \\
+	\hline
+	\hline
+	derivative & none & additive & identity & see Section~\eqref{sec:MassCons}     \\
+	derivative & none & perturbative & identity & see Section~\eqref{sec:MassCons}     \\
+	\hline
+\end{tabular}
+\end{center}
+Our analysis in Section~\eqref{sec:MassCons}, shows that if a derivative correction is to be considered at all, it must be additive
+Note (*), for parameter correcting, could take a parameterisation like \texttt{BoundedConstant}, which allows for a lower bound, comapratively since (process, additive) requires hard clipping we also reject this construction
+This leaves us with;
+\begin{center}
+\begin{tabular}{|c|c|c|c|c|}
+	\hline
+	Level & Interaction & Link function & Effect & Note \\
+	\hline
+	parameter &   perturbative &  $expm1$    &    rate  &  \\
+	parameter &  additive    &  $\lambda_{\text{min}} \cdot expm1$ & rate & requires \texttt{BoundedConstant} \\
+	process & perturbative & $expm1$ & rate  & \\
+	deriv & additive & identity & ``rate''  & requires $N$ cons \\
+	% process    perturbative  expm1
+	% deriv      additive      identity
+	\hline
+\end{tabular}
+\end{center}
+
+\section{Inequivalence of parameter correcting and process correcting}
+
+
+
+
+\end{document}
+\section{Transformations of universal differential equations}
+\label{sec:transformations}
+One of the challenges of UDEs on real life data is wildly varying scales. For example, population counts can vary from single digits to millions, this can lead to stiffness in ode solvers~\cite{suyond2021stiffnode}.
+
+
+
+
+
+
+\subsection{Equivariance of compartment model under multiplicative scaling}
+Now we want to show the following is true, for data $(z_{0},N)$, and $c$ a  multiplicative scaler
+We change notation, in this section $\tilde{x}$ refers to the scaled quantities.
+\begin{equation}
+    \tilde z = \frac{z}{c},
+    \qquad
+    \tilde N = \frac{N}{c}.
+\end{equation}
+We scale the observations $z$ by a multiplicative scalar e.g. \texttt{MaxScaler} in \texttt{src/data/data\_scalings.py} :
+\begin{equation}
+	z \mapsto \tilde{z} = \frac{z}{c} , \qquad c > 0  ,
+\end{equation}
+
+
+
+
+We focus on SIR system:
+\begin{equation}
+	\frac{dS}{dt} = - \frac{\beta}{N} S I , \qquad \frac{dI}{dt} = \frac{\beta}{N} S I - \gamma I , \qquad \frac{dR}{dt} = \gamma I .
+	\label{eq:SIR}
+\end{equation}
+ Under a multiplicative transformation, the latent states scale as
+\begin{equation}
+	\tilde{S} = \frac{S}{c} , \qquad \tilde{I} = \frac{I}{c} , \qquad \tilde{R} = \frac{R}{c} \,,
+\end{equation}
+and the derivatives of these latent states are
+\begin{equation}
+	\frac{d \tilde{S}}{dt} = \frac{1}{c} \frac{dS}{dt} , \qquad
+	\frac{d \tilde{I}}{dt} = \frac{1}{c} \frac{dI}{dt}, \qquad
+	\frac{d \tilde{R}}{dt} = \frac{1}{c} \frac{dR}{dt} \ .
+\end{equation}
+We can then substitute this into $F_{\text{SIR}}$
+\begin{align}
+	\frac{d \tilde{S}}{dt} & =- \frac{ \beta }{\tilde{N}} \tilde{S}\tilde{I}  \\
+	\frac{d \tilde{I}}{dt} & = \frac{\beta}{\tilde{N}} \tilde{S} \tilde{I} - \gamma \tilde{I}  \\
+	\frac{d \tilde{R}}{dt} & = \gamma \tilde{I} ,
+\end{align}
+where $ \tilde{N} = \frac{N}{c}$.
+ Now we resubstitute the original variables
+ \begin{align}
+	 \frac{1}{c} \frac{dS}{dt} & = - \frac{1}{c} \frac{\beta  }{N} S I , \\
+	 \frac{1}{c} \frac{dI}{dt} &  = \phantom{-} \frac{1}{c} (\frac{\beta}{N} SI - \gamma I), \\
+	 \frac{1}{c} \frac{dR}{dt} &  = \phantom{-} \frac{1}{c}  \gamma I .
+\end{align}
+So we can see the common factor of $c^{-1}$, and hence as long as we handle $\tilde{N}$ correctly, the equations are invariant.
+
+
+
+
+\subsection{Log transformation of compartment models}
+There are essentially two ways we can think of implementing a log transform;
+\begin{enumerate}
+	\item active transformation
+	\begin{equation}
+		\frac{dz}{dt} = \log ( F_{\text{prior}}(t,z(t)))
+	\end{equation}
+	\item passive transformation,
+	\begin{equation}
+		\frac{du}{dt} = \exp(-u)  \odot F_{\text{prior}}(t, \exp(u)) .
+	\end{equation}
+\end{enumerate}
+We focus on the passive transformation, an active transformation is really a different model rather than a change of coordinate system.
+\noindent
+We first define the transformed states
+\begin{equation}
+	u(t) = \log z(t) \, , \qquad z(t) = \exp(u(t)) ,
+	\label{eq:ulog}
+\end{equation}
+and use the chain rule on $u$ to get
+\begin{equation}
+	\frac{du_{i}}{dt} = \frac{1}{z_{i}} \frac{d z_{i} }{dt},
+	\label{eq:log_chain}
+\end{equation}
+where division is component wise.
+Hence the dynamical system in log space evolves as
+\begin{equation}
+	\frac{du}{dt} = \text{exp}(-u) \odot F_{\text{prior}}( t, \text{exp}(u)) \, .
+\end{equation}
+The mechanistic vector field is evaluated in the physical state
+$z=\exp(u)$, and then rescaled component wise by $1/z$.
+In the implementation we actually use a regularised inverse $1/(z_i + \varepsilon)$,
+with $\varepsilon = 10^{-8}$, to avoid division by zero when $z_i \to 0$.
+
+The initial condition is set in log-space. The physical $z_0$ is first constrained
+(e.g.\ the simplex constraint $\sum_i z_{0,i} = 1$) and then encoded as $u_0 = \log(z_0)$,
+so that $u_0$ always decodes to a valid physical state.
+
+
+
+
+
+
+
+
+We can apply this to the SIR  dynamical system, with coordinates in log space as
+\begin{equation}
+	S = \exp(u_{S}) , \qquad I = \exp(u_{I}) , \qquad R = \exp(u_{R}) .
+\end{equation}
+The physical flows rewritten in terms of $u$ are
+\begin{equation}
+	f^{(1)}_{log} = \frac{\beta}{N} \exp(u_{S} + u_{I}) , \qquad  \qquad
+	f^{(2)}_{log} = \gamma \exp(u_{I}) .
+\end{equation}
+The log-transformed ODE system is given by
+\begin{align}
+	\frac{du_{S}}{dt} & = \frac{1}{S} \frac{dS}{dt}  = - \frac{\beta}{N} I , \\
+	\frac{du_{I}}{dt} & = \frac{1}{I} \frac{dI}{dt}  =   \frac{\beta}{N} S - \gamma ,\\
+	\frac{du_{R}}{dt} & = \frac{1}{R} \frac{dR}{dt}  =   \gamma \frac{I}{R} .
+	\label{eq:logSIR}
+\end{align}
+We introduce log-coordinates
+\begin{equation}
+	u = \log z, \qquad z = \exp(u).
+\end{equation}
+Applying the chain rule componentwise gives
+\begin{equation}
+	\frac{du_i}{dt}
+	=
+	\frac{1}{z_i}\frac{dz_i}{dt},
+\end{equation}
+Substituting this into the additive vector field we get
+\begin{equation}
+	\frac{du}{dt} = \frac{1}{z} \odot  F_{\text{tot}}(t, z) =\frac{1}{z} \odot (F_{\text{prior}} + F_{\theta})(t,z)  =  \frac{1}{z} \odot \big( F_{\text{prior}}(t,z) + F_{\theta}(t,z) \big) ,
+\end{equation}
+where division is component wise.
+Using distributivity of componentwise multiplication, we obtain
+\begin{equation}
+	\frac{du}{dt}
+	=
+	\frac{1}{z}\odot F_{\text{prior}}(t,z)
+	+
+	\frac{1}{z}\odot F_{\theta}(t,z).
+\end{equation}
+We substitute $z = \exp(u)$ to get
+\begin{equation}
+	\frac{du}{dt} = \exp(-u) \odot F_{\text{prior}} (t , \exp(u) ) + \exp(-u) \odot F_{\theta}(t , \exp(u)).
+\end{equation}
+Therefore both the prior and the neural components must be rescaled by a factor of $1/z$,
+due to the Jacobian of the coordinate change, which therefore acts on the entire vector field.
+If we only rescaled the prior by $1/z$, then transforming back to physical coordinates would give
+\begin{equation}
+	\frac{dz}{dt} = F_{\text{prior}}(t,z) + z \odot F_{\theta}(t,z) ,
+\end{equation}
+which is not the original model.
+For process modulating UDE we have
+\begin{equation}
+	\frac{dz}{dt} = \text{Derivs}(f^{(i)}(t,z) \odot u_{\theta}(t,z)) = \text{Derivs}( f^{(i)} \odot u_{\theta})(t,z) ,
+\end{equation}
+where by $\text{Derivs}$ we mean the assembly map.
+Introducing log-coordinates $u = \log(z)$ and applying the chain rule gives
+\begin{equation}
+		\frac{du}{dt}  = \frac{1}{z} \text{Derivs}( f^{(i)} \odot u_{\theta})(t,z)
+\end{equation}
+Substituting $z=\exp(u)$ gives
+\begin{align}
+	\frac{du}{dt}
+	& =
+	\exp(-u)\odot
+	\mathrm{Derivs}\big(f^{(i)}(t,\exp(u))\odot u_{\theta}(t,\exp(u))\big) \\
+	& = \exp(-u) \odot
+	\text{Derivs}[ \, (f^{(i)} \odot u_{\theta})(t, \exp(u)) \, ] \,.
+\end{align}
+where in the last equality we use the pointwise definition of the
+product of functions, namely
+\begin{equation}
+	(f \odot u_\theta)(t,z) := f(t,z)\odot u_{\theta}(t,z).
+\end{equation}
+Equivalently, one may either evaluate $f$ and $u_{\theta}$ at $(t,z)$ and
+then multiply componentwise, or first form the combined map
+$f \odot u_{\theta}$ and then evaluate it at $(t,z)$.
+
+
+In our framework, this corresponds to the fact that one may either evaluate
+\texttt{prior.base\_flows} and the modulation $u_{\theta}$ separately at
+$(t,z)$ and then multiply componentwise, or define a combined method which
+returns their product and evaluate this combined method at $(t,z)$.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+\end{document}

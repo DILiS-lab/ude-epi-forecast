@@ -9,13 +9,13 @@ mlp:
   _target_: equinox.nn.MLP
   in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
   out_size: 1
-  use_final_bias: false
-  width_size: 64
-  depth: 2
 
-  activation:
-    _target_: hydra.utils.get_method
-    path: jax.nn.tanh
+  # capacity comes from the `nn` config group (configs/nn/), so it is identical
+  # across architectures and sweepable with `-m nn=small,standard,large`
+  use_final_bias: ${nn.use_final_bias}
+  width_size: ${nn.width_size}
+  depth: ${nn.depth}
+  activation: ${nn.activation}
 
   # no final_activation: the link is applied in UDE.interaction
 

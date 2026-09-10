@@ -1,0 +1,23 @@
+# Correction-network capacity — the shipped default.
+#
+# These are exactly the values that were written inline in every UDE
+# architecture config before this group existed, so selecting `standard` leaves
+# every existing run bit-for-bit unchanged.
+#
+# Only capacity lives here. The wiring stays in the architecture config because
+# it depends on things this file cannot see:
+#   in_size   — resolved by the nn_in_size resolver (run_forecast.py) from
+#               autonomous, nn_input_mode and priors.latent_dim
+#   out_size  — 1 per active correction index for a UDE, latent_dim for a NODE
+#
+# Swept as a group:  -m nn=small,standard,large
+width_size: 64      # neurons per hidden layer
+depth: 2            # number of hidden layers
+use_final_bias: false
+
+activation:
+  _target_: hydra.utils.get_method
+  path: jax.nn.tanh
+
+
+  

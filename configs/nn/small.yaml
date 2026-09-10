@@ -1,0 +1,14 @@
+# Correction-network capacity — smaller than the shipped default.
+#
+# Half the width at the same depth. Useful as the low end of a capacity sweep,
+# and as a check on whether a result needs the network's expressiveness or is
+# being driven by the mechanistic prior.
+#
+# See standard.yaml for why only capacity lives in this group.
+width_size: 32      # neurons per hidden layer
+depth: 2            # number of hidden layers
+use_final_bias: false
+
+activation:
+  _target_: hydra.utils.get_method
+  path: jax.nn.tanh

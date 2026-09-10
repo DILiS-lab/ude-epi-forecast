@@ -8,6 +8,7 @@ import jax.numpy as jnp
 from jaxtyping import Float, Array
 from src.data.data_structures import SeriesData
 from src.models.model_utils.nn_utils import make_nn_input
+from src.models.ude import UDE
 # pylint: disable=trailing-whitespace
 # pylint: disable=invalid-name
 
@@ -285,10 +286,8 @@ def compute_diags(model: Any,
                     zs: Optional[Float[Array, "T D"]] = None,
 ) -> dict[str, jnp.ndarray]:
     """
-    Lazy imports break the circular chain:
-    model_diagnostics → modular_ude → training_utils → model_diagnostics
+    Dispatch to the diagnostics for the model's type.
     """
-    from src.models.ude import UDE
     registry = {
         UDE: ude_diagnostics,
     }
