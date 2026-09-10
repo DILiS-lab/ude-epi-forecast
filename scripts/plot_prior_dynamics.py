@@ -10,9 +10,9 @@ Want a simple graph showing the dynamics of the priors
 the family still reads coherently: the common backbone is the standard textbook
 presentation beta=0.5, gamma=0.1 (=> R0 = 5) with N = 500 and one index case.
 
-Parameters are built with FixedConstant so the figures are exactly reproducible;
-the configs in configs/priors/ use BoundedConstant / GeneralizedLogistic, which are
-randomly initialised and therefore unsuitable for an illustration.
+Parameters are built with KineticParameter(trainable=False) so the figures are exactly
+reproducible; the configs in configs/priors/ use trainable KineticParameter instances,
+which are randomly initialised and therefore unsuitable for an illustration.
 
 Usage:
     uv run python scripts/plot_prior_dynamics.py
@@ -31,7 +31,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from src.priors.kinetic_params import FixedConstant
+from src.priors.kinetic_params import KineticParameter
 from src.priors import (
     PriorSi, PriorSis, PriorSir, PriorSirs, PriorSiar,
     PriorSeis, PriorSeir, PriorSeirs, PriorSeiar, PriorSepiar,
@@ -47,7 +47,7 @@ BETA     = 0.5     # transmission rate            -> R0 = beta/gamma = 5
 GAMMA    = 0.1     # recovery rate                -> infectious period 10 d
 SIGMA    = 0.2     # latent progression rate      -> latent period      5 d
 OMEGA    = 0.05    # waning immunity rate         -> immunity          20 d
-PROB_SYM = 0.6     # fraction becoming symptomatic
+PROB_SYMPTOM = 0.6     # fraction becoming symptomatic
 BETA_A   = 0.25    # asymptomatics half as transmissible as symptomatics
 
 # Per-model deviations from the backbone, each earning its place:
@@ -79,9 +79,9 @@ FULL_NAME = {
 OUT_DIR = Path(__file__).resolve().parent.parent / "documents" / "figures"
 
 
-def const(value: float, key: jax.Array) -> FixedConstant:
+def const(value: float, key: jax.Array) -> KineticParameter:
     """A non-trainable kinetic parameter fixed to `value`."""
-    return FixedConstant(key=key, value=value)
+    return KineticParameter(key=key, value=value, lower=0.0, upper=10.0)
 
 
 def build_priors() -> dict[str, tuple]:
@@ -96,72 +96,72 @@ def build_priors() -> dict[str, tuple]:
     k = jax.random.PRNGKey(0)
     b, g, s, o, p, bA, gA, kp = (
         const(BETA, k), const(GAMMA, k), const(SIGMA, k), const(OMEGA, k),
-        const(PROB_SYM, k), const(BETA_A, k), const(GAMMA_A, k), const(KAPPA, k),
+        const(PROB_SYMPTOM, k), const(BETA_A, k), const(GAMMA_A, k), const(KAPPA, k),
     )
     base = {"N": N, "key": k}
 
     return {
         # beta only: SI has no dimensionless group at all, beta just sets the speed.
         "si": (
-            PriorSi(**base, beta_model=b),
+            PriorSi(**base, beta=b),
             [N - I0, I0], 30.0,
             "monotone saturation to N; no peak, nothing removes infectives"),
 
         # R0 = 5 fixes the plateau at I* = N(1 - 1/R0) = 400.
         "sis": (
-            PriorSis(**base, beta_model=b, gamma_model=g),
+            PriorSis(**base, beta=b, gamma=g),
             [N - I0, I0], 30.0,
             "endemic plateau at I* = 400; S never reaches 0"),
 
         "sir": (
-            PriorSir(**base, beta_model=b, gamma_model=g),
+            PriorSir(**base, beta=b, gamma=g),
             [N - I0, I0, 0.0], 60.0,
             "single wave, burnout to I -> 0"),
 
         # Same beta/gamma as SIR so the ONLY difference is waning: I settles at 133
         # instead of dying out.
         "sirs": (
-            PriorSirs(**base, beta_model=b, gamma_model=g, omega_model=o),
+            PriorSirs(**base, beta=b, gamma=g, omega=o),
             [N - I0, I0, 0.0], 60.0,
             "overshoot then settle at I* = 133, vs SIR's I -> 0"),
 
         # gamma_A > gamma_I so A peaks lower and earlier than I.
         "siar": (
-            PriorSiar(**base, beta_I_model=b, beta_A_model=bA,
-                      gamma_I_model=g, gamma_A_model=gA, prob_sym_model=p),
+            PriorSiar(**base, beta_I=b, beta_A=bA,
+                      gamma_I=g, gamma_A=gA, prob_symptom=p),
             [N - I0, I0, 0.0, 0.0], 80.0,
             "I and A diverge: A less transmissible and clears faster"),
 
         "seis": (
-            PriorSeis(**base, beta_model=b, gamma_model=g, sigma_model=s),
+            PriorSeis(**base, beta=b, gamma=g, sigma=s),
             [N - I0, I0, 0.0], 70.0,
             "latent delay plus endemic plateau in both E and I"),
 
         # Same beta/gamma as SIR: the visible difference is the delay and the E curve
         # peaking ahead of I.
         "seir": (
-            PriorSeir(**base, beta_model=b, gamma_model=g, sigma_model=s),
+            PriorSeir(**base, beta=b, gamma=g, sigma=s),
             [N - I0, I0, 0.0, 0.0], 100.0,
             "E peaks before I -- the latent lag; peak later than SIR"),
 
         "seirs": (
-            PriorSeirs(**base, beta_model=b, gamma_model=g,
-                       sigma_model=s, omega_model=o),
+            PriorSeirs(**base, beta=b, gamma=g,
+                       sigma=s, omega=o),
             [N - I0, I0, 0.0, 0.0], 120.0,
             "latent lag and endemic settling combined"),
 
         # Same split as SIAR but fed from E, so all infections pass through E first.
         "seiar": (
-            PriorSeiar(**base, beta_I_model=b, beta_A_model=bA,
-                       gamma_I_model=g, gamma_A_model=gA,
-                       sigma_model=s, prob_sym_model=p),
+            PriorSeiar(**base, beta_I=b, beta_A=bA,
+                       gamma_I=g, gamma_A=gA,
+                       sigma=s, prob_symptom=p),
             [N - I0, I0, 0.0, 0.0, 0.0], 100.0,
             "split occurs out of E (incubation), not at incidence as in SIAR"),
 
         "sepiar": (
-            PriorSepiar(**base, beta_I_model=b, beta_A_model=bA, beta_P_model=b,
-                        kappa_model=kp, sigma_model=s,
-                        gamma_I_model=g, gamma_A_model=gA, prob_sym_model=p),
+            PriorSepiar(**base, beta_I=b, beta_A=bA, beta_P=b,
+                        kappa=kp, sigma=s,
+                        gamma_I=g, gamma_A=gA, prob_symptom=p),
             [N - I0, I0, 0.0, 0.0, 0.0, 0.0], 100.0,
             "four-stage cascade E -> P -> (I, A) with sequential peaks"),
     }
@@ -239,7 +239,7 @@ def plot(name: str, prior, ts, ys, compact: bool = False) -> Path:
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     print(f"N = {N:.0f}, beta = {BETA}, gamma = {GAMMA} (R0 = {BETA/GAMMA:.0f}), "
-          f"sigma = {SIGMA}, omega = {OMEGA}, kappa = {KAPPA}, prob_sym = {PROB_SYM}\n")
+          f"sigma = {SIGMA}, omega = {OMEGA}, kappa = {KAPPA}, prob_symptom = {PROB_SYMPTOM}\n")
 
     for name, (prior, z0, t_end, feature) in build_priors().items():
         ts, ys = solve(prior, z0, t_end)

@@ -1,0 +1,84 @@
+# SEPIAR prior for the trainable-parameter identifiability scan (see
+# configs/presets/trainable_param_scan.yaml). Exactly one kinetic parameter is
+# trainable per run, selected via priors.sweep_trainable_param; every other
+# kinetic parameter is held fixed at its `value`.
+latent_dim: 6          # S E P I A R  (P=presymptomatic infectious, I=symptomatic, A=asymptomatic)
+flow_dim: 6            # incidence_tot, latent_progression, symptomatic_progression, asymptomatic_progression, recovery_I, recovery_A
+alpha_derivs:    [1, 0, 0, 0, 0, 0]   # correct dS (incidence-driven)
+alpha_flow:      [1, 0, 0, 0, 0, 0]   # correct incidence_tot flow
+alpha_parameter: [1, 0, 0, 0, 0, 0, 0, 0]   # correct beta_I (kinetic_parameter_names = beta_I, beta_A, beta_P, gamma_I, gamma_A, sigma, kappa, prob_symptom)
+alpha_zero:   [0, 0, 0, 0, 0, 0]
+init_strategy:
+  _target_: src.models.model_utils.initial_conditions.sepiar_syn_data
+  _partial_: true
+z0_constraint: compartment_flow_early
+pred_start: 3
+pred_end: 6            # sum(dI+dA+dR) = symptomatic_progression + asymptomatic_progression = total progression out of P
+pred_flow_index: 2     # P -> I symptomatic progression (observed new cases)
+
+# null by default -- matches no kinetic param name below, so every one is
+# fixed unless this is overridden, e.g. priors.sweep_trainable_param=beta_I
+sweep_trainable_param: null
+
+prior:
+  _target_: src.priors.sepiar.PriorSepiar
+  _recursive_: false
+
+  beta_I:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 1.025
+    lower: 0.05
+    upper: 2.0
+    trainable: ${eq:${...sweep_trainable_param},beta_I}
+
+  beta_A:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 1.025
+    lower: 0.05
+    upper: 2.0
+    trainable: ${eq:${...sweep_trainable_param},beta_A}
+
+  # presymptomatic transmission: same form as the other betas
+  beta_P:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 1.025
+    lower: 0.05
+    upper: 2.0
+    trainable: ${eq:${...sweep_trainable_param},beta_P}
+
+  gamma_I:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.255
+    lower: 0.01
+    upper: 0.5
+    trainable: ${eq:${...sweep_trainable_param},gamma_I}
+
+  gamma_A:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.255
+    lower: 0.01
+    upper: 0.5
+    trainable: ${eq:${...sweep_trainable_param},gamma_A}
+
+  # sigma: E -> P latent progression rate
+  sigma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.5
+    lower: 0.0
+    upper: 1.0
+    trainable: ${eq:${...sweep_trainable_param},sigma}
+
+  # kappa: P -> I/A progression rate (splits on prob_symptom)
+  kappa:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.5
+    lower: 0.0
+    upper: 1.0
+    trainable: ${eq:${...sweep_trainable_param},kappa}
+
+  prob_symptom:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.5
+    lower: 0.0
+    upper: 1.0
+    trainable: ${eq:${...sweep_trainable_param},prob_symptom}

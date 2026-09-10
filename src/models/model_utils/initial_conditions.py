@@ -300,7 +300,7 @@ def siar_data(model_input: SeriesData,
     uses data for initial guess
 
     Observed cases are split between the symptomatic (I) and asymptomatic (A)
-    compartments by prob_sym_guess; SIAR has no E compartment so both are free.
+    compartments by prob_symptom_guess; SIAR has no E compartment so both are free.
     """
     del key, N_model
     eps = 1e-10
@@ -308,11 +308,11 @@ def siar_data(model_input: SeriesData,
 
     gamma_I_guess  = 1.0   # recovery rate, symptomatic  [/time unit]
     gamma_A_guess  = 1.0   # recovery rate, asymptomatic [/time unit]
-    prob_sym_guess = 0.5
+    prob_symptom_guess = 0.5
 
     # Num Infected state vector at t=0 [people]
-    I0_raw = prob_sym_guess * obs0_safe / jnp.maximum(gamma_I_guess, eps)
-    A0_raw = (1.0 - prob_sym_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
+    I0_raw = prob_symptom_guess * obs0_safe / jnp.maximum(gamma_I_guess, eps)
+    A0_raw = (1.0 - prob_symptom_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
     # R0 = eps   # assumes start of outbreak, appended by compartment_flow_early
     y0_initial_raw = jnp.array([I0_raw, A0_raw], dtype=jnp.float32)
     return y0_initial_raw
@@ -356,12 +356,12 @@ def seiar_syn_data(model_input: SeriesData,
     sigma_guess    = 1.0
     gamma_I_guess  = 1.0   # recovery rate [/time unit]
     gamma_A_guess  = 1.0   # recovery rate [/time unit]
-    prob_sym_guess = 0.5
+    prob_symptom_guess = 0.5
 
     # Num Infected state vector at t=0 [people]
     E0_raw = obs0_safe / jnp.maximum(sigma_guess, eps)
-    I0_raw = prob_sym_guess * obs0_safe / jnp.maximum(gamma_I_guess,eps)
-    A0_raw = (1.0 - prob_sym_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
+    I0_raw = prob_symptom_guess * obs0_safe / jnp.maximum(gamma_I_guess,eps)
+    A0_raw = (1.0 - prob_symptom_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
     # R0 = eps   # assumes start of outbreak
     # S0 = jnp.maximum(N - E0_raw - I0_raw - A0_raw - R0, eps)
     # y0_initial = jnp.array([S0, E0_raw, I0_raw, A0_raw, R0], dtype=jnp.float32)
@@ -389,12 +389,12 @@ def sepiar_syn_data(model_input: SeriesData,
     kappa_guess    = 1.0   # P -> I/A progression rate [/time unit]
     gamma_I_guess  = 1.0   # recovery rate [/time unit]
     gamma_A_guess  = 1.0   # recovery rate [/time unit]
-    prob_sym_guess = 0.5
+    prob_symptom_guess = 0.5
 
     E0_raw =  obs0_safe / jnp.maximum(sigma_guess, eps)
     P0_raw =  obs0_safe / jnp.maximum(kappa_guess, eps)
-    I0_raw =  prob_sym_guess * obs0_safe / jnp.maximum(gamma_I_guess, eps)
-    A0_raw = (1.0 - prob_sym_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
+    I0_raw =  prob_symptom_guess * obs0_safe / jnp.maximum(gamma_I_guess, eps)
+    A0_raw = (1.0 - prob_symptom_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
 
     y0_initial_raw = jnp.array([E0_raw, P0_raw, I0_raw, A0_raw],dtype=jnp.float32)
     return y0_initial_raw

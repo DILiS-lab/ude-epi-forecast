@@ -31,8 +31,7 @@ class CompartmentModelBase(eqx.Module):
     def instantiate_kinetic(cfg_or_module: "eqx.Module | DictConfig",
                              key: jax.Array) -> eqx.Module:
         """
-        Hydra-instantiate a kinetic parameter (e.g. BoundedConstant,
-        GeneralizedLogistic) from its config
+        Hydra-instantiate a kinetic parameter from its config
         """
         if isinstance(cfg_or_module, DictConfig):
             return hydra.utils.instantiate(cfg_or_module, key=key)

@@ -18,8 +18,8 @@ def test_sir_disease_free_fixed_point_has_zero_rhs():
     prior = PriorSir(
         N=1.0,
         key=jax.random.PRNGKey(0),
-        beta_model=ConstantBeta(jnp.array(0.5)),
-        gamma_model=ConstantBeta(jnp.array(0.2)),
+        beta=ConstantBeta(jnp.array(0.5)),
+        gamma=ConstantBeta(jnp.array(0.2)),
     )
 
     z = jnp.array([1.0, 0.0, 0.0])
@@ -34,8 +34,8 @@ def test_sir_rhs_conserves_population():
     prior = PriorSir(
         N=1.0,
         key=jax.random.PRNGKey(1),
-        beta_model=ConstantBeta(jnp.array(0.5)),
-        gamma_model=ConstantBeta(jnp.array(0.2)),
+        beta=ConstantBeta(jnp.array(0.5)),
+        gamma=ConstantBeta(jnp.array(0.2)),
     )
 
     z = jnp.array([0.8, 0.1, 0.1])
@@ -51,8 +51,8 @@ def test_sir_rhs_has_expected_signs():
     prior = PriorSir(
         N=1.0,
         key=jax.random.PRNGKey(2),
-        beta_model=ConstantBeta(jnp.array(0.5)),
-        gamma_model=ConstantBeta(jnp.array(0.2)),
+        beta=ConstantBeta(jnp.array(0.5)),
+        gamma=ConstantBeta(jnp.array(0.2)),
     )
 
     z = jnp.array([0.8, 0.1, 0.1])
@@ -68,8 +68,8 @@ def test_sir_base_flows_finite_dims():
     prior = PriorSir(
         N=1.0,
         key=jax.random.PRNGKey(0),
-        beta_model=ConstantBeta(jnp.array(0.5)),
-        gamma_model=ConstantBeta(jnp.array(0.2)),
+        beta=ConstantBeta(jnp.array(0.5)),
+        gamma=ConstantBeta(jnp.array(0.2)),
     )
 
     z = jnp.array([0.8, 0.1, 0.1])

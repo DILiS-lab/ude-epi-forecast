@@ -32,26 +32,26 @@ class PriorSirs(CompartmentModelBase):
     choices in config that calls function in
     src/priors/kinetic_params.py
     """
-    beta_model:  eqx.Module
-    gamma_model: eqx.Module
-    omega_model: eqx.Module
+    beta:  eqx.Module
+    gamma: eqx.Module
+    omega: eqx.Module
 
     def __init__(self,
                  N: float,
                  key: jax.Array,
-                 beta_model:  eqx.Module | None = None,
-                 gamma_model: eqx.Module | None = None,
-                 omega_model: eqx.Module | None = None,
+                 beta:  eqx.Module | None = None,
+                 gamma: eqx.Module | None = None,
+                 omega: eqx.Module | None = None,
                  ):
         super().__init__(N=N)
         beta_key, gamma_key, omega_key = jax.random.split(key, 3)
 
         self.require_kinetic_models(
-            "PriorSirs", beta_model=beta_model, gamma_model=gamma_model, omega_model=omega_model)
+            "PriorSirs", beta=beta, gamma=gamma, omega=omega)
 
-        self.beta_model  = self.instantiate_kinetic(beta_model,  beta_key)
-        self.gamma_model = self.instantiate_kinetic(gamma_model, gamma_key)
-        self.omega_model = self.instantiate_kinetic(omega_model, omega_key)
+        self.beta  = self.instantiate_kinetic(beta,  beta_key)
+        self.gamma = self.instantiate_kinetic(gamma, gamma_key)
+        self.omega = self.instantiate_kinetic(omega, omega_key)
 
     @property
     def kinetic_parameters(self)-> dict[str, Float[Array, ""]]:
@@ -59,9 +59,9 @@ class PriorSirs(CompartmentModelBase):
         Kinetic para dict to allow generic UDE constructors
         """
         return {
-        "beta":  self.beta_model(),
-        "gamma": self.gamma_model(),
-        "omega": self.omega_model(),
+        "beta":  self.beta(),
+        "gamma": self.gamma(),
+        "omega": self.omega(),
     }
 
 
@@ -75,7 +75,7 @@ class PriorSirs(CompartmentModelBase):
         outputs untrained Sirs compartment flows
         """
         if kinetic is None:
-            kinetic = (self.beta_model(), self.gamma_model(), self.omega_model())
+            kinetic = (self.beta(), self.gamma(), self.omega())
         beta_t, gamma_t, omega_t = kinetic
         S, I, R = z
         incidence       = (beta_t/self.N)  * S * I

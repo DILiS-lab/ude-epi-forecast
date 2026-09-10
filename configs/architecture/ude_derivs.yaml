@@ -64,7 +64,7 @@ model:
 #   choice : seir
 #   _recursive_ : false
 
-#   beta_model:
+#   beta:
 #     #_target_: src.priors.kinetic_params.GeneralizedLogistic
 #     _target_: src.priors.kinetic_params.build_kinetic_func
 #     choice : generalized_logistic #rand # generalized_logistic   # rand

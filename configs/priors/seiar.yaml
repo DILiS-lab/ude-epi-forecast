@@ -2,7 +2,7 @@ latent_dim: 5          # S E I A R
 flow_dim: 5            # incidence_tot, incubat_p, incubat_notp, recovery_I, recovery_A
 alpha_derivs:    [1, 0, 0, 0, 0]   # correct dS (incidence-driven)
 alpha_flow:      [1, 0, 0, 0, 0]   # correct incidence_tot flow
-alpha_parameter: [1, 0, 0, 0, 0, 0]   # correct beta_I (kinetic_parameter_names = beta_I, beta_A, gamma_I, gamma_A, prob_sym, sigma)
+alpha_parameter: [1, 0, 0, 0, 0, 0]   # correct beta_I (kinetic_parameter_names = beta_I, beta_A, gamma_I, gamma_A, prob_symptom, sigma)
 alpha_zero:   [0, 0, 0, 0, 0]
 init_strategy:
   _target_: src.models.model_utils.initial_conditions.seiar_syn_data
@@ -16,32 +16,44 @@ prior:
   _target_: src.priors.seiar.PriorSeiar
   _recursive_: false
 
-  beta_I_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  beta_I:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 1.025
     lower: 0.05
     upper: 2.0
+    trainable: true
 
-  beta_A_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  beta_A:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 1.025
     lower: 0.05
     upper: 2.0
+    trainable: true
 
-  gamma_I_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  gamma_I:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.255
     lower: 0.01
     upper: 0.5
+    trainable: true
 
-  gamma_A_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  gamma_A:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.255
     lower: 0.01
     upper: 0.5
+    trainable: true
 
-  sigma_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  sigma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.5
     lower: 0.0
     upper: 1.0
+    trainable: true
 
-  prob_sym_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  prob_symptom:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.5
     lower: 0.0
     upper: 1.0
+    trainable: true

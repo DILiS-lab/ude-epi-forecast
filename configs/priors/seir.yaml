@@ -19,20 +19,27 @@ prior:
   _recursive_ : false
 
 
-  beta_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  beta:
+    _target_: src.priors.kinetic_params.KineticParameter
     lower: 0.05
     upper: 2.0
+    trainable: True
+    value : 0.1   # initial value
 
 
-  # --- gamma_model: recovery rate (BoundedConstant, time-independent) ---
-  gamma_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+
+  # --- gamma: recovery rate (KineticParameter, time-independent) ---
+  gamma:
+    _target_: src.priors.kinetic_params.KineticParameter
     lower: 0.05   # recovery rate lower bound (scaled units) — keeps R0 > 1 vs typical beta ~1-2
     upper: 0.8    # was: 0.01 + 0.49 * sigmoid(gamma_raw); lower bound raised so gamma can't drift to ~0.003/day
+    trainable: True
+    value : 0.5   # initial value
 
-  # --- sigma_model: incubation rate ( BoundedConstant, time-independent) ---
-  sigma_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  # --- sigma: incubation rate ( KineticParameter, time-independent) ---
+  sigma:
+    _target_: src.priors.kinetic_params.KineticParameter
     lower: 0.02   # incubation rate lower bound — prevents E->I flow collapsing to zero
     upper: 1.0    # was: sigmoid(sigma_raw) only (0,1); small lower bound added for stability
+    trainable: True
+    value : 0.1   # initial value

@@ -30,23 +30,22 @@ from src.priors.base_compartment_model import CompartmentModelBase
 class PriorSi(CompartmentModelBase):
     """
     General SI prior.
-    beta is time-varying, parameterised by a learned module.
     """
-    beta_model: eqx.Module
+    beta: eqx.Module
 
     def __init__(self,
                  N: float,
                  key: jax.Array,
-                 beta_model: eqx.Module | None = None,
+                 beta: eqx.Module | None = None,
                  ):
         super().__init__(N=N)
-        self.require_kinetic_models("PriorSi", beta_model=beta_model)
-        self.beta_model = self.instantiate_kinetic(beta_model, key)
+        self.require_kinetic_models("PriorSi", beta=beta)
+        self.beta = self.instantiate_kinetic(beta, key)
 
     @property
     def kinetic_parameters(self) -> dict[str, Float[Array, ""]]:
         return {
-            "beta": self.beta_model(),
+            "beta": self.beta(),
         }
 
     def base_flows(self,
@@ -56,7 +55,7 @@ class PriorSi(CompartmentModelBase):
                    kinetic: Optional[tuple] = None,
                    ) -> tuple[Float[Array, ""], ...]:
         if kinetic is None:
-            kinetic = (self.beta_model(),)
+            kinetic = (self.beta(),)
         (beta_t,) = kinetic
         S, I = z
         incidence = (beta_t / self.N) * S * I

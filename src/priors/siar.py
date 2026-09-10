@@ -32,38 +32,38 @@ class PriorSiar(CompartmentModelBase):
     choices in config that calls function in
     src/priors/kinetic_params.py
     """
-    beta_I_model:   eqx.Module # symptomatic
-    beta_A_model:   eqx.Module # asymptomatic
-    gamma_I_model:  eqx.Module
-    gamma_A_model:  eqx.Module
-    prob_sym_model: eqx.Module # prob of symptomatic
+    beta_I:   eqx.Module # symptomatic
+    beta_A:   eqx.Module # asymptomatic
+    gamma_I:  eqx.Module
+    gamma_A:  eqx.Module
+    prob_symptom: eqx.Module # prob of symptomatic
 
     def __init__(self,
                  N: float,
                  key: jax.Array,
-                 beta_I_model:   eqx.Module | None = None,
-                 beta_A_model:   eqx.Module | None = None,
-                 gamma_I_model:  eqx.Module | None = None,
-                 gamma_A_model:  eqx.Module | None = None,
-                 prob_sym_model: eqx.Module | None = None,
+                 beta_I:   eqx.Module | None = None,
+                 beta_A:   eqx.Module | None = None,
+                 gamma_I:  eqx.Module | None = None,
+                 gamma_A:  eqx.Module | None = None,
+                 prob_symptom: eqx.Module | None = None,
                  ):
         super().__init__(N=N)
         beta_I_key, beta_A_key, gamma_I_key, gamma_A_key, prob_key = jax.random.split(key, 5)
 
         self.require_kinetic_models(
             "PriorSiar",
-            beta_I_model=beta_I_model,
-            beta_A_model=beta_A_model,
-            gamma_I_model=gamma_I_model,
-            gamma_A_model=gamma_A_model,
-            prob_sym_model=prob_sym_model,
+            beta_I=beta_I,
+            beta_A=beta_A,
+            gamma_I=gamma_I,
+            gamma_A=gamma_A,
+            prob_symptom=prob_symptom,
         )
 
-        self.beta_I_model   = self.instantiate_kinetic(beta_I_model,   beta_I_key)
-        self.beta_A_model   = self.instantiate_kinetic(beta_A_model,   beta_A_key)
-        self.gamma_I_model  = self.instantiate_kinetic(gamma_I_model,  gamma_I_key)
-        self.gamma_A_model  = self.instantiate_kinetic(gamma_A_model,  gamma_A_key)
-        self.prob_sym_model = self.instantiate_kinetic(prob_sym_model, prob_key)
+        self.beta_I   = self.instantiate_kinetic(beta_I,   beta_I_key)
+        self.beta_A   = self.instantiate_kinetic(beta_A,   beta_A_key)
+        self.gamma_I  = self.instantiate_kinetic(gamma_I,  gamma_I_key)
+        self.gamma_A  = self.instantiate_kinetic(gamma_A,  gamma_A_key)
+        self.prob_symptom = self.instantiate_kinetic(prob_symptom, prob_key)
 
     @property
     def kinetic_parameters(self)-> dict[str, Float[Array, ""]]:
@@ -71,11 +71,11 @@ class PriorSiar(CompartmentModelBase):
         Kinetic para dict to allow generic UDE constructors
         """
         return {
-        "beta_I"   : self.beta_I_model(),
-        "beta_A"   : self.beta_A_model(),
-        "gamma_I"  : self.gamma_I_model(),
-        "gamma_A"  : self.gamma_A_model(),
-        "prob_sym" : self.prob_sym_model(),
+        "beta_I"   : self.beta_I(),
+        "beta_A"   : self.beta_A(),
+        "gamma_I"  : self.gamma_I(),
+        "gamma_A"  : self.gamma_A(),
+        "prob_symptom" : self.prob_symptom(),
     }
 
 
@@ -89,15 +89,15 @@ class PriorSiar(CompartmentModelBase):
         outputs SIAR prior compartment flows
         """
         if kinetic is None:
-            kinetic = (self.beta_I_model(), self.beta_A_model(),
-                       self.gamma_I_model(), self.gamma_A_model(), self.prob_sym_model())
-        beta_I_t, beta_A_t, gamma_I_t, gamma_A_t, prob_sym = kinetic
+            kinetic = (self.beta_I(), self.beta_A(),
+                       self.gamma_I(), self.gamma_A(), self.prob_symptom())
+        beta_I_t, beta_A_t, gamma_I_t, gamma_A_t, prob_symptom = kinetic
         S,  I, A, _ = z
         incidence_I    = (beta_I_t/self.N)  * S * I
         incidence_A    = (beta_A_t/self.N)  * S * A
         incidence_tot  = (incidence_I + incidence_A)
-        incidence_p    =  prob_sym      *  incidence_tot
-        incidence_notp = (1.0-prob_sym) *  incidence_tot
+        incidence_p    =  prob_symptom      *  incidence_tot
+        incidence_notp = (1.0-prob_symptom) *  incidence_tot
 
         recovery_I     =  gamma_I_t  * I
         recovery_A     =  gamma_A_t  * A
