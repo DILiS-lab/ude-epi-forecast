@@ -80,7 +80,7 @@ CONSTRUCTIONS = {
     "parameter_additive":     ("parameter", "additive",     jax.nn.softplus, softplus_inv),
     "process_replacement":    ("flow",      "replacement",  jax.nn.softplus, None),
     "derivative_additive":    ("deriv",     "additive",     identity,        identity),
-    "none":                   ("flow",      None,           identity,        None),
+    "none":                   ("flow",      None,           identity,        None), # pure ODE
 }
 
 
