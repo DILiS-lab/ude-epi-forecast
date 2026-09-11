@@ -50,7 +50,10 @@ def print_header(model: Any, loss_name: str = "loss") -> None:
     widths.append(10)
 
     if hasattr(model, "prior"):
-        param_names = get_kinetic_parameter_names(model)
+        # only trainable params vary epoch to epoch -- a fixed one would just
+        # repeat the same number down every row.
+        param_names = [n for n in get_kinetic_parameter_names(model)
+                       if getattr(model.prior, n).trainable]
         for name in param_names:
             columns.append(name)
             widths.append(10)
@@ -82,9 +85,10 @@ def print_update(model: Any,
         values.append(f"{'—':>13}" if math.isnan(rmse) else f"{rmse:13.3e}")
     values.append(f"{elapsed:10.2f}")
 
-    # check for kinetic parameters
+    # check for kinetic parameters -- must match print_header's column filter exactly
     if hasattr(model, "prior"):
-        param_names = get_kinetic_parameter_names(model)
+        param_names = [n for n in get_kinetic_parameter_names(model)
+                       if getattr(model.prior, n).trainable]
         for name in param_names:
             key = f"model/{name}"
             if key in metrics:
@@ -221,8 +225,7 @@ def print_initial_diags(cfg: DictConfig,
     #----------------------------------------------------#
     if hasattr(model, "prior"):
         params = get_kinetic_parameters(model)
-        t_scale = float(getattr(model.prior, "t_scale", None) or
-                        getattr(model,       "t_scale", 1.0))
+        t_scale = float(getattr(model, "t_scale", 1.0))
         col_w = 10
         header = f"{'Parameter':<12} {'Scaled (1/t_s)':>{col_w}}   {'Physical (/day)':>{col_w}}"
         print(header)
@@ -366,8 +369,7 @@ def print_final_diags(model: Any,
 
     if hasattr(model, "prior"):
         params = get_kinetic_parameters(model)
-        t_scale = float(getattr(model.prior, "t_scale", None) or
-                        getattr(model,       "t_scale", 1.0))
+        t_scale = float(getattr(model, "t_scale", 1.0))
         col_w = 10
         header = f"{'Parameter':<12} {'Scaled (1/t_s)':>{col_w}}   {'Physical (/day)':>{col_w}}"
         print(header)

@@ -17,22 +17,30 @@ prior:
   _recursive_: false
 
   # bounded trainable constants; bounds mirror seir.yaml (omega = waning, guessed)
-  beta_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  beta:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 1.025
     lower: 0.05
     upper: 2.0
+    trainable: true
 
-  gamma_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  gamma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.425
     lower: 0.05
     upper: 0.8
+    trainable: true
 
-  sigma_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  sigma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.51
     lower: 0.02
     upper: 1.0
+    trainable: true
 
-  omega_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  omega:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.505
     lower: 0.01
     upper: 1.0
+    trainable: true

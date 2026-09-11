@@ -9,7 +9,6 @@ defaults:
   - _self_
 
 seed: 0
-t_scale: 1.0
 n_days: 100
 # Stable output filename (data/synth_from_this_repo/<out_name>.csv). Set null for a
 # timestamped name instead.

@@ -1,8 +1,9 @@
 """
-Script to compute initial guesses for the trainable parameters in (y0) for neural odes
+Script to compute initial guesses for the trainable parameters in (z0) for ODEs
 
-**** Note : the output of each constructor is the raw trainable parameters,
-**** so, e.g. for SEIR, the constructor outputs E0_raw, I0_raw, where *_raw is signals a trainable parameter
+# NOTE: the output of each constructor is the raw trainable parameters,
+**** so, e.g. for SEIR,
+ the constructor outputs E0_raw, I0_raw, where *_raw is signals a trainable parameter
 
 
 
@@ -202,13 +203,11 @@ def seir_random_normal(model_input: SeriesData,
                        N_model: float = 1.0,) -> Float[Array, "4"]:
     """
     Initialisation from random values sampled in a normal distribution
-    a scale factor is substracted, this is from fitting observation
     """
     del model_input, N_model
     key_E0, key_I0 = jax.random.split(key,2)
-    factor = 10.0
-    E0_raw = jax.random.normal(key_E0) - factor
-    I0_raw = jax.random.normal(key_I0) - factor
+    E0_raw = jax.random.normal(key_E0)
+    I0_raw = jax.random.normal(key_I0)
     y0_initial_raw = jnp.stack([E0_raw, I0_raw])
     return y0_initial_raw
 
@@ -301,7 +300,7 @@ def siar_data(model_input: SeriesData,
     uses data for initial guess
 
     Observed cases are split between the symptomatic (I) and asymptomatic (A)
-    compartments by prob_sym_guess; SIAR has no E compartment so both are free.
+    compartments by prob_symptom_guess; SIAR has no E compartment so both are free.
     """
     del key, N_model
     eps = 1e-10
@@ -309,11 +308,11 @@ def siar_data(model_input: SeriesData,
 
     gamma_I_guess  = 1.0   # recovery rate, symptomatic  [/time unit]
     gamma_A_guess  = 1.0   # recovery rate, asymptomatic [/time unit]
-    prob_sym_guess = 0.5
+    prob_symptom_guess = 0.5
 
     # Num Infected state vector at t=0 [people]
-    I0_raw = prob_sym_guess * obs0_safe / jnp.maximum(gamma_I_guess, eps)
-    A0_raw = (1.0 - prob_sym_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
+    I0_raw = prob_symptom_guess * obs0_safe / jnp.maximum(gamma_I_guess, eps)
+    A0_raw = (1.0 - prob_symptom_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
     # R0 = eps   # assumes start of outbreak, appended by compartment_flow_early
     y0_initial_raw = jnp.array([I0_raw, A0_raw], dtype=jnp.float32)
     return y0_initial_raw
@@ -326,16 +325,15 @@ def siar_rand(model_input: SeriesData,
     uses population for scale for random initial guess
     """
     del model_input
-    N = N_model
     eps = 1e-10
     I0_max_frac = 1e-3
     A0_max_frac = 1e-3
 
     key_I0, key_A0 = jax.random.split(key, 2)
-    I0_raw = N * jax.random.uniform(
+    I0_raw = N_model * jax.random.uniform(
         key_I0, shape=(), minval=eps, maxval=I0_max_frac
     )
-    A0_raw = N * jax.random.uniform(
+    A0_raw = N_model * jax.random.uniform(
         key_A0, shape=(), minval=eps, maxval=A0_max_frac
     )
     y0_initial_raw = jnp.stack([I0_raw, A0_raw])
@@ -358,12 +356,12 @@ def seiar_syn_data(model_input: SeriesData,
     sigma_guess    = 1.0
     gamma_I_guess  = 1.0   # recovery rate [/time unit]
     gamma_A_guess  = 1.0   # recovery rate [/time unit]
-    prob_sym_guess = 0.5
+    prob_symptom_guess = 0.5
 
     # Num Infected state vector at t=0 [people]
     E0_raw = obs0_safe / jnp.maximum(sigma_guess, eps)
-    I0_raw = prob_sym_guess * obs0_safe / jnp.maximum(gamma_I_guess,eps)
-    A0_raw = (1.0 - prob_sym_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
+    I0_raw = prob_symptom_guess * obs0_safe / jnp.maximum(gamma_I_guess,eps)
+    A0_raw = (1.0 - prob_symptom_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
     # R0 = eps   # assumes start of outbreak
     # S0 = jnp.maximum(N - E0_raw - I0_raw - A0_raw - R0, eps)
     # y0_initial = jnp.array([S0, E0_raw, I0_raw, A0_raw, R0], dtype=jnp.float32)
@@ -391,12 +389,12 @@ def sepiar_syn_data(model_input: SeriesData,
     kappa_guess    = 1.0   # P -> I/A progression rate [/time unit]
     gamma_I_guess  = 1.0   # recovery rate [/time unit]
     gamma_A_guess  = 1.0   # recovery rate [/time unit]
-    prob_sym_guess = 0.5
+    prob_symptom_guess = 0.5
 
     E0_raw =  obs0_safe / jnp.maximum(sigma_guess, eps)
     P0_raw =  obs0_safe / jnp.maximum(kappa_guess, eps)
-    I0_raw =  prob_sym_guess * obs0_safe / jnp.maximum(gamma_I_guess, eps)
-    A0_raw = (1.0 - prob_sym_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
+    I0_raw =  prob_symptom_guess * obs0_safe / jnp.maximum(gamma_I_guess, eps)
+    A0_raw = (1.0 - prob_symptom_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
 
     y0_initial_raw = jnp.array([E0_raw, P0_raw, I0_raw, A0_raw],dtype=jnp.float32)
     return y0_initial_raw

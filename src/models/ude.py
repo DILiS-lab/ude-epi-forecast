@@ -56,6 +56,7 @@ from src.models.base_ode import BaseODE
 from src.priors.base_compartment_model import CompartmentModelBase
 from src.models.model_utils.nn_utils import make_nn_input, scale_final_layer_weights
 from src.models.model_utils.ude_consistency import construction_factory
+from src.models.model_utils.ude_consistency import check_kinetic_params_not_corrected_and_trainable
 
 
 class UDE(BaseODE):
@@ -159,6 +160,9 @@ class UDE(BaseODE):
         # 0.0 => do not correct the object
         # calc active modulation indices, split keys for instantiating nn's
         self.active_alpha, self.active_idx = self._init_active_correct(alpha)
+        check_kinetic_params_not_corrected_and_trainable(
+            self.prior, self.interaction_level, self.active_idx
+        )
         keys = jax.random.split(key_nn, len(self.active_idx))
 
         # instantiate nns
@@ -312,7 +316,6 @@ class UDE(BaseODE):
 
 
 
-
     def evaluate_base_values(
         self,
         ts: Float[Array, "T"],
@@ -343,7 +346,6 @@ class UDE(BaseODE):
         elif self.interaction_level == "deriv":
             return tuple(self.prior.state_names[i] for i in self.active_idx)
         return tuple(f"flow_{i}" for i in self.active_idx)
-
 
 
 
@@ -425,3 +427,8 @@ class UDE(BaseODE):
             nn_outs = self.nn_outputs(t, z)
             dzdt = self.prior.derivs(t, z, args)
             return self.interaction(dzdt, nn_outs)
+
+        else:
+            # without this an unknown level falls off the end and returns None,
+            # which the solver then sees as the vector field. interaction() raises
+            raise ValueError(f"Unknown interaction level: {self.interaction_level!r}")

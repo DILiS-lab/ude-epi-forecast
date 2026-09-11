@@ -9,7 +9,11 @@
 #   uv run python run_forecast.py --multirun presets=type_scan
 #
 # Note: with a trainable prior (seir) the mechanistic rates can absorb the
-# correction; use priors=seir_constant to freeze them and force the NN to do the work.
+# correction. To force the NN to do the work instead, freeze them explicitly --
+# there's no single toggle for this yet, so override each kinetic param's
+# trainable flag, e.g.:
+#   priors.prior.beta.trainable=false priors.prior.gamma.trainable=false \
+#   priors.prior.sigma.trainable=false
 preset_name: type_scan
 
 defaults:

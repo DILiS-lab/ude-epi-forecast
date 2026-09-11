@@ -1,5 +1,4 @@
 # SEIR prior
-# This config gives a demonstration of all the possibilities
 #
 latent_dim: 4          # S E I R
 flow_dim: 3            # incidence, progression, recovery
@@ -14,24 +13,21 @@ z0_constraint: compartment_flow_early
 pred_flow_index: 1    # E -> I progression (observed new cases)
 
 
-#### input to the NN
-# NN_input_mode : full_state
-
-
 
 prior:
   _target_: src.priors.seir.PriorSeir
   _recursive_ : false
 
-  #-------------------------------------------------#
-  # Options for the kinetic parameters
-  #-------------------------------------------------#
-
 
   beta_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
-    lower: 0.05
-    upper: 2.0
+    _target_: src.priors.kinetic_params.GeneralizedLogistic
+    lower: 0.05   # same bounds as the BoundedConstant alternative below -- K was
+    upper: 2.0    # previously softplus-only (unbounded above), letting it drift arbitrarily
+
+  # beta_model:
+  #   _target_: src.priors.kinetic_params.BoundedConstant
+  #   lower: 0.05
+  #   upper: 2.0
 
   # beta_model:
   #   _target_: src.priors.kinetic_params.FixedConstant
@@ -46,9 +42,13 @@ prior:
     _target_: src.priors.kinetic_params.BoundedConstant
     lower: 0.05   # recovery rate lower bound (scaled units) — keeps R0 > 1 vs typical beta ~1-2
     upper: 0.8    # was: 0.01 + 0.49 * sigmoid(gamma_raw); lower bound raised so gamma can't drift to ~0.003/day
+    trainable: True
+    value : 0.5   # initial value
 
-  # --- sigma_model: incubation rate ( BoundedConstant, time-independent) ---
-  sigma_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  # --- sigma: incubation rate ( KineticParameter, time-independent) ---
+  sigma:
+    _target_: src.priors.kinetic_params.KineticParameter
     lower: 0.02   # incubation rate lower bound — prevents E->I flow collapsing to zero
     upper: 1.0    # was: sigmoid(sigma_raw) only (0,1); small lower bound added for stability
+    trainable: True
+    value : 0.1   # initial value

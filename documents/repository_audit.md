@@ -40,10 +40,10 @@ ude-epidemiology/
 │   ├── priors/                ← Epidemiological compartment ODE priors
 │   │   ├── base_compartment_model.py   ← CompartmentModelBase (eqx.Module); instantiate_kinetic,
 │   │   │                                  require_kinetic_models shared across all subclasses
-│   │   ├── kinetic_params.py          ← KineticParameter base + GeneralizedLogistic,
-│   │   │                                  BoundedConstant, FixedConstant
+│   │   ├── kinetic_params.py          ← single KineticParameter class (fixed or trainable within
+│   │   │                                  bounds, selected by a `trainable` flag, not by class choice)
 │   │   └── si.py  sir.py  sis.py  seis.py  sirs.py  seirs.py  siar.py  seiar.py  seir.py  sepiar.py
-│   │       (every kinetic parameter on every prior is a `*_model` field, config-swappable via kinetic_params.py)
+│   │       (every kinetic parameter on every prior is a bare-named field, e.g. `beta`, config-swappable via kinetic_params.py)
 │   │
 │   ├── training/
 │   │   ├── train_orchestrator.py   ← Builds components, calls runner
@@ -350,7 +350,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   │                     │                    corrected = interaction(obj, nn_outs)
   │                     │                    return corrected                    (flow values)
   │                     │       "parameter": names = prior.kinetic_parameter_names
-  │                     │                    obj = [getattr(prior, f"{n}_model")(t) for n in names
+  │                     │                    obj = [getattr(prior, n)() for n in names
   │                     │                           at active_idx]
   │                     │                    corrected = interaction(obj, nn_outs)
   │                     │                    return prior.base_flows(t, z, kinetic=tuple(corrected))
@@ -370,7 +370,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   ├── evaluate_correction(ts, zs)     → vmaps _nn_outputs over a solved trajectory;
   │                                      m_theta(t) at each active index, shape (T, n_active)
   ├── evaluate_base_values(ts, zs)    → same shape, the RAW/uncorrected value at each active
-  │                                      index (beta_model(t) / base_flows(t,z)[idx] / derivs(t,z)[idx]
+  │                                      index (beta() / base_flows(t,z)[idx] / derivs(t,z)[idx]
   │                                      depending on interaction_level) — pairs with evaluate_correction
   │                                      for plotting "correction vs. the thing being corrected"
   └── correction_labels               → human-readable name per active index (e.g. "beta",
@@ -409,11 +409,11 @@ There is no import cycle. `ude.py` imports nothing from `src.training`, so the f
 
 ### Missing Tests
 
-**Total test suite: 97 tests across 9 files** (`tests/*.py`) — `test_aggregation.py` (5), `test_full_pipeline.py` (3, integration/subprocess), `test_kinetic_params.py` (33), `test_prior_common.py` (30), `test_rhs_finiteness.py` (9), `test_scalers.py` (1), `test_sir.py` (4), `test_training.py` (2), `test_ude_parameter_level.py` (10).
+**Total test suite: 109 tests across 10 files** (`tests/*.py`) — `test_aggregation.py` (5), `test_full_pipeline.py` (3, integration/subprocess), `test_kinetic_params.py` (20), `test_prior_common.py` (30), `test_rhs_finiteness.py` (9), `test_scalers.py` (1), `test_sir.py` (4), `test_training.py` (2), `test_ude_consistency.py` (5), `test_ude_parameter_level.py` (10).
 
 | Area                                                                                     | Status                                                                                                                                |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Kinetic parameters (`FixedConstant`, `BoundedConstant`, `GeneralizedLogistic`, …) | **Resolved** — 33 tests covering all five concrete classes; `AsymmetricGaussian` and `DoubleLogistic` now included                           |
+| Kinetic parameters (single `KineticParameter` class, fixed or trainable) | **Resolved** — 20 tests covering both regimes, the `lower>=upper` guard, and `random_init`; a further 5 tests in `test_ude_consistency.py` cover the trainable/NN-corrected identifiability guard |
 | `UDE` forward pass                                                                     | **Resolved** — `test_ude_parameter_level.py` (round-trip, hand-computed corrections, gradient flow, all 4 interaction_types) |
 | Prediction maps                                                                          | Open                                                                                                                                  |
 | Training strategies (`curriculum`, `two_stage_freeze`)                               | Open                                                                                                                                  |
