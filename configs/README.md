@@ -1,6 +1,6 @@
-# Configuration 
+# Configuration
 
-Configurations are divided into the following core responsibilities 
+Configurations are divided into the following core responsibilities
 
 - architecture
 - data
@@ -8,13 +8,14 @@ Configurations are divided into the following core responsibilities
 - launchers
 - presets
 - priors
+- nn
 - scripts
 - solvers
-- training 
+- training
 
-## Hydra usage 
+## Hydra usage
 
-We make extensive use of  [Hydra](https://hydra.cc/) for configuration management in our framework. 
+We make extensive use of  [Hydra](https://hydra.cc/) for configuration management in our framework.
 
 Any config value can be overridden from the command line, and config groups (the directories below) can be swapped entirely, e.g.:
 
@@ -68,15 +69,11 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 ├── priors
 │   ├── seiar.yaml
 │   ├── seir.yaml
-│   ├── seir_beta_asym_gaussian.yaml
-│   ├── seir_beta_dub_logistic.yaml
-│   ├── seir_constant.yaml
 │   ├── seirs.yaml
 │   ├── seis.yaml
 │   ├── si.yaml
 │   ├── siar.yaml
 │   ├── sir.yaml
-│   ├── sir_const.yaml
 │   ├── sir_quad.yaml
 │   ├── sirs.yaml
 │   └── sis.yaml
@@ -89,5 +86,4 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
     ├── minimal_debug.yaml
     ├── standard.yaml
     ├── standard_uncertainty.yaml
-    └── two_stage.yaml
 ```

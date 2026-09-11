@@ -1,5 +1,5 @@
 """
-SEIAR mechanical prior with time-varying transmission rates.
+SEIAR mechanical prior
 
 Defines:
     - state space: (S, E, I, A, R)
@@ -28,27 +28,25 @@ from src.priors.base_compartment_model import CompartmentModelBase
 class PriorSeiar(CompartmentModelBase):
     """
     General SEIAR prior.
-    beta_I and beta_A are time-varying, parameterised by learned modules.
     """
-    beta_I_model:   eqx.Module
-    beta_A_model:   eqx.Module
-    gamma_I_model:  eqx.Module
-    gamma_A_model:  eqx.Module
-    sigma_model:    eqx.Module
-    prob_sym_model: eqx.Module
+    beta_I:   eqx.Module
+    beta_A:   eqx.Module
+    gamma_I:  eqx.Module
+    gamma_A:  eqx.Module
+    sigma:    eqx.Module
+    prob_symptom: eqx.Module
 
     def __init__(self,
                  N: float,
-                 t_scale: float,
                  key: jax.Array,
-                 beta_I_model:   eqx.Module | None = None,
-                 beta_A_model:   eqx.Module | None = None,
-                 gamma_I_model:  eqx.Module | None = None,
-                 gamma_A_model:  eqx.Module | None = None,
-                 sigma_model:    eqx.Module | None = None,
-                 prob_sym_model: eqx.Module | None = None,
+                 beta_I:   eqx.Module | None = None,
+                 beta_A:   eqx.Module | None = None,
+                 gamma_I:  eqx.Module | None = None,
+                 gamma_A:  eqx.Module | None = None,
+                 sigma:    eqx.Module | None = None,
+                 prob_symptom: eqx.Module | None = None,
                  ):
-        super().__init__(N=N, t_scale=t_scale)
+        super().__init__(N=N)
 
         sigma_key, gamma_I_key, gamma_A_key, prob_key, beta_I_key, beta_A_key = (
             jax.random.split(key, 6)
@@ -56,31 +54,30 @@ class PriorSeiar(CompartmentModelBase):
 
         self.require_kinetic_models(
             "PriorSeiar",
-            beta_I_model=beta_I_model,
-            beta_A_model=beta_A_model,
-            gamma_I_model=gamma_I_model,
-            gamma_A_model=gamma_A_model,
-            sigma_model=sigma_model,
-            prob_sym_model=prob_sym_model,
+            beta_I=beta_I,
+            beta_A=beta_A,
+            gamma_I=gamma_I,
+            gamma_A=gamma_A,
+            sigma=sigma,
+            prob_symptom=prob_symptom,
         )
 
-        self.beta_I_model   = self.instantiate_kinetic(beta_I_model,   self.t_scale, beta_I_key)
-        self.beta_A_model   = self.instantiate_kinetic(beta_A_model,   self.t_scale, beta_A_key)
-        self.gamma_I_model  = self.instantiate_kinetic(gamma_I_model,  self.t_scale, gamma_I_key)
-        self.gamma_A_model  = self.instantiate_kinetic(gamma_A_model,  self.t_scale, gamma_A_key)
-        self.sigma_model    = self.instantiate_kinetic(sigma_model,    self.t_scale, sigma_key)
-        self.prob_sym_model = self.instantiate_kinetic(prob_sym_model, self.t_scale, prob_key)
+        self.beta_I   = self.instantiate_kinetic(beta_I,   beta_I_key)
+        self.beta_A   = self.instantiate_kinetic(beta_A,   beta_A_key)
+        self.gamma_I  = self.instantiate_kinetic(gamma_I,  gamma_I_key)
+        self.gamma_A  = self.instantiate_kinetic(gamma_A,  gamma_A_key)
+        self.sigma    = self.instantiate_kinetic(sigma,    sigma_key)
+        self.prob_symptom = self.instantiate_kinetic(prob_symptom, prob_key)
 
     @property
     def kinetic_parameters(self) -> dict[str, Float[Array, ""]]:
-        t0 = jnp.asarray(0.0, dtype=jnp.float32)
         return {
-            "beta_I":   self.beta_I_model(t0),
-            "beta_A":   self.beta_A_model(t0),
-            "gamma_I":  self.gamma_I_model(t0),
-            "gamma_A":  self.gamma_A_model(t0),
-            "prob_sym": self.prob_sym_model(t0),
-            "sigma":    self.sigma_model(t0),
+            "beta_I":   self.beta_I(),
+            "beta_A":   self.beta_A(),
+            "gamma_I":  self.gamma_I(),
+            "gamma_A":  self.gamma_A(),
+            "prob_symptom": self.prob_symptom(),
+            "sigma":    self.sigma(),
         }
 
     def base_flows(self,
@@ -90,10 +87,10 @@ class PriorSeiar(CompartmentModelBase):
                    kinetic: Optional[tuple] = None,
                    ) -> tuple[Float[Array, ""], ...]:
         if kinetic is None:
-            kinetic = (self.beta_I_model(t), self.beta_A_model(t),
-                       self.gamma_I_model(t), self.gamma_A_model(t),
-                       self.prob_sym_model(t), self.sigma_model(t))
-        beta_I_t, beta_A_t, gamma_I_t, gamma_A_t, prob_sym, sigma_t = kinetic
+            kinetic = (self.beta_I(), self.beta_A(),
+                       self.gamma_I(), self.gamma_A(),
+                       self.prob_symptom(), self.sigma())
+        beta_I_t, beta_A_t, gamma_I_t, gamma_A_t, prob_symptom, sigma_t = kinetic
         S, E, I, A, _ = z
 
         incidence_I   = (beta_I_t / self.N) * S * I
@@ -101,8 +98,8 @@ class PriorSeiar(CompartmentModelBase):
         incidence_tot =  incidence_I + incidence_A
 
         incubation    =  sigma_t * E
-        incubat_p     =  prob_sym       * incubation
-        incubat_notp  = (1.0 - prob_sym) * incubation
+        incubat_p     =  prob_symptom       * incubation
+        incubat_notp  = (1.0 - prob_symptom) * incubation
 
         recovery_I    =  gamma_I_t * I
         recovery_A    =  gamma_A_t * A

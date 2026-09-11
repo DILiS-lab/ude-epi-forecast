@@ -1,0 +1,35 @@
+# @package _global_
+# Identifiability-robustness scan for SEPIAR: sweep which ONE kinetic
+# parameter is trainable while every other is held fixed at its tuned value,
+# fitting a pure mechanistic prior (no NN correction, alpha_zero) to real
+# covid data. No NN means nothing can absorb/confound the mechanistic fit --
+# this isolates how sensitive the fit is to treating one particular rate as
+# uncertain vs. known.
+#
+# Run with (aggregates automatically):
+#   uv run python run_sweep.py presets=trainable_param_scan_sepiar
+preset_name: trainable_param_scan_sepiar
+
+defaults:
+  - /architecture: pure_prior
+  - /priors: sepiar_trainable_scan
+  - /data: covid_counts_max
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+
+experiments:
+  wandb:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: false
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      priors.sweep_trainable_param: beta_I,beta_A,beta_P,gamma_I,gamma_A,sigma,kappa,prob_symptom

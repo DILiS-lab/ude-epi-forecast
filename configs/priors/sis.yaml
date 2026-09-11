@@ -19,11 +19,17 @@ prior:
   _target_: src.priors.sis.PriorSis
   _recursive_: false
 
-  beta_model:
-    _target_: src.priors.kinetic_params.GeneralizedLogistic
+  beta:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 1.025
+    lower: 0.05
+    upper: 2.0
+    trainable: true
 
-  # --- gamma_model: recovery rate, bounded trainable constant (bounds mirror seir.yaml) ---
-  gamma_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  # --- gamma: recovery rate, bounded trainable constant (bounds mirror seir.yaml) ---
+  gamma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.425
     lower: 0.05
     upper: 0.8
+    trainable: true

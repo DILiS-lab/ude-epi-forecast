@@ -46,7 +46,7 @@ def main(cfg: DictConfig) -> None:
     key = jax.random.PRNGKey(cfg.seed)
     pop = float(cfg.N)
 
-    prior = instantiate(cfg.priors.prior, N=pop, t_scale=float(cfg.t_scale), key=key)
+    prior = instantiate(cfg.priors.prior, N=pop, key=key)
 
     print("Kinetic parameters at t=0:")
     for name, val in prior.kinetic_parameters.items():

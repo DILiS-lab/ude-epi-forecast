@@ -1060,8 +1060,8 @@ $\mathbf{1}$     & All-ones vector; $\mathbf{1}^{\top}B=0$ is mass conservation 
 $z_{0}$          & Initial condition, with $\mathbf{1}^{\top}z_{0}=N$ & \texttt{z0}, from
   \texttt{z0\_free} via \texttt{z0\_constraint} \\
 $\beta,\sigma,\gamma,\omega$ & Kinetic parameters: transmission, progression, recovery.
- Trainable, and possibly time-varying & \texttt{beta\_model},
-  \texttt{sigma\_model}, \ldots \\
+ Each is fixed or trainable within bounds, selected by a \texttt{trainable} flag &
+  \texttt{beta}, \texttt{sigma}, \ldots \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Learned component}} \\
 $\theta$         & Trainable parameters; NN weights, kinetic parameters, $z_{0}$
@@ -1707,9 +1707,9 @@ All priors all have two key methods;
 This allows easy integration in UDEs. All priors also expose metadata such
 as compartment names via \texttt{state\_names}, which enables automated
 labelling in plots.
-All kinetic parameters can be time-varying and are Equinox modules built from
+All kinetic parameters are Equinox modules built from
 \newline \texttt{src/priors/kinetic\_params.py}, whose
-parameterisation is selected in the prior configuration file.
+parameterisation (fixed vs. trainable within bounds) is selected in the prior configuration file.
 
 The choice of prior is made in the preset group  and then this line of code in \texttt{ude.py} is all we need to make a UDE
 
@@ -1717,7 +1717,6 @@ The choice of prior is made in the preset group  and then this line of code in \
 \begin{lstlisting}
  self.prior = hydra.utils.instantiate(prior_cfg,
                                        N=self.N,   # scaled
-                                       t_scale=self.t_scale,
                                        key=key_prior,
                                        )
 \end{lstlisting}
@@ -1779,8 +1778,8 @@ Whether the quantity carries physical meaning splits them into four cases:
 \noindent
 
 
-But it is a bit subtle, $\beta$ is a trained physical parameter when the prior parameterises it as
-\texttt{BoundedConstant}, and a configured physical one when it uses \texttt{FixedConstant}.
+But it is a bit subtle, $\beta$ is a trained physical parameter when its \texttt{KineticParameter}
+is configured with \texttt{trainable: true}, and a configured physical one when \texttt{trainable: false}.
 
 The configured half subdivides further into three tiers:
 \begin{itemize}
@@ -1901,7 +1900,7 @@ rather than open-ended:
       \texttt{mae}, \texttt{rmse}, \texttt{rel\_rmse}, \texttt{nll}, \texttt{mape},
       \texttt{poisson\_nll}, \texttt{log\_mse}, \texttt{compartment\_simplex}.
 \item \textbf{Training strategy} (\texttt{src/training/training\_strategies.py}) ---
-      \texttt{standard}, \texttt{fixed\_curriculum\_cap}, \texttt{two\_stage\_freeze}.
+      \texttt{standard}, \texttt{fixed\_curriculum\_cap}.
 \item \textbf{Target scaler} (\texttt{src/data/data\_scalings.py}) --- \texttt{max},
       \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}. 
 \item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---
@@ -1912,8 +1911,9 @@ rather than open-ended:
       \texttt{seir\_data}, \texttt{seiar\_syn\_data}, \ldots) and random
       (\texttt{si\_rand}, \texttt{sir\_rand}, \texttt{seir\_random\_normal}, \ldots).
 \item \textbf{Kinetic parameterisation} (\texttt{src/priors/kinetic\_params.py}) ---
-      \texttt{FixedConstant}, \texttt{BoundedConstant}, \texttt{GeneralizedLogistic},
-      \texttt{AsymmetricGaussian}, \texttt{DoubleLogistic}.
+      a single \texttt{KineticParameter} class, fixed or trainable within bounds
+      (\texttt{trainable: true/false}), with optional random initialisation
+      (\texttt{random\_init}) for ensembles.
 \end{itemize}
 
 \subsubsection{Choices made, and why}
@@ -1944,8 +1944,8 @@ Training strategy & \texttt{standard}
 Network depth & \texttt{2}
   & The shipped default in the UDE architecture configs; \texttt{mlp.yaml} uses \texttt{3}.
     Needs another sweep. \\
-$\beta$ parameterisation & \texttt{BoundedConstant}
-  & Constant in time, bounded through a sigmoid. \\
+$\beta$ parameterisation & \texttt{KineticParameter(trainable: true)}
+  & Bounded through a sigmoid transform. \\
 Split mode & \texttt{forecast}
   & Fixed training window and fixed horizon, rather than a fractional holdout. \\
 \bottomrule
@@ -1962,13 +1962,16 @@ These are recorded as open rather than settled:
       observation over the current per-prior mix, but not finalised. Note that \texttt{si}
       and \texttt{sis} have no data-derived initialiser, so a uniform policy would need one
       added or an explicit fallback.
-\item \textbf{Kinetic parameter initialisation.} \texttt{BoundedConstant} has no
-      \texttt{init\_scale}; its raw parameter is always drawn from $\mathcal{N}(0,1)$.
-      \texttt{AsymmetricGaussian} and \texttt{DoubleLogistic} do expose \texttt{init\_scale}
-      (default \texttt{0.3}). Whether to add the knob or switch parameterisation is undecided.
 \item \textbf{Loss.} Whether an uncertainty-aware run should use \texttt{nll} in place of
       \texttt{mse}.
 \end{itemize}
+
+\paragraph{Settled since.} Kinetic parameter initialisation, previously open (should trainable
+parameters expose an \texttt{init\_scale} knob, and which parameterisation should own it) is now
+resolved: every \texttt{KineticParameter} starts deterministically at its configured \texttt{value}
+by default (inverted through the sigmoid transform), with an explicit \texttt{random\_init} flag
+to instead draw the starting value uniformly over \texttt{[lower, upper]} when ensemble diversity
+across seeds is wanted.
 
 \subsection{Running experiments}
 \label{sec:running_experiments}

@@ -17,5 +17,9 @@ prior:
   _target_: src.priors.si.PriorSi
   _recursive_: false
 
-  beta_model:
-    _target_: src.priors.kinetic_params.GeneralizedLogistic
+  beta:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 1.025
+    lower: 0.05
+    upper: 2.0
+    trainable: true
