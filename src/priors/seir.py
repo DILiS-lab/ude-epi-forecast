@@ -32,29 +32,28 @@ class PriorSeir(CompartmentModelBase):
     choices in config that calls function in
     src/priors/kinetic_params.py
     """
-    beta_model : eqx.Module
-    gamma_model: eqx.Module
-    sigma_model: eqx.Module
+    beta : eqx.Module
+    gamma: eqx.Module
+    sigma: eqx.Module
 
     def __init__(self,
                  N: float,
-                 t_scale: float,
                  key: jax.Array,
-                 beta_model : eqx.Module | None = None,
-                 gamma_model: eqx.Module | None = None,
-                 sigma_model: eqx.Module | None = None,
+                 beta : eqx.Module | None = None,
+                 gamma: eqx.Module | None = None,
+                 sigma: eqx.Module | None = None,
                  ):
         # Pass to CompartmentModelBase
-        super().__init__(N=N,t_scale=t_scale)
+        super().__init__(N=N)
 
         sigma_key, gamma_key, beta_key = jax.random.split(key,3)
 
         self.require_kinetic_models(
-            "PriorSeir", beta_model=beta_model, gamma_model=gamma_model, sigma_model=sigma_model)
+            "PriorSeir", beta=beta, gamma=gamma, sigma=sigma)
 
-        self.beta_model  = self.instantiate_kinetic(beta_model,  self.t_scale, beta_key)
-        self.gamma_model = self.instantiate_kinetic(gamma_model, self.t_scale, gamma_key)
-        self.sigma_model = self.instantiate_kinetic(sigma_model, self.t_scale, sigma_key)
+        self.beta  = self.instantiate_kinetic(beta,  beta_key)
+        self.gamma = self.instantiate_kinetic(gamma, gamma_key)
+        self.sigma = self.instantiate_kinetic(sigma, sigma_key)
 
     @property
     def kinetic_parameters(self)-> dict[str, Float[Array, ""]]:
@@ -62,11 +61,10 @@ class PriorSeir(CompartmentModelBase):
         Kinetic para dict to allow generic UDE constructors
         as well as prior agnostic plot labelling & reporting
         """
-        t0 = jnp.asarray(0.0, dtype=jnp.float32)
         return {
-            "beta":  self.beta_model(t0),
-            "gamma": self.gamma_model(t0),
-            "sigma": self.sigma_model(t0),
+            "beta":  self.beta(),
+            "gamma": self.gamma(),
+            "sigma": self.sigma(),
         }
 
     def base_flows(self,
@@ -79,7 +77,7 @@ class PriorSeir(CompartmentModelBase):
         Returns untrained compartment flows
         """
         if kinetic is None:
-            kinetic = (self.beta_model(t), self.gamma_model(t), self.sigma_model(t))
+            kinetic = (self.beta(), self.gamma(), self.sigma())
         beta_t, gamma_t, sigma_t = kinetic
         S, E, I, _ = z
         incidence   =  beta_t  / self.N * S * I

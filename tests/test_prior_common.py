@@ -1,6 +1,7 @@
 """
 Tests common to all compartment models
 """
+import dataclasses
 import pytest
 import equinox as eqx
 import jax
@@ -19,7 +20,7 @@ class ConstantKineticPara(eqx.Module):
     """
     value: jnp.ndarray
 
-    def __call__(self, t):
+    def __call__(self):
         return jnp.asarray(self.value)
 
 
@@ -27,9 +28,8 @@ class ConstantKineticPara(eqx.Module):
 def make_si():
     prior = PriorSi(
         N = 1.0,
-        t_scale= 1.0,
         key = jax.random.PRNGKey(1),
-        beta_model=ConstantKineticPara(0.5),
+        beta=ConstantKineticPara(0.5),
     )
     z = jnp.array([0.8, 0.2])
     return prior, z
@@ -38,10 +38,9 @@ def make_si():
 def make_sir():
     prior = PriorSir(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
-        beta_model=ConstantKineticPara(0.5),
-        gamma_model=ConstantKineticPara(0.2),
+        beta=ConstantKineticPara(0.5),
+        gamma=ConstantKineticPara(0.2),
     )
     z = jnp.array([0.8, 0.1, 0.1])
     return prior, z
@@ -51,11 +50,10 @@ def make_sir():
 def make_seir():
     prior = PriorSeir(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(1),
-        beta_model=ConstantKineticPara(0.5),
-        gamma_model=ConstantKineticPara(0.2),
-        sigma_model=ConstantKineticPara(0.2),
+        beta=ConstantKineticPara(0.5),
+        gamma=ConstantKineticPara(0.2),
+        sigma=ConstantKineticPara(0.2),
     )
     z = jnp.array([0.8, 0.1, 0.05, 0.05])
     return prior, z
@@ -64,13 +62,12 @@ def make_seir():
 def make_siar():
     prior = PriorSiar(
         N = 1.0,
-        t_scale = 1.0,
         key=jax.random.PRNGKey(1),
-        beta_I_model=ConstantKineticPara(0.5),
-        beta_A_model=ConstantKineticPara(0.5),
-        gamma_I_model=ConstantKineticPara(0.2),
-        gamma_A_model=ConstantKineticPara(0.2),
-        prob_sym_model=ConstantKineticPara(0.5),
+        beta_I=ConstantKineticPara(0.5),
+        beta_A=ConstantKineticPara(0.5),
+        gamma_I=ConstantKineticPara(0.2),
+        gamma_A=ConstantKineticPara(0.2),
+        prob_symptom=ConstantKineticPara(0.5),
     )
     z = jnp.array([0.8,0.1, 0.05, 0.05]
                   )
@@ -80,10 +77,9 @@ def make_siar():
 def make_sis():
     prior = PriorSis(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
-        beta_model=ConstantKineticPara(0.5),
-        gamma_model=ConstantKineticPara(0.2),
+        beta=ConstantKineticPara(0.5),
+        gamma=ConstantKineticPara(0.2),
     )
     z = jnp.array([0.8, 0.2])
     return prior, z
@@ -92,11 +88,10 @@ def make_sis():
 def make_seis():
     prior = PriorSeis(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
-        beta_model=ConstantKineticPara(0.5),
-        gamma_model=ConstantKineticPara(0.2),
-        sigma_model=ConstantKineticPara(0.3),
+        beta=ConstantKineticPara(0.5),
+        gamma=ConstantKineticPara(0.2),
+        sigma=ConstantKineticPara(0.3),
     )
     z = jnp.array([0.7, 0.2, 0.1])
     return prior, z
@@ -105,11 +100,10 @@ def make_seis():
 def make_sirs():
     prior = PriorSirs(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
-        beta_model=ConstantKineticPara(0.5),
-        gamma_model=ConstantKineticPara(0.2),
-        omega_model=ConstantKineticPara(0.1),
+        beta=ConstantKineticPara(0.5),
+        gamma=ConstantKineticPara(0.2),
+        omega=ConstantKineticPara(0.1),
     )
     z = jnp.array([0.7, 0.2, 0.1])
     return prior, z
@@ -118,12 +112,11 @@ def make_sirs():
 def make_seirs():
     prior = PriorSeirs(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
-        beta_model=ConstantKineticPara(0.5),
-        gamma_model=ConstantKineticPara(0.2),
-        sigma_model=ConstantKineticPara(0.3),
-        omega_model=ConstantKineticPara(0.1),
+        beta=ConstantKineticPara(0.5),
+        gamma=ConstantKineticPara(0.2),
+        sigma=ConstantKineticPara(0.3),
+        omega=ConstantKineticPara(0.1),
     )
     z = jnp.array([0.6, 0.2, 0.1, 0.1])
     return prior, z
@@ -132,14 +125,13 @@ def make_seirs():
 def make_seiar():
     prior = PriorSeiar(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
-        beta_I_model=ConstantKineticPara(0.5),
-        beta_A_model=ConstantKineticPara(0.3),
-        gamma_I_model=ConstantKineticPara(0.2),
-        gamma_A_model=ConstantKineticPara(0.2),
-        sigma_model=ConstantKineticPara(0.3),
-        prob_sym_model=ConstantKineticPara(0.4),
+        beta_I=ConstantKineticPara(0.5),
+        beta_A=ConstantKineticPara(0.3),
+        gamma_I=ConstantKineticPara(0.2),
+        gamma_A=ConstantKineticPara(0.2),
+        sigma=ConstantKineticPara(0.3),
+        prob_symptom=ConstantKineticPara(0.4),
     )
     z = jnp.array([0.5, 0.2, 0.1, 0.1, 0.1])
     return prior, z
@@ -148,16 +140,15 @@ def make_seiar():
 def make_sepiar():
     prior = PriorSepiar(
         N=1.0,
-        t_scale=1.0,
         key=jax.random.PRNGKey(0),
-        beta_I_model=ConstantKineticPara(0.5),
-        beta_A_model=ConstantKineticPara(0.3),
-        beta_P_model=ConstantKineticPara(0.4),
-        kappa_model=ConstantKineticPara(0.5),
-        sigma_model=ConstantKineticPara(0.3),
-        gamma_I_model=ConstantKineticPara(0.2),
-        gamma_A_model=ConstantKineticPara(0.2),
-        prob_sym_model=ConstantKineticPara(0.4),
+        beta_I=ConstantKineticPara(0.5),
+        beta_A=ConstantKineticPara(0.3),
+        beta_P=ConstantKineticPara(0.4),
+        kappa=ConstantKineticPara(0.5),
+        sigma=ConstantKineticPara(0.3),
+        gamma_I=ConstantKineticPara(0.2),
+        gamma_A=ConstantKineticPara(0.2),
+        prob_symptom=ConstantKineticPara(0.4),
     )
     z = jnp.array([0.5, 0.15, 0.1, 0.1, 0.1, 0.05])
     return prior, z
@@ -223,14 +214,17 @@ def test_prior_base_flows_are_finite_if_present(name, make_prior):
 
 
 def _kinetic_model_fields(prior):
-    return {f for f in prior.__dataclass_fields__ if f.endswith("_model")}
+    # kinetic parameters are the only eqx.Module-typed fields a prior declares
+    # (everything else, e.g. N, is a plain float) -- there's no more naming
+    # convention (no _model suffix) to tell them apart by name alone.
+    return {f.name for f in dataclasses.fields(prior) if f.type is eqx.Module}
 
 
 # every kinetic model is reachable through kinetic_parameter_names
 @pytest.mark.parametrize("name, make_prior", PRIOR_CASES)
 def test_every_kinetic_model_is_exposed(name, make_prior):
     """
-    Each <param>_model held by a prior must appear in kinetic_parameter_names.
+    Each kinetic-parameter field held by a prior must appear in kinetic_parameter_names.
 
     src/models/ude.py builds the parameter-level correction tuple from
     kinetic_parameter_names, so a model missing from it can never be
@@ -238,7 +232,7 @@ def test_every_kinetic_model_is_exposed(name, make_prior):
     """
     prior, _ = make_prior()
 
-    exposed = {f"{n}_model" for n in prior.kinetic_parameter_names}
+    exposed = set(prior.kinetic_parameter_names)
 
     assert _kinetic_model_fields(prior) == exposed
 
@@ -255,7 +249,7 @@ def test_kinetic_tuple_order_matches_base_flows(name, make_prior):
     t = jnp.array(0.0)
 
     kinetic = tuple(
-        getattr(prior, f"{n}_model")(t) for n in prior.kinetic_parameter_names
+        getattr(prior, n)() for n in prior.kinetic_parameter_names
     )
 
     np.testing.assert_allclose(

@@ -18,17 +18,25 @@ prior:
   _target_: src.priors.seis.PriorSeis
   _recursive_: false
 
-  beta_model:
-    _target_: src.priors.kinetic_params.GeneralizedLogistic
+  beta:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 1.025
+    lower: 0.05
+    upper: 2.0
+    trainable: true
 
   #  gamma recovery rate
-  gamma_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  gamma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.255
     lower: 0.01
     upper: 0.5
+    trainable: true
 
   # sigma progression rate,
-  sigma_model:
-    _target_: src.priors.kinetic_params.BoundedConstant
+  sigma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.505
     lower: 0.01
     upper: 1.0
+    trainable: true

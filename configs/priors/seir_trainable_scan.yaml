@@ -1,0 +1,46 @@
+# SEIR prior for the trainable-parameter identifiability scan (see
+# configs/presets/trainable_param_scan.yaml). Exactly one kinetic parameter is
+# trainable per run, selected via priors.sweep_trainable_param; every other
+# kinetic parameter is held fixed at its `value`.
+latent_dim: 4          # S E I R
+flow_dim: 3            # incidence, progression, recovery
+alpha_derivs:    [1, 0, 0, 0]   # correct dS (incidence-driven)
+alpha_flow:      [1, 0, 0]      # correct incidence flow
+alpha_parameter: [1, 0, 0]      # correct beta (kinetic_parameter_names = beta, gamma, sigma)
+alpha_zero:      [0, 0, 0]
+init_strategy:
+  _target_: src.models.model_utils.initial_conditions.seir_random_normal
+  _partial_: true
+z0_constraint: compartment_flow_early
+pred_flow_index: 1    # E -> I progression (observed new cases)
+
+# null by default -- matches no kinetic param name below, so every one is
+# fixed unless this is overridden, e.g. priors.sweep_trainable_param=beta
+sweep_trainable_param: null
+
+prior:
+  _target_: src.priors.seir.PriorSeir
+  _recursive_ : false
+
+  beta:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.1
+    lower: 0.05
+    upper: 2.0
+    trainable: ${eq:${...sweep_trainable_param},beta}
+
+  # --- gamma: recovery rate ---
+  gamma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.5
+    lower: 0.05   # recovery rate lower bound (scaled units) — keeps R0 > 1 vs typical beta ~1-2
+    upper: 0.8
+    trainable: ${eq:${...sweep_trainable_param},gamma}
+
+  # --- sigma: incubation rate ---
+  sigma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.1
+    lower: 0.02   # incubation rate lower bound — prevents E->I flow collapsing to zero
+    upper: 1.0
+    trainable: ${eq:${...sweep_trainable_param},sigma}

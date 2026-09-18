@@ -89,10 +89,13 @@ def compute_metrics(epoch: int,
 
     ## prior parameters
     # checks model and failing that checks prior
+    # only trainable ones are logged per epoch -- a fixed value never changes,
+    # and is already captured once in the run's saved hydra config.
     if hasattr(model, "prior"):
         params = print_rep.get_kinetic_parameters(model)
         for name, value in params.items():
-            metrics[f"model/{name}"] = float(value)
+            if getattr(model.prior, name).trainable:
+                metrics[f"model/{name}"] = float(value)
 
     return metrics
 

@@ -47,6 +47,10 @@ logging.getLogger("jax._src.xla_bridge").setLevel(logging.ERROR)
 OmegaConf.register_new_resolver("add", lambda x, y: x + y, replace=True)
 OmegaConf.register_new_resolver("multi", lambda x, y: x * y, replace=True)
 
+# string equality, e.g. for a kinetic parameter's trainable flag comparing
+# itself against a single sweep_trainable_param override (configs/presets/trainable_param_scan.yaml)
+OmegaConf.register_new_resolver("eq", lambda a, b: a == b, replace=True)
+
 
 # correction MLP's in_size depends on autonomous and nn_input_mode:
 # autonomous=True drops t entirely (make_nn_input returns z alone, in_size=

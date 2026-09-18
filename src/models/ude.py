@@ -53,6 +53,7 @@ from src.data.data_scalings import DataScaler
 from src.models.base_ode import BaseODE
 from src.priors.base_compartment_model import CompartmentModelBase
 from src.models.model_utils.nn_utils import make_nn_input, scale_final_layer_weights
+from src.models.model_utils.ude_consistency import check_kinetic_params_not_corrected_and_trainable
 
 
 class UDE(BaseODE):
@@ -126,7 +127,6 @@ class UDE(BaseODE):
         #--------------------------------------------#
         self.prior = hydra.utils.instantiate(prior_cfg,
                                              N=self.N,   # scaled
-                                             t_scale=self.t_scale,
                                              key=key_prior,
                                              )
 
@@ -140,6 +140,9 @@ class UDE(BaseODE):
         # 0.0 => do not correct the object
         # calc active modulation indices, split keys for instantiating nn's
         self.active_alpha, self.active_idx = self._init_active_correct(alpha)
+        check_kinetic_params_not_corrected_and_trainable(
+            self.prior, self.interaction_level, self.active_idx
+        )
         keys = jax.random.split(key_nn, len(self.active_idx))
 
         # instantiate nns
@@ -240,7 +243,7 @@ class UDE(BaseODE):
         def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
             if self.interaction_level == "parameter":
                 names = self.prior.kinetic_parameter_names
-                values = [getattr(self.prior, f"{names[i]}_model")(t) for i in self.active_idx]
+                values = [getattr(self.prior, names[i])() for i in self.active_idx]
             elif self.interaction_level == "flow":
                 flows = self.prior.base_flows(t, z)
                 values = [flows[i] for i in self.active_idx]
@@ -319,7 +322,7 @@ class UDE(BaseODE):
         elif self.interaction_level == "parameter":
             nn_outs = self._nn_outputs(t, z)
             names = self.prior.kinetic_parameter_names
-            base_values = [getattr(self.prior, f"{n}_model")(t) for n in names]
+            base_values = [getattr(self.prior, n)() for n in names]
             corrected = self.interaction(base_values, nn_outs)
             return self.prior.base_flows(t, z, args, kinetic=tuple(corrected))
 

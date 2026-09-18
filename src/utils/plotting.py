@@ -558,25 +558,6 @@ def plot_compartments_renorm(ax_state,
 
 
 
-def plot_beta_time(ax_beta,
-                   model: Any,
-                   analysis: dict[str, Any],
-                   )-> None:
-    """
-    plot beta over time
-    """
-    sol = analysis["sol"]
-    ts_scaled = np.asarray(sol.ts)
-    beta_model = getattr(model, "beta_model", None)
-    if beta_model is None:
-        ax_beta.set_title("No beta_model available")
-        return
-    beta_vals = np.asarray(
-        [beta_model(float(t)) for t in ts_scaled]
-        )
-    ax_beta.plot(ts_scaled, beta_vals, c='k')
-    ax_beta.set(xlabel='$t$ (days)', ylabel=r'$\beta(t)$')
-    ax_beta.grid(True)
 
 
 

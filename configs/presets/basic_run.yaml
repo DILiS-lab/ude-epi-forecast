@@ -3,7 +3,7 @@ preset_name : basic_run
 
 defaults:
   - /architecture: ude_flow
-  - /priors: seir_constant #seir_constant
+  - /priors: seir
   - /data: early_covid_no_scaling
   - /experiments: frac_holdout
   - /solvers: tsit5
@@ -32,7 +32,6 @@ experiments:
 ### prior options;
 # -si, sis, sir, sirs, siar, seis
 # -seir, seiar, seirs,
-# - seir_const
 
 
 ### data options;
