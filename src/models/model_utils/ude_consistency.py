@@ -71,6 +71,19 @@ def softplus_inv(y):
     return y + jnp.log(-jnp.expm1(-y))
 
 
+# Smoothness of each link, since well-posedness (Picard-Lindeloef) only needs the
+# realised right-hand side Lipschitz, but the gradient chain rule through the
+# solver needs it differentiable, and the framework's own f is stated C^1. All
+# four in use are C^inf, so nothing here is the weak link:
+#   identity      - C^inf
+#   jnp.expm1     - exp(x) - 1, entire/C^inf everywhere
+#   jax.nn.softplus - log(1 + exp(x)), C^inf everywhere
+#   softplus_inv  - inverse of a C^inf diffeomorphism R -> (0, inf) with nonvanishing
+#                   derivative (softplus' = sigmoid > 0 always), so C^inf on (0, inf)
+#                   by the inverse function theorem
+# Any future link must stay at least C^1. Piecewise-linear activations (relu,
+# leaky_relu, relu6, hard_*) are excluded on this basis, not just by convention.
+
 # None is for pure ODE.
 # link_inv is only meaningful for `additive`: perturbative applies the link to
 # the network output, and replacement discards the object entirely.
