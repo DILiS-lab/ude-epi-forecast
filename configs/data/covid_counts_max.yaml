@@ -25,7 +25,6 @@ population : 83166710
 modelling_space:
   # type: counts /  fractions
   observation_space : counts
-  N:  ${data.population} # required for fractions
   population: ${data.population}
 
   # observation scaling
