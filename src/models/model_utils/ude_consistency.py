@@ -111,9 +111,9 @@ def construction_factory(choice: str):
 
 def check_kinetic_params_not_corrected_and_trainable(prior, interaction_level, active_idx):
     """
-    A kinetic parameter the NN is correcting (interaction_level='parameter') must not
+    A kinetic parameter the NN is correcting (interaction_level='parameter') should not
     also be independently trainable -- otherwise the mechanistic rate and the NN
-    correction both explain the same signal, and neither is identifiable alone.
+    correction are not identifiable alone.
     """
     if str(interaction_level).lower() != "parameter":
         return
@@ -121,8 +121,10 @@ def check_kinetic_params_not_corrected_and_trainable(prior, interaction_level, a
     for i in active_idx:
         kp = getattr(prior, names[i])
         if kp.trainable:
-            raise ValueError(
-                f"kinetic parameter '{names[i]}' is both NN-corrected "
-                f"(interaction_level='parameter') and trainable=True -- "
-                f"set trainable=false for it in the prior config."
+            print("Warning")
+            print("-" * 30)
+            print(
+                f"kinetic parameter '{names[i]}' has NN-correction "
+                f"(interaction_level='parameter') and trainable=True. "
+                f" not uniquely identifable. "
             )

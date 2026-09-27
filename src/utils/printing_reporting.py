@@ -227,12 +227,15 @@ def print_initial_diags(cfg: DictConfig,
         params = get_kinetic_parameters(model)
         t_scale = float(getattr(model, "t_scale", 1.0))
         col_w = 10
-        header = f"{'Parameter':<12} {'Scaled (1/t_s)':>{col_w}}   {'Physical (/day)':>{col_w}}"
+        # Kinetic parameters are used directly (per-day rates) in base_flows; t_scale only
+        # rescales the solver's time axis, not parameter meaning -- there is no separate
+        # "scaled" value to report.
+        header = f"{'Parameter':<12} {'Value (/day)':>{col_w}}"
         print(header)
         print("-" * len(header))
         for name, value in params.items():
             v = float(value)
-            print(f"{name:<12} {v:{col_w}.5f}   {v / t_scale:{col_w}.5f}")
+            print(f"{name:<12} {v:{col_w}.5f}")
         if "beta" in params and "gamma" in params and float(params["gamma"]) > 0:
             r0 = float(params["beta"]) / float(params["gamma"])
             print(f"{'R0':<12} {r0:{col_w}.3f}   {'(dimensionless)':>{col_w}}")
@@ -371,12 +374,15 @@ def print_final_diags(model: Any,
         params = get_kinetic_parameters(model)
         t_scale = float(getattr(model, "t_scale", 1.0))
         col_w = 10
-        header = f"{'Parameter':<12} {'Scaled (1/t_s)':>{col_w}}   {'Physical (/day)':>{col_w}}"
+        # Kinetic parameters are used directly (per-day rates) in base_flows; t_scale only
+        # rescales the solver's time axis, not parameter meaning -- there is no separate
+        # "scaled" value to report.
+        header = f"{'Parameter':<12} {'Value (/day)':>{col_w}}"
         print(header)
         print("-" * len(header))
         for name, value in params.items():
             v = float(value)
-            print(f"{name:<12} {v:{col_w}.5f}   {v / t_scale:{col_w}.5f}")
+            print(f"{name:<12} {v:{col_w}.5f}")
         if "beta" in params and "gamma" in params and float(params["gamma"]) > 0:
             r0 = float(params["beta"]) / float(params["gamma"])
             print(f"{'R0':<12} {r0:{col_w}.3f}   {'(dimensionless)':>{col_w}}")
