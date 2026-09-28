@@ -122,91 +122,75 @@ def ude_diagnostics(
         correction_variation(correction, model.correction_labels)
     )
 
-    def _nn_outs(t, z):
-        # The link must be applied here, not left to the caller: it used to be the
-        # MLP's final_activation, so nn(x) came back already linked. It is now the
-        # construction's, applied in UDE.interaction, so nn(x) is the raw output and
-        # every expression below would otherwise disagree with what was integrated.
+    def _nn_outs_raw(t, z):
+        # Raw network output, before the link. model.interaction() applies the
+        # link (and, for additive, link_inv on the object) itself -- passing an
+        # already-linked value here would apply it twice and disagree with what
+        # was actually integrated.
         x = make_nn_input(t, z, model.autonomous, model.nn_input_mode, N=model.N)
-        return jnp.stack([model.link(jnp.squeeze(nn(x))) for nn in model.nn_raw])
+        return tuple(jnp.squeeze(nn(x)) for nn in model.nn_raw)
 
-    nn_outputs = jax.vmap(_nn_outs)(ts, zs)  # (T, n_active)
     eps = 1e-10
 
+    # Route every level through model.interaction() -- the same call the
+    # integrator uses -- instead of reimplementing per-interaction_type
+    # arithmetic here. That reimplementation used to hand-compute the additive
+    # case as `base + alpha*nn_out`, which is only correct when link/link_inv
+    # are the identity (true for derivative_additive by coincidence, false for
+    # parameter_additive, whose real formula is link(link_inv(base)+alpha*raw)).
     if model.interaction_level == "flow":
-        for nn_idx, base_idx in enumerate(model.active_idx):
-            base    = prior_flows_stack[:, base_idx]
-            nn_out  = nn_outputs[:, nn_idx]
-            alpha_i = model.active_alpha[nn_idx]
+        def _corrected(t, z, obj_t):
+            return model.interaction(obj_t, _nn_outs_raw(t, z))
+        corrected_stack = jax.vmap(_corrected)(ts, zs, prior_flows_stack)
 
-            if model.interaction_type == "perturbative":
-                modulator = 1.0 + alpha_i * nn_out
-                mod_flow  = base * modulator
-            elif model.interaction_type == "additive":
-                modulator = alpha_i * nn_out
-                mod_flow  = base + modulator
-            else:  # replacement
-                modulator = nn_out
-                mod_flow  = nn_out
-
-            difference = mod_flow - base
+        for base_idx in model.active_idx:
+            base  = prior_flows_stack[:, base_idx]
+            total = corrected_stack[:, base_idx]
+            delta = total - base
             diagnostics[f"flow_{base_idx}_base"]           = base
-            diagnostics[f"flow_{base_idx}_mod_flow"]       = mod_flow
-            diagnostics[f"flow_{base_idx}_modulator"]      = modulator
-            diagnostics[f"flow_{base_idx}_delta"]          = difference
-            diagnostics[f"flow_{base_idx}_relative_delta"] = jnp.abs(difference) / (jnp.abs(base) + eps)
-            diagnostics[f"flow_{base_idx}_ratio"]          = mod_flow / (base + eps)
+            diagnostics[f"flow_{base_idx}_total"]          = total
+            diagnostics[f"flow_{base_idx}_delta"]          = delta
+            diagnostics[f"flow_{base_idx}_relative_delta"] = jnp.abs(delta) / (jnp.abs(base) + eps)
+            diagnostics[f"flow_{base_idx}_ratio"]          = total / (base + eps)
 
     elif model.interaction_level == "parameter":
         kinetic_names = model.prior.kinetic_parameter_names
-        for nn_idx, param_idx in enumerate(model.active_idx):
-            name          = kinetic_names[param_idx]
-            kinetic_model = getattr(model.prior, name)
-            base          = jnp.full_like(ts, kinetic_model())
-            nn_out        = nn_outputs[:, nn_idx]
-            alpha_i       = model.active_alpha[nn_idx]
+        base_values_stack = jnp.stack(
+            [jnp.full_like(ts, getattr(model.prior, n)()) for n in kinetic_names], axis=1
+        )  # (T, n_params)
 
-            if model.interaction_type == "perturbative":
-                correction = base * alpha_i * nn_out
-                total      = base * (1.0 + alpha_i * nn_out)
-            elif model.interaction_type == "additive":
-                correction = alpha_i * nn_out
-                total      = base + correction
-            else:  # replacement
-                correction = nn_out
-                total      = nn_out
+        def _corrected(t, z, obj_t):
+            return model.interaction(obj_t, _nn_outs_raw(t, z))
+        corrected_stack = jax.vmap(_corrected)(ts, zs, base_values_stack)
 
-            diagnostics[f"parameter_{name}_base"]       = base
-            diagnostics[f"parameter_{name}_total"]      = total
-            diagnostics[f"parameter_{name}_correction"] = correction
-            diagnostics[f"parameter_{name}_delta"]      = total - base
-            diagnostics[f"parameter_{name}_rel_delta"]  = jnp.abs(total - base) / (jnp.abs(base) + eps)
-            diagnostics[f"parameter_{name}_ratio"]      = total / (base + eps)
+        for param_idx in model.active_idx:
+            name  = kinetic_names[param_idx]
+            base  = base_values_stack[:, param_idx]
+            total = corrected_stack[:, param_idx]
+            delta = total - base
+            diagnostics[f"parameter_{name}_base"]           = base
+            diagnostics[f"parameter_{name}_total"]          = total
+            diagnostics[f"parameter_{name}_delta"]          = delta
+            diagnostics[f"parameter_{name}_relative_delta"] = jnp.abs(delta) / (jnp.abs(base) + eps)
+            diagnostics[f"parameter_{name}_ratio"]          = total / (base + eps)
 
     else:  # deriv-level correction
         state_names = getattr(model.prior, "state_names", None)
-        for nn_idx, state_idx in enumerate(model.active_idx):
-            prior_deriv = prior_rhs_stack[:, state_idx]
-            nn_out      = nn_outputs[:, nn_idx]
-            alpha_i     = model.active_alpha[nn_idx]
 
-            if model.interaction_type == "perturbative":
-                correction = prior_deriv * alpha_i * nn_out
-                total      = prior_deriv * (1.0 + alpha_i * nn_out)
-            elif model.interaction_type == "additive":
-                correction = alpha_i * nn_out
-                total      = prior_deriv + correction
-            else:  # replacement
-                correction = nn_out
-                total      = nn_out
+        def _corrected(t, z, obj_t):
+            return model.interaction(obj_t, _nn_outs_raw(t, z))
+        corrected_stack = jax.vmap(_corrected)(ts, zs, prior_rhs_stack)
 
-            name = state_names[state_idx] if state_names is not None else str(state_idx)
-            diagnostics[f"deriv_{name}_prior"]      = prior_deriv
-            diagnostics[f"deriv_{name}_correction"] = correction
-            diagnostics[f"deriv_{name}_total"]      = total
-            diagnostics[f"deriv_{name}_delta"]      = total - prior_deriv
-            diagnostics[f"deriv_{name}_rel_delta"]  = jnp.abs(total - prior_deriv) / (jnp.abs(prior_deriv) + eps)
-            diagnostics[f"deriv_{name}_ratio"]      = total / (prior_deriv + eps)
+        for state_idx in model.active_idx:
+            name  = state_names[state_idx] if state_names is not None else str(state_idx)
+            base  = prior_rhs_stack[:, state_idx]
+            total = corrected_stack[:, state_idx]
+            delta = total - base
+            diagnostics[f"deriv_{name}_prior"]           = base
+            diagnostics[f"deriv_{name}_total"]           = total
+            diagnostics[f"deriv_{name}_delta"]           = delta
+            diagnostics[f"deriv_{name}_relative_delta"]  = jnp.abs(delta) / (jnp.abs(base) + eps)
+            diagnostics[f"deriv_{name}_ratio"]           = total / (base + eps)
 
     return diagnostics
 

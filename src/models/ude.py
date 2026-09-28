@@ -265,7 +265,7 @@ class UDE(BaseODE):
         """
         if self.interaction_level == "parameter":
             names = self.prior.kinetic_parameter_names
-            return jnp.stack([getattr(self.prior, f"{n}_model")(t) for n in names])
+            return jnp.stack([getattr(self.prior, n)() for n in names])
         if self.interaction_level == "flow":
             return jnp.stack(list(self.prior.base_flows(t, z)))
         return self.prior.derivs(t, z)
@@ -388,9 +388,13 @@ class UDE(BaseODE):
                         ):
         """
         NN-modulated flows for flow/parameter-level UDEs; falls back to
-        prior.base_flows for deriv-level UDEs. Used by prediction maps
+        prior.base_flows for deriv-level UDEs. Used by prediction maps.
+
+        If it's not either a process/flow level or a parameter level UDE, then it
+        must be a derivative level UDE, in which case the flows/processes are unmodified
+        and we can just use the flows from the prior
         """
-        if self.interaction_level == "flow":
+        if self.interaction_level == "flow": # should be process level
             nn_outs = self.nn_outputs(t, z)
             flows = list(self.prior.base_flows(t, z, args))
             return self.interaction(flows, nn_outs)
@@ -402,7 +406,7 @@ class UDE(BaseODE):
             corrected = self.interaction(base_values, nn_outs)
             return self.prior.base_flows(t, z, args, kinetic=tuple(corrected))
 
-        return self.prior.base_flows(t, z, args)   # deriv level: genuinely unmodified
+        return self.prior.base_flows(t, z, args)   # derivative level: genuinely unmodified
 
 
     def physical_rhs(self,
@@ -414,7 +418,7 @@ class UDE(BaseODE):
         This returns the assembled vector field of the UDE
 
         Returns in physical time, not scaled time
-        In BaseUDE the output from this method is multiplied by t_scale.
+        In BaseODE the output from this method is multiplied by t_scale.
 
         Uses one NN per object : len(nn_raw) = len(active_idx)
         """
