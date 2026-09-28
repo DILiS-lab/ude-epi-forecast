@@ -21,10 +21,10 @@ prior:
 
   beta:
     _target_: src.priors.kinetic_params.KineticParameter
-    value: 1.025  # same convention as sepiar.yaml's betas, same bounds
     lower: 0.05
     upper: 2.0
-    trainable: true
+    trainable: True
+    value : 0.1   # initial value -- matches main exactly
 
   # --- gamma: recovery rate ---
   gamma:

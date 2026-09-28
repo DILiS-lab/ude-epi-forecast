@@ -146,7 +146,6 @@ class UDE(BaseODE):
         #--------------------------------------------#
         self.prior = hydra.utils.instantiate(prior_cfg,
                                              N=self.N,   # scaled
-                                             t_scale=self.t_scale,
                                              key=key_prior,
                                              )
 

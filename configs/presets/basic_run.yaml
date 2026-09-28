@@ -2,7 +2,7 @@
 preset_name : basic_run
 
 defaults:
-  - /architecture: ude_flow
+  - /architecture: process_perturbative
   - /priors: seir
   - /data: early_covid_no_scaling
   - /experiments: frac_holdout
