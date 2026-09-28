@@ -399,7 +399,7 @@ class UDE(BaseODE):
         elif self.interaction_level == "parameter":
             nn_outs = self.nn_outputs(t, z)
             names = self.prior.kinetic_parameter_names
-            base_values = [getattr(self.prior, f"{n}_model")(t) for n in names]
+            base_values = [getattr(self.prior, n)() for n in names]
             corrected = self.interaction(base_values, nn_outs)
             return self.prior.base_flows(t, z, args, kinetic=tuple(corrected))
 

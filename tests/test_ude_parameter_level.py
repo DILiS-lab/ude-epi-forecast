@@ -15,7 +15,7 @@ import equinox as eqx
 import pytest
 
 from src.models.ude import UDE
-from src.models.model_utils.ude_consistency import construction_factory
+from src.models.model_utils.ude_consistency import construction_factory, softplus_inv
 from src.priors.sir import PriorSir
 
 
@@ -52,7 +52,7 @@ def _make_sir_ude(alpha, construction, nn_values):
     active_alpha = tuple(alpha[i] for i in active_idx)
     nn_raw = tuple(ConstantNN(jnp.asarray(nn_values[i])) for i in active_idx)
 
-    level, itype, link = construction_factory(construction)
+    level, itype, link, link_inv = construction_factory(construction)
 
     ude = object.__new__(UDE)
     for name, val in [
@@ -65,6 +65,7 @@ def _make_sir_ude(alpha, construction, nn_values):
         ("interaction_level", level),
         ("interaction_type", itype),
         ("link", link),
+        ("link_inv", link_inv),
         ("nn_input_mode", "full_state"),
         ("autonomous", False),
     ]:
@@ -86,14 +87,15 @@ def test_all_zero_alpha_matches_unmodified_derivs():
 
 
 def test_single_parameter_additive_correction_matches_hand_computation():
-    """Correct beta only, additive: beta_corrected = beta_base + alpha*L(nn),
-    where L is the construction's link (softplus, keeping the correction >= 0).
+    """Correct beta only, additive: beta_corrected = L(L_inv(beta_base) + alpha*raw_nn),
+    where L/L_inv (softplus/softplus_inv) move the correction into beta's
+    unconstrained coordinate and back, keeping beta_corrected >= 0.
     gamma must stay at its original, uncorrected value."""
     alpha_val, nn_val = 0.3, 0.4
     ude = _make_sir_ude(alpha=[alpha_val, 0.0], construction="parameter_additive",
                         nn_values=[nn_val, 0.0])
 
-    beta_corrected = 0.5 + alpha_val * jnn.softplus(nn_val)   # 0.5 + 0.3*0.9130
+    beta_corrected = jnn.softplus(softplus_inv(0.5) + alpha_val * nn_val)
     gamma = 0.2                                                # untouched
     S, I, _ = Z
     incidence = beta_corrected / 1.0 * S * I
@@ -111,8 +113,8 @@ def test_multi_parameter_additive_correction_matches_hand_computation():
     nn_values = [0.4, 0.5]
     ude = _make_sir_ude(alpha=alpha, construction="parameter_additive", nn_values=nn_values)
 
-    beta_corrected = 0.5 + alpha[0] * jnn.softplus(nn_values[0])
-    gamma_corrected = 0.2 + alpha[1] * jnn.softplus(nn_values[1])
+    beta_corrected = jnn.softplus(softplus_inv(0.5) + alpha[0] * nn_values[0])
+    gamma_corrected = jnn.softplus(softplus_inv(0.2) + alpha[1] * nn_values[1])
     S, I, _ = Z
     incidence = beta_corrected / 1.0 * S * I
     recovery = gamma_corrected * I

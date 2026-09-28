@@ -27,6 +27,7 @@ from src.priors.seiar import PriorSeiar
 from src.priors.seir import PriorSeir
 from src.priors.sepiar import PriorSepiar
 from src.models.ude import UDE
+from src.models.model_utils.ude_consistency import construction_factory
 from src.data.data_structures import SeriesData
 from src.data.data_scalings import IdentityScaler
 
@@ -231,13 +232,14 @@ class _ConstantNN(eqx.Module):
         return jnp.asarray(self.value)
 
 
-def _make_solve_ready_ude(prior, z0, active_idx, interaction_level, interaction_type):
+def _make_solve_ready_ude(prior, z0, active_idx, construction):
     """Bypasses UDE.__init__ (needs hydra configs unrelated to solve()), setting
     only the fields solve()/vector_field() actually read. z0_free is passed straight
     through an identity constraint -- z0 construction has its own tests elsewhere,
     this one isolates solver + vector-field finiteness."""
     active_alpha = tuple(0.3 for _ in active_idx)
     nn_raw = tuple(_ConstantNN(jnp.asarray(0.4)) for _ in active_idx)
+    interaction_level, interaction_type, link, link_inv = construction_factory(construction)
 
     ude = object.__new__(UDE)  # skips the Hydra config steps which use __init__
     for name, val in [
@@ -245,6 +247,8 @@ def _make_solve_ready_ude(prior, z0, active_idx, interaction_level, interaction_
         ("nn_raw", nn_raw),
         ("interaction_level", interaction_level),
         ("interaction_type", interaction_type),
+        ("link", link),
+        ("link_inv", link_inv),
         ("nn_input_mode", "full_state"),
         ("active_idx", active_idx),
         ("active_alpha", active_alpha),
@@ -265,21 +269,21 @@ def _make_solve_ready_ude(prior, z0, active_idx, interaction_level, interaction_
     return ude
 
 
-def _make_sir_ude(active_idx, interaction_level, interaction_type):
+def _make_sir_ude(active_idx, construction):
     prior, z0 = _make_sir()
-    return _make_solve_ready_ude(prior, z0, active_idx, interaction_level, interaction_type)
+    return _make_solve_ready_ude(prior, z0, active_idx, construction)
 
 
-def _make_seir_ude(active_idx, interaction_level, interaction_type):
+def _make_seir_ude(active_idx, construction):
     prior, z0 = _make_seir()
-    return _make_solve_ready_ude(prior, z0, active_idx, interaction_level, interaction_type)
+    return _make_solve_ready_ude(prior, z0, active_idx, construction)
 
 
 def _make_pure_ode_case(make_prior):
     """No active NN correction -- exercises solve()/vector_field() with the
     prior alone, same as a 'pure_prior' architecture config."""
     prior, z0 = make_prior()
-    return _make_solve_ready_ude(prior, z0, (), "deriv", "additive")
+    return _make_solve_ready_ude(prior, z0, (), "none")
 
 # we have 10 ODEs, we want to check now for each does solving them give finite
 # number
@@ -289,8 +293,8 @@ SOLVE_CASES = [
     (f"{name}_pure_ode", lambda mp=make_prior: _make_pure_ode_case(mp))
     for name, make_prior in PRIOR_CASES
 ] + [
-    ("sir_ude_deriv_active",      lambda: _make_sir_ude((0,), "deriv", "additive")),
-    ("seir_ude_parameter_active", lambda: _make_seir_ude((0, 1), "parameter", "perturbative")),
+    ("sir_ude_deriv_active",      lambda: _make_sir_ude((0,), "derivative_additive")),
+    ("seir_ude_parameter_active", lambda: _make_seir_ude((0, 1), "parameter_perturbative")),
 ]
 
 
