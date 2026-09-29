@@ -34,7 +34,7 @@ model:
 
   _recursive_: false
 
-  alpha: ${priors.alpha_flow}
+  alpha: ${priors.alpha_process}
 
   nn_input_mode: full_state
   autonomous: false

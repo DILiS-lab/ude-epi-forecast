@@ -40,7 +40,7 @@ model:
   _recursive_: false
 
   ## set up this way to have the architecture prior agnostic
-  alpha: ${priors.alpha_flow}   # length = flow_dim
+  alpha: ${priors.alpha_process}   # length = flow_dim
 
   nn_input_mode: time # full_state # time #normalized_state
   autonomous: false

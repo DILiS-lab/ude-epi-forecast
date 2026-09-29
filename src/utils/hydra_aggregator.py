@@ -581,7 +581,7 @@ def extract_scalar_row(
     if _select(cfg, "architecture.model.alpha_nn") not in (None, "none"):
         row["alpha_nn"] = float(cfg.architecture.model.alpha_nn)
 
-    # Which alpha vector the model actually used (resolves alpha_flow or alpha_derivs
+    # Which alpha vector the model actually used (resolves alpha_process or alpha_derivs
     # depending on architecture, so it's unambiguous when comparing across sweep arms).
     row["alpha_active"] = str(_select(cfg, "architecture.model.alpha", default="none"))
 
