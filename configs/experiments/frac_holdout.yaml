@@ -32,8 +32,8 @@ print:
 
 
 diagnostics:
-  enabled: true   # ude_diagnostics/node_diagnostics (model_diagnostics.py) -- set false to
-                  # skip both the in-training diag_every logging and the post-run analysis
+  enabled: true   # post-run diagnostics (correction_analysis + nn_input_sensitivity) -- set false to
+                  # skip them; base_values_traj / correction_traj are saved regardless
 
 
 plotting:

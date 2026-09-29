@@ -97,8 +97,7 @@ def save_run(*,
     }
 
 
-    # save diagnostics under their own key (e.g. "diagnostics_trained/flow_0_base");
-    # extract_diagnostics (plotting.py) strips these prefixes when reloading a run
+    # save post-run diagnostics under their own key (e.g. "diagnostics_trained/beta_multiplier_mean")
     for k, v in analysis.items():
         if k.startswith("diagnostics"):
             store[k] = np.asarray(v)

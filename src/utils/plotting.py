@@ -7,10 +7,12 @@ from datetime import datetime
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 import equinox as eqx
 from src.models.base_ode import BaseODE
+from src.models.model_utils.ude_consistency import construction_factory
 from src.data.data_structures import ExpData
+from src.utils import correction_analysis
 
 plt.rcParams["axes.xmargin"] = 0.02
 plt.rcParams["axes.ymargin"] = 0
@@ -92,14 +94,16 @@ def plot_master_panel(*,
     if model_family in ("mlp","node"):
         plot_residual(ax_four, analysis)
     else:
-        plot_flow_components(ax_four,analysis,flow_idx=0)
+        construction = OmegaConf.select(cfg, "architecture.model.construction", default=None)
+        plot_flow_components(ax_four, analysis, flow_idx=0, construction=construction)
         if cfg.experiments.plotting.save_individual:
-            _save_panel(plots_dir / "four.png", plot_flow_components, analysis, flow_idx=0)
+            _save_panel(plots_dir / "four.png", plot_flow_components, analysis,
+                        flow_idx=0, construction=construction)
 
 
 
     #----------------------------------------#
-    # 5 norms on final trajectory
+    # 5) residual (test fit for the MLP)
     #----------------------------------------#
 
     if model_name == "mlp":
@@ -110,13 +114,9 @@ def plot_master_panel(*,
             analysis,
         )
     else:
-        plot_training_diagnostics(
-            ax_five,
-            cfg,
-            history,
-        )
+        plot_residual(ax_five, analysis)
         if cfg.experiments.plotting.save_individual:
-            _save_panel(plots_dir / "four.png",     plot_training_diagnostics, cfg, history)
+            _save_panel(plots_dir / "five.png", plot_residual, analysis)
 
 
 
@@ -460,67 +460,6 @@ def plot_residual(ax,
 
 
 
-def plot_training_diagnostics(ax,
-                        cfg: DictConfig,
-                        history: dict[str, Any],
-                        )->None:
-    """
-    Plot diagnostics recorded during training, against epoch.
-    """
-    del cfg
-    epochs = np.asarray(history.get("diag/epoch", []))
-
-    if epochs.size == 0:
-        ax.set_title("Training diagnostics")
-        ax.text(
-            0.5, 0.5,
-            "No epochs",
-            ha="center",
-            va="center",
-            transform=ax.transAxes,
-        )
-        ax.set_xticks([])
-        ax.set_yticks([])
-        return
-
-    found_diags = False
-    _diag_suffixes = ("_ratio_mean", "_relative_delta_mean", "_delta_mean", "_rel_delta_mean")
-    chosen_diagnostics = sorted(
-        k for k in history
-        if k.startswith("diag/") and k.endswith(_diag_suffixes)
-    )
-
-    for key in chosen_diagnostics:
-        label = key.replace("diag/", "").replace("_mean", "").replace("_", " ")
-        ax.plot(epochs, np.asarray(history[key]), label=label)
-        found_diags = True
-
-    if found_diags:
-        ax.set_title("Training diagnostics")
-        ax.set_xlabel("Epoch")
-        ax.set_ylabel("Mean diagnostic")
-        #ax.set_yscale("log")
-        ax.grid(True)
-        ax.legend()
-    else:
-        ax.set_title("Training diagnostics")
-        ax.text(
-            0.5, 0.5,
-            "No training diagnostics available",
-            ha="center",
-            va="center",
-            transform=ax.transAxes,
-        )
-        ax.set_xticks([])
-        ax.set_yticks([])
-
-
-
-
-
-
-
-
 def plot_compartments_renorm(ax_state,
                     cfg: DictConfig,
                     model: Any,
@@ -562,160 +501,65 @@ def plot_compartments_renorm(ax_state,
 
 
 
-def plot_final_trajectory_diagnostics(
-            ax,
-            analysis: dict[str, Any],
-            quantity: str = "ratio",) -> None:
-    """
-    uses a flag for deciding the type of UDE
-    """
-    diagnostics = extract_diagnostics(analysis)
-
-    ts = analysis["ts_raw"]
-    plotted = False
-
-    for key, value in diagnostics.items():
-        if key.endswith(f"/{quantity}") or key.endswith(f"_{quantity}"):
-            label = key.replace("/", " ").replace("_", " ")
-            ax.plot(ts, value, label=label)
-            plotted = True
-
-    if plotted:
-        if quantity == "ratio":
-            ax.axhline(1.0, linestyle="--", linewidth=1.0)
-        ax.set_title(f"Final trajectory diagnostics: {quantity}")
-        ax.set_xlabel("Time")
-        ax.set_ylabel(quantity)
-        ax.grid(True)
-        ax.legend(fontsize=8)
-    else:
-        ax.set_title("Final trajectory diagnostics")
-        ax.text(0.5, 0.5, f"No {quantity} diagnostics",
-                ha="center", va="center", transform=ax.transAxes)
-
-
-
 def plot_flow_components(ax,
                          analysis: dict[str, Any],
                          flow_idx: int = 0,
+                         construction: str | None = None,
                          ) -> None:
     """
-    Plot base object, corrected object, and correction term for one active
-    correction index. Works for any interaction_level -- flow, deriv, or
-    parameter -- by picking whichever diagnostic keys ude_diagnostics()
-    (model_diagnostics.py) actually produced, rather than assuming flow.
+    Base object, corrected object and correction for one active correction
+    column, read from the stored base_values_traj / correction_traj -- the same
+    arrays saved to the run's .npz. Works at any interaction level.
 
-    base / corrected object go on the left axis. The correction term (total -
-    base, the same quantity regardless of interaction_type) goes on the right
-    axis.
+    Right axis: the multiplier (corrected / base) for perturbative
+    constructions, where it is the dimensionless, readable quantity; the raw
+    correction otherwise (additive, replacement).
     """
-    diagnostics = extract_diagnostics(analysis)
-    ts = np.asarray(analysis["ts_raw"])
-
-    kind = name = base = corrected = correction = None
-
-    flow_base = diagnostics.get(f"flow_{flow_idx}_base")
-    if flow_base is not None:
-        kind, name = "Flow", str(flow_idx)
-        base, corrected, correction = (
-            flow_base,
-            diagnostics.get(f"flow_{flow_idx}_total"),
-            diagnostics.get(f"flow_{flow_idx}_delta"),
-        )
-
-    if base is None:
-        deriv_keys = sorted(
-            k for k in diagnostics if k.startswith("deriv_") and k.endswith("_prior")
-        )
-        if flow_idx < len(deriv_keys):
-            name = deriv_keys[flow_idx].removeprefix("deriv_").removesuffix("_prior")
-            kind = "Deriv"
-            base, corrected, correction = (
-                diagnostics.get(f"deriv_{name}_prior"),
-                diagnostics.get(f"deriv_{name}_total"),
-                diagnostics.get(f"deriv_{name}_delta"),
-            )
-
-    if base is None:
-        param_keys = sorted(k for k in diagnostics if k.startswith("parameter_") and k.endswith("_base"))
-        if flow_idx < len(param_keys):
-            name = param_keys[flow_idx].removeprefix("parameter_").removesuffix("_base")
-            kind = "Parameter"
-            base, corrected, correction = (
-                diagnostics.get(f"parameter_{name}_base"),
-                diagnostics.get(f"parameter_{name}_total"),
-                diagnostics.get(f"parameter_{name}_delta"),
-            )
-
-    if base is None:
+    if "base_values_traj" not in analysis or "correction_traj" not in analysis:
         ax.set_title("Correction components")
-        ax.text(0.5, 0.5, "No correction diagnostics found",
+        ax.text(0.5, 0.5, "No correction stored",
                 ha="center", va="center", transform=ax.transAxes)
         return
 
-    label = f"{kind.lower()} {name}"
+    base_all = np.asarray(analysis["base_values_traj"])
+    if flow_idx >= base_all.shape[1]:
+        ax.set_title("Correction components")
+        ax.text(0.5, 0.5, f"No active correction at column {flow_idx}",
+                ha="center", va="center", transform=ax.transAxes)
+        return
+
+    ts = np.asarray(analysis["ts_raw"])
+    base = base_all[:, flow_idx]
+    correction = np.asarray(analysis["correction_traj"])[:, flow_idx]
+    corrected = correction_analysis.corrected(base, correction)
+
+    labels = analysis.get("correction_labels")
+    name = str(np.asarray(labels).ravel()[flow_idx]) if labels is not None else f"correction_{flow_idx}"
+
+    perturbative = (construction is not None
+                    and construction_factory(construction)[1] == "perturbative")
+    if perturbative:
+        right, right_label = correction_analysis.multiplier(base, correction), "multiplier"
+    else:
+        right, right_label = correction, "correction"
 
     # left axis: base / corrected object
-    if base is not None:
-        ax.plot(ts, base, label=f"{label} base")
-    if corrected is not None:
-        ax.plot(ts, corrected, label=f"{label} corrected")
-
+    ax.plot(ts, base, label=f"{name} base")
+    ax.plot(ts, corrected, label=f"{name} corrected")
     ax.set_xlabel("Time")
-    ax.set_ylabel(f"{kind.lower()} magnitude")
+    ax.set_ylabel(name)
     ax.grid(True)
 
-    # right axis: correction term
-    if correction is not None:
-        ax2 = ax.twinx()
-        ax2.plot(ts, correction, linestyle="--", label=f"{label} correction")
-        ax2.set_ylabel("multiplier" if kind == "Flow" else "correction")
+    # right axis: multiplier or correction
+    ax2 = ax.twinx()
+    ax2.plot(ts, right, linestyle="--", color="tab:green", label=f"{name} {right_label}")
+    ax2.set_ylabel(right_label)
 
-        lines1, labels1 = ax.get_legend_handles_labels()
-        lines2, labels2 = ax2.get_legend_handles_labels()
-        ax.legend(lines1 + lines2, labels1 + labels2, fontsize=8, loc="best")
-    else:
-        ax.legend(fontsize=8, loc="best")
+    lines1, labels1 = ax.get_legend_handles_labels()
+    lines2, labels2 = ax2.get_legend_handles_labels()
+    ax.legend(lines1 + lines2, labels1 + labels2, fontsize=8, loc="best")
 
-    ax.set_title(f"{kind} {name}: base / corrected / correction")
-
-
-
-
-
-
-def extract_diagnostics(
-        analysis: dict[str, Any],
-        prefixes: tuple[str, ...] = (
-            "diagnostics/",
-            "diagnostics_trained/",
-            "diagnostics_trained_model/",
-            "diagnostics_train/",
-            "diagnostics_forecast/",
-        ),
-        ) -> dict[str, np.ndarray]:
-    """
-    Pull diagnostic arrays out of the analysis dict and remove storage prefixes.
-
-    Example:
-        diagnostics_trained_model/flow_0_ratio
-    becomes:
-        flow_0_ratio
-    """
-    diagnostics: dict[str, np.ndarray] = {}
-
-    for key, value in analysis.items():
-        if not key.startswith(prefixes):
-            continue
-
-        clean_key = key
-        for prefix in prefixes:
-            clean_key = clean_key.replace(prefix, "")
-
-        diagnostics[clean_key] = np.asarray(value)
-
-    return diagnostics
-
+    ax.set_title(f"{name}: base / corrected / {right_label}")
 
 
 

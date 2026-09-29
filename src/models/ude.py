@@ -271,21 +271,6 @@ class UDE(BaseODE):
         return self.prior.derivs(t, z)
 
 
-    def evaluate_nn_output(
-        self,
-        ts: Float[Array, "T"],
-        zs: Float[Array, "T D"],
-    ) -> Float[Array, "T n_active"]:
-        """
-        Raw network output m_theta(t) at each solved timestep, before the link.
-        Diagnostic only: this is not the correction the model applied -- see
-        evaluate_correction for that. Cols match active_idx order.
-        """
-        def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
-            return jnp.stack(self.nn_outputs(t, z))
-        return jax.vmap(_at)(ts, zs)
-
-
     def evaluate_correction(
         self,
         ts: Float[Array, "T"],

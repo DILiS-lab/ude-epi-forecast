@@ -2,7 +2,7 @@
 Module to calculate useful quantities after training the model
 
 1) solve the trained model
-2) diagnostics of trained model (norms on the final trajectory)
+2) diagnostics of trained model (correction size, population drift, NN input sensitivity)
 3) Infection peak on forecasting and trained
 4) counts the number of trainable parameters
 5) stores useful quantities into dictionaries
@@ -21,9 +21,8 @@ import numpy as np
 # local imports
 from src.utils.printing_reporting import count_parameters
 from src.data.data_structures import ExpData
-from src.models.model_utils.model_diagnostics import (
-    compute_diags as _compute_diags,
-)
+from src.models.model_utils.model_diagnostics import nn_input_sensitivity
+from src.utils import correction_analysis
 from src.data.preprocess import _to_observations_units
 
 
@@ -97,15 +96,6 @@ def build_run_analysis(cfg: DictConfig,
 
 
 
-
-    #------------------------------------------------------#
-    # Diagnostics of trained model
-    #------------------------------------------------------#
-    diagnostics_enabled = bool(OmegaConf.select(cfg, "experiments.diagnostics.enabled", default=True))
-    diagnostics = build_diagnostics(
-            exp_data=exp_data,
-            model=model,
-            sol=sol,) if diagnostics_enabled else {}
 
     #-----------------------------------------------------#
     # Peak detection on each window
@@ -211,6 +201,19 @@ def build_run_analysis(cfg: DictConfig,
         common["y_scale"] = float(exp_data.target_scaler.max_val)
 
 
+    #------------------------------------------------------#
+    # Diagnostics of trained model
+    # built from the stored arrays above, so they mean the same thing
+    # in-process and on an .npz reloaded later
+    #------------------------------------------------------#
+    diagnostics_enabled = bool(OmegaConf.select(cfg, "experiments.diagnostics.enabled", default=True))
+    diagnostics = build_diagnostics(
+            exp_data=exp_data,
+            model=model,
+            sol=sol,
+            common=common,) if diagnostics_enabled else {}
+
+
     #----------------------------------------------------#
     # Stored on Weights and Biases
     #----------------------------------------------------#
@@ -299,15 +302,34 @@ def build_diagnostics(*,
                 exp_data: ExpData,
                 model: Any,
                 sol: Any,
+                common: dict[str, Any],
             ) -> dict[str, Any]:
-    """Diagnostics over the full train+forecast solution."""
-    diag_input = exp_data.full_window
+    """
+    Diagnostics of the trained model over the full train+forecast window.
 
-    diags = _compute_diags(
-        model,
-        model_input=diag_input,
-        zs=sol.ys,
-    )
+    - correction summary: size of the NN correction relative to the prior object
+    - population drift: mass conservation of the solved compartments
+    - NN input sensitivity: mean |d nn / d input| per active network
+    """
+    diags: dict[str, Any] = {}
+
+    if "correction_traj" in common and "base_values_traj" in common:
+        diags.update(correction_analysis.summarise(
+            common["base_values_traj"],
+            common["correction_traj"],
+            labels=[str(label) for label in common["correction_labels"]],
+        ))
+
+    # compartments only mean something for models with a compartmental prior
+    if hasattr(model, "prior"):
+        diags.update(correction_analysis.population_drift(common["compartments_raw"]))
+
+    if getattr(model, "nn_raw", ()):
+        diags.update(nn_input_sensitivity(
+            model,
+            model_input=exp_data.full_window,
+            zs=sol.ys,
+        ))
 
     return {
         f"diagnostics_trained/{k}": np.asarray(v)

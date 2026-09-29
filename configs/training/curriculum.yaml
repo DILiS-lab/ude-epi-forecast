@@ -6,7 +6,6 @@ num_epochs: 3000
 start_n_train: 20         # first stage cap; stages = [20, 30, 40, 50] for ~50pt training set
 step_n_train: 10
 print_every: 500
-diag_every: 500
 patience: 5000
 early_stop_tol: 1e-7
 
