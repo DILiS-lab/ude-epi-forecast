@@ -257,9 +257,9 @@ incubation_period_p95 is reported as 11.7, not 11.6.
 
 | T   | I   | Pri | Parameter                                        | Value                         | Source | Notes                   | key                                                                        |
 | --- | --- | --- | ------------------------------------------------ | ----------------------------- | ------ | ----------------------- | -------------------------------------------------------------------------- |
-| [ ] | [ ] | P2  | asymptomatic_fraction                            | 0.156 [0.101, 0.23] fraction  | pooled | ⚠ at-testing-numerator | `he2021jmedvirol::asymptomatic_fraction::0.156`                          |
-| [ ] | [ ] | P2  | asymptomatic_fraction<sub>stratum=children</sub> | 0.277 [0.164, 0.427] fraction | pooled |                         | `he2021jmedvirol::asymptomatic_fraction::children::0.277`                |
-| [ ] | [ ] | P2  | presymptomatic_share_of_initially_asymptomatic   | 0.489 [0.316, 0.662] fraction | pooled |                         | `he2021jmedvirol::presymptomatic_share_of_initially_asymptomatic::0.489` |
+| [x] | [ ] | P2  | asymptomatic_fraction                            | 0.156 [0.101, 0.23] fraction  | pooled | ⚠ at-testing-numerator | `he2021jmedvirol::asymptomatic_fraction::0.156`                          |
+| [x] | [ ] | P2  | asymptomatic_fraction<sub>stratum=children</sub> | 0.277 [0.164, 0.427] fraction | pooled |                         | `he2021jmedvirol::asymptomatic_fraction::children::0.277`                |
+| [x] | [ ] | P2  | presymptomatic_share_of_initially_asymptomatic   | 0.489 [0.316, 0.662] fraction | pooled |                         | `he2021jmedvirol::presymptomatic_share_of_initially_asymptomatic::0.489` |
 
 ## `shang2022vaccines`
 
@@ -376,13 +376,13 @@ incubation_period_p95 is reported as 11.7, not 11.6.
 
 | T   | I   | Pri | Parameter                                                   | Value                           | Source | Notes                                                                            | key                                                          |
 | --- | --- | --- | ----------------------------------------------------------- | ------------------------------- | ------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| [ ] | [ ] | P1  | **R0**<sub>analysis=trim-and-fill-bias-adjusted</sub> | 1.82 [1.74, 1.91] dimensionless | pooled | the headline estimate falls by ~30% under publication-bias correction - the sing | `dhungel2022ijerph::R0::trim-and-fill-bias-adjusted::1.82` |
-| [ ] | [ ] | P2  | R0                                                          | 2.66 [2.41, 2.94] dimensionless | pooled |                                                                                  | `dhungel2022ijerph::R0::2.66`                              |
-| [ ] | [ ] | P2  | R0<sub>analysis=exclude-studies-below-1</sub>               | 2.92 [2.7, 3.16] dimensionless  | pooled |                                                                                  | `dhungel2022ijerph::R0::exclude-studies-below-1::2.92`     |
-| [ ] | [ ] | P2  | R0<sub>stratum=method-exponential-growth</sub>              | 3.06 dimensionless              | pooled |                                                                                  | `dhungel2022ijerph::R0::method-exponential-growth::3.06`   |
-| [ ] | [ ] | P2  | R0<sub>stratum=method-compartmental</sub>                   | 2.99 dimensionless              | pooled |                                                                                  | `dhungel2022ijerph::R0::method-compartmental::2.99`        |
-| [ ] | [ ] | P2  | R0<sub>stratum=location-USA</sub>                           | 4.09 dimensionless              | pooled |                                                                                  | `dhungel2022ijerph::R0::location-USA::4.09`                |
-| [ ] | [ ] | P2  | R0<sub>stratum=location-Africa</sub>                        | 1.94 dimensionless              | pooled |                                                                                  | `dhungel2022ijerph::R0::location-Africa::1.94`             |
+| [x] | [ ] | P1  | **R0**<sub>analysis=trim-and-fill-bias-adjusted</sub> | 1.82 [1.74, 1.91] dimensionless | pooled | the headline estimate falls by ~30% under publication-bias correction - the sing | `dhungel2022ijerph::R0::trim-and-fill-bias-adjusted::1.82` |
+| [x] | [ ] | P2  | R0                                                          | 2.66 [2.41, 2.94] dimensionless | pooled |                                                                                  | `dhungel2022ijerph::R0::2.66`                              |
+| [x] | [ ] | P2  | R0<sub>analysis=exclude-studies-below-1</sub>               | 2.92 [2.7, 3.16] dimensionless  | pooled |                                                                                  | `dhungel2022ijerph::R0::exclude-studies-below-1::2.92`     |
+| [x] | [ ] | P2  | R0<sub>stratum=method-exponential-growth</sub>              | 3.06 dimensionless              | pooled |                                                                                  | `dhungel2022ijerph::R0::method-exponential-growth::3.06`   |
+| [x] | [ ] | P2  | R0<sub>stratum=method-compartmental</sub>                   | 2.99 dimensionless              | pooled |                                                                                  | `dhungel2022ijerph::R0::method-compartmental::2.99`        |
+| [x] | [ ] | P2  | R0<sub>stratum=location-USA</sub>                           | 4.09 dimensionless              | pooled |                                                                                  | `dhungel2022ijerph::R0::location-USA::4.09`                |
+| [x] | [ ] | P2  | R0<sub>stratum=location-Africa</sub>                        | 1.94 dimensionless              | pooled |                                                                                  | `dhungel2022ijerph::R0::location-Africa::1.94`             |
 
 ## `alimohamadi2020jpmph`
 
