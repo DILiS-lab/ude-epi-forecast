@@ -40,10 +40,6 @@ experiments:
   plotting:
     master_panel: true
     show: true
-  diagnostics:
-    # off for now: on main the parameter-level diagnostics call beta(t), which
-    # KineticParameter no longer accepts (fixed in PR #29). Training does not use them.
-    enabled: false
 
 
 
