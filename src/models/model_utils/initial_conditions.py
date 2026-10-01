@@ -1,9 +1,32 @@
-"""
+r"""
 Script to compute initial guesses for the trainable parameters in (z0) for ODEs
 
-# NOTE: the output of each constructor is the raw trainable parameters,
-**** so, e.g. for SEIR,
- the constructor outputs E0_raw, I0_raw, where *_raw is signals a trainable parameter
+# NOTE: the output of each constructor is the starting value of the trainable
+parameters z0_free (\xi in the notes),
+e.g. for SEIR (E0_raw, I0_raw).
+Here *_raw signals a trainable parameter,
+not data units (unlike y_raw, compartments_raw elsewhere).
+
+data  units = raw, unscaled
+model units = scaled
+
+Each constructor does two steps:
+    1) compute a guess for the compartments it sets (e.g. E0, I0), from the data or
+       at random. The guess only exists inside the constructor; it is not stored.
+    2) encode the guess into z0_free, so that before any training the constraint
+       maps z0_free back to the guess, with S0 and R0 added by the constraint:
+           z0_constraint(z0_free) = (S0, guess, R0),   e.g. (S0, E0, I0, R0) for SEIR.
+       The constructor encodes, the constraint decodes. Training then moves z0_free
+       away from its starting value.
+       In other words: the constraint embeds the parameter space R^k (where z0_free
+       lives, unrestricted) into state space, with image the valid initial states;
+       the constructor returns the preimage of the guess, z0_free = "constraint^{-1}(guess)".
+
+Inputs are already scaled (model_input.y and N_model are the data and the
+population divided by the data scaler), so the guess is scaled too.
+
+Step 2 is softplus_inv (below): the constraint applies softplus, and nothing else, to
+z0_free, so softplus_inv is what makes it return the guess.
 
 
 
@@ -17,6 +40,16 @@ from jaxtyping import Float, Array
 from src.data.data_structures import SeriesData
 # pylint: disable=invalid-name
 # pylint: disable=trailing-whitespace
+
+
+def softplus_inv(x: Float[Array, "..."]) -> Float[Array, "..."]:
+    """
+    Inverse of jax.nn.softplus on (0, inf): softplus(softplus_inv(x)) == x.
+    Written as x + log(1 - exp(-x)) rather than log(exp(x) - 1) so it does not
+    overflow for large x. Requires x > 0.
+    """
+    x = jnp.asarray(x, dtype=jnp.float32)
+    return x + jnp.log(-jnp.expm1(-x))
 
 
 #-----------------------------------------#
@@ -75,7 +108,7 @@ def sir_data(model_input: SeriesData,
     # S0 = N - I0_raw - R0
     # y0_initial = jnp.array([S0, I0_raw, R0], dtype=dtype)
     y0_initial_raw = jnp.asarray([I0_raw],dtype=jnp.float32)
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
 def sir_syn_data(model_input: SeriesData,
@@ -94,7 +127,7 @@ def sir_syn_data(model_input: SeriesData,
     # S0 = N - I0_raw - R0
     # y0_initial = jnp.array([S0, I0_raw, R0], dtype=jnp.float32)
     y0_initial_raw = jnp.asarray([I0_raw],dtype=jnp.float32)
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
 
@@ -122,7 +155,7 @@ def sir_rand(model_input: SeriesData,
     # S0 = N - I0 - R0
     # y0_initial = jnp.array([S0, I0_raw, R0], dtype=jnp.float32)
     y0_initial_raw = jnp.array([I0_raw],dtype=jnp.float32)
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
 
@@ -141,7 +174,7 @@ def si_rand(model_input: SeriesData,
     eps = 1e-10
     I0_max_frac = 1e-3
     I0 = N_model * jax.random.uniform(key, shape=(), minval=eps, maxval=I0_max_frac)
-    return jnp.array([I0], dtype=jnp.float32)
+    return softplus_inv(jnp.array([I0], dtype=jnp.float32))   # encode the guess (see module docstring)
 
 
 def seir_data(model_input: SeriesData,
@@ -164,7 +197,7 @@ def seir_data(model_input: SeriesData,
     # S0 = N - E0_raw - I0_raw - R0
     # y0_initial = jnp.array([S0, E0_raw, I0_raw, R0], dtype=jnp.float32)
     y0_initial_raw = jnp.stack([E0_raw, I0_raw])
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
 
@@ -194,7 +227,7 @@ def seir_random_uniform(model_input: SeriesData,
 
     # y0_initial = jnp.array([S0, E0_raw, I0_raw, R0], dtype=jnp.float32)
     y0_initial_raw = jnp.stack([E0_raw, I0_raw])
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
 
@@ -202,14 +235,21 @@ def seir_random_normal(model_input: SeriesData,
                        key: jax.Array,
                        N_model: float = 1.0,) -> Float[Array, "4"]:
     """
-    Initialisation from random values sampled in a normal distribution
+    Random initial guess, normal in log space: E0 and I0 are log-normal fractions of
+    the population, centred on 1e-3 * N (the same scale as the other *_rand
+    constructors) with a spread of a factor of about e^0.5 either way.
+
+    Previously drew E0, I0 from an unscaled N(0, 1), which ignored N_model and could
+    be negative (softplus_inv of a negative guess is NaN).
     """
-    del model_input, N_model
-    key_E0, key_I0 = jax.random.split(key,2)
-    E0_raw = jax.random.normal(key_E0)
-    I0_raw = jax.random.normal(key_I0)
+    del model_input
+    frac_centre = 1e-3
+    log_spread = 0.5
+    key_E0, key_I0 = jax.random.split(key, 2)
+    E0_raw = N_model * jnp.exp(jnp.log(frac_centre) + log_spread * jax.random.normal(key_E0))
+    I0_raw = N_model * jnp.exp(jnp.log(frac_centre) + log_spread * jax.random.normal(key_I0))
     y0_initial_raw = jnp.stack([E0_raw, I0_raw])
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
 
@@ -235,7 +275,7 @@ def seir_data_informed(model_input: SeriesData,
     #     raise ValueError(f"Invalid initial condition: S0={S0} < 0")
     # y0_raw = jnp.array([S0, E0_raw, I0_raw, R0], dtype=jnp.float32)
     y0_initial_raw = jnp.stack([E0_raw, I0_raw])
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
 #-----------------------------------------#
@@ -261,7 +301,7 @@ def seis_data(model_input: SeriesData,
     E0_raw = cases0_safe / jnp.maximum(sigma_guess, eps)
     I0_raw = (sigma_guess / jnp.maximum(gamma_guess, eps)) * E0_raw
     y0_initial_raw = jnp.stack([E0_raw, I0_raw])
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
 def seis_rand(model_input: SeriesData,
@@ -286,7 +326,7 @@ def seis_rand(model_input: SeriesData,
         key_I0, shape=(), minval=eps, maxval=I0_max_frac
     )
     y0_initial_raw = jnp.stack([E0_raw, I0_raw])
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
 #-----------------------------------------#
@@ -315,7 +355,7 @@ def siar_data(model_input: SeriesData,
     A0_raw = (1.0 - prob_symptom_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
     # R0 = 0   # assumes start of outbreak, appended by compartment_flow_early
     y0_initial_raw = jnp.array([I0_raw, A0_raw], dtype=jnp.float32)
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
 def siar_rand(model_input: SeriesData,
@@ -337,7 +377,7 @@ def siar_rand(model_input: SeriesData,
         key_A0, shape=(), minval=eps, maxval=A0_max_frac
     )
     y0_initial_raw = jnp.stack([I0_raw, A0_raw])
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
 #-----------------------------------------#
@@ -366,7 +406,7 @@ def seiar_syn_data(model_input: SeriesData,
     # S0 = jnp.maximum(N - E0_raw - I0_raw - A0_raw - R0, eps)
     # y0_initial = jnp.array([S0, E0_raw, I0_raw, A0_raw, R0], dtype=jnp.float32)
     y0_initial_raw = jnp.array([E0_raw, I0_raw, A0_raw],dtype=jnp.float32)
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
 #-----------------------------------------#
@@ -397,4 +437,4 @@ def sepiar_syn_data(model_input: SeriesData,
     A0_raw = (1.0 - prob_symptom_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
 
     y0_initial_raw = jnp.array([E0_raw, P0_raw, I0_raw, A0_raw],dtype=jnp.float32)
-    return y0_initial_raw
+    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
