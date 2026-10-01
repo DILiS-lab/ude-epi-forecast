@@ -10,8 +10,7 @@ model:
   nn_cfg: null
   prior_cfg: ${priors.prior}
 
-  interaction_level: flow
-  interaction_type: perturbative
+  construction: none
 
   prediction:
     _target_: src.models.model_utils.prediction_maps.PredictState
