@@ -68,7 +68,7 @@ def sir_data(model_input: SeriesData,
     del key
     y=model_input.y
     eps = 1e-10
-    #R0 = eps   # assume start of outbreak
+    # R0 = 0   # assume start of outbreak
     obs0 = jnp.maximum(y[0], eps)
     gamma_guess = 0.2 # recovery rate [1/time unit]
     I0_raw = obs0 / gamma_guess # Num Infected at t=0 [people]
@@ -87,7 +87,7 @@ def sir_syn_data(model_input: SeriesData,
     del key
     y=model_input.y
     eps = 1e-10
-    # R0 = eps # assume start of outbreak
+    # R0 = 0 # assume start of outbreak
     cases0 = jnp.maximum(jnp.asarray(y[0],dtype=jnp.float32),eps)
     gamma_guess = 1.0  # recovery rate [/day]
     I0_raw = cases0 / gamma_guess # Num Infected  at t=0 [people]
@@ -229,7 +229,7 @@ def seir_data_informed(model_input: SeriesData,
 
     E0_raw =  cases0_safe / jnp.maximum(sigma_guess, eps)
     I0_raw = (sigma_guess / jnp.maximum(gamma_guess, eps)) * E0_raw
-    # R0 = eps
+    # R0 = 0
     # S0 = float(N) - E0_raw - I0_raw - R0
     # if S0 < 0:
     #     raise ValueError(f"Invalid initial condition: S0={S0} < 0")
@@ -313,7 +313,7 @@ def siar_data(model_input: SeriesData,
     # Num Infected state vector at t=0 [people]
     I0_raw = prob_symptom_guess * obs0_safe / jnp.maximum(gamma_I_guess, eps)
     A0_raw = (1.0 - prob_symptom_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
-    # R0 = eps   # assumes start of outbreak, appended by compartment_flow_early
+    # R0 = 0   # assumes start of outbreak, appended by compartment_flow_early
     y0_initial_raw = jnp.array([I0_raw, A0_raw], dtype=jnp.float32)
     return y0_initial_raw
 
@@ -362,7 +362,7 @@ def seiar_syn_data(model_input: SeriesData,
     E0_raw = obs0_safe / jnp.maximum(sigma_guess, eps)
     I0_raw = prob_symptom_guess * obs0_safe / jnp.maximum(gamma_I_guess,eps)
     A0_raw = (1.0 - prob_symptom_guess) * obs0_safe / jnp.maximum(gamma_A_guess, eps)
-    # R0 = eps   # assumes start of outbreak
+    # R0 = 0   # assumes start of outbreak
     # S0 = jnp.maximum(N - E0_raw - I0_raw - A0_raw - R0, eps)
     # y0_initial = jnp.array([S0, E0_raw, I0_raw, A0_raw, R0], dtype=jnp.float32)
     y0_initial_raw = jnp.array([E0_raw, I0_raw, A0_raw],dtype=jnp.float32)

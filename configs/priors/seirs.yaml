@@ -5,7 +5,7 @@ alpha_flow:      [1, 0, 0, 0]
 alpha_parameter: [1, 0, 0, 0]   # correct beta (kinetic_parameter_names = beta, gamma, sigma, omega)
 alpha_zero:   [0, 0, 0, 0]
 init_strategy:
-  _target_: src.models.model_utils.initial_conditions.seir_random_normal  # [E0, I0] → [S, E, I, eps=R]
+  _target_: src.models.model_utils.initial_conditions.seir_random_normal  # [E0, I0] → [S, E, I, R=0]
   _partial_: true
 z0_constraint: compartment_flow_early
 pred_start: 2

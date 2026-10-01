@@ -33,7 +33,9 @@ def compartment_flow_early(free: Float[Array, "..."],
     Works for any compartment model of the form:
     S + (other compartments...) + R = N
 
-    R0 = eps - suitable for early epidemic
+    R0 = 0 - suitable for early epidemic. Exactly 0 rather than a small eps:
+    R0 is not trainable, nothing divides by R or takes its log unguarded, and
+    0 stays 0 under every data scaler (an eps set in model units would not).
     Early epidemic compartment z0:
         z0 = [S0, free compartments..., R0]
 
@@ -44,9 +46,8 @@ def compartment_flow_early(free: Float[Array, "..."],
     for SIR
     I0 = free_processed
     """
-    eps = 1e-10
     free_processed = data_scaler.transform(jnn.softplus(free))
-    R0 = jnp.asarray([eps], dtype=jnp.float32)
+    R0 = jnp.zeros((1,), dtype=jnp.float32)
     S0 = jnp.asarray(
         [N_scaled - jnp.sum(free_processed) - R0[0]],
         dtype=jnp.float32,)
