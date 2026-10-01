@@ -15,7 +15,7 @@ Module to calculate useful quantities after training the model
 
 from __future__ import annotations
 from typing import Any
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 import numpy as np
 
 # local imports
@@ -101,10 +101,11 @@ def build_run_analysis(cfg: DictConfig,
     #------------------------------------------------------#
     # Diagnostics of trained model
     #------------------------------------------------------#
+    diagnostics_enabled = bool(OmegaConf.select(cfg, "experiments.diagnostics.enabled", default=True))
     diagnostics = build_diagnostics(
             exp_data=exp_data,
             model=model,
-            sol=sol,)
+            sol=sol,) if diagnostics_enabled else {}
 
     #-----------------------------------------------------#
     # Peak detection on each window
