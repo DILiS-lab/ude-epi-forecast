@@ -144,6 +144,13 @@ class MaxScaler(DataScaler):
         max_val = float(np.max(data, axis=0))
         return cls(max_val=max_val)
 
+    def _denom(self) -> jnp.ndarray:
+        """
+        Scale shared by transform and inverse_transform, so that one undoes the
+        other exactly. All-zero data (max_val == 0) falls back to no scaling.
+        """
+        return jnp.where(self.max_val == 0, 1.0, self.max_val)
+
     def transform(self, data: np.ndarray,
                   )-> np.ndarray:
         """
@@ -151,12 +158,8 @@ class MaxScaler(DataScaler):
         """
         if self.max_val is None:
             raise ValueError("Scaler not fitted yet.")
-        eps = 1e-10
-        denom = jnp.where(
-            self.max_val == 0, 1.0, self.max_val
-            )
         data = jnp.asarray(data, dtype=jnp.float32)
-        return data /(denom + eps)
+        return data / self._denom()
 
     def inverse_transform(self, data: np.ndarray,
                           )-> np.ndarray:
@@ -166,7 +169,7 @@ class MaxScaler(DataScaler):
         if self.max_val is None:
             raise ValueError("Scaler not fitted yet.")
         data = jnp.asarray(data, dtype=jnp.float32)
-        return data * self.max_val
+        return data * self._denom()
 
 
 

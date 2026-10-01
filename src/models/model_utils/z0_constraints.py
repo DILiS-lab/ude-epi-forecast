@@ -28,12 +28,17 @@ def compartment_flow_early(free: Float[Array, "..."],
     """
     NOTE ;
      1)  Implements mass conservation
-     2)  scales free params to data space via data_scaler
+     2)  free is already in model (scaled) units, so the only map applied to it is
+         softplus, for positivity. It is not passed through data_scaler: the
+         constructors work on scaled inputs, and scaling again here would scale
+         the free compartments twice (see tests/test_z0_initialisation.py).
 
     Works for any compartment model of the form:
     S + (other compartments...) + R = N
 
-    R0 = eps - suitable for early epidemic
+    R0 = 0 - suitable for early epidemic. Exactly 0 rather than a small eps:
+    R0 is not trainable, nothing divides by R or takes its log unguarded, and
+    0 stays 0 under every data scaler (an eps set in model units would not).
     Early epidemic compartment z0:
         z0 = [S0, free compartments..., R0]
 
@@ -44,9 +49,9 @@ def compartment_flow_early(free: Float[Array, "..."],
     for SIR
     I0 = free_processed
     """
-    eps = 1e-10
-    free_processed = data_scaler.transform(jnn.softplus(free))
-    R0 = jnp.asarray([eps], dtype=jnp.float32)
+    del data_scaler   # free is already scaled
+    free_processed = jnn.softplus(free)
+    R0 = jnp.zeros((1,), dtype=jnp.float32)
     S0 = jnp.asarray(
         [N_scaled - jnp.sum(free_processed) - R0[0]],
         dtype=jnp.float32,)
@@ -84,8 +89,11 @@ def no_recovered_compartment(free: Float[Array, "..."],
     Mass-conservation z0 constraints for models without a recovered/removed compartment
     No terminal R compartment to append, so compartment_flow_early doesn't apply.
     this is for SI, SIS, SEIS
+    free is already in model (scaled) units; only softplus is applied (see
+    compartment_flow_early).
     """
-    free_processed = data_scaler.transform(jnn.softplus(free))
+    del data_scaler   # free is already scaled
+    free_processed = jnn.softplus(free)
     S0 = jnp.asarray([N_scaled - jnp.sum(free_processed)], dtype=jnp.float32)
     return  jnp.concatenate([S0, free_processed])
 

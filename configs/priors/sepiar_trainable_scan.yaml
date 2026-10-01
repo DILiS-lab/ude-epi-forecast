@@ -15,6 +15,7 @@ z0_constraint: compartment_flow_early
 pred_start: 3
 pred_end: 6            # sum(dI+dA+dR) = symptomatic_progression + asymptomatic_progression = total progression out of P
 pred_flow_index: 2     # P -> I symptomatic progression (observed new cases)
+pred_state_index: 3    # I (state order S, E, P, I, A, R), for architecture=pure_prior_state
 
 # null by default -- matches no kinetic param name below, so every one is
 # fixed unless this is overridden, e.g. priors.sweep_trainable_param=beta_I

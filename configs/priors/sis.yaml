@@ -9,6 +9,7 @@ pred_end: 2            # sum(dI) = incidence - recovery ≠ gross incidence
                        # NOTE: PredictDerivSum gives net dI, not S->I flow
                        # Use pred_flow_index with PredictPriorFlow (ude_constructor) instead
 pred_flow_index: 0     # S -> I incidence (correct for ude_constructor)
+pred_state_index: 1    # I (state order S, I), for architecture=pure_prior_state
 
 init_strategy:
   _target_: src.models.model_utils.initial_conditions.si_rand

@@ -11,6 +11,7 @@ z0_constraint: compartment_flow_early
 pred_start: 1
 pred_end: 3            # note: sum(dI+dR) = incidence - waning_immunity; use pred_flow_index for ude_constructor
 pred_flow_index: 0     # S→I incidence
+pred_state_index: 1    # I (state order S, I, R), for architecture=pure_prior_state
 
 prior:
   _target_: src.priors.sirs.PriorSirs
