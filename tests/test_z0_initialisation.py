@@ -51,7 +51,6 @@ CASES = [
     (ic.seir_data,           compartment_flow_early),
     (ic.seir_random_uniform, compartment_flow_early),
     (ic.seir_random_normal,  compartment_flow_early),
-    (ic.seir_data_informed,  compartment_flow_early),
     (ic.seis_data,           no_recovered_compartment),
     (ic.seis_rand,           no_recovered_compartment),
     (ic.siar_data,           compartment_flow_early),
@@ -94,6 +93,14 @@ def test_sir_data_returns_its_guess(scale):
     np.testing.assert_allclose(I0, 50.0, rtol=1e-5)
     np.testing.assert_allclose(S0, N_RAW - 50.0, rtol=1e-5)
     assert R0 == 0.0
+
+
+@pytest.mark.parametrize("scale", [SCALE_MAX, SCALE_IDENTITY])
+def test_sir_syn_data_starts_at_first_observation(scale):
+    # for data observing I directly (sir_synthetic): I0 = first observation = 10 people
+    _, I0, _ = physical_z0(ic.sir_syn_data, compartment_flow_early, scale)
+
+    np.testing.assert_allclose(I0, 10.0, rtol=1e-5)
 
 
 @pytest.mark.parametrize("scale", [SCALE_MAX, SCALE_IDENTITY])

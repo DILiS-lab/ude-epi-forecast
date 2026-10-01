@@ -115,15 +115,20 @@ def sir_syn_data(model_input: SeriesData,
                  key: jax.Array,
                  N_model: float = 1.0,) -> Float[Array, "3"]:
     """
-    uses data for initial guess
+    uses data for initial guess, for data that observes the I state directly:
+    I0 = first observation.
+
+    Matches data=sir_synthetic (data/simbaml_synthetic/SIR_full_0.csv, observed column
+    Infected; the file gives beta = 0.2, gamma = 0.1, z0 = (1000, 10, 0)), where it
+    starts exactly at the true I0 = 10. For incidence data (new cases) use sir_data.
     """
     del key
     y=model_input.y
     eps = 1e-10
     # R0 = 0 # assume start of outbreak
-    cases0 = jnp.maximum(jnp.asarray(y[0],dtype=jnp.float32),eps)
-    gamma_guess = 1.0  # recovery rate [/day]
-    I0_raw = cases0 / gamma_guess # Num Infected  at t=0 [people]
+    # dataset: data/simbaml_synthetic/SIR_full_0.csv (configs/data/sir_synthetic.yaml)
+    infected0 = jnp.maximum(jnp.asarray(y[0],dtype=jnp.float32),eps)  # observed I at t=0
+    I0_raw = infected0 # Num Infected  at t=0 [people]
     # S0 = N - I0_raw - R0
     # y0_initial = jnp.array([S0, I0_raw, R0], dtype=jnp.float32)
     y0_initial_raw = jnp.asarray([I0_raw],dtype=jnp.float32)
@@ -135,26 +140,22 @@ def sir_rand(model_input: SeriesData,
              key: jax.Array,
              N_model: float = 1.0,) -> Float[Array, "3"]:
     """
-    uses data for scale for random initial guess
-    """
-    del model_input
-    N = N_model
-    eps = 1e-10
-    I0_max_frac = 1e-3
-    # R0_max_frac = 1e-4
+    Random initial guess, anchored to the data: I0 is log-uniform between 1/2 and 2
+    times the first observation. Uniform in log space, so x2 and /2 are equally likely
+    and the range is bounded.
 
-    key_I0 , _  = jax.random.split(key,2)
-    I0 = N * jax.random.uniform(
-        key_I0, shape=(), minval=eps, maxval=I0_max_frac
-    )
-    # R0 = N * jax.random.uniform(
-    #     key_R0, shape=(), minval=eps, maxval=R0_max_frac)
-    # ensure mass conservation
-    I0_raw = jnp.clip(I0, eps, N - eps)
-    # R0 = jnp.clip(R0, eps, N - I0 - eps)
-    # S0 = N - I0 - R0
-    # y0_initial = jnp.array([S0, I0_raw, R0], dtype=jnp.float32)
-    y0_initial_raw = jnp.array([I0_raw],dtype=jnp.float32)
+    Previously drew I0 uniformly up to 1e-3 * N, which is far too large on covid
+    (~80,000 people against a first observation of 33). Before the z0 fix the double
+    scaling happened to shrink it back to a few people; with the fix it would start
+    at that size.
+    """
+    del N_model
+    eps = 1e-10
+    obs0 = jnp.maximum(model_input.y[0], eps)
+    log_factor = jnp.log(2.0)
+    key_I0, _ = jax.random.split(key, 2)
+    I0_raw = obs0 * jnp.exp(jax.random.uniform(key_I0, minval=-log_factor, maxval=log_factor))
+    y0_initial_raw = jnp.array([I0_raw], dtype=jnp.float32)
     return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
 
@@ -169,11 +170,16 @@ def si_rand(model_input: SeriesData,
     """
     Random I0 for SI / SIS models. Returns a single free parameter;
     no_recovered_compartment z0 constraint handles mass conservation to [S0, I0].
+
+    I0 is log-uniform between 1/2 and 2 times the first observation (same scheme as
+    sir_rand and seir_random_uniform). Previously drawn uniformly up to 1e-3 * N, far
+    too large on covid once the z0 double scaling no longer shrank it.
     """
-    del model_input
+    del N_model
     eps = 1e-10
-    I0_max_frac = 1e-3
-    I0 = N_model * jax.random.uniform(key, shape=(), minval=eps, maxval=I0_max_frac)
+    obs0 = jnp.maximum(model_input.y[0], eps)
+    log_factor = jnp.log(2.0)
+    I0 = obs0 * jnp.exp(jax.random.uniform(key, minval=-log_factor, maxval=log_factor))
     return softplus_inv(jnp.array([I0], dtype=jnp.float32))   # encode the guess (see module docstring)
 
 
@@ -206,26 +212,21 @@ def seir_random_uniform(model_input: SeriesData,
                         key: jax.Array,
                         N_model: float = 1.0,) -> Float[Array, "4"]:
     """
-    Generates an initial random value for y0
+    Random initial guess, anchored to the data: E0 and I0 are each log-uniform between
+    1/2 and 2 times the first observation. Uniform in log space, so x2 and /2 are
+    equally likely and the range is bounded.
+
+    Previously drew E0, I0 uniformly up to 1e-3 * N, far too large on covid
+    (~80,000 people against a first observation of 33) once the z0 double scaling no
+    longer shrank it.
     """
-    del model_input
-    N = N_model
+    del N_model
     eps = 1e-10
-    key_E0, key_I0 = jax.random.split(key,2)
-
-    E0_max_frac: float = 1e-3
-    I0_max_frac: float = 1e-3
-    r0_frac: float = 1e-7
-
-    E0_raw = N * jax.random.uniform(key_E0, shape=(), minval=eps, maxval=E0_max_frac)
-    I0_raw = N * jax.random.uniform(key_I0, shape=(), minval=eps, maxval=I0_max_frac)
-    R0 = N * r0_frac
-
-    E0_raw = jnp.clip(E0_raw, eps, N - eps)
-    I0_raw = jnp.clip(I0_raw, eps, N - E0_raw - R0 - eps)
-    # S0 = N - E0_raw - I0_raw- R0
-
-    # y0_initial = jnp.array([S0, E0_raw, I0_raw, R0], dtype=jnp.float32)
+    obs0 = jnp.maximum(model_input.y[0], eps)
+    log_factor = jnp.log(2.0)
+    key_E0, key_I0 = jax.random.split(key, 2)
+    E0_raw = obs0 * jnp.exp(jax.random.uniform(key_E0, minval=-log_factor, maxval=log_factor))
+    I0_raw = obs0 * jnp.exp(jax.random.uniform(key_I0, minval=-log_factor, maxval=log_factor))
     y0_initial_raw = jnp.stack([E0_raw, I0_raw])
     return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 
@@ -235,45 +236,23 @@ def seir_random_normal(model_input: SeriesData,
                        key: jax.Array,
                        N_model: float = 1.0,) -> Float[Array, "4"]:
     """
-    Random initial guess, normal in log space: E0 and I0 are log-normal fractions of
-    the population, centred on 1e-3 * N (the same scale as the other *_rand
-    constructors) with a spread of a factor of about e^0.5 either way.
+    Random initial guess, normal in log space and anchored to the data: E0 and I0 are
+    log-normal around the first observation, with a spread of a factor of about e^0.5
+    either way. Anchoring to the first observation keeps the start at the data's
+    scale for any disease and population size.
 
-    Previously drew E0, I0 from an unscaled N(0, 1), which ignored N_model and could
-    be negative (softplus_inv of a negative guess is NaN).
+    History: originally drew E0, I0 from an unscaled N(0, 1), which ignored the data
+    and N and could be negative (softplus_inv of a negative guess is NaN). Then tried
+    1e-3 * N, which is far too large on covid (~80,000 people against a first
+    observation of 33): z0 never moved and basic_run stopped fitting.
     """
-    del model_input
-    frac_centre = 1e-3
+    del N_model
+    eps = 1e-10
+    obs0 = jnp.maximum(model_input.y[0], eps)
     log_spread = 0.5
     key_E0, key_I0 = jax.random.split(key, 2)
-    E0_raw = N_model * jnp.exp(jnp.log(frac_centre) + log_spread * jax.random.normal(key_E0))
-    I0_raw = N_model * jnp.exp(jnp.log(frac_centre) + log_spread * jax.random.normal(key_I0))
-    y0_initial_raw = jnp.stack([E0_raw, I0_raw])
-    return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
-
-
-
-
-def seir_data_informed(model_input: SeriesData,
-                       key: jax.Array,
-                       N_model: float = 1.0,) -> Float[Array, "4"]:
-    """
-    temporarily use gamma_guess , sigma_guess - will be replaced by parameter estimation
-    """
-    del key, N_model
-    y=model_input.y
-    eps = 1e-10
-    cases0_safe = jnp.maximum(float(y[0]), eps)
-    sigma_guess = 0.3
-    gamma_guess = 0.2 # recovery rate [/time unit]
-
-    E0_raw =  cases0_safe / jnp.maximum(sigma_guess, eps)
-    I0_raw = (sigma_guess / jnp.maximum(gamma_guess, eps)) * E0_raw
-    # R0 = 0
-    # S0 = float(N) - E0_raw - I0_raw - R0
-    # if S0 < 0:
-    #     raise ValueError(f"Invalid initial condition: S0={S0} < 0")
-    # y0_raw = jnp.array([S0, E0_raw, I0_raw, R0], dtype=jnp.float32)
+    E0_raw = obs0 * jnp.exp(log_spread * jax.random.normal(key_E0))
+    I0_raw = obs0 * jnp.exp(log_spread * jax.random.normal(key_I0))
     y0_initial_raw = jnp.stack([E0_raw, I0_raw])
     return softplus_inv(y0_initial_raw)   # encode the guess (see module docstring)
 

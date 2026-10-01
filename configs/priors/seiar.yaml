@@ -11,6 +11,7 @@ z0_constraint: compartment_flow_early
 pred_start: 2
 pred_end: 5
 pred_flow_index: 1    # E -> I symptomatic incubation (use pred_start/end for total incidence)
+pred_state_index: 2    # I (state order S, E, I, A, R), for architecture=pure_prior_state
 
 prior:
   _target_: src.priors.seiar.PriorSeiar

@@ -11,6 +11,7 @@ z0_constraint: compartment_flow_early
 pred_start: 3
 pred_end: 6            # sum(dI+dA+dR) = symptomatic_progression + asymptomatic_progression = total progression out of P
 pred_flow_index: 2     # P -> I symptomatic progression (observed new cases)
+pred_state_index: 3    # I (state order S, E, P, I, A, R), for architecture=pure_prior_state
 
 prior:
   _target_: src.priors.sepiar.PriorSepiar

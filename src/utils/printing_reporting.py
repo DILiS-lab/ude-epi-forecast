@@ -248,7 +248,7 @@ def print_initial_diags(cfg: DictConfig,
     print()
     print_initial_condition(model, "Initial guess for initial condition")
 
-    print("Model parameters")
+    print("Initial parameter values")
     print("-" * 30)
 
     #----------------------------------------------------#
@@ -393,9 +393,12 @@ def print_final_diags(model: Any,
     Print final results
     """
     print()
+    print("Final trained model")
+    print("-" * 30)
+    print()
     print_initial_condition(model, "Final values for initial condition")
 
-    print("Final trained model parameters")
+    print("Final parameter values")
     print("-" * 30)
 
     if hasattr(model, "prior"):
