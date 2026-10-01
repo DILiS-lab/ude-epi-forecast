@@ -1,0 +1,46 @@
+# @package _global_
+# Prior sweep: compartment priors, no NN (pure_prior), on the same covid data.
+# Checks that each prior builds, starts from a sensible z0 and fits something sensible,
+# before any UDE comparison is made across priors.
+#
+# Time scaling is off (t_scale = 1): the flow prediction maps still multiply by
+# t_scale, which overpredicts by a factor of t_scale since the kinetic parameters
+# became per day (ae765a2). With t_scale = 1 that factor drops out.
+#
+# Currently sir and seir only. All priors:
+#   si,sis,sir,sirs,siar,seis,seir,seirs,seiar,sepiar
+#
+# Run with:
+#   uv run python run_sweep.py presets=prior_sweep --trajectory prior
+preset_name: prior_sweep
+
+defaults:
+  - /architecture: pure_prior          # no NN; prediction = the prior's own flow
+  - /priors: sir                       # overridden by the sweep below
+  - /data: covid_counts_max
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - _self_
+
+data:
+  time:
+    time_scaling: none   # t_scale = 1, see the header
+
+experiments:
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      priors: sir,seir

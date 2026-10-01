@@ -2,13 +2,34 @@
 preset_name : basic_run
 
 defaults:
-  - /architecture: ude_flow
+  - /architecture: ude_parameter       # NN corrects beta, so beta(t) can follow interventions
   - /priors: seir
-  - /data: early_covid_no_scaling
+  - /data: covid_counts_max
   - /experiments: frac_holdout
   - /solvers: tsit5
   - /training: standard
   - /launchers: local
+  - _self_
+
+
+data:
+  time:
+    # t_scale = 1 for now: the flow prediction maps still multiply by t_scale, which
+    # overpredicts by a factor of t_scale since the kinetic parameters became per day
+    # (ae765a2). Put back to max once that is fixed.
+    time_scaling: none
+
+priors:
+  prior:
+    beta:
+      # the NN corrects beta (ude_parameter, alpha_parameter = [1, 0, 0]); a trainable
+      # base beta could not be told apart from the correction, and ude_consistency
+      # refuses the combination
+      trainable: false
+  init_strategy:
+    # start from the first observation (E0 ~ 110, I0 ~ 165 people on covid) rather
+    # than seir.yaml's random draw (~1e-3 * N ~ 80,000 people)
+    _target_: src.models.model_utils.initial_conditions.seir_data
 
 
 experiments:
@@ -19,6 +40,10 @@ experiments:
   plotting:
     master_panel: true
     show: true
+  diagnostics:
+    # off for now: on main the parameter-level diagnostics call beta(t), which
+    # KineticParameter no longer accepts (fixed in PR #29). Training does not use them.
+    enabled: false
 
 
 

@@ -28,9 +28,14 @@ NOTE: there are two main aggregator functions
 The most recently created directory under multirun/ is used for aggregation.
 # see src/utils/hydra_aggregator.py for more details
 
+3. Optionally build plots from the aggregate, one flag per plot (see PLOT_REGISTRY).
+    - each flag takes the summary.csv column to group runs by
+    - plots are saved to <aggregate dir>/plots/
+
 Example:
     uv run python run_multirun_aggregate.py presets=prior_scan
     uv run python run_sweep_aggregate.py presets=rolling_origin_test --aggregator horizon
+    uv run python run_sweep.py presets=z0_selfcheck --trajectory y_scaler
 
 """
 
@@ -42,6 +47,8 @@ import subprocess # for launching
 import sys
 from pathlib import Path
 import logging
+import numpy as np
+import pandas as pd
 
 os.environ.setdefault("JAX_PLATFORMS", "cpu")  # must be set before JAX is imported in workers
 logging.getLogger("mlflow").setLevel(logging.WARNING)
@@ -49,6 +56,7 @@ logging.getLogger("jax").setLevel(logging.WARNING)
 
 # local imports
 from src.utils.hydra_aggregator import CORE_SCALARS, aggregate_multirun, horizon_aggregator
+from src.utils.plotting_aggregate import plot_trajectory_comparison
 
 
 
@@ -74,10 +82,41 @@ def _count_sweep_jobs(overrides: list[str]) -> int | None:
         return None
     total = 1
     for v in params.values():
+        # sweeper params are written either as choice(a,b) or as a plain a,b list
         m = re.match(r"choice\((.+)\)", str(v))
-        if m:
-            total *= len([x.strip() for x in m.group(1).split(",")])
+        values = m.group(1) if m else str(v)
+        total *= len([x.strip() for x in values.split(",")])
     return total
+
+
+
+#-----------------------------------------------------#
+# Plots built from the aggregate, one CLI flag each
+#-----------------------------------------------------#
+# Each builder takes the aggregate (summary_df, arrays), the summary.csv column to
+# group runs by, and the directory to save into.
+
+def _plot_trajectory(summary_df: pd.DataFrame,
+                     arrays: dict[str, np.ndarray],
+                     group_col: str,
+                     plots_dir: Path) -> Path:
+    """Observed vs predicted trajectories, one colour per value of group_col."""
+    save_path = plots_dir / f"trajectory_by_{group_col}.png"
+    plot_trajectory_comparison(
+        summary_df,
+        arrays,
+        group_col=group_col,
+        y_label="observed",
+        show=False,
+        save_path=save_path,
+    )
+    return save_path
+
+
+# flag name (--<name> GROUP_COL) -> plot builder
+PLOT_REGISTRY = {
+    "trajectory": _plot_trajectory,
+}
 
 
 
@@ -100,6 +139,15 @@ def parse_args() -> argparse.Namespace:
         default="default",
         help="Which existing aggregator to call.",
     )
+
+    # one optional flag per registered plot, e.g. --trajectory y_scaler
+    for name in PLOT_REGISTRY:
+        parser.add_argument(
+            f"--{name}",
+            metavar="GROUP_COL",
+            default=None,
+            help=f"Build the {name} plot, grouping runs by this summary.csv column.",
+        )
 
     return parser.parse_args()
 
@@ -184,11 +232,52 @@ def run_aggregator(multirun_dir: Path, aggregator: str) -> None:
         )
 
 
+def find_latest_aggregate_dir(multirun_dir: Path) -> Path:
+    """
+    Returns the aggregate directory most recently written inside multirun_dir.
+    Uses mtime for the same reason as find_latest_multirun_dir: names don't sort by time.
+    """
+    candidates = [path for path in multirun_dir.glob("*aggregate_*") if path.is_dir()]
+    return max(candidates, key=lambda path: path.stat().st_mtime)
+
+
+def run_plots(multirun_dir: Path, requested: dict[str, str]) -> None:
+    """
+    Builds each requested plot from the aggregate's summary.csv and arrays.npz.
+    requested: flag name -> group column, e.g. {"trajectory": "y_scaler"}
+    """
+    agg_dir = find_latest_aggregate_dir(multirun_dir)
+    summary_df = pd.read_csv(agg_dir / "summary.csv")
+    with np.load(agg_dir / "arrays.npz", allow_pickle=False) as npz_file:
+        arrays = dict(npz_file)
+
+    plots_dir = agg_dir / "plots"
+    plots_dir.mkdir(parents=True, exist_ok=True)
+
+    for name, group_col in requested.items():
+        if group_col not in summary_df.columns:
+            raise ValueError(
+                f"--{name} {group_col}: no such column in summary.csv. "
+                f"Available: {sorted(summary_df.columns)}"
+            )
+        save_path = PLOT_REGISTRY[name](summary_df, arrays, group_col, plots_dir)
+        print(f"Saved {name} plot → {save_path.relative_to(PROJECT_ROOT)}")
+
+
 def main() -> None:
     args = parse_args()
 
     run_forecast(args.overrides)
-    run_aggregator(find_latest_multirun_dir(), args.aggregator)
+    multirun_dir = find_latest_multirun_dir()
+    run_aggregator(multirun_dir, args.aggregator)
+
+    requested = {
+        name: getattr(args, name)
+        for name in PLOT_REGISTRY
+        if getattr(args, name) is not None
+    }
+    if requested:
+        run_plots(multirun_dir, requested)
 
 
 if __name__ == "__main__":

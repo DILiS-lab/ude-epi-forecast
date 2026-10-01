@@ -11,6 +11,7 @@ init_strategy:
   _partial_: true
 z0_constraint: compartment_flow_early
 pred_flow_index: 1    # E -> I progression (observed new cases)
+pred_state_index: 2   # I (state order S, E, I, R), for architecture=pure_prior_state
 
 
 

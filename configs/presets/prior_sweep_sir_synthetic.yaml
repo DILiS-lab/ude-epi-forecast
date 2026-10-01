@@ -1,0 +1,42 @@
+# @package _global_
+# Prior sweep on synthetic SIR data: the SIR and SEIR priors, no NN, both fit to
+# data/simbaml_synthetic/SIR_full_0.csv (data=sir_synthetic; truth beta = 0.2/day,
+# gamma = 0.1/day, z0 = (S, I, R) = (1000, 10, 0), N = 1010).
+#
+# SIR matches the data-generating model. SEIR can fit it too: as sigma grows, E empties
+# straight into I and SEIR behaves like SIR.
+#
+# The observed column is Infected, a state, so the prediction is the I state
+# (pure_prior_state, priors.pred_state_index). Kinetic parameters are trainable from
+# each prior's configured starting values.
+#
+# 2 runs. Run with:
+#   uv run python run_sweep.py presets=prior_sweep_sir_synthetic --trajectory prior
+preset_name: prior_sweep_sir_synthetic
+
+defaults:
+  - /architecture: pure_prior_state
+  - /priors: sir                       # overridden by the sweep below
+  - /data: sir_synthetic
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - _self_
+
+experiments:
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      priors: sir,seir

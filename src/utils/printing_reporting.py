@@ -108,6 +108,41 @@ def get_initial_latent_state(model: Any) -> np.ndarray | None:
     return None
 
 
+def get_initial_cond_data_units(model: Any) -> np.ndarray | None:
+    """
+    z0 mapped back to data units (e.g. people), before any latent transform.
+    model.z0 is in model units, which under y_scaler=max are divided by max_val.
+    """
+    if not hasattr(model, "z0_free"):
+        return None
+    z0_model = model.constraints_fn(model.z0_free, model.N, model.target_scaler)
+    return np.asarray(model.target_scaler.inverse_transform(z0_model))
+
+
+def print_initial_condition(model: Any, title: str) -> None:
+    """
+    Prints z0 under a title, in model units and in data units.
+    Data units are the ones to compare across scalers.
+    """
+    init_name, init_obj = get_initial_cond(model)
+    if init_obj is None:
+        return
+
+    print(title)
+    print("-" * 30)
+    print(f"{init_name} (model units) = {np.array2string(init_obj, precision=4)}")
+
+    z0_data = get_initial_cond_data_units(model)
+    if z0_data is not None:
+        state_names = getattr(getattr(model, "prior", None), "state_names", None)
+        if state_names is not None and len(state_names) == len(z0_data):
+            labelled = ", ".join(f"{n}0 = {v:.4g}" for n, v in zip(state_names, z0_data))
+            print(f"{init_name} (data units)  = {labelled}")
+        else:
+            print(f"{init_name} (data units)  = {np.array2string(z0_data, precision=4)}")
+    print()
+
+
 
 
 
@@ -186,11 +221,12 @@ def print_initial_diags(cfg: DictConfig,
     # Data analysis
     #----------------------------------------------------#
 
-    ts_scaled = model_input.ts
     y_scaled = model_input.y
+    ts_scaled = model_input.ts
 
-    ts_raw = exp_data.raw.ts_raw
     y_raw = exp_data.raw.y_raw
+    ts_raw = exp_data.raw.ts_raw
+
     print()
     print("Data dimensions")
     print("-" * 30)
@@ -205,20 +241,15 @@ def print_initial_diags(cfg: DictConfig,
     print("-" * 30)
     print()
 
-    print()
-    print("Model parameters")
-    print("-" * 30)
-
-
     #----------------------------------------------------#
     # Inititial condition
     # e.g. y0 for NODE or z0 for NCDE
     #----------------------------------------------------#
-    init_name, init_obj = get_initial_cond(model)
+    print()
+    print_initial_condition(model, "Initial guess for initial condition")
 
-    if init_obj is not None:
-        print(f"{init_name}_initial = {arr(init_obj)}")
-        print()
+    print("Model parameters")
+    print("-" * 30)
 
     #----------------------------------------------------#
     # Prior kinetic parameters
@@ -226,16 +257,18 @@ def print_initial_diags(cfg: DictConfig,
     if hasattr(model, "prior"):
         params = get_kinetic_parameters(model)
         t_scale = float(getattr(model, "t_scale", 1.0))
-        col_w = 10
-        header = f"{'Parameter':<12} {'Scaled (1/t_s)':>{col_w}}   {'Physical (/day)':>{col_w}}"
+        col_w = 12
+        # kinetic parameters are stored per day: t_scale multiplies the assembled
+        # vector field (vector_field in ude.py), never the parameters themselves
+        header = f"{'Parameter':<12} {'Value (/day)':>{col_w}}"
         print(header)
         print("-" * len(header))
         for name, value in params.items():
             v = float(value)
-            print(f"{name:<12} {v:{col_w}.5f}   {v / t_scale:{col_w}.5f}")
+            print(f"{name:<12} {v:{col_w}.5f}")
         if "beta" in params and "gamma" in params and float(params["gamma"]) > 0:
             r0 = float(params["beta"]) / float(params["gamma"])
-            print(f"{'R0':<12} {r0:{col_w}.3f}   {'(dimensionless)':>{col_w}}")
+            print(f"{'R0':<12} {r0:{col_w}.3f}   (dimensionless)")
         print(f"t_scale = {t_scale:.1f} days")
 
     if hasattr(model, "N"):
@@ -358,28 +391,27 @@ def print_final_diags(model: Any,
     """
     Print final results
     """
-    init_name, init_obj = get_initial_cond(model)
-
     print()
+    print_initial_condition(model, "Final values for initial condition")
+
     print("Final trained model parameters")
     print("-" * 30)
-    if init_obj is not None:
-        print(f"Final {init_name}: {np.array2string(init_obj, precision=3)}")
-        print()
 
     if hasattr(model, "prior"):
         params = get_kinetic_parameters(model)
         t_scale = float(getattr(model, "t_scale", 1.0))
-        col_w = 10
-        header = f"{'Parameter':<12} {'Scaled (1/t_s)':>{col_w}}   {'Physical (/day)':>{col_w}}"
+        col_w = 12
+        # kinetic parameters are stored per day: t_scale multiplies the assembled
+        # vector field (vector_field in ude.py), never the parameters themselves
+        header = f"{'Parameter':<12} {'Value (/day)':>{col_w}}"
         print(header)
         print("-" * len(header))
         for name, value in params.items():
             v = float(value)
-            print(f"{name:<12} {v:{col_w}.5f}   {v / t_scale:{col_w}.5f}")
+            print(f"{name:<12} {v:{col_w}.5f}")
         if "beta" in params and "gamma" in params and float(params["gamma"]) > 0:
             r0 = float(params["beta"]) / float(params["gamma"])
-            print(f"{'R0':<12} {r0:{col_w}.3f}   {'(dimensionless)':>{col_w}}")
+            print(f"{'R0':<12} {r0:{col_w}.3f}   (dimensionless)")
         print(f"t_scale = {t_scale:.1f} days")
 
     print()
