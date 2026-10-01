@@ -44,6 +44,10 @@ mlflow:
 print:
   enabled: true   # per-epoch console table during training — set false for sweeps to avoid log spam
 
+diagnostics:
+  enabled: true   # ude_diagnostics/node_diagnostics (model_diagnostics.py) -- set false to
+                  # skip both the in-training diag_every logging and the post-run analysis
+
 plotting:
   master_panel: true   # combined multi-panel summary figure
   show: true            # calls plt.show() — must be false for headless/cluster runs

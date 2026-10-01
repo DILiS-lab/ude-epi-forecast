@@ -31,6 +31,11 @@ print:
   enabled: true
 
 
+diagnostics:
+  enabled: true   # ude_diagnostics/node_diagnostics (model_diagnostics.py) -- set false to
+                  # skip both the in-training diag_every logging and the post-run analysis
+
+
 plotting:
   master_panel : false
   show: true
