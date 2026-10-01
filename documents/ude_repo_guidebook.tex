@@ -1759,11 +1759,15 @@ ones that are trained. Two pieces of code build $z_0$:
       belonging to $z_0$, to a valid initial state on every forward pass. In the code, $\xi$ is the
       array \texttt{z0\_free}, a field of the model.
       \[
-       \mathfrak{z}_0 = \mathrm{softplus}(\xi), \qquad R_0 = 0, \qquad
-       S_0 = N - \mathbf{1}^{\top}\mathfrak{z}_0 - R_0 .
+       (S_0,\ \mathfrak{z}_0) = N\,\mathrm{softmax}(0,\ \xi), \qquad R_0 = 0 .
       \]
-      Softplus keeps every entry of $\mathfrak{z}_0$ positive, and $S_0$ takes whatever is left so
-      that $\mathbf{1}^{\top} z_0 = N$ holds by construction.
+      The softmax splits the population between $S$ and the compartments in $\mathfrak{z}_0$, so
+      every entry is positive and $S_0 + \mathbf{1}^{\top}\mathfrak{z}_0 = N$ holds by construction,
+      whatever value the optimiser gives $\xi$. Each entry of $\xi$ is the log-ratio of a
+      compartment to $S_0$, so the constructors return $\xi = \log(\text{guess}/S_0)$ with
+      $S_0 = N - \mathbf{1}^{\top}\text{guess}$. While $\mathfrak{z}_0 \ll S_0$ this is close to
+      $\mathfrak{z}_0 = N \exp(\xi)$, so an optimiser step in $\xi$ changes $\mathfrak{z}_0$ by about
+      the same percentage whatever the data scaling.
 \end{itemize}
 Priors without a recovered compartment have no $R_0$, so there $z_0 = (S_0, \mathfrak{z}_0)$ and the
 constraint is \texttt{no\_recovered\_compartment}. All of these quantities are in model units: $N$ and

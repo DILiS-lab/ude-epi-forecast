@@ -112,19 +112,48 @@ def test_seir_data_returns_its_guess(scale):
     np.testing.assert_allclose(I0, 50.0, rtol=1e-5)
 
 
-def test_softplus_inv_round_trip():
-    x = jnp.array([1e-8, 1e-3, 0.3124, 50.0, 1e6], dtype=jnp.float32)
-
-    np.testing.assert_allclose(jax.nn.softplus(ic.softplus_inv(x)), x, rtol=1e-5)
-
-
-def test_constraint_applies_softplus_only():
-    # the constraint must not rescale: whatever scaler it is handed, the free
-    # compartments it returns are softplus(z0_free)
+def test_constraint_is_a_softmax_split_of_N():
+    # the constraint must not rescale: whatever scaler it is handed, it splits N into
+    # (S0, free compartments, R0 = 0), and encode_free inverts it exactly
     guess = jnp.array([0.3124], dtype=jnp.float32)
     N_scaled = 6.3104
 
-    z0 = compartment_flow_early(ic.softplus_inv(guess), N_scaled, MaxScaler(max_val=SCALE_MAX))
+    z0 = compartment_flow_early(ic.encode_free(guess, N_scaled), N_scaled,
+                                MaxScaler(max_val=SCALE_MAX))
 
     np.testing.assert_allclose(z0[1], guess[0], rtol=1e-5)
     np.testing.assert_allclose(z0[0], N_scaled - guess[0], rtol=1e-5)
+    assert z0[2] == 0.0
+
+
+def test_S0_stays_positive_however_large_z0_free():
+    z0 = compartment_flow_early(jnp.array([50.0]), 6.3104, MaxScaler(max_val=SCALE_MAX))
+
+    assert np.all(np.asarray(z0) >= 0.0)
+    np.testing.assert_allclose(np.sum(z0), 6.3104, rtol=1e-5)
+
+
+def relative_step(scale: float, step: float) -> float:
+    """I0 after a step in z0_free, divided by I0 before, for sir_data at the given scale."""
+    scaler = MaxScaler(max_val=scale)
+    N_scaled = float(scaler.transform(jnp.asarray(N_RAW)))
+    model_input = SeriesData(ts=jnp.arange(Y_RAW.shape[0], dtype=jnp.float32),
+                             y=scaler.transform(Y_RAW))
+    z0_free = ic.sir_data(model_input, KEY, N_model=N_scaled)
+    I0_before = compartment_flow_early(z0_free, N_scaled, scaler)[1]
+    I0_after = compartment_flow_early(z0_free + step, N_scaled, scaler)[1]
+    return float(I0_after / I0_before)
+
+
+def test_z0_free_step_is_the_same_relative_change_at_any_scale():
+    # a step of 0.02 in z0_free changes I0 by the same factor whether z0 is in people
+    # (scale 1) or divided by 160. With softplus the same step moved I0 by a fixed
+    # amount: 0.05 % of 37 people at scale 1, about 2 % at scale 160.
+    np.testing.assert_allclose(relative_step(SCALE_MAX, 0.02),
+                               relative_step(SCALE_IDENTITY, 0.02), rtol=1e-5)
+
+
+def test_z0_free_step_is_about_a_percentage_while_small():
+    # I0 = 50 of N = 1010: the softmax is close to N * exp(z0_free), so a step of 0.02
+    # changes I0 by close to e^0.02 (exactly e^0.02 * (1 + r) / (1 + r e^0.02), r = I0/S0)
+    np.testing.assert_allclose(relative_step(SCALE_IDENTITY, 0.02), np.exp(0.02), rtol=2e-3)
