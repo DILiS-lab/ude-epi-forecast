@@ -257,9 +257,10 @@ def print_initial_diags(cfg: DictConfig,
     if hasattr(model, "prior"):
         params = get_kinetic_parameters(model)
         t_scale = float(getattr(model, "t_scale", 1.0))
-        col_w = 12
-        # kinetic parameters are stored per day: t_scale multiplies the assembled
-        # vector field (vector_field in ude.py), never the parameters themselves
+        col_w = 12   # width of the "Value (/day)" header, so the values line up under it
+        # Kinetic parameters are used directly (per-day rates) in base_flows; t_scale only
+        # rescales the solver's time axis, not parameter meaning -- there is no separate
+        # "scaled" value to report.
         header = f"{'Parameter':<12} {'Value (/day)':>{col_w}}"
         print(header)
         print("-" * len(header))
@@ -400,9 +401,10 @@ def print_final_diags(model: Any,
     if hasattr(model, "prior"):
         params = get_kinetic_parameters(model)
         t_scale = float(getattr(model, "t_scale", 1.0))
-        col_w = 12
-        # kinetic parameters are stored per day: t_scale multiplies the assembled
-        # vector field (vector_field in ude.py), never the parameters themselves
+        col_w = 12   # width of the "Value (/day)" header, so the values line up under it
+        # Kinetic parameters are used directly (per-day rates) in base_flows; t_scale only
+        # rescales the solver's time axis, not parameter meaning -- there is no separate
+        # "scaled" value to report.
         header = f"{'Parameter':<12} {'Value (/day)':>{col_w}}"
         print(header)
         print("-" * len(header))
