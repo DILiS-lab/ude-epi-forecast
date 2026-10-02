@@ -189,8 +189,9 @@ class PredictPriorFlow(PredictionMap):
         flows = jax.vmap(
             lambda t, z: jnp.stack(model.prior.base_flows(t, z, args))
         )(ts, zs)
-        chosen_flow = flows[:, self.flow_index]
-        return chosen_flow * model.t_scale
+        # flows are already per day (kinetic parameters are per day; t_scale only
+        # multiplies the vector field the solver integrates), so no t_scale here
+        return flows[:, self.flow_index]
 
     def plot_label(self, _model: Any) -> str:
         return f"base_flow {self.flow_index}"
@@ -221,7 +222,7 @@ class PredictFlow(PredictionMap):
         flows = jax.vmap(
             lambda t, z: jnp.stack(model.modulated_flows(t, z, args))
         )(ts, zs)
-        return flows[:, self.flow_index] * model.t_scale
+        return flows[:, self.flow_index]   # per day, see PredictPriorFlow
 
     def plot_label(self, _model: Any) -> str:
         return f"modulated_flow {self.flow_index}"
@@ -271,7 +272,7 @@ class HeteroscedasticPriorFlow(PredictionMap):
     Two timesteps with identical flow magnitude but different compartment compositions
     (e.g. same incidence during rise vs fall) receive different uncertainty estimates.
 
-    mean    = prior.base_flows[flow_index](t, z) * t_scale   — from ODE prior
+    mean    = prior.base_flows[flow_index](t, z)   — from ODE prior, per day
     log_var = MLP(z)                                         — learned, state-conditioned
     """
     flow_index:  int = eqx.field(static=True)
@@ -301,7 +302,7 @@ class HeteroscedasticPriorFlow(PredictionMap):
         flows = jax.vmap(
             lambda t, z: jnp.stack(model.prior.base_flows(t, z, args))
         )(ts, zs)
-        mean    = flows[:, self.flow_index] * model.t_scale
+        mean    = flows[:, self.flow_index]   # per day, see PredictPriorFlow
         log_var = jax.vmap(lambda z: self.log_var_net(z / model.N).squeeze())(zs)
         return mean, log_var
 
@@ -313,7 +314,7 @@ class HeteroscedasticFlow(PredictionMap):
     """
     Heteroscedastic UDE prediction: modulated flow mean, state-conditioned log_var.
 
-    mean    = modulated_flows[flow_index](t, z) * t_scale   — UDE physics + NN
+    mean    = modulated_flows[flow_index](t, z)   — UDE physics + NN, per day
     log_var = MLP(z)                                         — state-conditioned
     """
     flow_index:  int = eqx.field(static=True)
@@ -347,7 +348,7 @@ class HeteroscedasticFlow(PredictionMap):
         flows = jax.vmap(
             lambda t, z: jnp.stack(flow_fn(t, z, args))
         )(ts, zs)
-        mean    = flows[:, self.flow_index] * model.t_scale
+        mean    = flows[:, self.flow_index]   # per day, see PredictPriorFlow
         log_var = jax.vmap(lambda z: self.log_var_net(z / model.N).squeeze())(zs)
         return mean, log_var
 
