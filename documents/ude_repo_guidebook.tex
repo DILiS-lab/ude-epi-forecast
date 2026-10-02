@@ -111,6 +111,7 @@ which the repository computes numerically with an ODE solver.
 
 
 
+
 \subsection{Taxonomy of UDE constructions}
 \label{sec:ude_taxonomy}
 In order to construct UDEs we have to think of where and how to connect a learned/data-driven component to our ODE. We restrict to one learned component to preserve identifiability.
@@ -327,7 +328,7 @@ Assembly map $F = B f$, columns ordered as the processes are listed above:
 
 \subsection{SIR}
 \label{sec:prior_sir}
-State $z = (S,I,R)$. Recovery grants permanent protection, so $R$ only fills up: the outbreak burns through susceptibles once and then ends for good. Recovery confers permanent immunity: $R$ is an absorbing compartment.
+State $z = (S,I,R)$. Recovery grants permanent protection, so $R$ only fills up: the outbreak burns through susceptibles once and then ends for good. Recovery confers permanent immunity: $R$ is an absorbing compartment. This model has been studied in many papers, e.g. \cite{MathematicsCompartmentModels,Huang2025}
 
 
 
@@ -409,7 +410,7 @@ Derivatives:
 \label{sec:prior_sirs}
 State $z = (S,I,R)$. Like SIR, but protection wears off over time and people return to susceptible, allowing repeated waves rather than a single one. SIR model with waning immunity: the recovered compartment drains
 back into $S$ at rate $\omega(t)$, so $R$ is no longer absorbing and the model admits
-endemic behaviour.
+endemic behaviour. This model has been studied in e.g. \cite{Gaskin2026}. 
 
 
 \begin{figure}[H]
@@ -680,7 +681,8 @@ $E$ and $I$ settle at non-zero endemic levels ($I^{*} = 267$).
 
 \subsection{SEIR}
 \label{sec:prior_seir}
-State $z = (S,E,I,R)$. Adds a delay between catching it and becoming infectious before permanent protection, which slows and shifts the peak compared with SIR. A latent compartment $E$ combined with permanent immunity.
+State $z = (S,E,I,R)$. Adds a delay between catching it and becoming infectious before permanent protection, which slows and shifts the peak compared with SIR. A latent compartment $E$ combined with permanent immunity. 
+This model has been studied in e.g. \cite{Chowell2004Ebola,MathematicsCompartmentModels}
 \begin{figure}[h]
 \centering
 
@@ -1678,12 +1680,16 @@ All models use the following \texttt{\_\_call\_\_} method, which is in \texttt{b
 These base classes are used to reduce unnecessary repetition.
 
 \paragraph{Prediction maps}
-All models first solve for a latent trajectory
-\(\,z(t)\,\), and then apply a prediction map to obtain our prediction for the observed quantity:
+We train models to predict certain quantities (modalities). We do not observe the latent
+compartments of the ODE (e.g.\ $S$, $E$, $I$), and instead we have maps relating the latent
+space to our observed space. All models first solve for a latent trajectory
+\(\,z(t)\,\), and then apply a prediction map $P$ to obtain our prediction $\hat y$ for the observed quantity:
 \[
-z(t) \xrightarrow{\texttt{prediction\_map}} \hat y(t) \, .
+P : \mathcal{Z} \to \mathcal{Y} \, , \qquad \hat y(t) = P\big(z(t)\big) \, .
 \]
-Each prediction map is given as a subclass of \texttt{PredictionMap} and can be found in \\ \texttt{src/models/model\_utils/prediction\_maps}. Eight are implemented, in two families.
+For example, for the new cases modality we can use the incidence, $P(z) = \beta S I / N$ or  
+$\sigma E$~\cite{Chowell2004Ebola}.
+In our implementation, each prediction map is a subclass of \texttt{PredictionMap} and can be found in \\ \texttt{src/models/model\_utils/prediction\_maps}. Eight are implemented, in two families.
 
 The first five are deterministic, returning a single series $\hat y(t)$:
 \begin{itemize}
@@ -1691,26 +1697,29 @@ The first five are deterministic, returning a single series $\hat y(t)$:
       $\hat y(t) = z_{\texttt{idx}}(t)$.
 \item \texttt{PredictDerivSum(start, end)} --- sum a contiguous block of the vector field,
       $\hat y(t) = \sum_{i=\texttt{start}}^{\texttt{end}-1} \dot z_{i}(t)$; for SEIR,
-      \texttt{start=2, end=4} gives incidence.
+      \texttt{start=2, end=4} gives an approximate formula for new cases.
 \item \texttt{PredictReadout(readout\_cfg)} --- a learned map from the whole latent state,
       $\hat y(t) = \mathrm{softplus}\!\left(g_\psi(z(t))\right)$, with the softplus applied
       only when \texttt{positivity} is set.
 \item \texttt{PredictPriorFlow(flow\_index)} --- one flow of the \emph{uncorrected} prior,
-      $\hat y(t) = f^{(i)}(t,z)\, t_{\mathrm{scale}}$; used by \texttt{pure\_prior} and by any
+      $\hat y(t) = f^{(i)}(t,z)$; used by \texttt{pure\_prior} and by any
       non-UDE model.
 \item \texttt{PredictFlow(flow\_index)} --- the same flow after the network has modified it,
-      $\hat y(t) = \tilde f^{(i)}_\theta(t,z)\, t_{\mathrm{scale}}$. This is the usual choice
+      $\hat y(t) = \tilde f^{(i)}_\theta(t,z)$. This is the usual choice
       for a UDE, and it requires the model to expose \texttt{modulated\_flows}.
 \end{itemize}
 
 \noindent
-The factor $t_{\mathrm{scale}}$ appears because flows are evaluated in scaled time; it
-converts a rate per unit of scaled time back into a rate per day, so that the prediction is
-comparable with the observations.
+The flows are already rates per day, and have units $t^{-1}$: the kinetic parameters are per-day rates, and
+$t_{\mathrm{scale}}$ only multiplies the vector field that the solver integrates in scaled
+time, $dz/d\tau = t_{\mathrm{scale}}\,F(t,z)$ with $\tau = t/t_{\mathrm{scale}}$. So the
+prediction is the flow itself, in the same units as daily observations, with no factor of
+$t_{\mathrm{scale}}$. \texttt{PredictDerivSum} reads the vector field the solver integrates,
+$dz/d\tau$, so it divides by $t_{\mathrm{scale}}$ to return $\dot z = dz/dt$ per day.
 
-The remaining three are heteroscedastic: each returns a pair $(\mu(t), \log \sigma^2(t))$ and
-must be used with the \texttt{nll} loss. They differ only in where the mean comes from, the
-log-variance always being a small MLP evaluated on the population-normalised state $z/N$:
+The remaining three are heteroscedastic and are used for uncertainity quantification, each returns a pair $(\mu(t), \log \sigma^2(t))$ and
+must be used with the \texttt{nll} loss. 
+They differ only in where the mean comes from, the log-variance always being a small MLP evaluated on the population-normalised state $z/N$:
 \begin{itemize}
 \item \texttt{HeteroscedasticReadout} --- both channels learned, a two-output readout giving
       $\mu$ (softplus) and $\log\sigma^{2}$ (unconstrained).
@@ -1790,11 +1799,15 @@ ones that are trained. Two pieces of code build $z_0$:
       belonging to $z_0$, to a valid initial state on every forward pass. In the code, $\xi$ is the
       array \texttt{z0\_free}, a field of the model.
       \[
-       \mathfrak{z}_0 = \mathrm{softplus}(\xi), \qquad R_0 = 0, \qquad
-       S_0 = N - \mathbf{1}^{\top}\mathfrak{z}_0 - R_0 .
+       (S_0,\ \mathfrak{z}_0) = N\,\mathrm{softmax}(0,\ \xi), \qquad R_0 = 0 .
       \]
-      Softplus keeps every entry of $\mathfrak{z}_0$ positive, and $S_0$ takes whatever is left so
-      that $\mathbf{1}^{\top} z_0 = N$ holds by construction.
+      The softmax splits the population between $S$ and the compartments in $\mathfrak{z}_0$, so
+      every entry is positive and $S_0 + \mathbf{1}^{\top}\mathfrak{z}_0 = N$ holds by construction,
+      whatever value the optimiser gives $\xi$. Each entry of $\xi$ is the log-ratio of a
+      compartment to $S_0$, so the constructors return $\xi = \log(\text{guess}/S_0)$ with
+      $S_0 = N - \mathbf{1}^{\top}\text{guess}$. While $\mathfrak{z}_0 \ll S_0$ this is close to
+      $\mathfrak{z}_0 = N \exp(\xi)$, so an optimiser step in $\xi$ changes $\mathfrak{z}_0$ by about
+      the same percentage whatever the data scaling.
 \end{itemize}
 Priors without a recovered compartment have no $R_0$, so there $z_0 = (S_0, \mathfrak{z}_0)$ and the
 constraint is \texttt{no\_recovered\_compartment}. All of these quantities are in model units: $N$ and
@@ -2032,7 +2045,7 @@ rather than open-ended:
       \texttt{positive}, \texttt{compartment\_flow\_early}, \texttt{no\_recovered\_compartment},
       \texttt{identity}.
 \item \textbf{$z_0$ initialisation} (\texttt{src/models/model\_utils/initial\_conditions.py})
-      --- sixteen strategies, split between data-derived (\texttt{sir\_data},
+      --- fifteen strategies, split between data-derived (\texttt{sir\_data},
       \texttt{seir\_data}, \texttt{seiar\_syn\_data}, \ldots) and random
       (\texttt{si\_rand}, \texttt{sir\_rand}, \texttt{seir\_random\_normal}, \ldots).
 \item \textbf{Kinetic parameterisation} (\texttt{src/priors/kinetic\_params.py}) ---
@@ -2138,6 +2151,11 @@ or
 \begin{lstlisting}
 uv run python run_forecast.py presets=basic_run training=curriculum
 \end{lstlisting}
+or to manually turn off the time scaling 
+\begin{lstlisting}
+uv run python run_forecast.py presets=basic_run data.time.time_scaling=none
+\end{lstlisting}
+
 
 \paragraph{Inspecting the composed configuration.}
 To print the fully resolved configuration without running the experiment, use the \texttt{--cfg job} flag:
@@ -2231,7 +2249,7 @@ The agent can also be parallelised
 \newpage
 \section{Transformations of universal differential equations}
 \label{sec:transformations}
-One of the challenges of UDEs on real life data is wildly varying scales. For example, population counts can vary from single digits to millions, this can lead to stiffness in ode solvers~\cite{suyond2021stiffnode}.
+One of the challenges of UDEs on real life data is wildly varying scales. For example, population counts can vary from single digits to millions, this can lead to stiffness in ode solvers~\cite{suyond2021}.
 
 
 

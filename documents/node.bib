@@ -24,23 +24,6 @@
 
 
 
-@article{suyond2021stiffnode,
-    author = {Kim, Suyong and Ji, Weiqi and Deng, Sili and Ma, Yingbo and Rackauckas, Christopher},
-    title = {Stiff neural ordinary differential equations},
-    journal = {Chaos: An Interdisciplinary Journal of Nonlinear Science},
-    volume = {31},
-    number = {9},
-    pages = {093122},
-    year = {2021},
-    month = {09},
-    abstract = {Neural Ordinary Differential Equations (ODEs) are a promising approach to learn dynamical models from time-series data in science and engineering applications. This work aims at learning neural ODEs for stiff systems, which are usually raised from chemical kinetic modeling in chemical and biological systems. We first show the challenges of learning neural ODEs in the classical stiff ODE systems of Robertson’s problem and propose techniques to mitigate the challenges associated with scale separations in stiff systems. We then present successful demonstrations in stiff systems of Robertson’s problem and an air pollution problem. The demonstrations show that the usage of deep networks with rectified activations, proper scaling of the network outputs as well as loss functions, and stabilized gradient calculations are the key techniques enabling the learning of stiff neural ODEs. The success of learning stiff neural ODEs opens up possibilities of using neural ODEs in applications with widely varying time-scales, such as chemical dynamics in energy conversion, environmental engineering, and life sciences.},
-    issn = {1054-1500},
-    doi = {10.1063/5.0060697},
-    url = {https://doi.org/10.1063/5.0060697},
-    eprint = {https://pubs.aip.org/aip/cha/article-pdf/doi/10.1063/5.0060697/14637961/093122_1_online.pdf},
-}
-
-
 % arXiv only as of Sept 2026; v2 posted 30 June 2026
 @misc{Su2026,
   title = {How (Not) to Hybridize Neural and Mechanistic Models for Epidemiological Forecasting},
@@ -250,7 +233,7 @@ abstract = {Accurate epidemic forecasting is critical for informing public healt
 
 
 
-
+% SIR 
 @article{Huang2025,
   title = {NeuralCODE: Neural Compartmental Ordinary Differential Equations Model with AutoML for Interpretable Epidemic Forecasting},
   volume = {19},
@@ -266,7 +249,7 @@ abstract = {Accurate epidemic forecasting is critical for informing public healt
   pages = {1–18}
 }
 
-
+% SIRS 
 @misc{Gaskin2026,
   title = {Towards a Unified Theory of Hybrid Neural Models},
   url = {http://dx.doi.org/10.21203/rs.3.rs-8661295/v1},
@@ -405,4 +388,17 @@ url = {https://www.sciencedirect.com/science/article/pii/S2405896324017518},
 author = {Maren Philipps and Antonia Körner and Jakob Vanhoefer and Dilan Pathirana and Jan Hasenauer},
 keywords = {Kinetic modelling and control of biological systems, Parameter and state estimation, Parametric optimization, Neural networks, Systems biology},
 abstract = {Universal differential equations (UDEs) leverage the respective advantages of mechanistic models and artificial neural networks and combine them into one dynamic model. However, these hybrid models can suffer from unrealistic solutions, such as negative values for biochemical quantities. We present non-negative UDE (nUDEs), a constrained UDE variant that guarantees non-negative values. Furthermore, we explore regularisation techniques to improve generalisation and interpretability of UDEs.}
+}
+
+
+% new cases \propto \sigma E  , given by k = sigma 
+@article{Chowell2004Ebola,
+  author  = {Chowell, G. and Hengartner, N. W. and Castillo-Chavez, C. and Fenimore, P. W. and Hyman, J. M.},
+  title   = {The basic reproductive number of {Ebola} and the effects of public health measures: the cases of {Congo} and {Uganda}},
+  journal = {Journal of Theoretical Biology},
+  volume  = {229},
+  number  = {1},
+  pages   = {119--126},
+  year    = {2004},
+  doi     = {10.1016/j.jtbi.2004.03.006}
 }
