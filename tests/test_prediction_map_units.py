@@ -19,6 +19,7 @@ from hydra.utils import instantiate
 
 import run_forecast  # noqa: F401  # registers the OmegaConf resolvers a real run uses
 from src.data import load_preprocess, build_exp_data
+from src.models.model_utils.prediction_maps import PredictDerivSum, PredictPriorFlow
 
 CONFIG_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "configs"))
 
@@ -95,3 +96,54 @@ def test_prediction_does_not_depend_on_time_scaling():
     pred_raw = model_raw.prediction(sol_raw.ts, sol_raw.ys)
 
     np.testing.assert_allclose(pred_scaled, pred_raw, rtol=1e-4)
+
+
+def test_deriv_sum_is_per_day():
+    # In SIR, dI/dt + dR/dt = incidence, so PredictDerivSum over (I, R) must equal the
+    # incidence flow per day. vector_field is dz/dtau = t_scale * dz/dt, so
+    # PredictDerivSum divides by t_scale (before, it returned t_scale times too much)
+    model, exp_data = build_sir_model("pure_prior")
+    assert model.t_scale > 1.0
+
+    sol = model.solve(model_input=exp_data.training)
+    deriv_sum = PredictDerivSum(start=1, end=3)(sol.ts, sol.ys, model)
+    incidence = PredictPriorFlow(flow_index=0)(sol.ts, sol.ys, model)
+
+    np.testing.assert_allclose(deriv_sum, incidence, rtol=1e-4)
+
+
+def build_seir_pure_prior():
+    """Pure SEIR prior (no NN) as run_forecast.py builds it, with time scaling on."""
+    with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
+        cfg = compose(config_name="config", overrides=[
+            "architecture=pure_prior",
+            "priors=seir",
+            "data=early_covid_no_scaling",
+            "data.time.time_scaling=max",
+        ])
+    exp_data = build_exp_data(cfg, load_preprocess(cfg.data))
+    model = instantiate(cfg.architecture.model, _partial_=True)(
+        key=jax.random.PRNGKey(0),
+        model_input=exp_data.training,
+        t_scale=float(exp_data.t_scale),
+        target_scaler=exp_data.target_scaler,
+        N_model=float(exp_data.N_scaled),
+    )
+    return model, exp_data
+
+
+@pytest.mark.parametrize("start, end, flow_index", [
+    (1, 4, 0),   # dE + dI + dR = beta S I / N, incidence S -> E
+    (2, 4, 1),   # dI + dR = sigma E, progression E -> I (new cases in seir.yaml)
+])
+def test_seir_deriv_sum_matches_flow(start, end, flow_index):
+    # In SEIR (S, E, I, R) the derivatives of the compartments after a flow sum to that
+    # flow, so PredictDerivSum and PredictPriorFlow must give the same series per day
+    model, exp_data = build_seir_pure_prior()
+    assert model.t_scale > 1.0
+
+    sol = model.solve(model_input=exp_data.training)
+    deriv_sum = PredictDerivSum(start=start, end=end)(sol.ts, sol.ys, model)
+    flow = PredictPriorFlow(flow_index=flow_index)(sol.ts, sol.ys, model)
+
+    np.testing.assert_allclose(deriv_sum, flow, rtol=1e-4)

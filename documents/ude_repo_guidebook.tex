@@ -109,7 +109,6 @@ has the solution
 \end{equation}
 which the repository computes numerically with an ODE solver.
 
-We can discretise Equation~\eqref{eq:compa}
 
 
 
@@ -298,7 +297,7 @@ Assembly map $F = B f$, columns ordered as the processes are listed above:
 
 \subsection{SIR}
 \label{sec:prior_sir}
-State $z = (S,I,R)$. Recovery grants permanent protection, so $R$ only fills up: the outbreak burns through susceptibles once and then ends for good. Recovery confers permanent immunity: $R$ is an absorbing compartment.
+State $z = (S,I,R)$. Recovery grants permanent protection, so $R$ only fills up: the outbreak burns through susceptibles once and then ends for good. Recovery confers permanent immunity: $R$ is an absorbing compartment. This model has been studied in many papers, e.g. \cite{MathematicsCompartmentModels,Huang2025}
 
 
 
@@ -380,7 +379,7 @@ Derivatives:
 \label{sec:prior_sirs}
 State $z = (S,I,R)$. Like SIR, but protection wears off over time and people return to susceptible, allowing repeated waves rather than a single one. SIR model with waning immunity: the recovered compartment drains
 back into $S$ at rate $\omega(t)$, so $R$ is no longer absorbing and the model admits
-endemic behaviour.
+endemic behaviour. This model has been studied in e.g. \cite{Gaskin2026}. 
 
 
 \begin{figure}[H]
@@ -651,7 +650,8 @@ $E$ and $I$ settle at non-zero endemic levels ($I^{*} = 267$).
 
 \subsection{SEIR}
 \label{sec:prior_seir}
-State $z = (S,E,I,R)$. Adds a delay between catching it and becoming infectious before permanent protection, which slows and shifts the peak compared with SIR. A latent compartment $E$ combined with permanent immunity.
+State $z = (S,E,I,R)$. Adds a delay between catching it and becoming infectious before permanent protection, which slows and shifts the peak compared with SIR. A latent compartment $E$ combined with permanent immunity. 
+This model has been studied in e.g. \cite{Chowell2004Ebola,MathematicsCompartmentModels}
 \begin{figure}[h]
 \centering
 
@@ -1649,12 +1649,16 @@ All models use the following \texttt{\_\_call\_\_} method, which is in \texttt{b
 These base classes are used to reduce unnecessary repetition.
 
 \paragraph{Prediction maps}
-All models first solve for a latent trajectory
-\(\,z(t)\,\), and then apply a prediction map to obtain our prediction for the observed quantity:
+We train models to predict certain quantities (modalities). We do not observe the latent
+compartments of the ODE (e.g.\ $S$, $E$, $I$), and instead we have maps relating the latent
+space to our observed space. All models first solve for a latent trajectory
+\(\,z(t)\,\), and then apply a prediction map $P$ to obtain our prediction $\hat y$ for the observed quantity:
 \[
-z(t) \xrightarrow{\texttt{prediction\_map}} \hat y(t) \, .
+P : \mathcal{Z} \to \mathcal{Y} \, , \qquad \hat y(t) = P\big(z(t)\big) \, .
 \]
-Each prediction map is given as a subclass of \texttt{PredictionMap} and can be found in \\ \texttt{src/models/model\_utils/prediction\_maps}. Eight are implemented, in two families.
+For example, for the new cases modality we can use the incidence, $P(z) = \beta S I / N$ or  
+$\sigma E$~\cite{Chowell2004Ebola}.
+In our implementation, each prediction map is a subclass of \texttt{PredictionMap} and can be found in \\ \texttt{src/models/model\_utils/prediction\_maps}. Eight are implemented, in two families.
 
 The first five are deterministic, returning a single series $\hat y(t)$:
 \begin{itemize}
@@ -1662,7 +1666,7 @@ The first five are deterministic, returning a single series $\hat y(t)$:
       $\hat y(t) = z_{\texttt{idx}}(t)$.
 \item \texttt{PredictDerivSum(start, end)} --- sum a contiguous block of the vector field,
       $\hat y(t) = \sum_{i=\texttt{start}}^{\texttt{end}-1} \dot z_{i}(t)$; for SEIR,
-      \texttt{start=2, end=4} gives incidence.
+      \texttt{start=2, end=4} gives an approximate formula for new cases.
 \item \texttt{PredictReadout(readout\_cfg)} --- a learned map from the whole latent state,
       $\hat y(t) = \mathrm{softplus}\!\left(g_\psi(z(t))\right)$, with the softplus applied
       only when \texttt{positivity} is set.
@@ -1675,15 +1679,16 @@ The first five are deterministic, returning a single series $\hat y(t)$:
 \end{itemize}
 
 \noindent
-The flows are already rates per day: the kinetic parameters are per-day rates, and
+The flows are already rates per day, and have units $t^{-1}$: the kinetic parameters are per-day rates, and
 $t_{\mathrm{scale}}$ only multiplies the vector field that the solver integrates in scaled
 time, $dz/d\tau = t_{\mathrm{scale}}\,F(t,z)$ with $\tau = t/t_{\mathrm{scale}}$. So the
 prediction is the flow itself, in the same units as daily observations, with no factor of
-$t_{\mathrm{scale}}$.
+$t_{\mathrm{scale}}$. \texttt{PredictDerivSum} reads the vector field the solver integrates,
+$dz/d\tau$, so it divides by $t_{\mathrm{scale}}$ to return $\dot z = dz/dt$ per day.
 
-The remaining three are heteroscedastic: each returns a pair $(\mu(t), \log \sigma^2(t))$ and
-must be used with the \texttt{nll} loss. They differ only in where the mean comes from, the
-log-variance always being a small MLP evaluated on the population-normalised state $z/N$:
+The remaining three are heteroscedastic and are used for uncertainity quantification, each returns a pair $(\mu(t), \log \sigma^2(t))$ and
+must be used with the \texttt{nll} loss. 
+They differ only in where the mean comes from, the log-variance always being a small MLP evaluated on the population-normalised state $z/N$:
 \begin{itemize}
 \item \texttt{HeteroscedasticReadout} --- both channels learned, a two-output readout giving
       $\mu$ (softplus) and $\log\sigma^{2}$ (unconstrained).
@@ -2115,6 +2120,11 @@ or
 \begin{lstlisting}
 uv run python run_forecast.py presets=basic_run training=curriculum
 \end{lstlisting}
+or to manually turn off the time scaling 
+\begin{lstlisting}
+uv run python run_forecast.py presets=basic_run data.time.time_scaling=none
+\end{lstlisting}
+
 
 \paragraph{Inspecting the composed configuration.}
 To print the fully resolved configuration without running the experiment, use the \texttt{--cfg job} flag:
@@ -2208,7 +2218,7 @@ The agent can also be parallelised
 \newpage
 \section{Transformations of universal differential equations}
 \label{sec:transformations}
-One of the challenges of UDEs on real life data is wildly varying scales. For example, population counts can vary from single digits to millions, this can lead to stiffness in ode solvers~\cite{suyond2021stiffnode}.
+One of the challenges of UDEs on real life data is wildly varying scales. For example, population counts can vary from single digits to millions, this can lead to stiffness in ode solvers~\cite{suyond2021}.
 
 
 

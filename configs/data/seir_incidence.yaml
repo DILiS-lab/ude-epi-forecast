@@ -1,0 +1,28 @@
+# Synthetic SEIR new cases with known truth, made with
+#   uv run python scripts/gen_synth_from_prior.py priors=seir N=10000 "z0=[9980,10,10,0]" \
+#     n_days=100 out_name=seir_incidence priors.prior.beta.value=0.5 \
+#     priors.prior.sigma.value=0.25 priors.prior.gamma.value=0.2
+# Truth: beta 0.5, sigma 0.25, gamma 0.2 (per day), E0 = I0 = 10.
+# new_cases = S lost per day, i.e. the S -> E flow (pred_flow_index 0 in seir).
+# 89 % of N infected by day 100, peak 291 cases/day on day 43.
+name: seir_incidence
+path: data/synth_from_this_repo/seir_incidence.csv
+col: "new_cases"
+location: null
+
+# Window on the dataset (index-based; NOT the train/test split)
+window:
+  start: 0
+  end: 100000
+
+# Time axis: name of an integer time column, or null to use the row index
+time:
+  time_col: null
+  time_scaling: "max"
+
+population: 10000
+
+modelling_space:
+  observation_space: counts
+  N: ${data.population}
+  y_scaler: identity

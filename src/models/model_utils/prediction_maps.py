@@ -124,7 +124,9 @@ class PredictDerivSum(PredictionMap):
             out_axes=0,)
         dz = batched_vf(ts, zs, args)
         chosen_derivs = dz[:, self.start:self.end]
-        deriv_sum = chosen_derivs.sum(axis=1)
+        # vector_field is dz/dtau = t_scale * dz/dt (the solver's scaled time), so divide
+        # by t_scale to get the rate per day, the same units as daily observations
+        deriv_sum = chosen_derivs.sum(axis=1) / model.t_scale
         return deriv_sum
 
     def plot_label(self, _model: BaseODE) -> str:
