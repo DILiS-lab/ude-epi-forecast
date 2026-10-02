@@ -21,6 +21,10 @@ CLAUDE.md
 # Personal scratch notes, not for commit
 summary_consistency.md
 
+# Personal diagnostic configs, not for commit
+configs/priors/sir_true_params.yaml
+configs/architecture/pure_prior_state.yaml
+
 # Personal results, not for commit
 documents/mia_results/
 

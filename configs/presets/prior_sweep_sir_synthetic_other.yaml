@@ -1,0 +1,42 @@
+# @package _global_
+# Companion to prior_sweep_sir_synthetic: the priors whose kinetic parameters do not
+# match the shared beta / gamma set there, fit with each prior's own defaults.
+#   si                    beta only, no gamma (nobody recovers)
+#   siar, seiar, sepiar   split beta_I / beta_A (and beta_P), gamma_I / gamma_A
+# So this sweep is not matched like-for-like with prior_sweep_sir_synthetic: starting
+# values come from each prior's config.
+#
+# Same data and prediction: data/simbaml_synthetic/SIR_full_0.csv (data=sir_synthetic;
+# truth beta = 0.2/day, gamma = 0.1/day, z0 = (1000, 10, 0)), no NN, predicting the
+# I state (pure_prior_state, priors.pred_state_index).
+#
+# 4 runs. Run with:
+#   uv run python run_sweep.py presets=prior_sweep_sir_synthetic_other --trajectory prior
+preset_name: prior_sweep_sir_synthetic_other
+
+defaults:
+  - /architecture: pure_prior_state
+  - /priors: si                        # overridden by the sweep below
+  - /data: sir_synthetic
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - _self_
+
+experiments:
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      priors: si,siar,seiar,sepiar

@@ -1,0 +1,29 @@
+# Pure prior run, predicting a latent STATE directly rather than a flow.
+# Use when the observed data column is a compartment level (e.g. sir_synthetic's
+# "Infected"), not an incidence-style flow proxy (e.g. covid_counts_max's "new_cases").
+# Otherwise identical to pure_prior.yaml.
+name: pure_prior_state
+family: ode
+
+model:
+  _target_: src.models.ude.UDE
+  nn_cfg: null
+  prior_cfg: ${priors.prior}
+
+  interaction_level: flow
+  interaction_type: perturbative
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictState
+    idx: ${priors.pred_state_index}
+
+  _recursive_: false
+
+  alpha: ${priors.alpha_zero}
+
+  nn_input_mode: full_state
+  autonomous: false
+  N_model: ${data.population}
+  integration: ${solvers}
+  init_strategy: ${priors.init_strategy}
+  z0_constraint: ${priors.z0_constraint}

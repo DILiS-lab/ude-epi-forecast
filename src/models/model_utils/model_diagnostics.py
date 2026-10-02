@@ -161,7 +161,7 @@ def ude_diagnostics(
         for nn_idx, param_idx in enumerate(model.active_idx):
             name          = kinetic_names[param_idx]
             kinetic_model = getattr(model.prior, name)
-            base          = jax.vmap(kinetic_model)(ts)
+            base          = jnp.full_like(ts, kinetic_model())
             nn_out        = nn_outputs[:, nn_idx]
             alpha_i       = model.active_alpha[nn_idx]
 

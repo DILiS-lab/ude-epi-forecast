@@ -17,5 +17,4 @@ population: 10000
 
 modelling_space:
   observation_space: counts
-  N: ${data.population}
   y_scaler: max

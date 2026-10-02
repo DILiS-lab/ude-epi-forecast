@@ -123,7 +123,8 @@ def plot_master_panel(*,
     #----------------------------------------#
     # Master panel title
     #----------------------------------------#
-    fig.suptitle(f"{[model_name]}-{[model_family]} on {[data]} run on {[run_time]}", fontsize=14)
+    title = f"[{model_name}] on [{data}] run on [{run_time}]"
+    fig.suptitle(title, fontsize=14)
     fig.tight_layout()
 
     # saving
@@ -324,9 +325,9 @@ def plot_observed_predicted(ax_fit,
     predictor = getattr(model, "predictor", None)
     if predictor is not None and hasattr(predictor, "plot_label"):
         pred_label = predictor.plot_label(model)
-        pred_str = f"Prediction [{pred_label}]"
+        pred_str = f"Predicted [{pred_label}]"
     else:
-        pred_str = "Prediction"
+        pred_str = "Predicted"
 
     ax_fit.set_title(f"Observed [{chossen_y}] vs {pred_str} " )
     ax_fit.set_xlabel(f"{time_label}")
@@ -419,10 +420,10 @@ def plot_training_loss(ax,
     fin_epoch  = history.get("train/final_epoch", None)
     if fin_epoch is not None:
         ax.set_title(
-            f"{[train_name]} training (ended @ {[fin_epoch]})")
+            f"{[train_name]} training (ended @ {fin_epoch})")
     else:
         ax.set_title(
-            f"{[train_name]} training (max {[num_epochs]})")
+            f"{[train_name]} training (max {num_epochs})")
     ax.set_xlabel("Epoch")
     ax.set_ylabel(f"{[loss_name]} loss")
     ax.grid(True)
