@@ -88,12 +88,12 @@ def softplus_inv(y):
 # link_inv is only meaningful for `additive`: perturbative applies the link to
 # the network output, and replacement discards the object entirely.
 CONSTRUCTIONS = {
-    "process_perturbative":   ("flow",      "perturbative", jnp.expm1,       None),
+    "process_perturbative":   ("process",   "perturbative", jnp.expm1,       None),
     "parameter_perturbative": ("parameter", "perturbative", jnp.expm1,       None),
     "parameter_additive":     ("parameter", "additive",     jax.nn.softplus, softplus_inv),
-    "process_replacement":    ("flow",      "replacement",  jax.nn.softplus, None),
+    "process_replacement":    ("process",   "replacement",  jax.nn.softplus, None),
     "derivative_additive":    ("deriv",     "additive",     identity,        identity),
-    "none":                   ("flow",      None,           identity,        None), # pure ODE
+    "none":                   ("process",   None,           identity,        None), # pure ODE
 }
 
 
@@ -107,6 +107,29 @@ def construction_factory(choice: str):
         )
 
     return CONSTRUCTIONS[key]
+
+
+def active_corrections(alpha, interaction_level, interaction_type):
+    """
+    (active_alpha, active_idx) from the config's alpha list: 0 means "do not
+    correct this object", any other entry marks it as corrected.
+
+    process_perturbative's f*(1 + alpha*expm1(u)) stays non-negative only at
+    alpha = 1: 1 + 2*expm1(-1) = -0.264. alpha is a 1/0 selector, so anything
+    else is refused rather than let a process go negative mid-training.
+    """
+    alpha = tuple(float(a) for a in alpha)
+    active_idx = tuple(i for i, a in enumerate(alpha) if abs(a) > 1e-12)
+    active_alpha = tuple(alpha[i] for i in active_idx)
+
+    if interaction_level == "process" and interaction_type == "perturbative":
+        not_one = [a for a in active_alpha if a != 1.0]
+        if not_one:
+            raise ValueError(
+                f"process_perturbative needs alpha entries of 0 or 1 (a selector), "
+                f"got {not_one}: other values let a corrected process go negative."
+            )
+    return active_alpha, active_idx
 
 
 def check_kinetic_params_not_corrected_and_trainable(prior, interaction_level, active_idx):

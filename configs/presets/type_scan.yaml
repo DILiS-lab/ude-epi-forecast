@@ -1,9 +1,9 @@
 # @package _global_
-# Sweep the four valid UDE constructions. Each architecture file carries its own
+# Sweep the five named UDE constructions. Each architecture file carries its own
 # level, interaction, link, alpha and prediction map, so the arms differ only in
 # the construction -- and the invalid combinations have no name to sweep over.
 #
-# 4 constructions = 4 runs.
+# 5 constructions = 5 runs.
 #
 # Run with:
 #   uv run python run_forecast.py --multirun presets=type_scan
@@ -39,4 +39,4 @@ hydra:
   mode: MULTIRUN
   sweeper:
     params:
-      architecture: process_perturbative,parameter_perturbative,parameter_additive,derivative_additive
+      architecture: process_perturbative,process_replacement,parameter_perturbative,parameter_additive,derivative_additive

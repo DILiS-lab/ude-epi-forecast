@@ -149,7 +149,7 @@ def _construction_part(cfg, index: int) -> str:
 
     # "none" covers both a pure prior and a pure MLP NODE: neither corrects
     # anything, so neither has a level or a type. CONSTRUCTIONS["none"] nominally
-    # carries "flow", which is only there to pick a code path when there are no
+    # carries "process", which is only there to pick a code path when there are no
     # active indices; reporting it here would be misleading.
     if name == "none":
         return "none"

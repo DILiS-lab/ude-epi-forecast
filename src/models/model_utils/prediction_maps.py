@@ -7,18 +7,18 @@ Deterministic
     PredictDerivSum       — sum of dz/dt components
     PredictReadout        — fully learned MLP readout from latent state
     PredictPriorFlow      — prior base flow by index
-    PredictFlow           — modulated flow by index (UDE flow-level only)
+    PredictFlow           — modulated flow by index (UDE process-level only)
 
 Heteroscedastic  (return (mean, log_var); use with nll loss)
     HeteroscedasticReadout    — fully learned mean + log_var from latent state
     HeteroscedasticPriorFlow  — prior base flow mean, state-conditioned log_var
-    HeteroscedasticFlow       — modulated flow mean, state-conditioned log_var (UDE flow-level only)
+    HeteroscedasticFlow       — modulated flow mean, state-conditioned log_var (UDE process-level only)
 
 Choosing a prediction map by interaction_level
 ----------------------------------------------
-interaction_level=flow:
+interaction_level=process:
     The NN multiplies or adds directly to individual flows (e.g. β*S*I/N * m_θ).
-    Use PredictFlow / HeteroscedasticFlow — these call model.modulated_flows which
+    Use PredictFlow / HeteroscedasticFlow — these call model.modulated_processes which
     applies the NN correction.  PredictPriorFlow here drops the correction entirely.
 
 interaction_level=deriv:
@@ -26,7 +26,7 @@ interaction_level=deriv:
     Individual flows are never touched by the NN, so PredictPriorFlow is valid:
     it evaluates prior.base_flows at NN-improved states z(t), meaning the
     correction enters indirectly through a better trajectory.  PredictFlow
-    does not exist at this level (no modulated_flows method).
+    does not exist at this level (no modulated_processes method).
 
 pure_prior (alpha=0):
     NN is inactive; PredictPriorFlow is exact.
@@ -169,7 +169,7 @@ class PredictPriorFlow(PredictionMap):
     """
     Prior base flow by index (e.g. S→I incidence in SEIR).
 
-    At interaction_level=flow: reads the unmodulated flow — NN correction is absent.
+    At interaction_level=process: reads the unmodulated process — NN correction is absent.
         Use PredictFlow if you want the NN-corrected flow.
     At interaction_level=deriv: reads the prior flow at NN-corrected states z(t).
         The NN never touches individual flows, so this is the correct prediction map.
@@ -202,7 +202,7 @@ class PredictPriorFlow(PredictionMap):
 class PredictFlow(PredictionMap):
     """
     Modulated flow prediction for UDE models.
-    Calls model.modulated_flows — raises AttributeError if the model does not expose it.
+    Calls model.modulated_processes — raises AttributeError if the model does not expose it.
     Use PredictPriorFlow for pure-prior or non-UDE models.
     """
     flow_index: int = eqx.field(static=True)
@@ -218,11 +218,11 @@ class PredictFlow(PredictionMap):
         model: Any,
         args: Optional[Any] = None,
     ) -> Float[Array, "T"]:
-        if not hasattr(model, "modulated_flows"):
+        if not hasattr(model, "modulated_processes"):
             raise AttributeError(
-                f"{type(model).__name__} has no modulated_flows")
+                f"{type(model).__name__} has no modulated_processes")
         flows = jax.vmap(
-            lambda t, z: jnp.stack(model.modulated_flows(t, z, args))
+            lambda t, z: jnp.stack(model.modulated_processes(t, z, args))
         )(ts, zs)
         return flows[:, self.flow_index]   # per day, see PredictPriorFlow
 
@@ -316,7 +316,7 @@ class HeteroscedasticFlow(PredictionMap):
     """
     Heteroscedastic UDE prediction: modulated flow mean, state-conditioned log_var.
 
-    mean    = modulated_flows[flow_index](t, z)   — UDE physics + NN, per day
+    mean    = modulated_processes[flow_index](t, z)   — UDE physics + NN, per day
     log_var = MLP(z)                                         — state-conditioned
     """
     flow_index:  int = eqx.field(static=True)
@@ -343,10 +343,10 @@ class HeteroscedasticFlow(PredictionMap):
         model: Any,
         args:  Optional[Any] = None,
     ) -> tuple[Float[Array, "T"], Float[Array, "T"]]:
-        if not hasattr(model, "modulated_flows"):
+        if not hasattr(model, "modulated_processes"):
             raise AttributeError(
-                f"{type(model).__name__} has no modulated_flows")
-        flow_fn = model.modulated_flows
+                f"{type(model).__name__} has no modulated_processes")
+        flow_fn = model.modulated_processes
         flows = jax.vmap(
             lambda t, z: jnp.stack(flow_fn(t, z, args))
         )(ts, zs)

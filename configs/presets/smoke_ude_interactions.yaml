@@ -1,5 +1,5 @@
 # @package _global_
-# Smoke test: runs all four valid UDE constructions.
+# Smoke test: runs all five named UDE constructions.
 # Uses minimal training (100 epochs) — goal is to catch crashes, not fit well.
 #
 # Run with:
@@ -33,4 +33,4 @@ hydra:
   mode: MULTIRUN
   sweeper:
     params:
-      architecture: process_perturbative,parameter_perturbative,parameter_additive,derivative_additive
+      architecture: process_perturbative,process_replacement,parameter_perturbative,parameter_additive,derivative_additive

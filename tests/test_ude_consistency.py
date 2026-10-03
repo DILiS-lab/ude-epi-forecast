@@ -41,7 +41,7 @@ def test_noop_for_non_parameter_interaction_level():
     # trainable=True must not matter for flow/deriv levels -- the guard only
     # applies when the NN is directly correcting a kinetic parameter.
     prior = _FakePrior(beta=_FakeKineticParam(trainable=True))
-    check_kinetic_params_not_corrected_and_trainable(prior, "flow", active_idx=(0,))
+    check_kinetic_params_not_corrected_and_trainable(prior, "process", active_idx=(0,))
     check_kinetic_params_not_corrected_and_trainable(prior, "deriv", active_idx=(0,))
 
 

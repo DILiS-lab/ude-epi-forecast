@@ -107,7 +107,7 @@ def test_every_construction_resolves_to_a_usable_triple():
         # type that needs the link's inverse
         if itype == "additive":
             assert callable(link_inv), name
-        assert level in ("flow", "parameter", "deriv"), name
+        assert level in ("process", "parameter", "deriv"), name
         assert itype in ("perturbative", "additive", "replacement", None), name
         assert callable(link), name
 
@@ -121,8 +121,8 @@ def test_only_the_permissible_pairings_are_declared():
         if itype is not None
     }
     assert pairings == {
-        ("flow", "perturbative"),
-        ("flow", "replacement"),
+        ("process", "perturbative"),
+        ("process", "replacement"),
         ("parameter", "perturbative"),
         ("parameter", "additive"),
         ("deriv", "additive"),

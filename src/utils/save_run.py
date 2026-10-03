@@ -92,7 +92,7 @@ def save_run(*,
                                    #   base_values_traj + correction_traj == the corrected object
         "correction_active_idx",   # which flows/params/derivs each correction column corresponds to
         "base_values_traj",        # raw/uncorrected value at each active index, same shape as correction_traj
-        "correction_labels",       # human-readable name per active index (e.g. "beta", "flow_0")
+        "correction_labels",       # human-readable name per active index (e.g. "beta", "process_0")
         "y_scale",                 # target_scaler.max_val, needed to convert scaled corrections to physical units
     }
 

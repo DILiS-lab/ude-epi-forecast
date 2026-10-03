@@ -1,22 +1,30 @@
 """
-UDE — config-driven Universal Differential Equation builder for compartment ODEs
+UDE — config-driven Universal Differential Equation assembler for compartment ODEs
 
-A compartment ode/prior has latent compartments e.g. S,E,I,R = z of dim(z) = D
-and flows f^{i} : z[i] -> z[j].  e.g. for SEIR, f^{1} := beta * S * I : S=z[0] --> E=z[1]
+A compartment ode/ mechanistic prior has
+-latent compartments e.g. S,E,I,R = z[i] ,  dim(z) = D, i.e. D=4 for SEIR , D=3 for SEIS
+- processes (flows) f^{i} : z[i] -> z[j].
+ .g. for SEIR, f^{1} := beta * S * I  = beta * z[0] * z[2]
+(the priors call these flows: prior.base_flows)
 
 
-A compartment ODE have three levels of structure ; flows , derivs (vector field components), parameters
-The derivs are assembled from linear combinations of the flows
+A compartment ODE have three levels of structure
+- processes (flows),
+- derivatives (vector field components),
+- kinetic parameters,
+The derivs are assembled from linear combinations of the processes
 
 
-interaction_level : "flow"      — NN modifies individual prior flows; dz/dt
+interaction_level : "process"   — NN modifies individual prior processes;
                                     assembled via prior.derivs.
                     "deriv"     — NN modifies the assembled dz/dt vector directly.
                     "parameter" — NN modifies a kinetic rate before it feeds the
-                                    flow equations.
+                                    process equations.
+
 
 interaction_type  : "perturbative"   — obj  *  (1 + alpha * link(nn))
-                    "additive"       — obj  + alpha * link(nn)
+                    "additive"       — link(link_inv(obj) + alpha * nn)
+                    "replacement"    — link(nn); the prior object is discarded
 
 Only the pairings named in CONSTRUCTIONS (model_utils/ude_consistency.py) are
 permitted; level, type and link are chosen together by construction name.
@@ -83,7 +91,7 @@ class UDE(BaseODE):
 
 
     # what does the NN see
-    nn_input_mode: str = eqx.field(static=True) # time v full_states
+    nn_input_mode: str = eqx.field(static=True) # time v full_states v normalized
 
     # where does the NN correct
     active_idx:   tuple[int, ...]   = eqx.field(static=True)
@@ -158,7 +166,9 @@ class UDE(BaseODE):
         # 1.0 => modulate the object
         # 0.0 => do not correct the object
         # calc active modulation indices, split keys for instantiating nn's
-        self.active_alpha, self.active_idx = self._init_active_correct(alpha)
+        self.active_alpha, self.active_idx = active_corrections(
+            alpha, self.interaction_level, self.interaction_type
+        )
         check_kinetic_params_not_corrected_and_trainable(
             self.prior, self.interaction_level, self.active_idx
         )
@@ -181,6 +191,17 @@ class UDE(BaseODE):
         alpha = tuple(float(a) for a in alpha)
         active_idx = tuple(i for i, a in enumerate(alpha) if abs(float(a)) > 1e-12)
         active_alpha = tuple(float(alpha[i]) for i in active_idx)
+
+        # f*(1 + alpha*expm1(u)) stays non-negative only at alpha = 1:
+        # 1 + 2*expm1(-1) = -0.264. alpha is a 1/0 selector, so refuse anything else
+        # rather than let a process go negative mid-training.
+        if self.interaction_level == "process" and self.interaction_type == "perturbative":
+            not_one = [a for a in active_alpha if a != 1.0]
+            if not_one:
+                raise ValueError(
+                    f"{self.construction} needs alpha entries of 0 or 1 (a selector), "
+                    f"got {not_one}: other values let a corrected process go negative."
+                )
         return active_alpha, active_idx
 
 
@@ -195,7 +216,7 @@ class UDE(BaseODE):
         over obj's meaning:
 
         interaction_level: (  where )
-          "flow"       — obj is a list of scalar flows; assembled via prior.rhs
+          "process"    — obj is a list of scalar processes; assembled via prior.rhs
           "deriv"      — obj is a jnp.ndarray of shape (D,)
           "parameter"  — obj is a list of kinetic parameter values at time t
                          assembled via prior.base_flows(kinetic=...)
@@ -203,7 +224,7 @@ class UDE(BaseODE):
         interaction_type: (  how )
           "perturbative"   — obj[i]  * (1 + alpha_i * L(nn_i))
           "additive"       — obj[i]  = L(L_inv(obj[i]) + alpha_i * nn_i)
-          "replacement"    — obj[i]  = L(nn_i); the prior flow at i is
+          "replacement"    — obj[i]  = L(nn_i); the prior process at i is
                              discarded, so alpha selects the index but does
                              not scale
 
@@ -238,7 +259,7 @@ class UDE(BaseODE):
                 )
 
             elif self.interaction_type == "replacement":
-                # f[i]  = L(nn_i). The prior flow at i is declared unknown, so
+                # f[i]  = L(nn_i). The prior process at i is declared unknown, so
                 # there is nothing for alpha to scale against; alpha only
                 # decides which indices are active.
                 output = output.at[idx].set(linked)
@@ -258,7 +279,7 @@ class UDE(BaseODE):
     ) -> Float[Array, "n_obj"]:
         """
         The full uncorrected object the construction acts on at (t, z):
-        prior flows, kinetic parameter values, or the assembled derivative.
+        prior processes, kinetic parameter values, or the assembled derivative.
 
         Full, not just the active entries, because interaction() indexes into
         it with active_idx.
@@ -266,7 +287,7 @@ class UDE(BaseODE):
         if self.interaction_level == "parameter":
             names = self.prior.kinetic_parameter_names
             return jnp.stack([getattr(self.prior, n)() for n in names])
-        if self.interaction_level == "flow":
+        if self.interaction_level == "process":
             return jnp.stack(list(self.prior.base_flows(t, z)))
         return self.prior.derivs(t, z)
 
@@ -298,7 +319,7 @@ class UDE(BaseODE):
         used and cannot drift from it. Together with evaluate_base_values this
         gives
 
-            base + correction == the corrected object
+            base + correction == the corrected object   (correction = corrected - base)
 
         for every construction, replacement included -- so anything downstream
         can reconstruct the corrected object without knowing the link, alpha,
@@ -344,7 +365,7 @@ class UDE(BaseODE):
             return tuple(names[i] for i in self.active_idx)
         elif self.interaction_level == "deriv":
             return tuple(self.prior.state_names[i] for i in self.active_idx)
-        return tuple(f"flow_{i}" for i in self.active_idx)
+        return tuple(f"process_{i}" for i in self.active_idx)
 
 
 
@@ -355,7 +376,12 @@ class UDE(BaseODE):
                      args: Optional[Any] = None,
                      ) -> Float[Array, "D"]:
         """
-        assembles the vector field
+        This method is for what the solver actually integrates
+        the physical_rhs is the vector field in physical units
+        e.g. per day, but if we scale time or transform the latent space
+        then the solver needs a appropriately scaled vector field,
+        hence the separation of methods.
+
         """
         if self.transform is None:
             z_phys = z
@@ -381,23 +407,26 @@ class UDE(BaseODE):
         return tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
 
 
-    def modulated_flows(self,
-                        t: Float[Array, ""],
-                        z: Float[Array, "D"],
-                        args: Optional[Any] = None,
-                        ):
+    def modulated_processes(self,
+                            t: Float[Array, ""],
+                            z: Float[Array, "D"],
+                            args: Optional[Any] = None,
+                            ):
         """
-        NN-modulated flows for flow/parameter-level UDEs; falls back to
-        prior.base_flows for deriv-level UDEs. Used by prediction maps.
+        NN-modulated processes for process/parameter-level UDEs; falls back to
+        prior.base_flows for deriv-level UDEs.
+        For some datasets we want to use the values of the processes,
+        as our map between the latent sapce of the UDE and the data set
+        Used by prediction maps.
 
-        If it's not either a process/flow level or a parameter level UDE, then it
-        must be a derivative level UDE, in which case the flows/processes are unmodified
-        and we can just use the flows from the prior
+        If it's not either a process level or a parameter level UDE, then it
+        must be a derivative level UDE, in which case the processes are unmodified
+        and we can just use the processes from the prior
         """
-        if self.interaction_level == "flow": # should be process level
+        if self.interaction_level == "process":
             nn_outs = self.nn_outputs(t, z)
-            flows = list(self.prior.base_flows(t, z, args))
-            return self.interaction(flows, nn_outs)
+            processes = list(self.prior.base_flows(t, z, args))
+            return self.interaction(processes, nn_outs)
 
         elif self.interaction_level == "parameter":
             nn_outs = self.nn_outputs(t, z)
@@ -406,7 +435,7 @@ class UDE(BaseODE):
             corrected = self.interaction(base_values, nn_outs)
             return self.prior.base_flows(t, z, args, kinetic=tuple(corrected))
 
-        return self.prior.base_flows(t, z, args)   # derivative level: genuinely unmodified
+        return self.prior.base_flows(t, z, args)   # deriv level: unmodified
 
 
     def physical_rhs(self,
@@ -422,8 +451,8 @@ class UDE(BaseODE):
 
         Uses one NN per object : len(nn_raw) = len(active_idx)
         """
-        if self.interaction_level in ("flow", "parameter"):
-            mod = self.modulated_flows(t, z, args)
+        if self.interaction_level in ("process", "parameter"):
+            mod = self.modulated_processes(t, z, args)
             return self.prior.rhs(t, z, args, *mod)
 
         elif self.interaction_level == "deriv":  # deriv level — NN corrects assembled dz/dt components

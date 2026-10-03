@@ -146,9 +146,9 @@ def test_testing_preset_outputs_finite_values(tmp_path):
 @pytest.mark.integration
 def test_smoke_ude_interactions(tmp_path):
     """
-    Smoke test: all four valid UDE constructions complete without crashing.
+    Smoke test: all five named UDE constructions complete without crashing.
 
-    Runs smoke_ude_interactions.yaml in MULTIRUN mode (4 constructions = 4 jobs).
+    Runs smoke_ude_interactions.yaml in MULTIRUN mode (5 constructions = 5 jobs).
     Each job trains for 5 epochs — enough to catch instantiation and forward-pass
     bugs without waiting for convergence.
     """
@@ -186,6 +186,6 @@ def test_smoke_ude_interactions(tmp_path):
         f"At least one interaction combination crashed:\n{result.stdout}"
     )
     n_finished = result.stdout.count("✓ Run finished")
-    assert n_finished == 4, (
-        f"Expected 4 successful runs, got {n_finished}.\nSTDOUT:\n{result.stdout}"
+    assert n_finished == 5, (
+        f"Expected 5 successful runs, got {n_finished}.\nSTDOUT:\n{result.stdout}"
     )

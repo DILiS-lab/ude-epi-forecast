@@ -20,7 +20,7 @@ We make extensive use of  [Hydra](https://hydra.cc/) for configuration managemen
 Any config value can be overridden from the command line, and config groups (the directories below) can be swapped entirely, e.g.:
 
 ```bash
-uv run python run_forecast.py architecture=ude_flow priors=sir training.num_epochs=500
+uv run python run_forecast.py architecture=process_perturbative priors=sir training.num_epochs=500
 ```
 
 A `presets/` file bundles a full set of group choices (see `presets/basic_run.yaml` for the default combination). Sweeps over multiple group choices / params are run via `hydra.mode=MULTIRUN` (see `presets/nconservation.yaml`).
@@ -31,15 +31,17 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 ```
 ├── config.yaml
 ├── architecture
+│   ├── derivative_additive.yaml
 │   ├── mlp.yaml
 │   ├── mlp_uq.yaml
+│   ├── parameter_additive.yaml
+│   ├── parameter_perturbative.yaml
+│   ├── process_perturbative.yaml
+│   ├── process_replacement.yaml
 │   ├── pure_prior.yaml
 │   ├── transforms
 │   │   ├── log.yaml
 │   │   └── no_transform.yaml
-│   ├── ude_derivs.yaml
-│   ├── ude_flow.yaml
-│   ├── ude_parameter.yaml
 │   └── ude_uq.yaml
 ├── data
 │   ├── covid_counts_max.yaml

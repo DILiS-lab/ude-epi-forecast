@@ -138,7 +138,7 @@ def ude_diagnostics(
     # case as `base + alpha*nn_out`, which is only correct when link/link_inv
     # are the identity (true for derivative_additive by coincidence, false for
     # parameter_additive, whose real formula is link(link_inv(base)+alpha*raw)).
-    if model.interaction_level == "flow":
+    if model.interaction_level == "process":
         def _corrected(t, z, obj_t):
             return model.interaction(obj_t, _nn_outs_raw(t, z))
         corrected_stack = jax.vmap(_corrected)(ts, zs, prior_flows_stack)
