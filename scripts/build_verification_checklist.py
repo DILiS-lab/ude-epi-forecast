@@ -48,7 +48,8 @@ def parse_blocks(text: str) -> tuple[list[dict], list[dict]]:
 def fmt_value(p: dict) -> str:
     """Render whatever value-shaped fields an observation happens to carry."""
     bits = []
-    for key in ("value", "value_range", "iqr", "range", "percentiles_5_95"):
+    for key in ("value", "value_range", "value_range_commonly_cited", "iqr", "range",
+                "percentiles_5_95"):
         if key in p:
             bits.append(f"{p[key]}")
             break
