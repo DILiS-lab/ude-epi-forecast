@@ -77,7 +77,6 @@ env/
 *.bib.bak
 
 # MacOS noise
-.DS_Storemlflow.db
 *.lb
 
 
