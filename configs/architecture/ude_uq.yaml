@@ -24,7 +24,7 @@ model:
   nn_cfg: ${architecture.mlp}
   prior_cfg: ${priors.prior}
 
-  interaction_level: flow
+  interaction_level: process
   interaction_type: perturbative
 
   prediction:
@@ -35,7 +35,7 @@ model:
 
   _recursive_: false
 
-  alpha: ${priors.alpha_flow}
+  alpha: ${priors.alpha_process}
 
   nn_input_mode: full_state
   autonomous: false

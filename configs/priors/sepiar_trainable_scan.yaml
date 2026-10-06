@@ -5,7 +5,7 @@
 latent_dim: 6          # S E P I A R  (P=presymptomatic infectious, I=symptomatic, A=asymptomatic)
 flow_dim: 6            # incidence_tot, latent_progression, symptomatic_progression, asymptomatic_progression, recovery_I, recovery_A
 alpha_derivs:    [1, 0, 0, 0, 0, 0]   # correct dS (incidence-driven)
-alpha_flow:      [1, 0, 0, 0, 0, 0]   # correct incidence_tot flow
+alpha_process:   [1, 0, 0, 0, 0, 0]   # correct incidence_tot flow
 alpha_parameter: [1, 0, 0, 0, 0, 0, 0, 0]   # correct beta_I (kinetic_parameter_names = beta_I, beta_A, beta_P, gamma_I, gamma_A, sigma, kappa, prob_symptom)
 alpha_zero:   [0, 0, 0, 0, 0, 0]
 init_strategy:
