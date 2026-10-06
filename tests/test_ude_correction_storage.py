@@ -51,7 +51,7 @@ EXPECTED_LABELS = {
     "parameter": ("beta",),
     "deriv":     ("S",),
 }
-INTERACTION_TYPES = ("perturbative", "gating", "additive", "replacement")
+INTERACTION_TYPES = ("perturbative", "additive", "replacement")
 CASES = list(itertools.product(ALPHA, INTERACTION_TYPES))
 
 TS = jnp.array([0.0, 0.5])
@@ -134,7 +134,7 @@ def test_base_plus_correction_reproduces_the_integrated_vector_field(level, ityp
 @pytest.mark.parametrize("level, itype",
                          [c for c in CASES if c[1] in ("perturbative", "additive")])
 def test_zero_network_output_gives_exactly_zero_correction(level, itype):
-    # gating and replacement are excluded: obj*0 and a replacement by 0 are not no-ops
+    # replacement is excluded: a replacement by 0 is not a no-op
     ude = _make_sir_ude(level, itype, nn_value=0.0)
     correction = ude.evaluate_correction(TS, ZS)
     assert jnp.allclose(correction, 0.0, atol=1e-7)

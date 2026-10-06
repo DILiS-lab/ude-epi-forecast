@@ -1,6 +1,6 @@
 # @package _global_
 # Smoke test: sweeps all UDE interaction_level x interaction_type combinations.
-# 2 levels (process, deriv) x 4 types (perturbative, gating, additive, replacement) = 8 runs.
+# 2 levels (process, deriv) x 3 types (perturbative, additive, replacement) = 6 runs.
 # Uses minimal training (100 epochs) — goal is to catch crashes, not fit well.
 #
 # Run with:
@@ -36,4 +36,4 @@ hydra:
   sweeper:
     params:
       architecture: ude_process,ude_derivs
-      architecture.model.interaction_type: perturbative,gating,additive,replacement
+      architecture.model.interaction_type: perturbative,additive,replacement

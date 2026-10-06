@@ -8,7 +8,6 @@ The neural correction  range (its final activation) is depends on
 
 NOTE: alpha = 1 currently
 - perturbative  f*(1 + alpha*m):  codomain(NN) =  (-1/alpha, inf);
-- gating        object*m: softplus keeps m >= 0 so the sign is preserved.
 - additive      object + alpha*m:  softplus keeps m >= 0 so the
 - replacement   the NN flow/par-> softplus; deriv -> identity.
 
@@ -34,11 +33,9 @@ _LEVEL_DOMAIN = {
 # (domain, interaction_type) -> import path of the final activation
 _INTERACTION_ACTIVATION = {
     ("positive", "perturbative"): "src.models.model_utils.ude_consistency.identity", #"jax.nn.tanh",
-    ("positive", "gating"):       "jax.nn.softplus",
     ("positive", "additive"):     "jax.nn.softplus",
     ("positive", "replacement"):  "jax.nn.softplus",
     ("real",     "perturbative"): "jax.nn.tanh",
-    ("real",     "gating"):       "jax.nn.softplus",
     ("real",     "additive"):     "src.models.model_utils.ude_consistency.identity",
     ("real",     "replacement"):  "src.models.model_utils.ude_consistency.identity",
 }

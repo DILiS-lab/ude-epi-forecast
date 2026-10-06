@@ -16,9 +16,12 @@ interaction_level : "process"   — NN modifies individual prior processes (the
                     "parameter" -
 
 interaction_type  : "perturbative"   — obj  *  (1 + alpha * nn)
-                    "gating"         — obj  *  nn
                     "additive"       — obj  + alpha * nn
                     "replacement"    — obj  = nn
+
+Gating (obj * nn) is not offered: with a final bias it is perturbative with that
+bias shifted by 1, so it adds nothing to compare (documents/mia_results.tex,
+"Equivalence of gating and perturbative interaction").
 
 
 The initial condition for integration is handled as:
@@ -184,7 +187,6 @@ class UDE(BaseODE):
 
         interaction_type: (  how )
           "perturbative"   — obj[i]  * (1 + alpha_i * nn_i)
-          "gating"         — obj[i]  * nn_i
           "additive"       — obj[i]  + alpha_i * nn_i
           "replacement"    — obj[i]  = nn_i
         """
@@ -196,10 +198,6 @@ class UDE(BaseODE):
             if self.interaction_type == "perturbative":
                 # f[i]  * (1 + alpha_i * nn_i)
                 output = output.at[idx].mul(1.0 + scaled)
-
-            elif self.interaction_type == "gating":
-                # f[i] * nn_i
-                output = output.at[idx].mul(jnp.squeeze(nn_i))
 
             elif self.interaction_type == "additive":
                 # f[i]  + alpha_i * nn_i
