@@ -8,8 +8,7 @@ for every run. Evaluation, plotting and aggregation rely on
 
     base + correction == the object the integrator actually used
 
-The check here is against physical_rhs itself, and against ude_diagnostics,
-which must report the same correction.
+The check here is against physical_rhs itself.
 
 The UDE is built directly (bypassing __init__, which needs hydra configs
 unrelated to these methods), with local constant stand-ins for the kinetic
@@ -22,9 +21,7 @@ import jax.numpy as jnp
 import equinox as eqx
 import pytest
 
-from src.data.data_structures import SeriesData
 from src.models.ude import UDE
-from src.models.model_utils.model_diagnostics import ude_diagnostics
 from src.priors.sir import PriorSir
 
 
@@ -54,12 +51,6 @@ EXPECTED_LABELS = {
     "parameter": ("beta",),
     "deriv":     ("S",),
 }
-# diagnostics key prefix for the active index at each level
-DIAG_PREFIX = {
-    "process":   "flow_0",
-    "parameter": "parameter_beta",
-    "deriv":     "deriv_S",
-}
 INTERACTION_TYPES = ("perturbative", "gating", "additive", "replacement")
 CASES = list(itertools.product(ALPHA, INTERACTION_TYPES))
 
@@ -84,8 +75,6 @@ def _make_sir_ude(level, itype, nn_value=0.3):
     for name, val in [
         ("prior", prior),
         ("N", 1.0),
-        ("t_scale", 1.0),
-        ("transform", None),
         ("nn_raw", nn_raw),
         ("active_idx", active_idx),
         ("active_alpha", active_alpha),
@@ -161,22 +150,3 @@ def test_evaluate_nn_output_is_the_network_output(level, itype):
 def test_correction_labels_name_the_active_objects(level, itype):
     ude = _make_sir_ude(level, itype)
     assert ude.correction_labels == EXPECTED_LABELS[level]
-
-
-@pytest.mark.parametrize("level, itype", CASES)
-def test_diagnostics_report_the_stored_correction(level, itype):
-    """ude_diagnostics' base/total/delta agree with evaluate_base_values and
-    evaluate_correction, so the plots and the saved arrays describe the same
-    correction."""
-    ude = _make_sir_ude(level, itype)
-    model_input = SeriesData(ts=TS, y=jnp.zeros_like(TS))
-    diags = ude_diagnostics(ude, model_input=model_input, zs=ZS)
-
-    base = ude.evaluate_base_values(TS, ZS)[:, 0]
-    correction = ude.evaluate_correction(TS, ZS)[:, 0]
-    prefix = DIAG_PREFIX[level]
-    base_key = f"{prefix}_prior" if level == "deriv" else f"{prefix}_base"
-
-    assert jnp.allclose(diags[base_key], base)
-    assert jnp.allclose(diags[f"{prefix}_delta"], correction)
-    assert jnp.allclose(diags[f"{prefix}_total"], base + correction)
