@@ -499,39 +499,6 @@ def plot_compartments_renorm(ax_state,
 
 
 
-def plot_final_trajectory_diagnostics(
-            ax,
-            analysis: dict[str, Any],
-            quantity: str = "ratio",) -> None:
-    """
-    uses a flag for deciding the type of UDE
-    """
-    diagnostics = extract_diagnostics(analysis)
-
-    ts = analysis["ts_raw"]
-    plotted = False
-
-    for key, value in diagnostics.items():
-        if key.endswith(f"/{quantity}") or key.endswith(f"_{quantity}"):
-            label = key.replace("/", " ").replace("_", " ")
-            ax.plot(ts, value, label=label)
-            plotted = True
-
-    if plotted:
-        if quantity == "ratio":
-            ax.axhline(1.0, linestyle="--", linewidth=1.0)
-        ax.set_title(f"Final trajectory diagnostics: {quantity}")
-        ax.set_xlabel("Time")
-        ax.set_ylabel(quantity)
-        ax.grid(True)
-        ax.legend(fontsize=8)
-    else:
-        ax.set_title("Final trajectory diagnostics")
-        ax.text(0.5, 0.5, f"No {quantity} diagnostics",
-                ha="center", va="center", transform=ax.transAxes)
-
-
-
 def plot_correction_components(ax,
                                analysis: dict[str, Any],
                                column: int = 0,
@@ -594,42 +561,6 @@ def plot_correction_components(ax,
 
     ax.set_title(f"{label}: base / corrected / correction")
 
-
-
-
-
-
-def extract_diagnostics(
-        analysis: dict[str, Any],
-        prefixes: tuple[str, ...] = (
-            "diagnostics/",
-            "diagnostics_trained/",
-            "diagnostics_trained_model/",
-            "diagnostics_train/",
-            "diagnostics_forecast/",
-        ),
-        ) -> dict[str, np.ndarray]:
-    """
-    Pull diagnostic arrays out of the analysis dict and remove storage prefixes.
-
-    Example:
-        diagnostics_trained_model/flow_0_ratio
-    becomes:
-        flow_0_ratio
-    """
-    diagnostics: dict[str, np.ndarray] = {}
-
-    for key, value in analysis.items():
-        if not key.startswith(prefixes):
-            continue
-
-        clean_key = key
-        for prefix in prefixes:
-            clean_key = clean_key.replace(prefix, "")
-
-        diagnostics[clean_key] = np.asarray(value)
-
-    return diagnostics
 
 
 

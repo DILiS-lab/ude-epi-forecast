@@ -31,10 +31,6 @@ print:
   enabled: true
 
 
-diagnostics:
-  enabled: true   # ude_diagnostics/node_diagnostics (model_diagnostics.py) on the trained
-                  # model -- set false to skip the post-run analysis
-
 
 plotting:
   master_panel : false
