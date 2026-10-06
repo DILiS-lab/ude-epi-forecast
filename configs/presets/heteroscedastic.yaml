@@ -15,7 +15,7 @@ defaults:
 
 
 ### model options;
-# ude_derivs, ude_process,  mlp, pure_prior
+# derivative_additive, process_perturbative,  mlp, pure_prior
 # mlp_uq, ude_uq,  (require training=[standard_uncertainty] for  nll)
 
 
