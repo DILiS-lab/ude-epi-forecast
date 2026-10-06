@@ -38,7 +38,7 @@ def resolve_ts_zs(
 
 
 # ---------------------------------------------------------------------------
-# diagnostics called outside the JIT boundary every diag_every epochs
+# diagnostics of the trained model, called once by post_run_analysis
 # ---------------------------------------------------------------------------
 
 def compartment_conservation(

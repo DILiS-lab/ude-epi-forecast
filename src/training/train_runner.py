@@ -148,7 +148,6 @@ def training_runner(
 
         # print only on global_epoch = 0, and only if any epoch rows will ever print
         print_enabled = bool(OmegaConf.select(cfg, "experiments.print.enabled", default=True))
-        diagnostics_enabled = bool(OmegaConf.select(cfg, "experiments.diagnostics.enabled", default=True))
         if print_enabled and train_cfg.print_every and int(train_cfg.print_every) < int(train_cfg.num_epochs) and global_epoch == 0:
             pr.print_header(model, loss_name=str(train_cfg.loss))
 
@@ -276,22 +275,6 @@ def training_runner(
 
 
 
-
-            # calculate expensive diagnostics (norms) every "diag_every" number of epochs
-            if diagnostics_enabled and train_cfg.diag_every and (global_epoch % int(train_cfg.diag_every)) == 0:
-                diag_sol = model.solve(model_input=epoch_model_input)
-                diagnostics = tu.calc_diagnostics(
-                                    epoch=global_epoch,
-                                    model=model,
-                                    model_input=epoch_model_input,
-                                    zs=diag_sol.ys)
-
-                # Appends left onto the right (mutating function)
-                tu.append_to_store(diagnostics, history)
-
-                # logging
-                if log_callback:
-                    log_callback(diagnostics, step=global_epoch)
 
             # log training progress for wandb & ml_flow
             # streamed during running

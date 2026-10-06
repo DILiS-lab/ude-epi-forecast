@@ -99,7 +99,7 @@ def plot_master_panel(*,
 
 
     #----------------------------------------#
-    # 5 norms on final trajectory
+    # 5) residual (test fit for the MLP)
     #----------------------------------------#
 
     if model_name == "mlp":
@@ -110,13 +110,9 @@ def plot_master_panel(*,
             analysis,
         )
     else:
-        plot_training_diagnostics(
-            ax_five,
-            cfg,
-            history,
-        )
+        plot_residual(ax_five, analysis)
         if cfg.experiments.plotting.save_individual:
-            _save_panel(plots_dir / "four.png",     plot_training_diagnostics, cfg, history)
+            _save_panel(plots_dir / "five.png", plot_residual, analysis)
 
 
 
@@ -456,67 +452,6 @@ def plot_residual(ax,
     ax.set_ylabel("Difference")
     ax.grid(True)
     ax.legend()
-
-
-
-
-def plot_training_diagnostics(ax,
-                        cfg: DictConfig,
-                        history: dict[str, Any],
-                        )->None:
-    """
-    Plot diagnostics recorded during training, against epoch.
-    """
-    del cfg
-    epochs = np.asarray(history.get("diag/epoch", []))
-
-    if epochs.size == 0:
-        ax.set_title("Training diagnostics")
-        ax.text(
-            0.5, 0.5,
-            "No epochs",
-            ha="center",
-            va="center",
-            transform=ax.transAxes,
-        )
-        ax.set_xticks([])
-        ax.set_yticks([])
-        return
-
-    found_diags = False
-    _diag_suffixes = ("_ratio_mean", "_relative_delta_mean", "_delta_mean", "_rel_delta_mean")
-    chosen_diagnostics = sorted(
-        k for k in history
-        if k.startswith("diag/") and k.endswith(_diag_suffixes)
-    )
-
-    for key in chosen_diagnostics:
-        label = key.replace("diag/", "").replace("_mean", "").replace("_", " ")
-        ax.plot(epochs, np.asarray(history[key]), label=label)
-        found_diags = True
-
-    if found_diags:
-        ax.set_title("Training diagnostics")
-        ax.set_xlabel("Epoch")
-        ax.set_ylabel("Mean diagnostic")
-        #ax.set_yscale("log")
-        ax.grid(True)
-        ax.legend()
-    else:
-        ax.set_title("Training diagnostics")
-        ax.text(
-            0.5, 0.5,
-            "No training diagnostics available",
-            ha="center",
-            va="center",
-            transform=ax.transAxes,
-        )
-        ax.set_xticks([])
-        ax.set_yticks([])
-
-
-
-
 
 
 

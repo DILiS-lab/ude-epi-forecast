@@ -2,7 +2,6 @@ name: two_stage
 
 num_epochs: 3000
 print_every: 500
-diag_every: 500
 patience: 800
 early_stop_tol: 1e-6
 
