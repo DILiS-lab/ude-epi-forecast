@@ -27,5 +27,7 @@ saveat:
 max_steps: 100000
 
 
-# initial guess for the time incremenet
+# initial guess for the time increment, in days. BaseODE divides it by t_scale,
+# because the solver runs in scaled time (tau = t / t_scale). The PIDController
+# adapts the step from there.
 dt0: 0.1

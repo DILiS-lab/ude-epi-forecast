@@ -81,7 +81,8 @@ class BaseODE(eqx.Module):
         self.t_scale = float(t_scale)
         self.target_scaler = target_scaler
         self.N = float(N_model)
-        self.dt0 = float(integration.dt0)
+        # dt0 is configured in days; the solver runs in scaled time tau = t / t_scale
+        self.dt0 = float(integration.dt0) / self.t_scale
         self.max_steps = int(integration.max_steps)
         self.solver = hydra.utils.instantiate(integration.solver)
         self.step_control = hydra.utils.instantiate(integration.stepsize_controller)
