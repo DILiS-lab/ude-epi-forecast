@@ -7,10 +7,11 @@ alpha_flow:      [1, 0, 0]      # correct incidence flow
 alpha_parameter: [1, 0, 0]      # correct beta (kinetic_parameter_names = beta, gamma, sigma)
 alpha_zero:      [0, 0, 0]
 init_strategy:
-  _target_: src.models.model_utils.initial_conditions.seir_random_normal
+  _target_: src.models.model_utils.initial_conditions.seir_random_uniform
   _partial_: true
 z0_constraint: compartment_flow_early
 pred_flow_index: 1    # E -> I progression (observed new cases)
+pred_state_index: 2   # I (state order S, E, I, R), for architecture=pure_prior_state
 
 
 

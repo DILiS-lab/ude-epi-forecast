@@ -28,12 +28,23 @@ def compartment_flow_early(free: Float[Array, "..."],
     """
     NOTE ;
      1)  Implements mass conservation
-     2)  scales free params to data space via data_scaler
+     2)  free is the log-ratio of each free compartment to S0, and the state is a
+         softmax split of N: (S0, free compartments) = N * softmax(0, free).
+         Every entry is positive and they sum to N by construction (so S0 > 0
+         even if the optimiser pushes the free compartments up). While the free
+         compartments are small next to S0 this is ~ N * exp(free): an optimiser
+         step changes them by the same percentage whatever the data scaling
+         (softplus moved them by a fixed amount, which at counts of people barely
+         moved z0 at all). free is not passed through data_scaler: the
+         constructors work on scaled inputs, and scaling again here would scale
+         the free compartments twice (see tests/test_z0_initialisation.py).
 
     Works for any compartment model of the form:
     S + (other compartments...) + R = N
 
-    R0 = eps - suitable for early epidemic
+    R0 = 0 - suitable for early epidemic. Exactly 0 rather than a small eps:
+    R0 is not trainable, nothing divides by R or takes its log unguarded, and
+    0 stays 0 under every data scaler (an eps set in model units would not).
     Early epidemic compartment z0:
         z0 = [S0, free compartments..., R0]
 
@@ -44,13 +55,11 @@ def compartment_flow_early(free: Float[Array, "..."],
     for SIR
     I0 = free_processed
     """
-    eps = 1e-10
-    free_processed = data_scaler.transform(jnn.softplus(free))
-    R0 = jnp.asarray([eps], dtype=jnp.float32)
-    S0 = jnp.asarray(
-        [N_scaled - jnp.sum(free_processed) - R0[0]],
-        dtype=jnp.float32,)
-    z0 = jnp.concatenate([S0, free_processed, R0])  # requires arrays
+    del data_scaler   # free is already scaled
+    logits = jnp.concatenate([jnp.zeros((1,), dtype=jnp.float32), free])   # S0 has logit 0
+    S0_and_free = N_scaled * jnn.softmax(logits)
+    R0 = jnp.zeros((1,), dtype=jnp.float32)
+    z0 = jnp.concatenate([S0_and_free, R0])  # [S0, free compartments..., R0]
     return z0
 
 
@@ -84,10 +93,12 @@ def no_recovered_compartment(free: Float[Array, "..."],
     Mass-conservation z0 constraints for models without a recovered/removed compartment
     No terminal R compartment to append, so compartment_flow_early doesn't apply.
     this is for SI, SIS, SEIS
+    free is the log-ratio of each free compartment to S0; the state is
+    N * softmax(0, free) (see compartment_flow_early).
     """
-    free_processed = data_scaler.transform(jnn.softplus(free))
-    S0 = jnp.asarray([N_scaled - jnp.sum(free_processed)], dtype=jnp.float32)
-    return  jnp.concatenate([S0, free_processed])
+    del data_scaler   # free is already scaled
+    logits = jnp.concatenate([jnp.zeros((1,), dtype=jnp.float32), free])   # S0 has logit 0
+    return N_scaled * jnn.softmax(logits)   # [S0, free compartments...]
 
 
 # Registry of available z0 constraints

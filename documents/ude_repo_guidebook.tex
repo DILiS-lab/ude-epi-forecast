@@ -82,21 +82,32 @@
 
 \section{Universal differential equations}
 \label{sec:ude}
-This repository implements universal differential equations (UDEs), a particular hybrid model, which combines compartment models, ordinary differential equations (ODEs) for epidemiology, and neural ordinary differential equations~\cite{chen2018neuralode,rackauckas2020ude}. They have already been applied in this setting, for example to COVID-19 case data with a behaviourally informed SIR prior~\cite{Kuwahara2024}, also in the case of wastewater epidemiology~\cite{Schmid2026}. This is in contrast to Physics Informed Neural Networks, wherein one encodes physical information in penalising terms in a loss function~\cite{Rama2026}. 
+This repository implements universal differential equations (UDEs), a particular hybrid model, which combines compartment models, ordinary differential equations (ODEs) for epidemiology, and neural ordinary differential equations~\cite{chen2018neuralode,rackauckas2020ude}. They have already been applied in this setting, for example to COVID-19 case data with a behaviourally informed SIR prior~\cite{Kuwahara2024}, also in the case of wastewater epidemiology~\cite{Schmid2026}. This is in contrast to Physics Informed Neural Networks, wherein one encodes physical information in penalising terms in a loss function~\cite{Rama2026}.
 
 For our ODEs we will focus on compartment models. A compartment model represents a population by a collection of ``compartments'' and the processes that transfer population between them.
-We denote the compartment state by $ z(t)\in\mathbb{R}^n$. 
+We denote the compartment state by $ z(t)\in\mathbb{R}^n$.
 The corresponding vector field is assembled as
 \begin{equation}
     \dot z = F(t,z) = Bf(t,z),
     \label{eq:compartment_general}
 \end{equation}
 where \(B\in\mathbb{R}^{n\times m}\) is the assembly matrix, with one
-column for each process, and $f(t,z)\in\mathbb{R}^m $ denote the vector of processes (scalar transfer rates / flows). 
+column for each process, and $f(t,z)\in\mathbb{R}^m $ denote the vector of processes (scalar transfer rates / flows).
 Thus \(B\) specifies how each process changes
 the compartment state, while \(f\) specifies the rate at which each
 process occurs.
 In the repository, $N$ is a fixed parameter which comes from the choice of dataset.
+
+Given an initial condition $z_0$ at time $t_0$, the initial value problem
+\[
+    \dot z = F(t,z), \qquad z(t_0) = z_0,
+\]
+has the solution
+\begin{equation}
+    z(t) = z_0 + \int_{t_0}^{t} F\big(s, z(s)\big)\, ds ,
+    \label{eq:ivp_solution}
+\end{equation}
+which the repository computes numerically with an ODE solver.
 
 
 
@@ -140,7 +151,7 @@ We note that any interaction here must preserve the physical meaningful property
 
 Then, there are several mappings we can use to combine a learned component with the target in the ODE;
 \paragraph{Interaction type}
-We denote by $m_{\theta}$ the output of the NN and by $\mathcal{O}$ we denote the chosen object in the ODE we wish to target, e.g. a chosen kinetic parameter. 
+We denote by $m_{\theta}$ the output of the NN and by $\mathcal{O}$ we denote the chosen object in the ODE we wish to target, e.g. a chosen kinetic parameter.
 Then we have the following possible couplings:
 \begin{align}
 \text{perturbative: }&  \, \mathcal{O} \mapsto  \mathcal{O}(1+ \alpha m_\theta) \\
@@ -170,10 +181,11 @@ An arbitrary derivative interaction can violate the mass conservation in the ODE
 
 
 
+\newpage
 \section{Compartment models}
 \label{sec:priors}
-In this section we catalogue the mechanistic priors implemented in \texttt{src/priors/}, all of which descend from the compartmental treatment of epidemics introduced by Kermack and McKendrick~\cite{Kermack1927}, and developed further many works e.g.~\cite{MathematicsCompartmentModels}. 
-Details of our implementation can be found in Section~\ref{sec:prior_implementation}. 
+In this section we catalogue the mechanistic priors implemented in \texttt{src/priors/}, all of which descend from the compartmental treatment of epidemics introduced by Kermack and McKendrick~\cite{Kermack1927}, and developed further many works e.g.~\cite{MathematicsCompartmentModels}.
+Details of our implementation can be found in Section~\ref{sec:prior_implementation}.
 All of the graphs in this section were generated using \texttt{plot\_prior\_dynamics.py} in \texttt{scripts/}, and were produced with $N=500$.
 
 \subsection{SI}
@@ -1092,10 +1104,10 @@ Installation and first run are documented in the repository's \texttt{README.md}
 which covers installing \href{https://docs.astral.sh/uv/}{uv},
 the three \texttt{uv sync} variants,
 \texttt{-{}-extra tpu}), the conda alternative, and the command that runs the default
-configuration. 
+configuration.
 
 One command worth stating is \texttt{-{}-cfg job} , since Hydra
-assembles a run from many small configuration files. 
+assembles a run from many small configuration files.
 This prints the
 single configuration they compose to, without running anything:
 \begin{lstlisting}
@@ -1120,7 +1132,7 @@ We utilise several libraries;
       submit multirun to Slurm instead (\texttt{launchers=slurm})
 \item \href{https://optax.readthedocs.io/}{Optax} --- optimisation
 \item \href{https://numpy.org/}{NumPy} --- array handling outside the JAX-traced code,
-    
+
 \item \href{https://pandas.pydata.org/}{Pandas} --- dataset handling
 \item \href{https://wandb.ai/}{Weights \& Biases (W\&B)} --- experiment tracking
 \item \href{https://mlflow.org/}{MLflow} --- experiment tracking, logging locally to
@@ -1192,7 +1204,7 @@ always report results in the units of the original data.
 
 \paragraph{Splitting and scaling.}
 \texttt{build\_exp\_data} turns that into an \texttt{ExpData}. It first builds
-the train/forecast split, in one of two modes, which differ only by how the length of the forecast window is controlled 
+the train/forecast split, in one of two modes, which differ only by how the length of the forecast window is controlled
 \begin{itemize}
 \item \texttt{forecast} --- train on $[\texttt{train\_start},\texttt{train\_end}]$
       and forecast the next \texttt{horizon} steps;
@@ -1722,6 +1734,92 @@ The choice of prior is made in the preset group  and then this line of code in \
 \end{lstlisting}
 
 
+\subsubsection{Initial condition and initialisation}
+\label{sec:z0_implementation}
+Solving the ODE, Eq.~\eqref{eq:ivp_solution}, requires an initial condition $z_0$. It is not known
+from the data, so it is trainable: initialisation supplies a first guess, and training updates it
+together with the other parameters. Because of mass conservation, $\mathbf{1}^{\top} z_0 = N$, not
+every compartment needs to be specified. For an early epidemic
+we set the initial value of the recovered compartment to $R_0 = 0$.
+For models with a recovered compartment, the initial state is split as
+\[
+ z_0 = (S_0,\ \mathfrak{z}_0,\ R_0),
+\]
+where $\mathfrak{z}_0 \in \mathbb{R}^{k}$ are the compartments set at initialisation, listed per prior in
+Table~\ref{tab:z0_compartments}. $R_0$ is set directly to $0$, and $S_0$ is fixed by mass
+conservation, $S_0 = N - \mathbf{1}^{\top}\mathfrak{z}_0 - R_0$. The constructors set all of the
+initial values that are not fixed in this way, e.g.\ $E_0$ and $I_0$ for SEIR, and these are the
+ones that are trained. Two pieces of code build $z_0$:
+\begin{itemize}
+\item \textbf{Initialisation} (\texttt{init\_strategy}, \texttt{src/models/model\_utils/initial\_conditions.py})
+      sets the starting values of $\mathfrak{z}_0$, either from the first observation or at random. It runs
+      once, when the model is built.
+\item \textbf{Constraint} (\texttt{z0\_constraint}, \texttt{src/models/model\_utils/z0\_constraints.py})
+      maps the trainable, unconstrained parameters $\xi \in \mathbb{R}^{k}$, the part of $\theta$
+      belonging to $z_0$, to a valid initial state on every forward pass. In the code, $\xi$ is the
+      array \texttt{z0\_free}, a field of the model.
+      \[
+       (S_0,\ \mathfrak{z}_0) = N\,\mathrm{softmax}(0,\ \xi), \qquad R_0 = 0 .
+      \]
+      The softmax splits the population between $S$ and the compartments in $\mathfrak{z}_0$, so
+      every entry is positive and $S_0 + \mathbf{1}^{\top}\mathfrak{z}_0 = N$ holds by construction,
+      whatever value the optimiser gives $\xi$. Each entry of $\xi$ is the log-ratio of a
+      compartment to $S_0$, so the constructors return $\xi = \log(\text{guess}/S_0)$ with
+      $S_0 = N - \mathbf{1}^{\top}\text{guess}$. While $\mathfrak{z}_0 \ll S_0$ this is close to
+      $\mathfrak{z}_0 = N \exp(\xi)$, so an optimiser step in $\xi$ changes $\mathfrak{z}_0$ by about
+      the same percentage whatever the data scaling.
+\end{itemize}
+Priors without a recovered compartment have no $R_0$, so there $z_0 = (S_0, \mathfrak{z}_0)$ and the
+constraint is \texttt{no\_recovered\_compartment}. All of these quantities are in model units: $N$ and
+$z_0$ are divided by the data scale once.
+
+\begin{figure}[H]
+\centering
+\begin{tikzcd}[column sep=9.5em, row sep=4em]
+\text{guess}
+  \arrow[r, "\text{constructor}", "\text{once, at build}"']
+& \xi
+  \arrow[r, "\text{constraint}", "\text{positivity, mass conservation}"']
+& \tilde z_0
+  \arrow[r, "\times\, c", "\text{prints / plots only}"']
+  \arrow[d, "\text{ODE solve}"]
+& z_0 \ \text{(people)} \\
+& \text{loss}
+  \arrow[u, "\text{optimiser updates } \xi"]
+& \tilde z(t)
+  \arrow[l, "\text{compare with data}"]
+&
+\end{tikzcd}
+\caption{The objects behind the initial condition. The constructor sets the starting value of the
+trainable parameters $\xi$ (\texttt{z0\_free}) once. On every forward pass the constraint maps $\xi$
+to a valid initial state $\tilde z_0$ in model units (\texttt{model.z0}), the ODE is solved from it,
+the solution is compared with the data, and the optimiser updates $\xi$ from the loss. Multiplying by the data scale $c$ gives $z_0$ in people,
+which is only used for reading results.}
+\label{fig:z0_pipeline}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} l l l l @{}}
+\toprule
+\textbf{Prior} & \textbf{State} $z$ & $\mathfrak{z}$ & \textbf{Constraint} \\
+\midrule
+\texttt{si}, \texttt{sis}     & $(S, I)$             & $(I)$          & \texttt{no\_recovered\_compartment} \\
+\texttt{seis}                 & $(S, E, I)$          & $(E, I)$       & \texttt{no\_recovered\_compartment} \\
+\texttt{sir}, \texttt{sirs}   & $(S, I, R)$          & $(I)$          & \texttt{compartment\_flow\_early} \\
+\texttt{siar}                 & $(S, I, A, R)$       & $(I, A)$       & \texttt{compartment\_flow\_early} \\
+\texttt{seir}, \texttt{seirs} & $(S, E, I, R)$       & $(E, I)$       & \texttt{compartment\_flow\_early} \\
+\texttt{seiar}                & $(S, E, I, A, R)$    & $(E, I, A)$    & \texttt{compartment\_flow\_early} \\
+\texttt{sepiar}               & $(S, E, P, I, A, R)$ & $(E, P, I, A)$ & \texttt{compartment\_flow\_early} \\
+\bottomrule
+\end{tabular}
+\caption{The compartments set at initialisation ($\mathfrak{z}$) for each prior, and the $z_0$ constraint
+each one uses.}
+\label{tab:z0_compartments}
+\end{table}
+
+
 
 
 
@@ -1760,19 +1858,19 @@ The choice of prior is made in the preset group  and then this line of code in \
 \subsection{Parameters, hyperparameters and choices}
 \label{sec:parameters_and_choices}
 Quantities the optimiser fits are \emph{parameters}, and everything the user chooses is a
-\emph{hyperparameter}. 
-This split is also true for UDEs,  but it groups together things that behave very differently. 
+\emph{hyperparameter}.
+This split is also true for UDEs,  but it groups together things that behave very differently.
 Whether the quantity carries physical meaning splits them into four cases:
 
 \begin{itemize}
 \item \textbf{Trained and physical} --- the kinetic parameters $\beta$, $\sigma$, $\gamma$, and
-      the initial state $z_0$. These are the scientific output. 
+      the initial state $z_0$. These are the scientific output.
 \item \textbf{Trained and unphysical} --- NN weights. Trained alongside physical parameters, which
       means the two can compensate for each other.
 \item \textbf{Configured and physical} --- prior choice, the bounds on a kinetic parameter, the $z_0$ constraint, the
       population $N$, prediction map, choice of NN correction.
 \item \textbf{Configured and unphysical} --- network width and depth, learning rate,
-      epochs, solver tolerances, \texttt{dt0}, scaling of dataset. 
+      epochs, solver tolerances, \texttt{dt0}, scaling of dataset.
 \end{itemize}
 
 \noindent
@@ -1785,11 +1883,11 @@ The configured half subdivides further into three tiers:
 \begin{itemize}
 \item \textbf{Structural} --- prior, correction target, $z_0$ constraint.
       These are epidemiological claims, so they should be selected and justified.
-	  
+
 \item \textbf{Optimisation} --- learning rate, epochs, patience, loss, strategy. The only
       tier where sweeping is uncontroversial.
-	  
-\item \textbf{Numerical} --- solver tolerances, \texttt{dt0}, \texttt{max\_steps}. 
+
+\item \textbf{Numerical} --- solver tolerances, \texttt{dt0}, \texttt{max\_steps}.
 
 \end{itemize}
 
@@ -1852,10 +1950,10 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 \noindent
 Most of these are plain scalars except
 \begin{itemize}
-	\item \texttt{loss} is a registry key (a string looked up in \texttt{LOSS\_REGISTRY}) 
+	\item \texttt{loss} is a registry key (a string looked up in \texttt{LOSS\_REGISTRY})
 	\item \texttt{strategy} is a mapping carrying a \texttt{\_target\_} and \texttt{\_partial\_: true},
 instantiated by Hydra into a callable.
-\end{itemize} 
+\end{itemize}
 
 The practical consequence is that a strategy is changed
 by swapping the whole configuration group, \texttt{training=curriculum}, and not by overriding
@@ -1870,8 +1968,8 @@ the top level of \texttt{tsit5.yaml}. Likewise \texttt{y\_scaler} and
 
 \noindent
 \paragraph{Experiment-specific overrides.}
-Table~\ref{tab:hyperparameters} gives the shipped defaults. 
-A preset overrides them, so the table is not always a description of what a particular run used. 
+Table~\ref{tab:hyperparameters} gives the shipped defaults.
+A preset overrides them, so the table is not always a description of what a particular run used.
 To see what a preset resolved
 to, ask it with \texttt{-{}-cfg job} (Section~\ref{sec:getting_started}).
 
@@ -1885,7 +1983,7 @@ inheriting it. \texttt{configs/presets/nconservation.yaml} shows what that invol
 
 \noindent
 Results from that experiment are therefore not directly comparable with a
-\texttt{basic\_run} baseline without accounting for changes. 
+\texttt{basic\_run} baseline without accounting for changes.
 
 One value is not a configuration field but matters as much as any of them: the final layer of
 every correction network is multiplied by $10^{-4}$ at construction, so training begins from
@@ -1902,12 +2000,12 @@ rather than open-ended:
 \item \textbf{Training strategy} (\texttt{src/training/training\_strategies.py}) ---
       \texttt{standard}, \texttt{fixed\_curriculum\_cap}.
 \item \textbf{Target scaler} (\texttt{src/data/data\_scalings.py}) --- \texttt{max},
-      \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}. 
+      \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}.
 \item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---
-      \texttt{positive}, \texttt{compartment\_flow\_early}, \texttt{si\_compartment},
+      \texttt{positive}, \texttt{compartment\_flow\_early}, \texttt{no\_recovered\_compartment},
       \texttt{identity}.
 \item \textbf{$z_0$ initialisation} (\texttt{src/models/model\_utils/initial\_conditions.py})
-      --- twelve strategies, split between data-derived (\texttt{sir\_data},
+      --- fifteen strategies, split between data-derived (\texttt{sir\_data},
       \texttt{seir\_data}, \texttt{seiar\_syn\_data}, \ldots) and random
       (\texttt{si\_rand}, \texttt{sir\_rand}, \texttt{seir\_random\_normal}, \ldots).
 \item \textbf{Kinetic parameterisation} (\texttt{src/priors/kinetic\_params.py}) ---
@@ -2103,6 +2201,7 @@ The agent can also be parallelised
 
 
 
+\newpage
 \section{Transformations of universal differential equations}
 \label{sec:transformations}
 One of the challenges of UDEs on real life data is wildly varying scales. For example, population counts can vary from single digits to millions, this can lead to stiffness in ode solvers~\cite{suyond2021stiffnode}.

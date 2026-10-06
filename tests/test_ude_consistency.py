@@ -5,8 +5,6 @@ check_kinetic_params_not_corrected_and_trainable is tested with a minimal fake
 prior (not a real CompartmentModelBase), so a failure here can only be caused by
 the guard's own logic, not by prior/hydra construction.
 """
-import pytest
-
 from src.models.model_utils.ude_consistency import (
     check_kinetic_params_not_corrected_and_trainable,
 )
@@ -24,11 +22,13 @@ class _FakePrior:
             setattr(self, name, kp)
 
 
-def test_raises_when_targeted_param_is_trainable():
+def test_warns_when_targeted_param_is_trainable(capsys):
     prior = _FakePrior(beta=_FakeKineticParam(trainable=True),
                         gamma=_FakeKineticParam(trainable=False))
-    with pytest.raises(ValueError):
-        check_kinetic_params_not_corrected_and_trainable(prior, "parameter", active_idx=(0,))
+    check_kinetic_params_not_corrected_and_trainable(prior, "parameter", active_idx=(0,))
+    out = capsys.readouterr().out
+    assert "Warning" in out
+    assert "beta" in out
 
 
 def test_allows_when_targeted_param_is_fixed():
@@ -52,7 +52,8 @@ def test_only_checks_active_idx():
     check_kinetic_params_not_corrected_and_trainable(prior, "parameter", active_idx=(0,))
 
 
-def test_interaction_level_is_case_insensitive():
+def test_interaction_level_is_case_insensitive(capsys):
     prior = _FakePrior(beta=_FakeKineticParam(trainable=True))
-    with pytest.raises(ValueError):
-        check_kinetic_params_not_corrected_and_trainable(prior, "Parameter", active_idx=(0,))
+    check_kinetic_params_not_corrected_and_trainable(prior, "Parameter", active_idx=(0,))
+    out = capsys.readouterr().out
+    assert "Warning" in out

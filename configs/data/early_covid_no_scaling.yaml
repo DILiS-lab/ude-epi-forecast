@@ -28,4 +28,4 @@ modelling_space:
 
   # observation scaling
   # src.data.scalings.MaxScaler
-  y_scaler: "identity"
+  y_scaler: identity

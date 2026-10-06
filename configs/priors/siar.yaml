@@ -5,12 +5,13 @@ alpha_flow:      [1, 0, 0, 0]
 alpha_parameter: [1, 0, 0, 0, 0]   # correct beta_I (kinetic_parameter_names = beta_I, beta_A, gamma_I, gamma_A, prob_symptom)
 alpha_zero:   [0, 0, 0, 0]
 init_strategy:
-  _target_: src.models.model_utils.initial_conditions.siar_rand  # [I0_raw, A0_raw] → [S, I, A, eps=R]
+  _target_: src.models.model_utils.initial_conditions.siar_rand  # [I0_raw, A0_raw] → [S, I, A, R=0]
   _partial_: true
 z0_constraint: compartment_flow_early
 pred_start: 1
 pred_end: 4            # sum(dI+dA+dR) = incidence_p + incidence_notp = total incidence ✓
 pred_flow_index: 0     # symptomatic incidence (incidence_p)
+pred_state_index: 1    # I (state order S, I, A, R), for architecture=pure_prior_state
 
 prior:
   _target_: src.priors.siar.PriorSiar
