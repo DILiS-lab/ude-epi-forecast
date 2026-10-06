@@ -161,6 +161,7 @@ def training_runner(
 
     # print only if any epoch rows will ever print
     print_enabled = bool(OmegaConf.select(cfg, "experiments.print.enabled", default=True))
+    diagnostics_enabled = bool(OmegaConf.select(cfg, "experiments.diagnostics.enabled", default=True))
     should_print = (
         print_enabled
         and bool(train_cfg.print_every)
@@ -257,7 +258,7 @@ def training_runner(
 
 
             # calculate expensive diagnostics (norms) every "diag_every" number of epochs
-            if train_cfg.diag_every and (global_epoch % int(train_cfg.diag_every)) == 0:
+            if diagnostics_enabled and train_cfg.diag_every and (global_epoch % int(train_cfg.diag_every)) == 0:
                 diag_sol = model.solve(model_input=stage_input)
                 diagnostics = tu.calc_diagnostics(
                                     epoch=global_epoch,

@@ -26,7 +26,6 @@ population: 10000 # from the dataset in simbaML
 modelling_space:
   # type: counts /  fractions
   observation_space : counts # counts versus fractions
-  N : ${data.population}   # population , required for fractions
 
   # observation scaling
   y_scaler: max

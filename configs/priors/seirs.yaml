@@ -5,12 +5,13 @@ alpha_flow:      [1, 0, 0, 0]
 alpha_parameter: [1, 0, 0, 0]   # correct beta (kinetic_parameter_names = beta, gamma, sigma, omega)
 alpha_zero:   [0, 0, 0, 0]
 init_strategy:
-  _target_: src.models.model_utils.initial_conditions.seir_random_normal  # [E0, I0] → [S, E, I, eps=R]
+  _target_: src.models.model_utils.initial_conditions.seir_random_uniform  # [E0, I0] → [S, E, I, R=0]
   _partial_: true
 z0_constraint: compartment_flow_early
 pred_start: 2
 pred_end: 4            # note: sum(dI+dR) = progression - waning ≠ incidence; use pred_flow_index for ude_constructor
 pred_flow_index: 1     # E→I progression (observed new cases)
+pred_state_index: 2    # I (state order S, E, I, R), for architecture=pure_prior_state
 
 prior:
   _target_: src.priors.seirs.PriorSeirs

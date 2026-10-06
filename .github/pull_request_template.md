@@ -1,7 +1,4 @@
 
-git checkout -b add/pr-template
-cat > .github/pull_request_template.md << 'EOF'
-
 <!-- One-line summary of the change -->
 
 ## Type of Change
@@ -40,7 +37,3 @@ cat > .github/pull_request_template.md << 'EOF'
 
 - [ ] Code follows project style (jax/equinox conventions)
 - [ ] Docstrings updated
-  EOF
-  git add .github/pull_request_template.md
-  git commit -m "docs: add pull request template"
-  git push -u origin add/pr-template

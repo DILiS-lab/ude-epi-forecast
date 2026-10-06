@@ -1,0 +1,60 @@
+# @package _global_
+# Prior sweep on synthetic SIR data: compartment priors with no NN, all fit to
+# data/simbaml_synthetic/SIR_full_0.csv (data=sir_synthetic; truth beta = 0.2/day,
+# gamma = 0.1/day, z0 = (S, I, R) = (1000, 10, 0), N = 1010).
+#
+# SIR matches the data-generating model. The others contain SIR as a limit (SEIR as
+# sigma grows, SIRS/SEIRS as omega -> 0); SIS and SEIS have no R and can only
+# approximate it.
+#
+# The observed column is Infected, a state, so the prediction is the I state
+# (pure_prior_state, priors.pred_state_index).
+#
+# Shared kinetic parameters are set here, identically for every prior, so the comparison
+# differs only in the compartment structure: beta and gamma both trainable from a
+# neutral start (beta0 = gamma0, R0 = 1). Parameters a prior has on its own (sigma,
+# omega) keep that prior's settings.
+#
+# 6 runs. Run with:
+#   uv run python run_sweep.py presets=prior_sweep_sir_synthetic --trajectory prior
+preset_name: prior_sweep_sir_synthetic
+
+defaults:
+  - /architecture: pure_prior_state
+  - /priors: sir                       # overridden by the sweep below
+  - /data: sir_synthetic
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - _self_
+
+priors:
+  prior:
+    beta:
+      value: 0.5
+      lower: 0.05
+      upper: 2.0
+      trainable: true
+    gamma:
+      value: 0.5
+      lower: 0.05
+      upper: 0.8
+      trainable: true
+
+experiments:
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      priors: sis,sir,sirs,seis,seir,seirs

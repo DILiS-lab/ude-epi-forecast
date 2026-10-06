@@ -7,6 +7,7 @@ alpha_zero:   [0]
 pred_start: 1
 pred_end: 2            # sum(dI) = incidence (no recovery term to cancel)
 pred_flow_index: 0     # S -> I incidence
+pred_state_index: 1    # I (state order S, I), for architecture=pure_prior_state
 
 init_strategy:
   _target_: src.models.model_utils.initial_conditions.si_rand

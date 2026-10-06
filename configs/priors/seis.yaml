@@ -13,6 +13,7 @@ z0_constraint:  no_recovered_compartment
 pred_start: 1
 pred_end: 3
 pred_flow_index: 1     # E→I progression (observed new cases)
+pred_state_index: 2    # I (state order S, E, I), for architecture=pure_prior_state
 
 prior:
   _target_: src.priors.seis.PriorSeis
