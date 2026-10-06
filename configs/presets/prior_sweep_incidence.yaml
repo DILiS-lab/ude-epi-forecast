@@ -1,0 +1,59 @@
+# @package _global_
+# Prior sweep with flow predictions: does each prior's predicted new cases per day stay
+# the same with time scaling on and off? (the t_scale factor that used to be in
+# PredictPriorFlow, src/models/model_utils/prediction_maps.py)
+#
+# Pure prior (no NN) fitted to the synthetic SEIR new cases of
+# configs/data/seir_incidence.yaml (truth: SEIR, beta 0.5, sigma 0.25, gamma 0.2).
+# Every prior predicts flow 0, its incidence (the S-outflow), which is what the data
+# record. Each prior keeps its own z0 constructor. beta and gamma start at 0.5 with the
+# same bounds in every prior, as in prior_sweep_sir_synthetic.yaml.
+#   priors:       sis, sir, sirs, seis, seir, seirs
+#   time_scaling: max (t_scale = 99), none (t_scale = 1)
+# Expect each prior's max and none runs to match. Only seir is the true model.
+#
+# 12 runs. Run with:
+#   uv run python run_sweep.py presets=prior_sweep_incidence
+preset_name: prior_sweep_incidence
+
+defaults:
+  - /architecture: pure_prior
+  - /priors: sir                       # overridden by the sweep below
+  - /data: seir_incidence
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - _self_
+
+priors:
+  pred_flow_index: 0   # incidence (S-outflow) in all six priors
+  prior:
+    beta:
+      value: 0.5
+      lower: 0.05
+      upper: 2.0
+      trainable: true
+    gamma:
+      value: 0.5
+      lower: 0.05
+      upper: 0.8
+      trainable: true
+
+experiments:
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      priors: sis,sir,sirs,seis,seir,seirs
+      data.time.time_scaling: max,none

@@ -1,0 +1,54 @@
+# @package _global_
+# Does the predicted number of new cases per day depend on time scaling? It should not:
+# t_scale only changes the clock the solver counts time in. Before the fix, the flow
+# prediction maps multiplied by t_scale (src/models/model_utils/prediction_maps.py), so
+# with time_scaling: max the prediction was t_scale times too large.
+#
+# Pure SEIR prior (no NN) fitted to synthetic SEIR new cases with known truth
+# (configs/data/seir_incidence.yaml: beta 0.5, sigma 0.25, gamma 0.2 per day,
+# E0 = I0 = 10). The prediction is the S -> E flow, which is what the data record.
+#   time_scaling: max  (t_scale = last day of the window, 99 or 25)
+#                 none (t_scale = 1)
+#   window end:   100000 (whole epidemic, 89 % of N infected)
+#                 25     (days 0-25, under 10 % infected, like early covid)
+#   beta start:   0.3, 0.8, 1.2 (sigma and gamma start at seir.yaml's 0.1 and 0.5)
+# Expect max and none to give the same fits. New cases alone do not pin down beta,
+# sigma and gamma separately; R0 = beta / gamma and the early growth rate they do.
+#
+# 12 runs. Run with:
+#   uv run python run_sweep.py presets=prediction_map
+preset_name: prediction_map
+
+defaults:
+  - /architecture: pure_prior
+  - /priors: seir
+  - /data: seir_incidence
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - _self_
+
+priors:
+  pred_flow_index: 0   # S -> E incidence, what the data record (seir.yaml's 1 is E -> I)
+  init_strategy:
+    _target_: src.models.model_utils.initial_conditions.seir_data
+
+experiments:
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  local_save:
+    enabled: true
+  plotting:
+    master_panel: true
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      data.time.time_scaling: max,none
+      data.window.end: 100000,25
+      priors.prior.beta.value: 0.3,0.8,1.2
