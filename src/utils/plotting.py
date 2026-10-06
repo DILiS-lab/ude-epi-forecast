@@ -605,9 +605,9 @@ def plot_flow_components(ax,
     parameter -- by picking whichever diagnostic keys ude_diagnostics()
     (model_diagnostics.py) actually produced, rather than assuming flow.
 
-    base / corrected object go on the left axis. The correction term (a
-    dimensionless multiplier for flow-level perturbative/gating, an absolute
-    delta for deriv/parameter) goes on the right axis.
+    base / corrected object go on the left axis. The correction term (total -
+    base, the same quantity regardless of interaction_type) goes on the right
+    axis.
     """
     diagnostics = extract_diagnostics(analysis)
     ts = np.asarray(analysis["ts_raw"])
@@ -619,8 +619,8 @@ def plot_flow_components(ax,
         kind, name = "Flow", str(flow_idx)
         base, corrected, correction = (
             flow_base,
-            diagnostics.get(f"flow_{flow_idx}_mod_flow"),
-            diagnostics.get(f"flow_{flow_idx}_modulator"),
+            diagnostics.get(f"flow_{flow_idx}_total"),
+            diagnostics.get(f"flow_{flow_idx}_delta"),
         )
 
     if base is None:
@@ -633,7 +633,7 @@ def plot_flow_components(ax,
             base, corrected, correction = (
                 diagnostics.get(f"deriv_{name}_prior"),
                 diagnostics.get(f"deriv_{name}_total"),
-                diagnostics.get(f"deriv_{name}_correction"),
+                diagnostics.get(f"deriv_{name}_delta"),
             )
 
     if base is None:
@@ -644,7 +644,7 @@ def plot_flow_components(ax,
             base, corrected, correction = (
                 diagnostics.get(f"parameter_{name}_base"),
                 diagnostics.get(f"parameter_{name}_total"),
-                diagnostics.get(f"parameter_{name}_correction"),
+                diagnostics.get(f"parameter_{name}_delta"),
             )
 
     if base is None:
@@ -669,7 +669,7 @@ def plot_flow_components(ax,
     if correction is not None:
         ax2 = ax.twinx()
         ax2.plot(ts, correction, linestyle="--", label=f"{label} correction")
-        ax2.set_ylabel("multiplier" if kind == "Flow" else "correction")
+        ax2.set_ylabel("correction (corrected - base)")
 
         lines1, labels1 = ax.get_legend_handles_labels()
         lines2, labels2 = ax2.get_legend_handles_labels()
