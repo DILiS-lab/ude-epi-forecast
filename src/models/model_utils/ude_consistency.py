@@ -2,42 +2,67 @@
 UDE interaction consistency rules.
 
 A UDE config names its construction (e.g. `construction: process_perturbative`);
-the construction fixes the interaction level and type, so a pairing that is not
-in CONSTRUCTIONS cannot be configured.
+the construction fixes the interaction level and type.
 
-The neural correction range (its final activation) depends on the object's
-domain and the interaction type; interaction_activation resolves it from the
-construction name.
+The physical constraint is on the CORRECTED object, so each construction also
+fixes a link, applied in UDE.interaction to the NN's raw output u.
+NOTE NN must not have a final activation, see theory notes
 
-
-NOTE: alpha = 1 currently
-- perturbative  f*(1 + alpha*m):  codomain(NN) =  (-1/alpha, inf);
-- additive      object + alpha*m:  softplus keeps m >= 0 so the
-- replacement   the NN flow/par-> softplus; deriv -> identity.
-
-
-
-
+- perturbative  x * (1 +  expm1(u)).
+                positive for any u, and exactly x at u = 0.
+- additive      link(link_inv(x) + alpha * u).
+                The correction is added where x
+                is unconstrained and mapped back, so the result is admissible
+                for any u and exactly x at u = 0.
+                Parameters use softplus / softplus_inv (positive);
+                derivatives use the identity (trivial link function), which
+                reduces to x + alpha * u.
+- replacement   softplus(u).  x is discarded; softplus keeps the replaced
+                process non-negative.
 """
-from omegaconf import OmegaConf
+import jax
+import jax.numpy as jnp
 
 
 def identity(x):
-    """ jax.nn has no identity func"""
+    """ jax.nn has no identity func.
+    this is made for consistency across constructions"""
     return x
 
 
+def softplus_inv(y):
+    """
+    Inverse of jax.nn.softplus: maps (0, inf) onto the whole real line, so
+    softplus(softplus_inv(y) + c) stays positive for any c and is exactly y at c = 0.
+    Adding the network's raw output straight to beta could push it below zero.
+    softplus inv and softplus prevents.
+
+    Written as y + log(-expm1(-y)) rather than log(exp(y) - 1) so it does not
+    overflow for large y, where it tends to y.
+    """
+    return y + jnp.log(-jnp.expm1(-y))
+
+
 # Named UDE constructions: name -> (interaction_level, interaction_type).
-# Only these pairings are meant to be configured; the rest have no name.
-# "none" is a pure prior (alpha all zero): nothing is corrected, so it has no
-# interaction type, and its level only picks a code path.
+# "none" is a pure prior, its level only picks a code path.
 CONSTRUCTIONS = {
     "process_perturbative":   ("process",   "perturbative"),
     "process_replacement":    ("process",   "replacement"),
     "parameter_perturbative": ("parameter", "perturbative"),
     "parameter_additive":     ("parameter", "additive"),
     "derivative_additive":    ("deriv",     "additive"),
-    "none":                   ("process",   None),
+    "none":                   ("process",   None),  # process is a dummy here
+}
+
+# construction name -> (link, link_inv). link_inv is only used by additive
+# constructions; perturbative applies the link to u, replacement discards x.
+LINKS = {
+    "process_perturbative":   (jnp.expm1,       None),
+    "process_replacement":    (jax.nn.softplus, None),
+    "parameter_perturbative": (jnp.expm1,       None),
+    "parameter_additive":     (jax.nn.softplus, softplus_inv),
+    "derivative_additive":    (identity,        identity),
+    "none":                   (identity,        None),
 }
 
 
@@ -51,29 +76,11 @@ def construction_factory(choice: str) -> tuple:
     return CONSTRUCTIONS[key]
 
 
-# interaction_level -> object domain class
-_LEVEL_DOMAIN = {
-    "process":   "positive",
-    "parameter": "positive",
-    "deriv":     "real",
-}
 
-# (domain, interaction_type) -> import path of the final activation
-_INTERACTION_ACTIVATION = {
-    ("positive", "perturbative"): "src.models.model_utils.ude_consistency.identity", #"jax.nn.tanh",
-    ("positive", "additive"):     "jax.nn.softplus",
-    ("positive", "replacement"):  "jax.nn.softplus",
-    ("real",     "additive"):     "src.models.model_utils.ude_consistency.identity",
-}
-
-
-def interaction_activation(construction):
-    """Import path of the final activation for a named construction."""
-    level, itype = construction_factory(construction)
-    return _INTERACTION_ACTIVATION[(_LEVEL_DOMAIN[level], itype)]
-
-
-def check_kinetic_params_not_corrected_and_trainable(prior, interaction_level, active_idx):
+def check_kinetic_params_not_corrected_and_trainable(prior,
+                                                    interaction_level:str,
+                                                    active_idx:tuple[int, ...],
+                                                    )-> None:
     """
     A kinetic parameter the NN is correcting (interaction_level='parameter') should not
     also be independently trainable -- otherwise the mechanistic rate and the NN
@@ -92,10 +99,3 @@ def check_kinetic_params_not_corrected_and_trainable(prior, interaction_level, a
                 f"(interaction_level='parameter') and trainable=True. "
                 f" not uniquely identifable. "
             )
-
-
-def register_interaction_resolvers():
-    """Register UDE-consistency resolvers with OmegaConf (call once at startup)."""
-    OmegaConf.register_new_resolver(
-        "interaction_activation", interaction_activation, replace=True,
-    )
