@@ -19,6 +19,10 @@ interaction_type  : "perturbative"   — obj  *  (1 + alpha * nn)
                     "additive"       — obj  + alpha * nn
                     "replacement"    — obj  = nn
 
+The config names a construction (e.g. construction: process_perturbative), which
+fixes the level and type together; only the pairings in CONSTRUCTIONS
+(model_utils/ude_consistency.py) can be configured.
+
 Gating (obj * nn) is not offered: with a final bias it is perturbative with that
 bias shifted by 1, so it adds nothing to compare (documents/mia_results.tex,
 "Equivalence of gating and perturbative interaction").
@@ -57,6 +61,7 @@ from src.data.data_scalings import DataScaler
 from src.models.base_ode import BaseODE
 from src.priors.base_compartment_model import CompartmentModelBase
 from src.models.model_utils.nn_utils import make_nn_input, scale_final_layer_weights
+from src.models.model_utils.ude_consistency import construction_factory
 from src.models.model_utils.ude_consistency import check_kinetic_params_not_corrected_and_trainable
 
 
@@ -70,8 +75,10 @@ class UDE(BaseODE):
 
 
     # static: control branches (if/elif)
-    # how & where the NN & ODE interact
-    interaction_type:  str = eqx.field(static=True)
+    # how & where the NN & ODE interact. Only `construction` comes from config;
+    # level and type are derived from it.
+    construction:      str = eqx.field(static=True)
+    interaction_type:  Optional[str] = eqx.field(static=True)
     interaction_level: str = eqx.field(static=True)
 
     # what does the NN see
@@ -98,8 +105,7 @@ class UDE(BaseODE):
         N_model: float,
         # ude parameters
         alpha: tuple,
-        interaction_level: str,
-        interaction_type: str ,
+        construction: str,
         nn_input_mode: str = "full_state",
         autonomous: bool = False,
         transform_cfg: Optional[DictConfig] = None,):
@@ -121,8 +127,8 @@ class UDE(BaseODE):
             z0_constraint=z0_constraint,
         )
 
-        self.interaction_level = str(interaction_level).lower()
-        self.interaction_type  = str(interaction_type).lower()
+        self.construction = str(construction).lower()
+        self.interaction_level, self.interaction_type = construction_factory(self.construction)
 
 
 

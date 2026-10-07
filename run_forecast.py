@@ -66,8 +66,8 @@ OmegaConf.register_new_resolver(
     replace=True,
 )
 
-# final_activation (NN output range) is derived from (interaction_level,
-# interaction_type) so config can't set a range that contradicts the interaction.
+# final_activation (NN output range) is derived from the construction name, so
+# config can't set a range that contradicts the interaction.
 register_interaction_resolvers()
 
 

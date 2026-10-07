@@ -1,9 +1,13 @@
 """
 UDE interaction consistency rules.
 
-The neural correction  range (its final activation) is depends on
- the object's domain and interaction type.
- this resolves that
+A UDE config names its construction (e.g. `construction: process_perturbative`);
+the construction fixes the interaction level and type, so a pairing that is not
+in CONSTRUCTIONS cannot be configured.
+
+The neural correction range (its final activation) depends on the object's
+domain and the interaction type; interaction_activation resolves it from the
+construction name.
 
 
 NOTE: alpha = 1 currently
@@ -28,10 +32,12 @@ def identity(x):
 # "none" is a pure prior (alpha all zero): nothing is corrected, so it has no
 # interaction type, and its level only picks a code path.
 CONSTRUCTIONS = {
-    "process_perturbative": ("process",   "perturbative"),
-    "parameter_additive":   ("parameter", "additive"),
-    "derivative_additive":  ("deriv",     "additive"),
-    "none":                 ("process",   None),
+    "process_perturbative":   ("process",   "perturbative"),
+    "process_replacement":    ("process",   "replacement"),
+    "parameter_perturbative": ("parameter", "perturbative"),
+    "parameter_additive":     ("parameter", "additive"),
+    "derivative_additive":    ("deriv",     "additive"),
+    "none":                   ("process",   None),
 }
 
 
@@ -57,16 +63,14 @@ _INTERACTION_ACTIVATION = {
     ("positive", "perturbative"): "src.models.model_utils.ude_consistency.identity", #"jax.nn.tanh",
     ("positive", "additive"):     "jax.nn.softplus",
     ("positive", "replacement"):  "jax.nn.softplus",
-    ("real",     "perturbative"): "jax.nn.tanh",
     ("real",     "additive"):     "src.models.model_utils.ude_consistency.identity",
-    ("real",     "replacement"):  "src.models.model_utils.ude_consistency.identity",
 }
 
 
-def interaction_activation(level, itype):
-    """Import path of the final activation for an (interaction_level, interaction_type)."""
-    domain = _LEVEL_DOMAIN[str(level).lower()]
-    return _INTERACTION_ACTIVATION[(domain, str(itype).lower())]
+def interaction_activation(construction):
+    """Import path of the final activation for a named construction."""
+    level, itype = construction_factory(construction)
+    return _INTERACTION_ACTIVATION[(_LEVEL_DOMAIN[level], itype)]
 
 
 def check_kinetic_params_not_corrected_and_trainable(prior, interaction_level, active_idx):

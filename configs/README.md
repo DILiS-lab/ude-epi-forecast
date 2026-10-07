@@ -39,7 +39,9 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 │   │   └── no_transform.yaml
 │   ├── derivative_additive.yaml
 │   ├── parameter_additive.yaml
+│   ├── parameter_perturbative.yaml
 │   ├── process_perturbative.yaml
+│   ├── process_replacement.yaml
 │   └── ude_uq.yaml
 ├── data
 │   ├── covid_counts_max.yaml

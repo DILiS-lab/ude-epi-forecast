@@ -1,6 +1,6 @@
 # Parameter UDE: NN corrects a kinetic parameter (e.g. beta) at time t,
 # before it feeds into the prior's own, unmodified process equations.
-# interaction_type is swept in the preset (perturbative / additive / replacement).
+# construction: parameter_additive -- beta -> beta + alpha * nn (softplus keeps the correction >= 0).
 name: parameter_additive
 family: ude
 
@@ -16,11 +16,11 @@ mlp:
   depth: ${nn.depth}
   activation: ${nn.activation}
 
-  # output range is derived from (interaction_level, interaction_type) by the
+  # output range is derived from the construction by the
   # interaction_activation resolver (src/models/model_utils/ude_consistency.py)
   final_activation:
     _target_: hydra.utils.get_method
-    path: ${interaction_activation:${architecture.model.interaction_level},${architecture.model.interaction_type}}
+    path: ${interaction_activation:${architecture.model.construction}}
 
 
 model:
@@ -28,8 +28,7 @@ model:
   nn_cfg: ${architecture.mlp}
   prior_cfg: ${priors.prior}
 
-  interaction_level: parameter
-  interaction_type: additive
+  construction: parameter_additive
 
   prediction:
     _target_: src.models.model_utils.prediction_maps.PredictFlow
