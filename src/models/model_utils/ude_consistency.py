@@ -23,6 +23,28 @@ def identity(x):
     return x
 
 
+# Named UDE constructions: name -> (interaction_level, interaction_type).
+# Only these pairings are meant to be configured; the rest have no name.
+# "none" is a pure prior (alpha all zero): nothing is corrected, so it has no
+# interaction type, and its level only picks a code path.
+CONSTRUCTIONS = {
+    "process_perturbative": ("process",   "perturbative"),
+    "parameter_additive":   ("parameter", "additive"),
+    "derivative_additive":  ("deriv",     "additive"),
+    "none":                 ("process",   None),
+}
+
+
+def construction_factory(choice: str) -> tuple:
+    """(interaction_level, interaction_type) for a construction name from config."""
+    key = str(choice).lower()
+    if key not in CONSTRUCTIONS:
+        raise ValueError(
+            f"Unknown construction {key!r}. Available: {sorted(CONSTRUCTIONS)}"
+        )
+    return CONSTRUCTIONS[key]
+
+
 # interaction_level -> object domain class
 _LEVEL_DOMAIN = {
     "process":   "positive",
