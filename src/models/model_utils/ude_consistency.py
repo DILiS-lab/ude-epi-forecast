@@ -19,6 +19,13 @@ NOTE NN must not have a final activation, see theory notes
                 reduces to x + alpha * u.
 - replacement   softplus(u).  x is discarded; softplus keeps the replaced
                 process non-negative.
+
+Kinetic parameters (both parameter constructions) are corrected as
+link(link_inv(p) + alpha * u) with a link built from that parameter's own
+(lower, upper), so the corrected parameter stays inside its config bounds:
+- parameter_perturbative  logit link,         L + (U - L) * sigmoid(x)
+- parameter_additive      two-sided softplus,  L + softplus(x) - softplus(x - (U - L))
+With L = 0 and U -> inf they reduce to p * exp(u) and softplus(softplus_inv(p) + u).
 """
 import jax
 import jax.numpy as jnp
@@ -43,6 +50,43 @@ def softplus_inv(y):
     return y + jnp.log(-jnp.expm1(-y))
 
 
+def logit_link(lower: float, upper: float) -> tuple:
+    """
+    (link, link_inv) between the real line and (lower, upper):
+        link(x)     = lower + (upper - lower) * sigmoid(x)
+        link_inv(p) = log(p - lower) - log(upper - p)
+    Adding u in this coordinate changes the odds (p - L) / (U - p) by a factor exp(u).
+    """
+    width = upper - lower
+
+    def link(x):
+        return lower + width * jax.nn.sigmoid(x)
+
+    def link_inv(p):
+        return jnp.log(p - lower) - jnp.log(upper - p)
+
+    return link, link_inv
+
+
+def two_sided_softplus_link(lower: float, upper: float) -> tuple:
+    """
+    (link, link_inv) between the real line and (lower, upper):
+        link(x)     = lower + softplus(x) - softplus(x - (upper - lower))
+        link_inv(p) = softplus_inv(p - lower) - log(-expm1((p - lower) - (upper - lower)))
+    Away from both bounds, adding u here changes p by about u.
+    """
+    width = upper - lower
+
+    def link(x):
+        return lower + jax.nn.softplus(x) - jax.nn.softplus(x - width)
+
+    def link_inv(p):
+        s = p - lower
+        return softplus_inv(s) - jnp.log(-jnp.expm1(s - width))
+
+    return link, link_inv
+
+
 # Named UDE constructions: name -> (interaction_level, interaction_type).
 # "none" is a pure prior, its level only picks a code path.
 CONSTRUCTIONS = {
@@ -59,10 +103,14 @@ CONSTRUCTIONS = {
 LINKS = {
     "process_perturbative":   (jnp.expm1,       None),
     "process_replacement":    (jax.nn.softplus, None),
-    "parameter_perturbative": (jnp.expm1,       None),
-    "parameter_additive":     (jax.nn.softplus, softplus_inv),
     "derivative_additive":    (identity,        identity),
     "none":                   (identity,        None),
+}
+
+# parameter constructions: name -> builder taking the parameter's (lower, upper)
+PARAMETER_LINKS = {
+    "parameter_perturbative": logit_link,
+    "parameter_additive":     two_sided_softplus_link,
 }
 
 
@@ -75,6 +123,28 @@ def construction_factory(choice: str) -> tuple:
         )
     return CONSTRUCTIONS[key]
 
+
+def parameter_links(construction: str, prior, active_idx: tuple[int, ...]) -> tuple:
+    """
+    One (link, link_inv) per corrected kinetic parameter, in active_idx order,
+    each built from that parameter's own (lower, upper). Only for the parameter
+    constructions in PARAMETER_LINKS.
+
+    A parameter whose base value sits on a bound has no finite link_inv, so it
+    raises here rather than producing an infinite coordinate mid-solve.
+    """
+    names = prior.kinetic_parameter_names
+    links = []
+    for i in active_idx:
+        kp = getattr(prior, names[i])
+        link, link_inv = PARAMETER_LINKS[construction](kp.lower, kp.upper)
+        if not bool(jnp.isfinite(link_inv(kp()))):
+            raise ValueError(
+                f"kinetic parameter '{names[i]}' = {float(kp())} is not strictly inside "
+                f"its bounds ({kp.lower}, {kp.upper}), so {construction} cannot correct it."
+            )
+        links.append((link, link_inv))
+    return tuple(links)
 
 
 def check_kinetic_params_not_corrected_and_trainable(prior,

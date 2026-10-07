@@ -20,12 +20,15 @@ import equinox as eqx
 import pytest
 
 from src.models.ude import UDE
-from src.models.model_utils.ude_consistency import CONSTRUCTIONS, LINKS
+from src.models.model_utils.ude_consistency import CONSTRUCTIONS, LINKS, parameter_links
 from src.priors.sir import PriorSir
 
 
 class ConstantKineticPara(eqx.Module):
     value: jnp.ndarray
+    # config-style bounds, read by the parameter constructions' links
+    lower: float = eqx.field(static=True, default=0.05)
+    upper: float = eqx.field(static=True, default=2.0)
 
     def __call__(self):
         return jnp.asarray(self.value)
@@ -70,7 +73,11 @@ def _make_sir_ude(level, itype, nn_value=0.3):
     active_idx = tuple(i for i, a in enumerate(alpha) if abs(a) > 1e-12)
     active_alpha = tuple(alpha[i] for i in active_idx)
     nn_raw = tuple(ConstantNN(jnp.asarray(nn_value)) for _ in active_idx)
-    link, link_inv = LINKS[NAME_OF[(level, itype)]]
+    construction = NAME_OF[(level, itype)]
+    if level == "parameter":
+        links = parameter_links(construction, prior, active_idx)
+    else:
+        links = tuple(LINKS[construction] for _ in active_idx)
 
     ude = object.__new__(UDE)
     for name, val in [
@@ -81,8 +88,7 @@ def _make_sir_ude(level, itype, nn_value=0.3):
         ("active_alpha", active_alpha),
         ("interaction_level", level),
         ("interaction_type", itype),
-        ("link", link),
-        ("link_inv", link_inv),
+        ("links", links),
         ("nn_input_mode", "full_state"),
         ("autonomous", False),
     ]:

@@ -27,7 +27,7 @@ from src.priors.seiar import PriorSeiar
 from src.priors.seir import PriorSeir
 from src.priors.sepiar import PriorSepiar
 from src.models.ude import UDE
-from src.models.model_utils.ude_consistency import CONSTRUCTIONS, LINKS
+from src.models.model_utils.ude_consistency import CONSTRUCTIONS, LINKS, parameter_links
 from src.data.data_structures import SeriesData
 from src.data.data_scalings import IdentityScaler
 
@@ -40,6 +40,9 @@ _KEY = jax.random.PRNGKey(0)
 
 class _ConstantKineticPara(eqx.Module):
     value: jnp.ndarray
+    # wide config-style bounds, read by the parameter constructions' links
+    lower: float = eqx.field(static=True, default=0.0)
+    upper: float = eqx.field(static=True, default=10.0)
 
     def __call__(self):
         return self.value
@@ -240,7 +243,10 @@ def _make_solve_ready_ude(prior, z0, active_idx, construction):
     active_alpha = tuple(0.3 for _ in active_idx)
     nn_raw = tuple(_ConstantNN(jnp.asarray(0.4)) for _ in active_idx)
     interaction_level, interaction_type = CONSTRUCTIONS[construction]
-    link, link_inv = LINKS[construction]
+    if interaction_level == "parameter":
+        links = parameter_links(construction, prior, active_idx)
+    else:
+        links = tuple(LINKS[construction] for _ in active_idx)
 
     ude = object.__new__(UDE)  # skips the Hydra config steps which use __init__
     for name, val in [
@@ -248,8 +254,7 @@ def _make_solve_ready_ude(prior, z0, active_idx, construction):
         ("nn_raw", nn_raw),
         ("interaction_level", interaction_level),
         ("interaction_type", interaction_type),
-        ("link", link),
-        ("link_inv", link_inv),
+        ("links", links),
         ("nn_input_mode", "full_state"),
         ("active_idx", active_idx),
         ("active_alpha", active_alpha),

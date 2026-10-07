@@ -62,7 +62,7 @@ from src.data.data_scalings import DataScaler
 from src.models.base_ode import BaseODE
 from src.priors.base_compartment_model import CompartmentModelBase
 from src.models.model_utils.nn_utils import make_nn_input, scale_final_layer_weights
-from src.models.model_utils.ude_consistency import LINKS, construction_factory
+from src.models.model_utils.ude_consistency import LINKS, construction_factory, parameter_links
 from src.models.model_utils.ude_consistency import check_kinetic_params_not_corrected_and_trainable
 
 
@@ -81,10 +81,9 @@ class UDE(BaseODE):
     construction:      str = eqx.field(static=True)
     interaction_type:  Optional[str] = eqx.field(static=True)
     interaction_level: str = eqx.field(static=True)
-    # link applied to the network output in interaction(); link_inv is used by
-    # additive constructions only (None otherwise)
-    link:     Callable = eqx.field(static=True)
-    link_inv: Optional[Callable] = eqx.field(static=True)
+    # one (link, link_inv) per corrected index, used in interaction(); link_inv is
+    # None where unused. Kinetic parameters each get a link onto their own bounds.
+    links: tuple[tuple[Callable, Optional[Callable]], ...] = eqx.field(static=True)
 
     # what does the NN see
     nn_input_mode: str = eqx.field(static=True) # time v full_states
@@ -134,7 +133,6 @@ class UDE(BaseODE):
 
         self.construction = str(construction).lower()
         self.interaction_level, self.interaction_type = construction_factory(self.construction)
-        self.link, self.link_inv = LINKS[self.construction]
 
 
 
@@ -159,6 +157,12 @@ class UDE(BaseODE):
         check_kinetic_params_not_corrected_and_trainable(
             self.prior, self.interaction_level, self.active_idx
         )
+        # one (link, link_inv) per corrected index; a kinetic parameter's link is
+        # built from its own (lower, upper)
+        if self.interaction_level == "parameter":
+            self.links = parameter_links(self.construction, self.prior, self.active_idx)
+        else:
+            self.links = tuple(LINKS[self.construction] for _ in self.active_idx)
         keys = jax.random.split(key_nn, len(self.active_idx))
 
         # instantiate nns
@@ -202,25 +206,27 @@ class UDE(BaseODE):
           "additive"       — obj[i]  = L(L_inv(obj[i]) + alpha_i * nn_i)
           "replacement"    — obj[i]  = L(nn_i)
 
-        L / L_inv are the construction's link (self.link / self.link_inv).
+        Kinetic parameters use the additive form for both constructions, with a
+        link onto the parameter's own (lower, upper). L / L_inv are self.links[k].
         """
         output = jnp.asarray(obj)
 
-        for idx, nn_i, alpha_i in zip(self.active_idx, nn, self.active_alpha):
+        for idx, nn_i, alpha_i, (link, link_inv) in zip(
+                self.active_idx, nn, self.active_alpha, self.links):
             u = jnp.squeeze(nn_i)
 
-            if self.interaction_type == "perturbative":
-                # f[i] * (1 + alpha_i * L(u)); L = expm1, so at alpha = 1 this is f[i] * exp(u)
-                output = output.at[idx].mul(1.0 + alpha_i * self.link(u))
-
-            elif self.interaction_type == "additive":
+            if self.interaction_level == "parameter" or self.interaction_type == "additive":
                 # f[i] = L(L_inv(f[i]) + alpha_i * u): added where f[i] is unconstrained,
                 # then mapped back; L = identity at deriv level, so f[i] + alpha_i * u
-                output = output.at[idx].set(self.link(self.link_inv(output[idx]) + alpha_i * u))
+                output = output.at[idx].set(link(link_inv(output[idx]) + alpha_i * u))
+
+            elif self.interaction_type == "perturbative":
+                # f[i] * (1 + alpha_i * L(u)); L = expm1, so at alpha = 1 this is f[i] * exp(u)
+                output = output.at[idx].mul(1.0 + alpha_i * link(u))
 
             elif self.interaction_type == "replacement":
                 # f[i] = L(u); the prior value is discarded, alpha only selects the index
-                output = output.at[idx].set(self.link(u))
+                output = output.at[idx].set(link(u))
             else:
                 raise ValueError(f"Unknown interaction type: {self.interaction_type!r}")
         return output

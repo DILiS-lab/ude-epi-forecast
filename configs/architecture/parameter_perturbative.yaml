@@ -1,6 +1,7 @@
 # Parameter UDE: NN corrects a kinetic parameter (e.g. beta) at time t,
 # before it feeds into the prior's own, unmodified process equations.
-# construction: parameter_perturbative -- beta -> beta * (1 + alpha * expm1(nn)), i.e. beta * exp(nn) at alpha = 1.
+# construction: parameter_perturbative -- beta stays inside its own (lower, upper): the odds
+# (beta - L) / (U - beta) are multiplied by exp(alpha * nn) (logit link).
 name: parameter_perturbative
 family: ude
 

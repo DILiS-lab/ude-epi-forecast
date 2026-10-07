@@ -1,6 +1,7 @@
 # Parameter UDE: NN corrects a kinetic parameter (e.g. beta) at time t,
 # before it feeds into the prior's own, unmodified process equations.
-# construction: parameter_additive -- beta -> softplus(softplus_inv(beta) + alpha * nn).
+# construction: parameter_additive -- beta stays inside its own (lower, upper): away from the
+# bounds beta -> about beta + alpha * nn (two-sided softplus link).
 name: parameter_additive
 family: ude
 
