@@ -21,7 +21,15 @@ This base class handles the integration parameters, autonomous, some useful stat
 
 ### UDE
 
-Combines a mechanistic prior (from `src/priors/`) with a neural network correction. Two config fields control how the NN contributes:
+Combines a mechanistic prior (from `src/priors/`) with a neural network correction. The architecture config names a `construction`, which fixes where the NN acts (level), how (type) and the link applied to its raw output `u` (the NN has no final activation):
 
-- `interaction_level`: process (NN modifies individual prior process (movement of population form one compartment to another); dz/dt assembled via `prior.derivs`), `parameter` (NN modifies a kinetic parameter before assembly), or `deriv` (NN modifies the assembled dz/dt directly)
-- `interaction_type`: `perturbative` (`process * (1 + nn)`), `additive` ( process` + nn`), or `replacement` (`process = nn`)
+| construction | corrected object | stays in |
+|---|---|---|
+| `process_perturbative` | `f * (1 + alpha * expm1(u))`, i.e. `f * exp(u)` at alpha = 1 | positive |
+| `process_replacement` | `softplus(u)`; the prior process is discarded | positive |
+| `parameter_perturbative` | `L + (U - L) * sigmoid(logit(p) + alpha * u)` | the parameter's (lower, upper) |
+| `parameter_additive` | `L + softplus(x) - softplus(x - (U - L))`, `x = link_inv(p) + alpha * u` | the parameter's (lower, upper) |
+| `derivative_additive` | `dz/dt + alpha * u` | any real (does not conserve N) |
+| `none` | no correction (pure prior) | — |
+
+Process and parameter corrections are assembled through the prior (`prior.rhs`), so they conserve N. The table and links live in `model_utils/ude_consistency.py`; see the guidebook's "Named constructions" section for the formulas and their inverses.

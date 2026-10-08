@@ -152,13 +152,15 @@ We note that any interaction here must preserve the physical meaningful property
 
 Then, there are several mappings we can use to combine a learned component with the target in the ODE;
 \paragraph{Interaction type}
-We denote by $m_{\theta}$ the output of the NN and by $\mathcal{O}$ we denote the chosen object in the ODE we wish to target, e.g. a chosen kinetic parameter.
-Then we have the following possible couplings:
+We denote by $u_{\theta}$ the raw output of the NN and by $\mathcal{O}$ we denote the chosen object in the ODE we wish to target, e.g. a chosen kinetic parameter.
+The NN has no final activation. Instead each construction fixes a \emph{link} $L$, an invertible map onto the set the corrected object must lie in, and the couplings are
 \begin{align}
-\text{perturbative: }&  \, \mathcal{O} \mapsto  \mathcal{O}(1+ \alpha m_\theta) \\
-\text{additive: }  & \, \mathcal{O} \mapsto \mathcal{O} + \alpha m_{\theta} \\
-\text{replacement:  } & \, \mathcal{O} \mapsto m_{\theta}
+\text{perturbative: }&  \, \mathcal{O} \mapsto  \mathcal{O}\big(1+ \alpha L(u_\theta)\big) \\
+\text{additive: }  & \, \mathcal{O} \mapsto L\big(L^{-1}(\mathcal{O}) + \alpha u_{\theta}\big) \\
+\text{replacement:  } & \, \mathcal{O} \mapsto L(u_{\theta})
 \end{align}
+The additive coupling adds the correction in the coordinate where $\mathcal{O}$ is unconstrained and maps back, so the corrected object stays admissible for any $u_\theta$.
+The links used for each construction are listed in Section~\ref{sec:named_constructions}.
 In the repository $\alpha$ is a vector with one entry per candidate object, an entry of zero means ``do not correct this object''. See Section~\ref{sec:repo_model}.
 
 
@@ -166,13 +168,58 @@ Now that we have defined our ``where'' and ``how'' to include a learned componen
 
 \paragraph{Positivity}
 Parameter level and process level UDEs must preserve the positivity to preserve the underlying ODE. A derivative-level correction is allowed to go positive or negative. The importance of this has also recently been pointed out in~\cite{philipps2024non}.
+A corrected kinetic parameter additionally stays inside its own bounds $(\eta_{\min}, \eta_{\max})$ from its config, which for a probability is $(0,1)$.
 
 
 \paragraph{ODE recovery}
 We restrict ourself to choosing to recover the ODE in the limit of no NN correction, this is because we view our learned component as a correction \textit{to} the ODE.
+For the perturbative and additive constructions $u_\theta = 0$ returns the uncorrected object exactly. A replacement discards the prior object, so it does not recover the ODE; choosing it states that the process is unknown.
 
 \paragraph{Population conservation}
-An arbitrary derivative interaction can violate the mass conservation in the ODE model, and thus leading us to be modelling the wrong population, accordingly we also avoid this pathology.
+An arbitrary derivative interaction can violate the mass conservation in the ODE model, and thus leading us to be modelling the wrong population.
+Process and parameter level corrections are assembled through $B$, so they conserve $N$ for any $u_\theta$.
+The derivative level is kept additive only, as the non-conservative option: choosing it states that population enters or leaves the system.
+
+
+
+\subsection{Named constructions}
+\label{sec:named_constructions}
+A UDE is configured by naming its construction, e.g. \texttt{construction: process\_perturbative} in the architecture config. The name fixes the level, the interaction type and the link together, so a pairing without a name cannot be configured.
+Table~\ref{tab:named_constructions} lists them, with $u = u_\theta$ the raw NN output, $\sigma$ the logistic sigmoid and $w = \eta_{\max} - \eta_{\min}$.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{l l l l l}
+\toprule
+construction & level & type & corrected object & lies in \\
+\midrule
+\texttt{process\_perturbative}   & process    & perturbative & $f\,\big(1 + \alpha\,(e^{u} - 1)\big)$ & $[0, \infty)$ \\
+\texttt{process\_replacement}    & process    & replacement  & $\operatorname{softplus}(u)$ & $(0, \infty)$ \\
+\texttt{parameter\_perturbative} & parameter  & perturbative & $L_{\mathrm{logit}}\big(L_{\mathrm{logit}}^{-1}(\eta) + \alpha u\big)$ & $(\eta_{\min}, \eta_{\max})$ \\
+\texttt{parameter\_additive}     & parameter  & additive     & $L_{\mathrm{2sp}}\big(L_{\mathrm{2sp}}^{-1}(\eta) + \alpha u\big)$ & $(\eta_{\min}, \eta_{\max})$ \\
+\texttt{derivative\_additive}    & derivative & additive     & $\dot z_i + \alpha u$ & $\mathbb{R}$ \\
+\texttt{none}                    & ---        & ---          & no correction (pure prior) & --- \\
+\bottomrule
+\end{tabular}
+\caption{Named UDE constructions. At $u = 0$ every row except \texttt{process\_replacement} returns the uncorrected object exactly.}
+\label{tab:named_constructions}
+\end{table}
+
+The links are
+\begin{align}
+\text{perturbative (process): } & L(x) = e^{x} - 1, \\
+\text{replacement: } & L(x) = \operatorname{softplus}(x) = \log(1 + e^{x}), \\
+\text{additive (derivative): } & L(x) = x, \qquad L^{-1}(y) = y, \\
+\text{logit: } & L_{\mathrm{logit}}(x) = \eta_{\min} + w\,\sigma(x), \qquad
+  L_{\mathrm{logit}}^{-1}(\eta) = \log(\eta - \eta_{\min}) - \log(\eta_{\max} - \eta), \\
+\text{two-sided softplus: } & L_{\mathrm{2sp}}(x) = \eta_{\min} + \operatorname{softplus}(x) - \operatorname{softplus}(x - w), \\
+ & L_{\mathrm{2sp}}^{-1}(\eta) = \operatorname{softplus}^{-1}(\eta - \eta_{\min}) - \log\big(1 - e^{(\eta - \eta_{\min}) - w}\big),
+\end{align}
+with $\operatorname{softplus}^{-1}(y) = y + \log(1 - e^{-y})$, written this way so it does not overflow for large $y$.
+Each corrected kinetic parameter gets its own link, built from its own $(\eta_{\min}, \eta_{\max})$.
+Both parameter constructions add the correction on the real line and map back. With $\eta_{\min} = 0$ and $\eta_{\max} \to \infty$ the logit link gives $\eta\, e^{\alpha u}$, which is why it is the perturbative one, and the two-sided softplus gives $\operatorname{softplus}(\operatorname{softplus}^{-1}(\eta) + \alpha u)$.
+The positivity of \texttt{process\_perturbative} holds at $\alpha = 1$, which every config uses: $1 + \alpha(e^{u} - 1)$ can be negative for $\alpha > 1$.
 
 
 
@@ -1080,9 +1127,10 @@ $\beta,\sigma,\gamma,\omega$ & Kinetic parameters: transmission, progression, re
 \multicolumn{3}{@{}l}{\emph{Learned component}} \\
 $\theta$         & Trainable parameters; NN weights, kinetic parameters, $z_{0}$
   & the array leaves of the model \\
-$m_{\theta}$     & Output of the NN & \texttt{nn\_corrections} applied to its input \\
+$u_{\theta}$     & Raw output of the NN (no final activation) & \texttt{nn\_raw} applied to its input \\
+$m_{\theta}$     & Multiplier of a perturbative correction, $1 + \alpha\,(e^{u_\theta} - 1)$ & --- \\
 $\mathcal{O}$    & The object in the ODE that the network corrects: a derivative, a process,
-  or a kinetic parameter & set by \texttt{interaction\_level} \\
+  or a kinetic parameter & set by \texttt{construction} \\
 $\alpha$         & Coupling coefficient, one entry per candidate object. An entry of $1$ means
   ``correct''& \texttt{alpha} (\texttt{priors}) \\
 \midrule
@@ -1307,9 +1355,10 @@ train-plus-forecast window and applies the prediction map, then inverts the
 target scaler so that everything reported is in the original units of the data.
 It computes error metrics separately on
 the training and forecast windows, the timing and magnitude of the
-observed and predicted peaks, and model norm diagnostics along the final trajectory.
-It stores the learned correction $m_\theta(t)$ evaluated along the
-solution, alongside the uncorrected value of whatever object it corrects.
+observed and predicted peaks.
+It stores the uncorrected value of whatever object the network corrects
+(\texttt{base\_values\_traj}) and the correction actually applied, corrected minus
+uncorrected (\texttt{correction\_traj}), along the solution; their sum is the corrected object.
 
 
 
@@ -1372,7 +1421,7 @@ configuration group:
 \toprule
 \textbf{Group} & \textbf{Selects} & \textbf{Example} \\
 \midrule
-\texttt{architecture}      & model architecture (UDE, MLP)            & \texttt{ude\_flow} \\
+\texttt{architecture}      & model architecture (UDE, MLP)            & \texttt{process\_perturbative} \\
 \texttt{priors}      & prior						& \texttt{seir\_constant} \\
 \texttt{data}        & choice of data, scaling and preprocessing                  & \texttt{early\_covid\_no\_scaling} \\
 \texttt{experiments} & forecasting setup, logging, W\&B, plotting          & \texttt{frac\_holdout} \\
@@ -1400,7 +1449,7 @@ COVID dataset (counts scaled using \texttt{MaxScaler}):
 	preset_name : basic_run
 
 	defaults:
-	  - /architecture: ude_flow
+	  - /architecture: process_perturbative
 	  - /priors: seir_constant
 	  - /data: early_covid_no_scaling
 	  - /experiments: frac_holdout
@@ -1517,7 +1566,8 @@ forecasting path depends on either.
 \item \texttt{model\_utils/prediction\_maps} --- latent trajectory $\to$ observed quantity
 \item \texttt{model\_utils/initial\_conditions} --- strategies for seeding \texttt{z0\_free}
 \item \texttt{model\_utils/z0\_constraints} --- maps unconstrained parameters to a valid $z_0$
-\item \texttt{model\_utils/ude\_consistency} --- interaction rules for combining NN and prior
+\item \texttt{model\_utils/ude\_consistency} --- the named constructions and their links
+      (Section~\ref{sec:named_constructions})
 \item \texttt{model\_utils/nn\_utils} --- NN input construction, final-layer scaling
 \item \texttt{model\_utils/model\_transform} --- identity and log transforms of a model
 \item \texttt{model\_utils/model\_diagnostics} --- conservation checks, weight and sensitivity diagnostics
@@ -1574,8 +1624,13 @@ file covers:
 \item \texttt{test\_sir} --- the SIR prior specifically, as a worked example of the pattern
 \item \texttt{test\_kinetic\_params} --- each kinetic parameterisation: output shape, dtype,
       finiteness, and that gradients flow
-\item \texttt{test\_ude\_parameter\_level} --- the \texttt{parameter} interaction level, over
-      all four interaction types
+\item \texttt{test\_ude\_parameter\_level} --- the \texttt{parameter} level, both parameter
+      constructions, against hand computations
+\item \texttt{test\_ude\_constructions} --- the named constructions: each name's level and
+      type, unnamed pairings rejected, each link's formula by hand, exact recovery at
+      $u_\theta = 0$, and corrected parameters inside their bounds
+\item \texttt{test\_ude\_correction\_storage} --- \texttt{base\_values\_traj} plus
+      \texttt{correction\_traj} reproduces the vector field that was integrated
 \item \texttt{test\_rhs\_finiteness} --- the non-finite $z$ and $\dot z$ guards in
       \texttt{BaseODE.\_rhs}
 \item \texttt{test\_scalers} --- \texttt{MaxScaler} round-trip
@@ -1604,21 +1659,22 @@ In this section we will discuss how we implemented UDEs.
 \subsubsection{Model structure}
 \label{sec:repo_model}
 We have just one module for all UDEs: \texttt{ude.py} at \texttt{src/models/}, which inherits from \texttt{base\_ode}.
-But for each instance of a UDE we want we require a specific configuration file, e..g for a process correcting UDE e.g. \texttt{ude\_flow.yaml}.
+But for each instance of a UDE we want we require a specific configuration file, one per named construction, e.g. \texttt{process\_perturbative.yaml}, which sets \texttt{construction: process\_perturbative} (Section~\ref{sec:named_constructions}).
+The NN in these files has no final activation; the construction's link is applied in \texttt{UDE.interaction}.
 We construct our differential equations using \href{https://docs.kidger.site/equinox/}{Equinox} and solve using \href{https://docs.kidger.site/diffrax/}{Diffrax}.
 Many components (e.g. NN, prior, solver, prediction) are instantiated via \href{https://hydra.cc/}{Hydra},
 allowing models to be reconfigured without modifying source code.
 The connection between NN and ODE is controlled by coefficients $\alpha$, each prior config file contains, e.g. in the case of SEIR
 \begin{lstlisting}
 	alpha_derivs:    [1, 0, 0, 0]   # correct dS (incidence-driven)
-	alpha_flow:      [1, 0, 0]      # correct incidence flow only
+	alpha_process:   [1, 0, 0]      # correct incidence flow only
 	alpha_parameter: [1, 0, 0]      # beta
 	alpha_zero:      [0, 0, 0]
 \end{lstlisting}
 Then in the UDE config file we choose which \texttt{alpha} to call
 for example for a process correcting UDE
 \begin{lstlisting}
-	  alpha: ${priors.alpha_flow}   # length = flow_dim
+	  alpha: ${priors.alpha_process}   # length = flow_dim
 \end{lstlisting}
 If one wanted to make a pure prior ode ( not a UDE) one can use \texttt{ude.py} but with
 \begin{lstlisting}
@@ -1931,7 +1987,7 @@ values in \texttt{configs/training/standard.yaml} and the UDE architecture confi
 \texttt{depth}              & \texttt{architecture}      & \texttt{2} \\
 \texttt{activation}         & \texttt{architecture}      & \texttt{jax.nn.tanh} \\
 \texttt{use\_final\_bias}   & \texttt{architecture}      & \texttt{false} \\
-\texttt{nn\_input\_mode}    & \texttt{architecture}      & \texttt{time} in \texttt{ude\_flow}, else \texttt{full\_state} \\
+\texttt{nn\_input\_mode}    & \texttt{architecture}      & \texttt{time} in the process constructions, else \texttt{full\_state} \\
 \texttt{autonomous}         & \texttt{architecture}      & \texttt{false} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Training}} \\
@@ -2145,22 +2201,19 @@ This launches $3 \times 3 = 9$ runs, one per combination.
 Each run is saved to a separate subdirectory under \texttt{multirun/}.
 Results can then be aggregated using \texttt{src/utils/hydra\_aggregator.py}.
 There are also prepared multiruns, which carry their own sweeper block so that no \texttt{-m}
-flag or command-line sweep is needed. For example \texttt{nconservation.yaml} sweeps the
-architecture as a config group, keeping each \texttt{interaction\_level} paired with its
+flag or command-line sweep is needed. For example \texttt{smoke\_ude\_interactions.yaml} sweeps the
+architecture as a config group, one run per named construction, each with its
 correctly-sized \texttt{alpha}:
 \begin{lstlisting}
 	hydra:
 	  mode: MULTIRUN
-	  sweep:
-	    dir: multirun/nconservation
 	  sweeper:
 	    params:
-	      architecture: pure_prior,ude_flow,ude_derivs,ude_parameter
-	      ++architecture.model.interaction_type: perturbative
+	      architecture: process_perturbative,process_replacement,parameter_perturbative,parameter_additive,derivative_additive
 \end{lstlisting}
 this can simply be run with
 \begin{lstlisting}
-uv run python run_forecast.py -m presets=nconservation
+uv run python run_forecast.py presets=smoke_ude_interactions
 \end{lstlisting}
 Hydra multirun can also be parallelised
 \begin{lstlisting}

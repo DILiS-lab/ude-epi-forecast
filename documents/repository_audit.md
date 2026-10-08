@@ -1,6 +1,7 @@
 # UDE Epidemiology Repository Audit
 
-> Audit of the `ude-epidemiology` repository as of 2026-07-01.
+> Audit of the `ude-epidemiology` repository as of 2026-07-01. The code map (Phase 1) was updated
+> on 2026-10-08 for the named UDE constructions; findings keep their original dates.
 
 ---
 
@@ -80,8 +81,10 @@ ude-epidemiology/
 │   ├── test_scalers.py             ← Unit: scaler roundtrip
 │   ├── test_aggregation.py         ← Unit: aggregator helpers
 │   ├── test_rhs_finiteness.py      ← Unit: prior rhs finiteness (SIR, SEIR)
-│   └── test_ude_parameter_level.py ← Unit: UDE "parameter" interaction_level (round-trip,
-│                                       hand-computed corrections, gradient flow, all 4 interaction_types)
+│   ├── test_ude_parameter_level.py ← Unit: UDE "parameter" level (round-trip, hand-computed
+│   │                                   corrections, gradient flow, both parameter constructions)
+│   ├── test_ude_constructions.py   ← Unit: named constructions (names, links, bounds, recovery at u=0)
+│   └── test_ude_correction_storage.py ← Unit: base_values_traj + correction_traj reproduce the vector field
 │
 ├── scripts/
 │   └── gen_synth_from_prior.py     ← Generate synthetic data from a prior
@@ -144,8 +147,7 @@ run_forecast.py
 │   │   │   ├── train_step          (@eqx.filter_jit — JIT BOUNDARY)
 │   │   │   │   └── loss_functions  (mse_loss, CombinedLoss, …)
 │   │   │   ├── training_strategies (standard, curriculum, …)
-│   │   │   └── training_utils      (calc_diagnostics, append_to_store)
-│   │   │       └── model_diagnostics (compute_diags dispatch)
+│   │   │   └── training_utils      (append_to_store)
 │   │   └── loss_functions          (loss_factory)
 │   └── training_utils              (save_model)
 │
@@ -182,12 +184,14 @@ eqx.Module
     │                   ODETerm(vector_field), concrete prediction() with optional
     │                   transform decode. vector_field is abstract.
     │
-    ├── UDE             Prior ODE + NN correction (flow, deriv, or parameter level).
-    │                   interaction_type: "perturbative"  obj*(1+α·m_θ)
-    │                                     "gating"        obj*m_θ
-    │                                     "additive"      obj + α·m_θ
-    │                                     "replacement"   m_θ
-    │                   interaction_level: "flow" — corrects mechanistic flows before assembly
+    ├── UDE             Prior ODE + NN correction, configured by a named construction
+    │                   (ude_consistency.CONSTRUCTIONS); u = raw NN output, no final activation:
+    │                     process_perturbative    f·(1+α·expm1(u))
+    │                     process_replacement     softplus(u)
+    │                     parameter_perturbative  L(L⁻¹(p)+α·u), logit link onto (lower, upper)
+    │                     parameter_additive      L(L⁻¹(p)+α·u), two-sided softplus onto (lower, upper)
+    │                     derivative_additive     dz/dt + α·u
+    │                   interaction_level: "process" — corrects prior processes before assembly
     │                                     "deriv" — corrects assembled dz/dt directly
     │                                     "parameter" — corrects a kinetic rate (e.g. beta)
     │                                       before it feeds the flow equations
@@ -217,7 +221,7 @@ python run_forecast.py [overrides]
                          configs/presets/basic_run.yaml
                          ┌────────────────────────────────────────┐
                          │ defaults:                              │
-                         │   - /architecture: ude_flow           │
+                         │   - /architecture: process_perturbative│
                          │   - /priors:       seir               │
                          │   - /data:         covid_counts_max   │
                          │   - /experiments:  forecast           │
@@ -273,7 +277,8 @@ main()  [hydra.main]
         │            ├── BaseODE.__init__ (solver, z0, predictor, transform)
         │            ├── hydra.instantiate(prior_cfg) → PriorSeir
         │            │     └── instantiate_kinetic for each β, γ, σ
-        │            └── nn_corrections = tuple(MLP instances)
+        │            ├── nn_raw = tuple(MLP instances)
+        │            └── links = one (link, link_inv) per corrected index
         │                 └── scale_final_layer_weights(nn, 1e-4)
         │
         ├── 4. TRAINING
@@ -298,7 +303,6 @@ main()  [hydra.main]
         │              │           └─────────────────────────────────────┘
         │              │           compute_metrics(epoch, loss, model)
         │              │           append_to_store(metrics, history)
-        │              │           [every diag_every] calc_diagnostics()
         │              │           [log_callback(metrics, step=epoch)]
         │              │           [early stopping check]
         │              └── return model, history
@@ -342,12 +346,12 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   │                         "time"           → [t]
   │                         "full_state"     → [t, z]
   │                         "subset"         → [t, z[state_indices]]
-  │                       nn_outs = tuple(squeeze(nn_i(x)) for nn_i in nn_corrections)
-  │                     ┌── if interaction_level in ("flow", "parameter"):
-  │                     │     mod = modulated_flows(t, z)
-  │                     │       "flow":      obj = list(prior.base_flows(t, z))
+  │                       nn_outs = tuple(squeeze(nn_i(x)) for nn_i in nn_raw)
+  │                     ┌── if interaction_level in ("process", "parameter"):
+  │                     │     mod = modulated_processes(t, z)
+  │                     │       "process":   obj = list(prior.base_flows(t, z))
   │                     │                    corrected = interaction(obj, nn_outs)
-  │                     │                    return corrected                    (flow values)
+  │                     │                    return corrected                    (process values)
   │                     │       "parameter": names = prior.kinetic_parameter_names
   │                     │                    obj = [getattr(prior, n)() for n in names
   │                     │                           at active_idx]
@@ -359,21 +363,20 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   │                           assembled = interaction(dzdt, nn_outs)
   │                     interaction(obj, nn):  [shared by all 3 levels]
   │                       output = jnp.asarray(obj)
-  │                       for idx, nn_i, alpha_i in zip(active_idx, nn, active_alpha):
-  │                         perturbative: output.at[idx].mul(1 + alpha_i·nn_i)
-  │                         gating:       output.at[idx].mul(nn_i)
-  │                         additive:     output.at[idx].add(alpha_i·nn_i)
-  │                         replacement:  output.at[idx].set(nn_i)
+  │                       for idx, u, alpha_i, (L, L_inv) in zip(active_idx, nn, active_alpha, links):
+  │                         parameter or additive: output.at[idx].set(L(L_inv(obj) + alpha_i·u))
+  │                         perturbative:          output.at[idx].mul(1 + alpha_i·L(u))
+  │                         replacement:           output.at[idx].set(L(u))
   │                     return t_scale * assembled
   │
-  ├── evaluate_correction(ts, zs)     → vmaps _nn_outputs over a solved trajectory;
-  │                                      m_theta(t) at each active index, shape (T, n_active)
+  ├── evaluate_correction(ts, zs)     → the correction actually applied, corrected − base,
+  │                                      through interaction(); shape (T, n_active)
   ├── evaluate_base_values(ts, zs)    → same shape, the RAW/uncorrected value at each active
   │                                      index (beta() / base_flows(t,z)[idx] / derivs(t,z)[idx]
   │                                      depending on interaction_level) — pairs with evaluate_correction
   │                                      for plotting "correction vs. the thing being corrected"
   └── correction_labels               → human-readable name per active index (e.g. "beta",
-                                         state name for deriv level, "flow_i" for flow level)
+                                         state name for deriv level, "process_i" for process level)
   │
   └── prediction(ts, zs)
         transform.decode(zs) → zs_phys  [if transform active]
@@ -383,7 +386,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
           PredictReadout                  → softplus(readout_mlp(zs))
           PredictPriorFlow                → prior.base_flows[:, flow_index] * t_scale
                                             (uncorrected prior flow)
-          PredictFlow                     → modulated_flows[:, flow_index] * t_scale
+          PredictFlow                     → modulated_processes[:, flow_index]
                                             (NN-corrected flow)
           HeteroscedasticReadout          → (learned mean, learned log_var) tuple
           HeteroscedasticPriorFlow        → (uncorrected prior flow mean, log_var) tuple
@@ -394,7 +397,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
 
 ### Architectural Issues
 
-**A2 — Unnecessary deferred import in `compute_diags`** *(open, not a cycle)*
+**A2 — Unnecessary deferred import in `compute_diags`** *(resolved 2026-10-08: `compute_diags` was removed with the unused post-run diagnostics)*
 `src/models/model_utils/model_diagnostics.py`
 
 ```python
@@ -437,7 +440,7 @@ There is no import cycle. `ude.py` imports nothing from `src.training`, so the f
 
 | #  | Issue                                                         | Location                 | Status |
 | -- | ------------------------------------------------------------- | ------------------------ | ------ |
-| H2 | Unnecessary deferred`import` in `compute_diags` (no cycle exists) | `model_diagnostics.py` | Open   |
+| H2 | Unnecessary deferred`import` in `compute_diags` (no cycle exists) | `model_diagnostics.py` | Resolved (function removed) |
 
 ---
 
@@ -520,5 +523,5 @@ the two repositories that has them:
 - **Lightweight running mode.** neural_ode has an `experiments.lightweight` flag that, for
   large sweeps, skips post-run diagnostics, the stored trajectory / correction arrays,
   per-timestep W&B logging, and plot uploads. ude-epidemiology always runs full-fidelity;
-  the flag was removed, and lean runs are instead managed via `diag_every` (diagnostic
-  frequency) plus the existing `plotting.*` / `wandb.enabled` / `mlflow.enabled` switches.
+  the flag was removed, and lean runs are instead managed via the existing `plotting.*` /
+  `wandb.enabled` / `mlflow.enabled` switches (diagnostics during training were removed).
