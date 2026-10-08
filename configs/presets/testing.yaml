@@ -13,8 +13,6 @@ defaults:
 experiments:
   wandb:
     enabled:  false # false
-  local_save:
-    enabled: true
   plotting:
     master_panel : false #true
     show: false #true
