@@ -58,11 +58,11 @@ def get_run_info() -> dict:
     run_dict = {"branch" : branch.stdout.strip(),
                 "commit": commit_id.stdout.strip(),
                 "uncommitted_changes":status.stdout.splitlines(),
-                "packages": package_versions,
                 "device": device,
                 "start_time": start_time,
                 "python": python_version,
                 "environment": environment,
+                "packages": package_versions,
                 }
 
     return run_dict
