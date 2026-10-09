@@ -29,7 +29,7 @@ import jax
 import hydra
 from hydra.utils import instantiate
 from hydra.core.hydra_config import HydraConfig
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig
 # local
 from src.data import load_preprocess, build_exp_data
 from src.utils.post_run_analysis import build_run_analysis
@@ -40,8 +40,12 @@ import src.utils.run_logging as log
 from src.training.train_orchestrator import train_orchestrator
 from src.training.training_utils import save_model
 from src.utils.run_logging import Tee
+from src.utils.config_resolvers import register_config_resolvers
 from src.models.model_utils.ude_consistency import register_interaction_resolvers
 logging.getLogger("jax._src.xla_bridge").setLevel(logging.ERROR)
+
+# custom ${...} formulas used in the configs (add, eq, nn_in_size)
+register_config_resolvers()
 
 # final_activation (NN output range) is derived from (interaction_level,
 # interaction_type) so config can't set a range that contradicts the interaction.
