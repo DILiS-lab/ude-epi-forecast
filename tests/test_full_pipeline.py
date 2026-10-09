@@ -33,6 +33,9 @@ def test_forecast_pipeline_(tmp_path):
         "training.patience=100",
         "training.print_every=999999",
 
+        # Checkpoint inside the 10 epochs, so the checkpoint wiring is exercised.
+        "training.checkpoint_every=5",
+
         # Make the run silent.
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
@@ -60,6 +63,11 @@ def test_forecast_pipeline_(tmp_path):
     # At least one saved .npz result should exist
     result_files = list(run_dir.glob("*_results.npz"))
     assert len(result_files) == 1
+
+    # The trained model and a training checkpoint are saved (and no half-written .tmp is left)
+    assert (run_dir / "model.eqx").exists()
+    assert (run_dir / "checkpoint.eqx").exists()
+    assert not list(run_dir.glob("*.tmp"))
 
 
 @pytest.mark.integration
