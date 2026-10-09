@@ -30,7 +30,7 @@ import jax
 import hydra
 from hydra.utils import instantiate
 from hydra.core.hydra_config import HydraConfig
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig
 # local
 from src.data import load_preprocess, build_exp_data
 from src.utils.post_run_analysis import build_run_analysis
@@ -41,31 +41,12 @@ import src.utils.run_logging as log
 from src.training.train_orchestrator import train_orchestrator
 from src.training.training_utils import save_model
 from src.utils.run_logging import Tee
+from src.utils.config_resolvers import register_config_resolvers
 from src.models.model_utils.ude_consistency import register_interaction_resolvers
 logging.getLogger("jax._src.xla_bridge").setLevel(logging.ERROR)
 
-# for configs, specifically good for NCDEs e.g. hidden_dim + control_dim
-OmegaConf.register_new_resolver("add", lambda x, y: x + y, replace=True)
-OmegaConf.register_new_resolver("multi", lambda x, y: x * y, replace=True)
-
-# string equality, e.g. for a kinetic parameter's trainable flag comparing
-# itself against a single sweep_trainable_param override (configs/presets/trainable_param_scan.yaml)
-OmegaConf.register_new_resolver("eq", lambda a, b: a == b, replace=True)
-
-
-# correction MLP's in_size depends on autonomous and nn_input_mode:
-# autonomous=True drops t entirely (make_nn_input returns z alone, in_size=
-# latent_dim, regardless of mode); else "time" drops z entirely (in_size=1);
-# else (full_state/normalized_state) keeps the latent_dim+1 shape. Without this,
-# overriding either field alone silently mismatches mlp.in_size and crashes
-# with a raw dot_general shape error at first call.
-OmegaConf.register_new_resolver(
-    "nn_in_size",
-    lambda autonomous, mode, latent_dim: (
-        latent_dim if autonomous else (1 if mode == "time" else latent_dim + 1)
-    ),
-    replace=True,
-)
+# custom ${...} formulas used in the configs (add, eq, nn_in_size)
+register_config_resolvers()
 
 # final_activation (NN output range) is derived from (interaction_level,
 # interaction_type) so config can't set a range that contradicts the interaction.
