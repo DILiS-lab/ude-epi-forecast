@@ -15,6 +15,14 @@ def build_model(cfg:DictConfig , exp_data: ExpData, key: jax.Array)-> eqx.Module
     """
     Build an (untrained) Equinox model of this framework (UDE, pure prior, NODE, NN)
 
+    Args:
+    cfg: full config
+    exp_data : training data, forecast data, N, t_scale
+    key: for z0 & kinetic parameters RNG initialisation
+
+    Returns:
+    model : assembled equinox model
+
     model_input (the training data) is passed for the initial-condition constructor.
     Two steps because Hydra converts objects passed as instantiate kwargs into
     DictConfig -- target_scaler would arrive as a DictConfig, not the real scaler.
