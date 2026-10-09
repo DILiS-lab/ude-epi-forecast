@@ -25,6 +25,7 @@ os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"    # reduce backend info logs
 import logging
 from pathlib import Path
 import json
+from functools import partial
 # third-party
 import jax
 import hydra
@@ -39,7 +40,7 @@ import src.utils.printing_reporting as pr
 import src.utils.run_logging as log
 from src.models.model_builder import build_model
 from src.training.train_orchestrator import train_orchestrator
-from src.training.training_utils import save_model
+from src.training.training_utils import save_model, save_checkpoint
 from src.utils.run_logging import Tee
 from src.utils.config_resolvers import register_config_resolvers
 from src.models.model_utils.ude_consistency import register_interaction_resolvers
@@ -87,6 +88,7 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     # single callback that fans out to all active trackers
     log_callback = (lambda m, step=None: [cb(m, step=step) for cb in callbacks]) if callbacks else None
 
+    checkpoint_callback = partial(save_checkpoint, path=run_dir / "checkpoint.eqx")
 
 
     #--------------------------------------------------#
@@ -135,10 +137,11 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
                             model_input=exp_data.training,
                             model=model,
                             log_callback=log_callback,
+                            checkpoint_callback = checkpoint_callback,
                                         )
 
-    model_path = run_dir / f"{cfg.architecture.name}_seed{cfg.experiments.seed}.eqx"
-    save_model(model, str(model_path))
+    model_path = run_dir / "model.eqx"
+    save_model(model, model_path)
 
     #--------------------------------------------------#
     # After training analysis
