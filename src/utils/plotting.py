@@ -601,7 +601,7 @@ def plot_flow_components(ax,
                          ) -> None:
     """
     Plot base object, corrected object, and correction term for one active
-    correction index. Works for any interaction_level -- flow, deriv, or
+    correction index. Works for any interaction_level -- process, deriv, or
     parameter -- by picking whichever diagnostic keys ude_diagnostics()
     (model_diagnostics.py) actually produced, rather than assuming flow.
 

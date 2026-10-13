@@ -1,7 +1,7 @@
 latent_dim: 2          # S I
 flow_dim: 1            # incidence only (no recovery)
 alpha_derivs:    [1, 0]
-alpha_flow:      [1]
+alpha_process:   [1]
 alpha_parameter: [1]          # correct beta (kinetic_parameter_names = beta)
 alpha_zero:   [0]
 pred_start: 1

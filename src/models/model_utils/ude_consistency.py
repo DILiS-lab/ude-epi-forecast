@@ -26,7 +26,7 @@ def identity(x):
 
 # interaction_level -> object domain class
 _LEVEL_DOMAIN = {
-    "flow":      "positive",
+    "process":   "positive",
     "parameter": "positive",
     "deriv":     "real",
 }

@@ -1,13 +1,13 @@
 # @package _global_
 # Sweep the four interaction TYPES at a FIXED interaction LEVEL. The level is set
-# by the architecture (ude_flow -> flow); each type automatically gets its correct
+# by the architecture (ude_process -> process); each type automatically gets its correct
 # final_activation from the interaction_activation resolver
 # (src/models/model_utils/ude_consistency.py), so the runs differ only in the
 # interaction, not in an accidentally-mismatched output range.
 #
 # 1 level x 4 types = 4 runs.
 #
-# Run with (flow level):
+# Run with (process level):
 #   uv run python run_forecast.py --multirun presets=type_scan
 # Switch level without editing this file:
 #   uv run python run_forecast.py --multirun presets=type_scan architecture=ude_derivs
@@ -22,7 +22,7 @@
 preset_name: type_scan
 
 defaults:
-  - /architecture: ude_flow          # fixes interaction_level = flow
+  - /architecture: ude_process          # fixes interaction_level = process
   - /priors: seir
   - /data: covid_counts_max
   - /experiments: frac_holdout

@@ -5,7 +5,7 @@
 latent_dim: 4          # S E I R
 flow_dim: 3            # incidence, progression, recovery
 alpha_derivs:    [1, 0, 0, 0]   # correct dS (incidence-driven)
-alpha_flow:      [1, 0, 0]      # correct incidence flow
+alpha_process:   [1, 0, 0]      # correct incidence flow
 alpha_parameter: [1, 0, 0]      # correct beta (kinetic_parameter_names = beta, gamma, sigma)
 alpha_zero:      [0, 0, 0]
 init_strategy:

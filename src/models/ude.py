@@ -9,8 +9,9 @@ A compartment ODE have three levels of structure ; flows , derivs (vector field 
 The derivs are assembled from linear combinations of the flows
 
 
-interaction_level : "flow"      — NN modifies individual prior flows; dz/dt
-                                    assembled via prior.derivs.
+interaction_level : "process"   — NN modifies individual prior processes (the
+                                    prior calls them flows: prior.base_flows);
+                                    dz/dt assembled via prior.derivs.
                     "deriv"     — NN modifies the assembled dz/dt vector directly.
                     "parameter" -
 
@@ -176,7 +177,7 @@ class UDE(BaseODE):
         over obj's meaning:
 
         interaction_level: (  where )
-          "flow"       — obj is a list of scalar flows; assembled via prior.rhs
+          "process"    — obj is a list of scalar processes; assembled via prior.rhs
           "deriv"      — obj is a jnp.ndarray of shape (D,)
           "parameter"  — obj is a list of kinetic parameter values at time t
                          assembled via prior.base_flows(kinetic=...)
@@ -244,7 +245,7 @@ class UDE(BaseODE):
             if self.interaction_level == "parameter":
                 names = self.prior.kinetic_parameter_names
                 values = [getattr(self.prior, names[i])() for i in self.active_idx]
-            elif self.interaction_level == "flow":
+            elif self.interaction_level == "process":
                 flows = self.prior.base_flows(t, z)
                 values = [flows[i] for i in self.active_idx]
             else:  # deriv
@@ -267,7 +268,7 @@ class UDE(BaseODE):
             return tuple(names[i] for i in self.active_idx)
         elif self.interaction_level == "deriv":
             return tuple(self.prior.state_names[i] for i in self.active_idx)
-        return tuple(f"flow_{i}" for i in self.active_idx)
+        return tuple(f"process_{i}" for i in self.active_idx)
 
 
 
@@ -305,16 +306,16 @@ class UDE(BaseODE):
         return tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
 
 
-    def modulated_flows(self,
-                        t: Float[Array, ""],
-                        z: Float[Array, "D"],
-                        args: Optional[Any] = None,
-                        ):
+    def modulated_processes(self,
+                            t: Float[Array, ""],
+                            z: Float[Array, "D"],
+                            args: Optional[Any] = None,
+                            ):
         """
-        NN-modulated flows for flow/parameter-level UDEs; falls back to
+        NN-modulated processes for process/parameter-level UDEs; falls back to
         prior.base_flows for deriv-level UDEs. Used by prediction maps
         """
-        if self.interaction_level == "flow":
+        if self.interaction_level == "process":
             nn_outs = self._nn_outputs(t, z)
             flows = list(self.prior.base_flows(t, z, args))
             return self.interaction(flows, nn_outs)
@@ -342,8 +343,8 @@ class UDE(BaseODE):
 
         Uses one NN per object : len(nn_raw) = len(active_idx)
         """
-        if self.interaction_level in ("flow", "parameter"):
-            mod = self.modulated_flows(t, z, args)
+        if self.interaction_level in ("process", "parameter"):
+            mod = self.modulated_processes(t, z, args)
             return self.prior.rhs(t, z, args, *mod)
 
         elif self.interaction_level == "deriv":  # deriv level — NN corrects assembled dz/dt components
