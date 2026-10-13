@@ -24,6 +24,7 @@ os.environ["HYDRA_FULL_ERROR"] = "1"
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"    # reduce backend info logs
 import logging
 from pathlib import Path
+import json
 # third-party
 import jax
 import hydra
@@ -34,7 +35,7 @@ from omegaconf import DictConfig
 from src.data import load_preprocess, build_exp_data
 from src.utils.post_run_analysis import build_run_analysis
 from src.utils.plotting import plot_master_panel
-from src.utils.save_run import save_run
+from src.utils.save_run import save_run, get_run_info
 import src.utils.printing_reporting as pr
 import src.utils.run_logging as log
 from src.training.train_orchestrator import train_orchestrator
@@ -62,6 +63,15 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     run_dir = Path(HydraConfig.get().runtime.output_dir)
     plots_dir = run_dir / "plots"
     plots_dir.mkdir(parents=True, exist_ok=True)
+
+    #--------------------------------------------------#
+    # Run info
+    # makes run_info.json
+    #--------------------------------------------------#
+    run_info = get_run_info()
+    with open(run_dir / "run_info.json", "w", encoding="utf-8") as f:
+        json.dump(run_info, f, indent=2)
+
 
 
     #--------------------------------------------------#
