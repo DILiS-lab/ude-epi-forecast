@@ -43,10 +43,10 @@ any single outbreak fit.
 
 **Two tiers, by transferability.**
 
-| Tier | Parameters | Where the value comes from |
-|---|---|---|
-| Biological | `sigma`, `kappa`, `gamma`, `omega`, `prob_sym` | Hardcoded from this table. Properties of pathogen and host; stable across outbreaks. |
-| Contextual | `beta`, `beta_I`, `beta_A`, `beta_P` | **Derived per-dataset** from observed early growth rate `r`; see §4.7. Not hardcoded. |
+| Tier       | Parameters                                               | Where the value comes from                                                                     |
+| ---------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Biological | `sigma`, `kappa`, `gamma`, `omega`, `prob_sym` | Hardcoded from this table. Properties of pathogen and host; stable across outbreaks.           |
+| Contextual | `beta`, `beta_I`, `beta_A`, `beta_P`             | **Derived per-dataset** from observed early growth rate `r`; see §4.7. Not hardcoded. |
 
 `beta` is contact rate × transmissibility × intervention regime. It is the one parameter that
 genuinely differs between the deployments this framework targets, so it is estimated from the
@@ -176,8 +176,7 @@ exists it is recorded alongside the headline.
 **A sub-distinction worth tracking.** Some pooled values summarise directly observed quantities —
 incubation times, symptom status — and are relatively clean. Others, notably the R₀ meta-analyses,
 pool numbers that were themselves *outputs of heterogeneous mechanistic models*. That is weaker
-evidence: the pooling averages over modelling choices as well as over epidemiology. `source:
-literature-median` marks the weakest form, where the "pooling" is just the median of published
+evidence: the pooling averages over modelling choices as well as over epidemiology. `source: literature-median` marks the weakest form, where the "pooling" is just the median of published
 values with no variance model at all.
 
 #### `assumed` — fixed from elsewhere, not evidence
@@ -917,16 +916,16 @@ params:
 reports no rate and its fitted curve is a monotone spline, not an exponential. Fitting
 `P(t) = exp(-omega*t)` with `P(0) = 1`:
 
-| Anchor | Implied `omega` (/day) | Mean duration |
-|---|---|---|
-| Pre-Omicron, 4 wk (85.2%) | 5.7e-3 | 175 d |
-| Pre-Omicron, 40 wk (78.6%) | 8.6e-4 | 1163 d |
-| Pre-Omicron, 80 wk (55.5%) | 1.05e-3 | 952 d |
-| Pre-Omicron, 4→40 wk two-point | 3.2e-4 | 3125 d |
-| Pre-Omicron, 40→80 wk two-point | 1.24e-3 | 806 d |
-| Pre-Omicron, 3-point log-linear LS, **free intercept** | **8.1e-4 with P(0) = 0.91** | 1235 d |
-| Omicron BA.1, 40 wk (36.1%) | 3.6e-3 | 275 d |
-| Omicron BA.2, 4→40 wk two-point | 3.3e-3 | 303 d |
+| Anchor                                                      | Implied`omega` (/day)           | Mean duration |
+| ----------------------------------------------------------- | --------------------------------- | ------------- |
+| Pre-Omicron, 4 wk (85.2%)                                   | 5.7e-3                            | 175 d         |
+| Pre-Omicron, 40 wk (78.6%)                                  | 8.6e-4                            | 1163 d        |
+| Pre-Omicron, 80 wk (55.5%)                                  | 1.05e-3                           | 952 d         |
+| Pre-Omicron, 4→40 wk two-point                             | 3.2e-4                            | 3125 d        |
+| Pre-Omicron, 40→80 wk two-point                            | 1.24e-3                           | 806 d         |
+| Pre-Omicron, 3-point log-linear LS,**free intercept** | **8.1e-4 with P(0) = 0.91** | 1235 d        |
+| Omicron BA.1, 40 wk (36.1%)                                 | 3.6e-3                            | 275 d         |
+| Omicron BA.2, 4→40 wk two-point                            | 3.3e-3                            | 303 d         |
 
 The factor-of-18 spread across pre-Omicron anchors is the point: the curve is **not** a single
 exponential from full protection. A free-intercept fit says initial protection is ~91%, not 100%,
@@ -1760,17 +1759,17 @@ sources: [buitragogarcia2022plosmed, buitragogarcia2020plosmed, byrne2020bmjopen
 Initialisation ranges only. Hard bounds are deliberately wider — they are numerical guardrails, not
 statements of belief, and should never bind during a normal fit.
 
-| Parameter | Dist | COVID-like init | Broad init | Hard bounds | Basis |
-|---|---|---|---|---|---|
-| `sigma` | log-uniform | 0.17 – 0.45 | 0.08 – 2.5 | 0.02 – 5.0 | infectiousness starts 2.3 d pre-onset |
-| `gamma` | log-uniform | 0.10 – 0.25 | 0.07 – 0.85 | 0.02 – 2.0 | culturable virus ≤ 9 d; direct influenza IP |
-| `gamma_A` | ratio × `gamma` | 0.8 – 1.8 | 0.8 – 1.8 | 0.02 – 2.0 | faster clearance in 5 of 6 studies |
-| `kappa` | log-uniform | 0.25 – 1.0 | 0.20 – 5.0 | 0.05 – 10.0 | presymptomatic ≈ 2 d mean |
-| `omega` | log-uniform | 3e-4 – 4e-3 | 1e-5 – 1e-2 | 1e-6 – 5e-2 | protection at 4/40/80 weeks |
-| `prob_sym` | uniform | 0.65 – 0.92 | 0.30 – 0.98 | 0.05 – 0.99 | stated 80% (75–83%) |
-| `beta` | **derived** | `r + gamma` | `r + gamma` | 0.005 – 50.0 | early growth rate |
-| `beta_A` | ratio × `beta_I` | 0.11 – 0.95 | 0.11 – 0.95 | 0.001 – 10.0 | relative SAR 0.32, **PI** |
-| `beta_P` | ratio × `beta_I` | 0.5 – 2.0 | 0.5 – 2.0 | 0.001 – 10.0 | relative SAR 1.00 |
+| Parameter    | Dist               | COVID-like init | Broad init    | Hard bounds   | Basis                                        |
+| ------------ | ------------------ | --------------- | ------------- | ------------- | -------------------------------------------- |
+| `sigma`    | log-uniform        | 0.17 – 0.45    | 0.08 – 2.5   | 0.02 – 5.0   | infectiousness starts 2.3 d pre-onset        |
+| `gamma`    | log-uniform        | 0.10 – 0.25    | 0.07 – 0.85  | 0.02 – 2.0   | culturable virus ≤ 9 d; direct influenza IP |
+| `gamma_A`  | ratio ×`gamma`  | 0.8 – 1.8      | 0.8 – 1.8    | 0.02 – 2.0   | faster clearance in 5 of 6 studies           |
+| `kappa`    | log-uniform        | 0.25 – 1.0     | 0.20 – 5.0   | 0.05 – 10.0  | presymptomatic ≈ 2 d mean                   |
+| `omega`    | log-uniform        | 3e-4 – 4e-3    | 1e-5 – 1e-2  | 1e-6 – 5e-2  | protection at 4/40/80 weeks                  |
+| `prob_sym` | uniform            | 0.65 – 0.92    | 0.30 – 0.98  | 0.05 – 0.99  | stated 80% (75–83%)                         |
+| `beta`     | **derived**  | `r + gamma`   | `r + gamma` | 0.005 – 50.0 | early growth rate                            |
+| `beta_A`   | ratio ×`beta_I` | 0.11 – 0.95    | 0.11 – 0.95  | 0.001 – 10.0 | relative SAR 0.32,**PI**               |
+| `beta_P`   | ratio ×`beta_I` | 0.5 – 2.0      | 0.5 – 2.0    | 0.001 – 10.0 | relative SAR 1.00                            |
 
 Coverage check: `sigma` broad spans 1.5 decades, `gamma` 1.1, `kappa` 1.4, `omega` 3.0,
 `beta` fallback 2.7. `omega` is the widest and therefore the binding constraint: with 10
@@ -1782,31 +1781,31 @@ evidence is genuinely ambiguous, not because they are unconsidered.
 
 ## 6. Excluded, not found, and unverifiable
 
-| Item | Why |
-|---|---|
-| `sigma` for SEIS specifically | No source separates the SEIS latent period from SEIR; same value used. |
-| `sigma_quad` (`src/priors/sir_quad.py`) | Quadratic-incidence coefficient, not a biological rate. No literature value exists, and unlike every other parameter here it is **not** scale-invariant — it carries a factor of `y_scale`. Synthetic-generator knob only. |
-| Benvari 2022 (`10.1007/s12519-022-00553-1`) | Gastrointestinal RNA shedding in children. Not infectiousness. |
-| Prakoso 2021 (`10.14202/vetworld.2021.2782-2792`) | SARS-CoV-2 in domesticated animals. Out of scope. |
-| Flacco 2022 (`10.3389/fmed.2022.1023507`) | Vaccine-conferred reinfection protection as odds ratios; not convertible to a natural-immunity waning rate. |
-| Nka 2022 (`10.1371/journal.pone.0272839`) | Protocol only, no results. |
-| Shi 2024 (`10.1111/irv.13348`) | Omicron household asymptomatic proportion — only 3 eligible studies, authors declined to pool. |
-| Direct fitted `beta` values | Deliberately not collected; `beta` is derived per-dataset (§4.7). |
-| Pertussis, mumps R₀ | Searched, no high-quality systematic review retrieved. Outside the respiratory-viral envelope anyway. |
-| Casey-Bryars 2021 (`10.1136/bmjopen-2020-041240`) | Removed after human verification. Its reported quantity (mean transmission time relative to onset, the centre of mass of the generation-time distribution) maps to no kinetic parameter here, it never estimates a latent period, and its across-estimate summaries could not be matched to the paper. Its only remaining use, corroborating the presymptomatic share of transmission, is covered by `byrne2020bmjopen` via He et al. |
-| Influenza infectious period from a systematic review | None retrieved, but no longer needed — `chan2024medrxiv` estimates it directly. |
+| Item                                                 | Why                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sigma` for SEIS specifically                      | No source separates the SEIS latent period from SEIR; same value used.                                                                                                                                                                                                                                                                                                                                                                 |
+| `sigma_quad` (`src/priors/sir_quad.py`)          | Quadratic-incidence coefficient, not a biological rate. No literature value exists, and unlike every other parameter here it is**not** scale-invariant — it carries a factor of `y_scale`. Synthetic-generator knob only.                                                                                                                                                                                                     |
+| Benvari 2022 (`10.1007/s12519-022-00553-1`)        | Gastrointestinal RNA shedding in children. Not infectiousness.                                                                                                                                                                                                                                                                                                                                                                         |
+| Prakoso 2021 (`10.14202/vetworld.2021.2782-2792`)  | SARS-CoV-2 in domesticated animals. Out of scope.                                                                                                                                                                                                                                                                                                                                                                                      |
+| Flacco 2022 (`10.3389/fmed.2022.1023507`)          | Vaccine-conferred reinfection protection as odds ratios; not convertible to a natural-immunity waning rate.                                                                                                                                                                                                                                                                                                                            |
+| Nka 2022 (`10.1371/journal.pone.0272839`)          | Protocol only, no results.                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Shi 2024 (`10.1111/irv.13348`)                     | Omicron household asymptomatic proportion — only 3 eligible studies, authors declined to pool.                                                                                                                                                                                                                                                                                                                                        |
+| Direct fitted`beta` values                         | Deliberately not collected;`beta` is derived per-dataset (§4.7).                                                                                                                                                                                                                                                                                                                                                                    |
+| Pertussis, mumps R₀                                 | Searched, no high-quality systematic review retrieved. Outside the respiratory-viral envelope anyway.                                                                                                                                                                                                                                                                                                                                  |
+| Casey-Bryars 2021 (`10.1136/bmjopen-2020-041240`)  | Removed after human verification. Its reported quantity (mean transmission time relative to onset, the centre of mass of the generation-time distribution) maps to no kinetic parameter here, it never estimates a latent period, and its across-estimate summaries could not be matched to the paper. Its only remaining use, corroborating the presymptomatic share of transmission, is covered by`byrne2020bmjopen` via He et al. |
+| Influenza infectious period from a systematic review | None retrieved, but no longer needed —`chan2024medrxiv` estimates it directly.                                                                                                                                                                                                                                                                                                                                                      |
 
 ### Sources that could not be verified against full text
 
 Five of 29. None is load-bearing for any Part 2 decision; all are retained as corroboration.
 
-| Citation | Reason | Consequence |
-|---|---|---|
-| `he2020jmedvirol` | PMC record has an empty full-text body | Pooling model, sensitivity method and heterogeneity all unknown. Narrow R₀ CI deserves scepticism. |
-| `he2021jmedvirol` | PMC record has an empty full-text body | Denominator and numerator inferred from abstract wording. |
-| `yu2022jmedvirol` | PMC record has an empty full-text body | The "within-study contrast" error was caught from the abstract's Methods sentence, but nothing else could be checked. |
-| `levy2013aje` | AJE author manuscript, no XML body in PMC | Subtype-specific values in the body are unavailable. |
-| `guerra2017lancetid` | No PMC ID; Lancet paywall | Stratified medians unavailable. Partially worked around via `dynamice2025pgph`, which quotes Guerra's 1.43–770 range secondhand. |
+| Citation               | Reason                                    | Consequence                                                                                                                        |
+| ---------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `he2020jmedvirol`    | PMC record has an empty full-text body    | Pooling model, sensitivity method and heterogeneity all unknown. Narrow R₀ CI deserves scepticism.                                |
+| `he2021jmedvirol`    | PMC record has an empty full-text body    | Denominator and numerator inferred from abstract wording.                                                                          |
+| `yu2022jmedvirol`    | PMC record has an empty full-text body    | The "within-study contrast" error was caught from the abstract's Methods sentence, but nothing else could be checked.              |
+| `levy2013aje`        | AJE author manuscript, no XML body in PMC | Subtype-specific values in the body are unavailable.                                                                               |
+| `guerra2017lancetid` | No PMC ID; Lancet paywall                 | Stratified medians unavailable. Partially worked around via`dynamice2025pgph`, which quotes Guerra's 1.43–770 range secondhand. |
 
 ---
 
