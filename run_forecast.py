@@ -29,7 +29,6 @@ from functools import partial
 # third-party
 import jax
 import hydra
-from hydra.utils import instantiate
 from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig
 # local
@@ -39,6 +38,7 @@ from src.utils.plotting import plot_master_panel
 from src.utils.save_run import save_run, get_run_info
 import src.utils.printing_reporting as pr
 import src.utils.run_logging as log
+from src.models.model_builder import build_model
 from src.training.train_orchestrator import train_orchestrator
 from src.training.training_utils import save_model, save_checkpoint
 from src.utils.run_logging import Tee
@@ -108,26 +108,11 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     # split & scale
     exp_data = build_exp_data(cfg, raw)
 
-    train_input = exp_data.training
-
-
-
     #--------------------------------------------------#
     # Build the neural differential equation
     #--------------------------------------------------#
-    # we pass train_input to initial condition constructor
-    # The two-step build is because hydra converts objects passed as instantiate
-    # kwargs into DictConfig -- target_scaler arrives as a DictConfig
-    model_ctor = instantiate(cfg.architecture.model,  _partial_=True)
 
-    model = model_ctor(
-        key=key,
-        model_input=train_input,
-        t_scale=float(exp_data.t_scale),
-        target_scaler=exp_data.target_scaler,
-        N_model=float(exp_data.N_scaled),
-    )
-
+    model = build_model(cfg, exp_data=exp_data, key=key)
 
 
     #-------------------------------------------------#
@@ -137,7 +122,7 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     if cfg.experiments.print.enabled:
         pr.print_initial_diags(
                             cfg=cfg,
-                            model_input=train_input,
+                            model_input=exp_data.training,
                             model=model,
                             exp_data=exp_data
                             )
@@ -149,7 +134,7 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
 
     model, history = train_orchestrator(
                             cfg=cfg,
-                            model_input=train_input,
+                            model_input=exp_data.training,
                             model=model,
                             log_callback=log_callback,
                             checkpoint_callback = checkpoint_callback,
