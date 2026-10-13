@@ -15,9 +15,11 @@ The core design separates:
 - mechanistic priors
 - neural components
 - data preprocessing
-- model construction and prediction
-- training orchestration
-- logging, analysis, and reporting
+- model construction
+- training
+- logging,
+- analysis,
+- reporting.
 
  This enables flexible combinations of informed and purely data-driven models.
 
@@ -221,5 +223,4 @@ A detailed repository guide is available in:
 
 This includes:
 
-- repository guide
 - usage instructions with some examples
