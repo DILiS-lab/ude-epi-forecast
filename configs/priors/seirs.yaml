@@ -1,7 +1,7 @@
 latent_dim: 4          # S E I R
 flow_dim: 4            # incidence, progression, waning_immun, recovery
 alpha_derivs:    [1, 0, 0, 0]
-alpha_flow:      [1, 0, 0, 0]
+alpha_process:   [1, 0, 0, 0]
 alpha_parameter: [1, 0, 0, 0]   # correct beta (kinetic_parameter_names = beta, gamma, sigma, omega)
 alpha_zero:   [0, 0, 0, 0]
 init_strategy:

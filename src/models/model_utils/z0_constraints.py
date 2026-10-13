@@ -74,18 +74,6 @@ def positive_z0(free: Float[Array, "..."],
     pos_free = jnn.softplus(free)
     return pos_free
 
-
-def identity(free: Float[Array, "..."],
-                N_scaled: float,
-                data_scaler: DataScaler)->Float[Array, "D"]:
-    """
-    Generic positive initial state.
-    Used for unconstrained latent ODEs / MLP ODEs.
-    """
-    del N_scaled, data_scaler
-    return free
-
-
 def no_recovered_compartment(free: Float[Array, "..."],
                    N_scaled: float,
                    data_scaler: DataScaler) -> Float[Array, "D"]:
@@ -105,7 +93,6 @@ def no_recovered_compartment(free: Float[Array, "..."],
 z0_CONSTRAINT_REGISTRY: dict[str, z0Constraint] = {
     "positive": positive_z0,
     "compartment_flow_early" : compartment_flow_early,    # e.g seir
-    "identity" : identity,
     "no_recovered_compartment": no_recovered_compartment,
 }
 

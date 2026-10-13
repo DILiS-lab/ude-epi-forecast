@@ -44,7 +44,7 @@ def build_sir_model(architecture: str):
     return model, exp_data
 
 
-@pytest.mark.parametrize("architecture", ["pure_prior", "ude_flow"])   # PredictPriorFlow, PredictFlow
+@pytest.mark.parametrize("architecture", ["pure_prior", "ude_process"])   # PredictPriorFlow, PredictFlow
 def test_flow_prediction_is_incidence_per_day(architecture):
     model, exp_data = build_sir_model(architecture)
     assert model.t_scale > 1.0   # with t_scale = 1 the old bug would not show

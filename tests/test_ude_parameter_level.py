@@ -1,12 +1,12 @@
 """
 Tests for UDE's "parameter" interaction_level: the NN corrects a kinetic
 parameter value (e.g. beta) at time t, before it feeds into the prior's own,
-unmodified flow equations -- as opposed to "flow"/"deriv" levels, which
+unmodified flow equations -- as opposed to "process"/"deriv" levels, which
 correct the flow or dz/dt directly.
 
 These construct a minimal UDE directly (bypassing __init__, which needs
 SeriesData/DataScaler/prediction configs unrelated to physical_rhs/
-modulated_flows) so the tests stay fast and focused on the interaction logic.
+modulated_processes) so the tests stay fast and focused on the interaction logic.
 """
 import jax
 import jax.numpy as jnp
@@ -138,15 +138,15 @@ def test_gradient_flows_through_parameter_correction():
     assert grad != 0.0
 
 
-def test_modulated_flows_matches_base_flows_when_inactive():
+def test_modulated_processes_matches_base_flows_when_inactive():
     ude = _make_sir_ude(alpha=[0.0, 0.0], interaction_type="additive", nn_values=[0.0, 0.0])
-    mod = jnp.asarray(ude.modulated_flows(T, Z))
+    mod = jnp.asarray(ude.modulated_processes(T, Z))
     base = jnp.asarray(ude.prior.base_flows(T, Z))
     assert jnp.allclose(mod, base)
 
 
-def test_modulated_flows_differs_from_base_flows_when_active():
+def test_modulated_processes_differs_from_base_flows_when_active():
     ude = _make_sir_ude(alpha=[0.3, 0.0], interaction_type="additive", nn_values=[0.4, 0.0])
-    mod = jnp.asarray(ude.modulated_flows(T, Z))
+    mod = jnp.asarray(ude.modulated_processes(T, Z))
     base = jnp.asarray(ude.prior.base_flows(T, Z))
     assert not jnp.allclose(mod, base)

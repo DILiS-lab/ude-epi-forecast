@@ -152,7 +152,7 @@ class IndexedLogTransform(ModelTransform):
         """
         Log transform of chosen component
         """
-        idx = jnp.asarray(self.idx)
+        idx = jnp.asarray(self.idx, dtype=int)
         return z.at[idx].set(jnp.log(z[idx] + self.eps))
 
     def decode(self,
@@ -161,7 +161,7 @@ class IndexedLogTransform(ModelTransform):
         """
         Inverse transform of chosen component
         """
-        idx = jnp.asarray(self.idx)
+        idx = jnp.asarray(self.idx, dtype=int)
         return u.at[idx].set(jnp.exp(u[idx]))
 
     def pushforward(self,
@@ -171,7 +171,7 @@ class IndexedLogTransform(ModelTransform):
         """
         diagonal transformation
         """
-        idx = jnp.asarray(self.idx)
+        idx = jnp.asarray(self.idx, dtype=int)
         return dzdt.at[idx].set(dzdt[idx] / (z[idx] + self.eps))
 
     def pullback(self,
@@ -181,5 +181,5 @@ class IndexedLogTransform(ModelTransform):
         diagonal transformation
         """
         z   = self.decode(u)
-        idx = jnp.asarray(self.idx)
+        idx = jnp.asarray(self.idx, dtype=int)
         return dudt.at[idx].set(z[idx] * dudt[idx])

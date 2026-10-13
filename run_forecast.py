@@ -209,7 +209,7 @@ def main(cfg: DictConfig)->None:
     run experiment
     """
     run_dir = Path(HydraConfig.get().runtime.output_dir)
-    log_file = open(run_dir / "run.log", "w", encoding="utf-8")  # pylint: disable=consider-using-with
+    log_file = open(run_dir / "run.log", "w", encoding="utf-8", buffering=1)  # pylint: disable=consider-using-with
     sys.stdout, sys.stderr = Tee(sys.__stdout__, log_file), Tee(sys.__stderr__, log_file)
     import time
     t_start = time.time()

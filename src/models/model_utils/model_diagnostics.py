@@ -129,7 +129,7 @@ def ude_diagnostics(
     nn_outputs = jax.vmap(_nn_outs)(ts, zs)  # (T, n_active)
     eps = 1e-10
 
-    if model.interaction_level == "flow":
+    if model.interaction_level == "process":
         for nn_idx, base_idx in enumerate(model.active_idx):
             base    = prior_flows_stack[:, base_idx]
             nn_out  = nn_outputs[:, nn_idx]

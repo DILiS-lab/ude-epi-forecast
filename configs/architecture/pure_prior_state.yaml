@@ -10,7 +10,7 @@ model:
   nn_cfg: null
   prior_cfg: ${priors.prior}
 
-  interaction_level: flow
+  interaction_level: process
   interaction_type: perturbative
 
   prediction:
