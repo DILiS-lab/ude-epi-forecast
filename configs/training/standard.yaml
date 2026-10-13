@@ -31,9 +31,3 @@ optimizer:
     init_value: 2e-2 #5e-3 # 2e-2
     transition_steps : 1
     decay_rate : 0.9995
-
-
-
-strategy:
-  _target_: src.training.training_strategies.standard
-  _partial_: true  # for callable strat_fn

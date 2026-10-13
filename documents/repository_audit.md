@@ -55,7 +55,6 @@ ude-epidemiology/
 │   │   ├── train_runner.py         ← Stage/epoch loop
 │   │   ├── train_step.py           ← @eqx.filter_jit gradient step
 │   │   ├── loss_functions.py       ← 9 loss fns + CombinedLoss
-│   │   ├── training_strategies.py  ← Strategy callables
 │   │   └── training_utils.py       ← Diagnostics, save_model, save_checkpoint (safe write), helpers
 │   │
 │   ├── data/
@@ -161,7 +160,6 @@ run_forecast.py
 │   │   ├── train_runner
 │   │   │   ├── train_step          (@eqx.filter_jit — JIT BOUNDARY)
 │   │   │   │   └── loss_functions  (mse_loss, CombinedLoss, …)
-│   │   │   ├── training_strategies (standard, curriculum, …)
 │   │   │   └── training_utils      (calc_diagnostics, append_to_store)
 │   │   │       └── model_diagnostics (compute_diags dispatch)
 │   │   └── loss_functions          (loss_factory)
@@ -257,7 +255,6 @@ Key Hydra instantiation points:
 | `run_forecast.py`       | `cfg.architecture.model` → model class (partial, then called with runtime args) |
 | `train_orchestrator.py` | `cfg.training.loss` → loss function or `CombinedLoss`                         |
 | `train_orchestrator.py` | `cfg.training.optimizer` → `optax.adam(...)`                                  |
-| `train_orchestrator.py` | `cfg.training.strategy` → strategy callable (partial)                           |
 | `ude.py`                | `prior_cfg` → `PriorSeir` or other compartment model                          |
 | `base_ode.py`           | `integration.solver` → `dfx.Tsit5()`                                          |
 | `base_ode.py`           | `integration.stepsize_controller` → `dfx.PIDController`                       |
@@ -300,19 +297,15 @@ main()  [hydra.main]
         │        ├── loss_fn  = loss_factory("mse") or instantiate(CombinedLoss)
         │        ├── optimizer = optax.adam(exponential_decay)
         │        ├── opt_state = optimizer.init(filter(model, is_array))
-        │        ├── strategy_fn = standard | plateau_growth | …
         │        └── training_runner(…)
         │              ├── Stage loop [curriculum: n_stage_cap ∈ [start_n…total]]
         │              │     optimizer.init() ← reset per stage
+        │              │     slice_window(model_input, 0:n_stage_cap) ← once per stage
         │              │     └── Epoch loop [0 … num_epochs]
-        │              │           strategy_fn(state) → instructions
-        │              │           slice_window(model_input, 0:n_train_epoch)
         │              │           ┌─JIT─────────────────────────────────┐
         │              │           │ train_step(model, opt_state, …)     │
         │              │           │  filter_value_and_grad(loss_fn)     │
-        │              │           │  if freeze: zero grads subtree      │
         │              │           │  optimizer.update                   │
-        │              │           │  if freeze: zero updates subtree    │
         │              │           │  apply_updates                      │
         │              │           └─────────────────────────────────────┘
         │              │           compute_metrics(epoch, loss, model)
@@ -413,12 +406,11 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
 
 ### Missing Tests
 
-**Total test suite: 203 tests across 13 files** (`tests/*.py`, collected 2026-10-13) — `test_aggregation.py` (5), `test_full_pipeline.py` (3, integration/subprocess), `test_kinetic_params.py` (20), `test_load_model.py` (1, integration/subprocess), `test_prediction_map_units.py` (6), `test_prior_common.py` (50), `test_rhs_finiteness.py` (45), `test_scalers.py` (3), `test_sir.py` (4), `test_training.py` (2), `test_ude_consistency.py` (5), `test_ude_parameter_level.py` (10), `test_z0_initialisation.py` (49). CI (`.github/workflows/tests.yaml`) runs everything except `test_full_pipeline.py`.
+**Total test suite: 218 tests across 14 files** (`tests/*.py`, collected 2026-10-13) — `test_aggregation.py` (5), `test_curriculum.py` (15), `test_full_pipeline.py` (3, integration/subprocess), `test_kinetic_params.py` (20), `test_load_model.py` (1, integration/subprocess), `test_prediction_map_units.py` (6), `test_prior_common.py` (50), `test_rhs_finiteness.py` (45), `test_scalers.py` (3), `test_sir.py` (4), `test_training.py` (2), `test_ude_consistency.py` (5), `test_ude_parameter_level.py` (10), `test_z0_initialisation.py` (49). CI (`.github/workflows/tests.yaml`) runs everything except `test_full_pipeline.py`.
 
 | Area                                                       | Status                                                                                                        |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Prediction maps                                            | Partly resolved —`test_prediction_map_units.py` covers t_scale handling; the other maps are still untested |
-| Training strategies (`curriculum`, `two_stage_freeze`) | Open                                                                                                          |
 | Data pipeline (`load_preprocess`, `build_exp_data`)    | Open                                                                                                          |
 | `z0_constraints` / `initial_conditions`                | Partly resolved —`test_z0_initialisation.py` (49 tests)                                                    |
 
@@ -439,7 +431,6 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
 
 | #  | Gap                                                       | Status                                          |
 | -- | --------------------------------------------------------- | ----------------------------------------------- |
-| M3 | Training strategies (`curriculum`)                      | Open                                            |
 | M6 | `z0_constraints` and `initial_conditions` — no tests | Partly resolved —`test_z0_initialisation.py` |
 
 ---

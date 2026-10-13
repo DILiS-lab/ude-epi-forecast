@@ -30,7 +30,7 @@ defaults:
 
 
 # training options
-#  curriculum,  two_stage,  adaptive_curriculum ,
+#  curriculum,
 #   standard , short, standard_uncertainty
 
 

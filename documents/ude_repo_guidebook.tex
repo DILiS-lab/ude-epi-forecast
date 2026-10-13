@@ -1285,12 +1285,12 @@ Training is three nested pieces, in \texttt{src/training/}:
 \]
 \begin{itemize}
 	\item \texttt{train\_orchestrator} assembles the runtime objects; loss function,
-optimiser, optimiser state, and strategy,
+optimiser, and optimiser state,
 \item \texttt{train\_runner} controls the stage\footnote{for curriculum training} and epoch loops, as well as logging into \texttt{history},  forwards both to
 W\&B and MLflow if enabled, and stops early if the loss has not improved for
 \texttt{patience} epochs. It returns the trained model and \texttt{history}.
 \item \texttt{train\_step} is the \texttt{@eqx.filter\_jit} boundary of the training
-loop: it computes the loss and its gradient, applies any freezing, and
+loop: it computes the loss and its gradient, and
 updates the model and optimiser state.
 \end{itemize}
 
@@ -1538,7 +1538,6 @@ forecasting path depends on either.
 \item \texttt{train\_orchestrator} --- assembles the runtime objects and calls the runner
 \item \texttt{train\_runner} --- the stage and epoch loops, logging, early stopping
 \item \texttt{train\_step} --- single JIT-compiled optimisation step
-\item \texttt{training\_strategies} --- \texttt{standard}, \texttt{fixed\_curriculum\_cap}, \texttt{two\_stage\_freeze}
 \item \texttt{training\_utils} --- checkpointing, diagnostics, parameter norms
 \item \texttt{loss\_functions} --- the loss registry: MSE, MAE, RMSE, relative RMSE, NLL,
       MAPE, Poisson NLL, log MSE, and the compartment-simplex regulariser
@@ -1580,9 +1579,11 @@ file covers:
       \texttt{BaseODE.\_rhs}
 \item \texttt{test\_scalers} --- \texttt{MaxScaler} round-trip
 \item \texttt{test\_training} --- the loss functions on a minimal model
-\item \texttt{test\_two\_stage} --- two-stage training: that the freeze holds the
-      networks fixed once Adam has momentum, that an unknown freeze target raises, and
-      that the switch reaches \texttt{train\_step} through the runner
+\item \texttt{test\_curriculum} --- curriculum staging in the runner: which stage caps get
+      built from \texttt{start\_fraction} and \texttt{step\_fraction}, that an uneven step
+      still ends on the full dataset, how \texttt{num\_epochs} is split between stages,
+      that standard training builds no stages, that bad fractions or too few epochs raise,
+      and how \texttt{patience} cuts a stage short
 \item \texttt{test\_aggregation} --- multirun aggregation helpers
 \item \texttt{test\_full\_pipeline} --- end-to-end, invoking \texttt{run\_forecast.py} as a
       subprocess
@@ -1595,6 +1596,9 @@ The gaps worth knowing about: there are no tests for \texttt{z0\_constraints} or
 \subsection{Implementation}
 \label{sec:implementation}
 In this section we will discuss how we implemented UDEs.
+
+
+\
 
 
 
@@ -1902,7 +1906,8 @@ The configured half subdivides further into three tiers:
 
 \subsubsection{Trainable parameters}
 Every trainable quantity is a leaf of the single Equinox module built in
-Stage~3 (Section~\ref{sec:anatomy}). There are three kinds:
+Stage~3 (Section~\ref{sec:anatomy}). 
+There are three kinds:
 \begin{itemize}
 \item \textbf{Neural network weights} --- one network per active correction index.
 \item \textbf{Kinetic parameters} --- the mechanistic rates, e.g.\ $\beta$, $\sigma$,
@@ -1940,7 +1945,7 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 \texttt{patience}           & \texttt{training}          & \texttt{1000} \\
 \texttt{early\_stop\_tol}   & \texttt{training}          & \texttt{1e-7} \\
 \texttt{loss}               & \texttt{training}          & \texttt{mse} \\
-\texttt{strategy}           & \texttt{training}          & \texttt{\_target\_: \ldots training\_strategies.standard} \\
+\texttt{curriculum}         & \texttt{training}          & absent (standard training) \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Solver}} \\
 \texttt{rtol}, \texttt{atol} & \texttt{solvers}          & \texttt{1e-3}, \texttt{1e-6} \\
@@ -2006,8 +2011,8 @@ rather than open-ended:
 \item \textbf{Loss} (\texttt{src/training/loss\_functions.py}) --- \texttt{mse},
       \texttt{mae}, \texttt{rmse}, \texttt{rel\_rmse}, \texttt{nll}, \texttt{mape},
       \texttt{poisson\_nll}, \texttt{log\_mse}, \texttt{compartment\_simplex}.
-\item \textbf{Training strategy} (\texttt{src/training/training\_strategies.py}) ---
-      \texttt{standard}, \texttt{fixed\_curriculum\_cap}.
+\item \textbf{Training mode} (\texttt{src/training/train\_runner.py}) --- standard, or
+      curriculum when the training config carries a \texttt{curriculum} block.
 \item \textbf{Target scaler} (\texttt{src/data/data\_scalings.py}) --- \texttt{max},
       \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}.
 \item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---

@@ -187,7 +187,7 @@ The project supports optional experiment tracking via [W&amp;B](https://wandb.ai
 │   ├── presets/                  # Full experiment presets (basic_run, prior_scan, etc.)
 │   ├── scripts/                  # Configs for standalone scripts (e.g. gen_prior.yaml)
 │   ├── solvers/                  # ODE solver configs (e.g., tsit5)
-│   └── training/                 # Training strategy configs (standard, curriculum, two_stage, etc.)
+│   └── training/                 # Training strategy configs (standard, curriculum, etc.)
 ├── data/                         # Raw and processed datasets
 │   ├── covid/                    # COVID-19 case count data
 │   ├── simbaml_synthetic/        # Synthetic SIR/SEIR data

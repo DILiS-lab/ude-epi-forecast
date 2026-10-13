@@ -2,17 +2,16 @@
 Orchestrator for training.
 
 train_orchestrator
-    -> builds loss_fn, optimizer, opt_state, strategy_fn
-    -> calls training_runner(..., strategy_fn=strategy_fn, ...)
+    -> builds loss_fn, optimizer, opt_state
+    -> calls training_runner(...)
 
 training_runner
-    -> runs epoch loop
-    -> calls strategy_fn each epoch
+    -> runs stage and epoch loops
     -> calls train_step
 """
 # Responsibilities:
 # - takes training factory outputs to runtime data
-# - execute training strategy and finalize training
+# - execute the training loop and finalize training
 from __future__ import annotations
 import time
 from typing import Optional, Any
@@ -46,7 +45,6 @@ def train_orchestrator(
     optimizer = hydra.utils.instantiate(cfg.training.optimizer)
     opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
 
-    strat_fn = hydra.utils.instantiate(cfg.training.strategy)
     start_time = time.time()
 
     model, history = training_runner(
@@ -56,7 +54,6 @@ def train_orchestrator(
         opt_state=opt_state,
         optimizer=optimizer,
         loss_fn=loss_fn,
-        strategy_fn=strat_fn,
         log_callback=log_callback,
         checkpoint_callback = checkpoint_callback,
         args=args,

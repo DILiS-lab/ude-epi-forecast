@@ -37,7 +37,8 @@ experiments:
 
 
 ### training options
-#  curriculum, standard , standard_uncertainty
+#  curriculum,
+#   standard , standard_uncertainty
 
 
 ### launchers options;

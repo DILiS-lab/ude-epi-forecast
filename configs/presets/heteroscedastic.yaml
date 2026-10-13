@@ -31,7 +31,7 @@ defaults:
 
 
 ### training options
-#  curriculum,  two_stage
+#  curriculum
 #   standard , short, standard_uncertainty
 
 
