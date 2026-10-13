@@ -1,10 +1,11 @@
 """
 Generate synthetic data by integrating a prior ODE forward from a specified z0.
 
-The saved observable is DAILY NEW CASES only (new infections per day = the outflow
-from S = susceptibles lost between consecutive days), not the compartment states.
+The saved observable is DAILY NEW INFECTIONS only (the outflow from S = susceptibles
+lost between consecutive days), not the compartment states. For priors with an E
+compartment this is S -> E, not reported cases (E -> I).
 Output is written to data/synth_from_this_repo/<prior>_DD_MM_YYYY_HH_MM_SS.csv with
-columns: new_cases, time_idx (1..n_days).
+columns: new_infections, time_idx (1..n_days).
 
 Usage:
     python scripts/gen_synth_from_prior.py                                  # sir_quad default
@@ -71,9 +72,9 @@ def main(cfg: DictConfig) -> None:
 
     ys = sol.ys  # (n_days + 1, n_compartments), rows = days 0..n_days
 
-    # Observable = daily NEW CASES only. In these SIR-type priors S only ever leaves
-    # (all outflows from S are new infections), so the susceptibles lost between two
-    # consecutive days is exactly the number of new infections on that day.
+    # Observable = daily NEW INFECTIONS only. S only ever leaves (all outflows from S
+    # are new infections), so the susceptibles lost between two consecutive days is
+    # exactly the number of new infections on that day.
     s_idx = list(prior.state_names).index("S")
     S = ys[:, s_idx]
     new_cases = (S[:-1] - S[1:])          # length n_days, for days 1..n_days
@@ -90,7 +91,7 @@ def main(cfg: DictConfig) -> None:
     print(f"  daily new-cases peak  : {peak:.1f}  ({peak/pop*100:.1f}% of N) on day {peak_day}")
 
     df = pd.DataFrame({
-        "new_cases": new_cases.tolist(),
+        "new_infections": new_cases.tolist(),
         "time_idx":  range(1, cfg.n_days + 1),
     })
 
