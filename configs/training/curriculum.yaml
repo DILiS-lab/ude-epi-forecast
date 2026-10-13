@@ -1,11 +1,12 @@
-# Staged curriculum: data revealed in fixed blocks [start_n, start_n+step, ..., train_total].
+# Staged curriculum: data revealed in fixed blocks [start, start+step, ..., train_total],
+# with start and step set by the `curriculum` block below.
 # Optimizer resets at each stage boundary. Early stopping within a stage is controlled by patience.
 name: curriculum   # label only; the `curriculum` block below is what activates the mode
 
 num_epochs: 6000   # TOTAL gradient steps, split evenly across stages
 print_every: 1000
-diag_every: 6000
-patience: 4000     # no early stopping; stages advance on their epoch share, not on plateau
+diag_every: 500
+patience: null     # no early stopping; stages advance on their epoch share, not on plateau
 early_stop_tol: 1e-7
 checkpoint_every: 500
 

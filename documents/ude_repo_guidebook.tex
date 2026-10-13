@@ -1285,7 +1285,7 @@ Training is three nested pieces, in \texttt{src/training/}:
 \]
 \begin{itemize}
 	\item \texttt{train\_orchestrator} assembles the runtime objects; loss function,
-optimiser, optimiser state, and strategy,
+optimiser, and optimiser state,
 \item \texttt{train\_runner} controls the stage\footnote{for curriculum training} and epoch loops, as well as logging into \texttt{history},  forwards both to
 W\&B and MLflow if enabled, and stops early if the loss has not improved for
 \texttt{patience} epochs. It returns the trained model and \texttt{history}.
@@ -1580,8 +1580,10 @@ file covers:
 \item \texttt{test\_scalers} --- \texttt{MaxScaler} round-trip
 \item \texttt{test\_training} --- the loss functions on a minimal model
 \item \texttt{test\_curriculum} --- curriculum staging in the runner: which stage caps get
-      built, that an uneven step still ends on the full dataset, that standard training
-      builds no stages, and that \texttt{start\_n\_train} below 2 raises
+      built from \texttt{start\_fraction} and \texttt{step\_fraction}, that an uneven step
+      still ends on the full dataset, how \texttt{num\_epochs} is split between stages,
+      that standard training builds no stages, that bad fractions or too few epochs raise,
+      and how \texttt{patience} cuts a stage short
 \item \texttt{test\_aggregation} --- multirun aggregation helpers
 \item \texttt{test\_full\_pipeline} --- end-to-end, invoking \texttt{run\_forecast.py} as a
       subprocess
