@@ -115,7 +115,7 @@ def test_multi_parameter_additive_correction_matches_hand_computation():
     assert jnp.allclose(corrected, expected)
 
 
-@pytest.mark.parametrize("interaction_type", ["perturbative", "gating", "additive", "replacement"])
+@pytest.mark.parametrize("interaction_type", ["perturbative", "additive", "replacement"])
 def test_all_interaction_types_produce_finite_output(interaction_type):
     ude = _make_sir_ude(alpha=[0.3, 0.1], interaction_type=interaction_type,
                         nn_values=[0.4, 0.5])

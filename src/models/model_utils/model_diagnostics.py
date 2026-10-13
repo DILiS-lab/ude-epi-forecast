@@ -138,9 +138,6 @@ def ude_diagnostics(
             if model.interaction_type == "perturbative":
                 modulator = 1.0 + alpha_i * nn_out
                 mod_flow  = base * modulator
-            elif model.interaction_type == "gating":
-                modulator = nn_out
-                mod_flow  = base * nn_out
             elif model.interaction_type == "additive":
                 modulator = alpha_i * nn_out
                 mod_flow  = base + modulator
@@ -168,9 +165,6 @@ def ude_diagnostics(
             if model.interaction_type == "perturbative":
                 correction = base * alpha_i * nn_out
                 total      = base * (1.0 + alpha_i * nn_out)
-            elif model.interaction_type == "gating":
-                correction = base * nn_out - base
-                total      = base * nn_out
             elif model.interaction_type == "additive":
                 correction = alpha_i * nn_out
                 total      = base + correction
@@ -195,9 +189,6 @@ def ude_diagnostics(
             if model.interaction_type == "perturbative":
                 correction = prior_deriv * alpha_i * nn_out
                 total      = prior_deriv * (1.0 + alpha_i * nn_out)
-            elif model.interaction_type == "gating":
-                correction = prior_deriv * nn_out - prior_deriv
-                total      = prior_deriv * nn_out
             elif model.interaction_type == "additive":
                 correction = alpha_i * nn_out
                 total      = prior_deriv + correction
