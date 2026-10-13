@@ -152,11 +152,8 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
                             log_callback=log_callback,
                                         )
 
-
-
-    if cfg.experiments.get("save_model", False):
-        model_path = run_dir / f"{cfg.architecture.name}_seed{cfg.experiments.seed}.eqx"
-        save_model(model, str(model_path))
+    model_path = run_dir / f"{cfg.architecture.name}_seed{cfg.experiments.seed}.eqx"
+    save_model(model, str(model_path))
 
     #--------------------------------------------------#
     # After training analysis
@@ -230,8 +227,8 @@ def main(cfg: DictConfig)->None:
     t_start = time.time()
     try:
         history, analysis = run_experiment(cfg)
-        if cfg.experiments.local_save.enabled:
-            save_run(cfg=cfg, history=history, analysis=analysis, run_dir=run_dir)
+
+        save_run(cfg=cfg, history=history, analysis=analysis, run_dir=run_dir)
         elapsed = time.time() - t_start
         sys.__stdout__.write(
             f"\n✓ Run finished in {elapsed:.1f}s  |  {cfg.architecture.name} | "

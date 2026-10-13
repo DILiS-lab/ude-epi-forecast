@@ -33,8 +33,6 @@ parameters:
   experiments.wandb.enabled:
     value: true
 
-  experiments.local_save.enabled:
-    value: true
 
   experiments.plotting.show:
     value: false

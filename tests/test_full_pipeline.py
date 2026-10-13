@@ -40,8 +40,6 @@ def test_forecast_pipeline_(tmp_path):
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
 
-        # Keep local save on, so we can check an output file exists.
-        "experiments.local_save.enabled=true",
     ]
 
     result = subprocess.run(
@@ -107,8 +105,6 @@ def test_testing_preset_outputs_finite_values(tmp_path):
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
 
-        # turn local save on so we can inspect the .npz output
-        "experiments.local_save.enabled=true",
     ]
 
     result = subprocess.run(
