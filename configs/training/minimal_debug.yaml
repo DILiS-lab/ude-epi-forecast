@@ -7,6 +7,7 @@ print_every: 200
 diag_every: 200
 patience: 1000
 early_stop_tol : 1e-9
+checkpoint_every: 500
 
 loss: mse
 

@@ -12,8 +12,6 @@ end: ${data.window.end}
 
 seed: 0
 
-local_save:
-  enabled: true
 
 hydra:
   output_subdir: hydra_config
@@ -40,6 +38,3 @@ plotting:
   master_panel : false
   show: true
   save_individual: true
-
-save_model: false   # set true to serialise trained weights to <run_dir>/<model>_seed<N>.eqx
-

@@ -30,6 +30,7 @@ def train_orchestrator(
     model: eqx.Module,
     *,
     log_callback=None,
+    checkpoint_callback = None,
     args: Optional[Any]= None,
     ):
     """
@@ -54,6 +55,7 @@ def train_orchestrator(
         optimizer=optimizer,
         loss_fn=loss_fn,
         log_callback=log_callback,
+        checkpoint_callback = checkpoint_callback,
         args=args,
     )
 

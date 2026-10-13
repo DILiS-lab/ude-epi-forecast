@@ -45,8 +45,6 @@ experiments:
     enabled: false
   mlflow:
     enabled: false
-  local_save:
-    enabled: true
   plotting:
     master_panel: true
     show: false
