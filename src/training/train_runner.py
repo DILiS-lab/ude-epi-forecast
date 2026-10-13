@@ -71,6 +71,7 @@ def training_runner(
         loss_fn: Callable[..., Float[Array, ""]],
         strategy_fn: Callable[..., dict[str, Any]],
         log_callback=None,
+        checkpoint_callback = None,
         args:Optional[Any]= None,
 ) -> tuple[eqx.Module, dict[str, list[float]]]:
     """
@@ -298,8 +299,15 @@ def training_runner(
             if log_callback:
                 log_callback(epoch_metrics, step=global_epoch)
 
-            # total number of epochs
+            # total number of completed epochs
             global_epoch += 1
+
+            #--------------------------------------#
+            # Checkpointing
+            # save a checkpoint, only the latest is kept
+            #--------------------------------------#
+            if checkpoint_callback and global_epoch % int(train_cfg.checkpoint_every) == 0:
+                checkpoint_callback(global_epoch, model, opt_state)
 
 
 
