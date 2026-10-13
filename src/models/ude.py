@@ -215,16 +215,65 @@ class UDE(BaseODE):
 
 
 
+    def _correction_object(
+        self,
+        t: Float[Array, ""],
+        z: Float[Array, "D"],
+    ) -> Float[Array, "n_obj"]:
+        """
+        The full uncorrected object the interaction acts on at (t, z):
+        prior processes, kinetic parameter values, or the assembled derivative.
+
+        Full, not just the active entries, because interaction() indexes into
+        it with active_idx.
+        """
+        if self.interaction_level == "parameter":
+            names = self.prior.kinetic_parameter_names
+            return jnp.stack([getattr(self.prior, n)() for n in names])
+        if self.interaction_level == "process":
+            return jnp.stack(list(self.prior.base_flows(t, z)))
+        return self.prior.derivs(t, z)
+
+
+    def evaluate_nn_output(
+        self,
+        ts: Float[Array, "T"],
+        zs: Float[Array, "T D"],
+    ) -> Float[Array, "T n_active"]:
+        """
+        Network output m_theta(t) at each solved timestep, as passed to
+        interaction(). Diagnostic only: this is not the correction the model
+        applied -- see evaluate_correction for that. Cols match active_idx order.
+        """
+        def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
+            return jnp.stack(self._nn_outputs(t, z))
+        return jax.vmap(_at)(ts, zs)
+
+
     def evaluate_correction(
         self,
         ts: Float[Array, "T"],
         zs: Float[Array, "T D"],
     ) -> Float[Array, "T n_active"]:
         """
-        Evaluate m_theta(t) at each solved timestep. Cols match active_idx order.
+        The correction actually applied at each active index: corrected - base.
+
+        Goes through interaction(), so it is the same arithmetic the integrator
+        used and cannot drift from it. Together with evaluate_base_values this
+        gives
+
+            base + correction == the corrected object
+
+        for every interaction type, replacement included -- so anything
+        downstream can reconstruct the corrected object without knowing alpha
+        or whether the rule was multiplicative.
+
+        Cols match active_idx order.
         """
         def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
-            return jnp.stack(self._nn_outputs(t, z))
+            obj = self._correction_object(t, z)
+            corrected = self.interaction(obj, self._nn_outputs(t, z))
+            return jnp.stack([corrected[i] - obj[i] for i in self.active_idx])
         return jax.vmap(_at)(ts, zs)
 
 
@@ -242,16 +291,8 @@ class UDE(BaseODE):
         Cols match active_idx order, same shape as evaluate_correction's output,
         """
         def _at(t: Float[Array, ""], z: Float[Array, "D"]) -> Float[Array, "n_active"]:
-            if self.interaction_level == "parameter":
-                names = self.prior.kinetic_parameter_names
-                values = [getattr(self.prior, names[i])() for i in self.active_idx]
-            elif self.interaction_level == "process":
-                flows = self.prior.base_flows(t, z)
-                values = [flows[i] for i in self.active_idx]
-            else:  # deriv
-                dzdt = self.prior.derivs(t, z)
-                values = [dzdt[i] for i in self.active_idx]
-            return jnp.stack(values)
+            obj = self._correction_object(t, z)
+            return jnp.stack([obj[i] for i in self.active_idx])
         return jax.vmap(_at)(ts, zs)
 
 
