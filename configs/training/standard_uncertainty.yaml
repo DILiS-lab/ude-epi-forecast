@@ -6,7 +6,6 @@ name: standard_uncertainty
 
 num_epochs: 6000
 print_every: 500
-diag_every: 1000
 patience: 5000
 early_stop_tol: 1e-9
 checkpoint_every: 500

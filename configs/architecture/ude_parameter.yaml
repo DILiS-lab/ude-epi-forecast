@@ -1,6 +1,6 @@
 # Parameter UDE: NN corrects a kinetic parameter (e.g. beta) at time t,
 # before it feeds into the prior's own, unmodified flow equations.
-# interaction_type is swept in the preset (perturbative / gating / additive / replacement).
+# interaction_type is swept in the preset (perturbative / additive / replacement).
 name: ude_parameter
 family: ude
 

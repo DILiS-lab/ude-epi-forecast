@@ -1,5 +1,5 @@
 # State UDE: NN modulates the assembled dz/dt vector directly.
-# interaction_type is swept in the preset (perturbative / gating / additive / replacement).
+# interaction_type is swept in the preset (perturbative / additive / replacement).
 name: ude_derivs
 family: ude
 

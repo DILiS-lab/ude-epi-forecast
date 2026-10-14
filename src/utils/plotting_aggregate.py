@@ -488,7 +488,7 @@ def plot_correction_ensemble(
     save_path: Optional[str | Path] = None,
 ) -> None:
     """
-    Fan plot of m_theta(t) across seeds.
+    Fan plot of the applied correction (corrected - base) across seeds.
     correction_traj: (n_runs, T, n_active).
     correction_active_idx: (n_active,) — which flow each column corresponds to.
     """
@@ -515,7 +515,7 @@ def plot_correction_ensemble(
         median = np.median(corr[:, :, k], axis=0)
         ax.plot(ts, median, color=color, linewidth=2.2, label="median")
         ax.axhline(0.0, color="black", linestyle="--", linewidth=0.8)
-        ax.set_title(f"$m_\\theta(t)$: {flow_label}")
+        ax.set_title(f"correction: {flow_label}")
         ax.set_xlabel("Time")
         ax.set_ylabel("Correction")
         ax.grid(alpha=0.3)
@@ -539,9 +539,9 @@ def plot_correction_vs_base(
     save_path: Optional[str | Path] = None,
 ) -> None:
     """
-    Plots the NN correction m_theta(t) against the raw/uncorrected base value
-    it's correcting, one subplot per active index, on twin y-axes (base value
-    and correction are generally different scales/units).
+    Plots the applied correction (corrected - base) against the raw/uncorrected
+    base value it's correcting, one subplot per active index, on twin y-axes
+    (base value and correction are generally different scales).
     correction_traj / base_values_traj: (n_runs, T, n_active).
     correction_labels: (n_active,) — human-readable name per column (e.g. "beta").
     """
@@ -582,7 +582,7 @@ def plot_correction_vs_base(
         ax_corr.plot(ts, np.median(corr[:, :, k], axis=0), color=color_corr, linewidth=2.2,
                      linestyle="--", label="correction (median)")
         ax_corr.axhline(0.0, color="black", linestyle=":", linewidth=0.8)
-        ax_corr.set_ylabel(r"Correction $m_\theta(t)$", color=color_corr)
+        ax_corr.set_ylabel("Correction (corrected - base)", color=color_corr)
         ax_corr.tick_params(axis="y", labelcolor=color_corr)
 
         ax.set_title(label)
@@ -960,7 +960,7 @@ def plot_correction_vs_base_by_origin(
     fig.colorbar(sm, ax=[ax_base, ax_corr], label="Forecast origin (train_end)")
 
     ax_base.set_ylabel(f"Base value{f' ({label})' if label else ''}")
-    ax_corr.set_ylabel(r"Correction $m_\theta(t)$")
+    ax_corr.set_ylabel("Correction (corrected - base)")
     ax_corr.set_xlabel("Time index")
     ax_base.set_title(title or "Correction vs. base value across rolling origins")
     ax_base.grid(alpha=0.3)

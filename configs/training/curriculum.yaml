@@ -5,7 +5,6 @@ name: curriculum   # label only; the `curriculum` block below is what activates 
 
 num_epochs: 6000   # TOTAL gradient steps, split evenly across stages
 print_every: 1000
-diag_every: 500
 patience: null     # no early stopping; stages advance on their epoch share, not on plateau
 early_stop_tol: 1e-7
 checkpoint_every: 500

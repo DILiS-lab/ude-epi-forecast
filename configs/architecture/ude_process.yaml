@@ -1,5 +1,5 @@
 # Process UDE: NN modulates individual prior processes (the prior calls them flows).
-# interaction_type (perturbative / gating / additive / replacement).
+# interaction_type (perturbative / additive / replacement).
 name: ude_process
 family: ude
 
