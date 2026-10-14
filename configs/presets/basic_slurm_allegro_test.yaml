@@ -30,7 +30,7 @@ defaults:
 
 
 # training options
-#  curriculum,  two_stage,  adaptive_curriculum ,
+#  curriculum,
 #   standard , short, standard_uncertainty
 
 
@@ -44,8 +44,6 @@ defaults:
 
 experiments:
   wandb:
-    enabled: false
-  local_save:
     enabled: false
   plotting:
     master_panel: false

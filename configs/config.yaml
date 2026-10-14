@@ -35,6 +35,7 @@
 defaults:
   - nn: standard
   - presets: basic_run
+  - override hydra/job_logging: disabled  # run.log (written by run_forecast.py) is the only log file
   - _self_
 
 hydra:

@@ -14,8 +14,6 @@ defaults:
 experiments:
   wandb:
     enabled: false
-  local_save:
-    enabled: false
   plotting:
     master_panel: true
     show: true
@@ -39,7 +37,8 @@ experiments:
 
 
 ### training options
-#  curriculum, standard , standard_uncertainty
+#  curriculum,
+#   standard , standard_uncertainty
 
 
 ### launchers options;

@@ -3,6 +3,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage[english]{babel}
 \usepackage{mathtools}
+\usepackage{amsthm}
 \usepackage[top = 2cm,bottom = 2.5cm, left =2.0cm ,right=3.5cm]{geometry}
 \usepackage{array,multirow} % for blue colour
 \usepackage[T1]{fontenc}
@@ -45,6 +46,10 @@
 
 \newcommand\nn{\nonumber}
 
+% \begin{claim} ... \end{claim} — statement set in italic, numbered per section.
+\theoremstyle{plain}
+\newtheorem{claim}{Proposition}[section]
+
 
 \title{Universal Differential Equations derivations}
 \author{Mia Conlon}
@@ -66,30 +71,38 @@ where $B \in \mathbb{R}^{n \times m}$ is the assembly matrix, for an ODE with $n
 We can also view compartment models as a directed graph $G = (V,E)$ with $|V|=n$ and $|E|=m$. Then a can process is $e: v_{i} \rightarrow v_{j}$. 
 For many of the results in the following sections we need some minor observations
 
-\begin{enumerate}
-	\item The assembly matrix $B$ has one $+1$ and one $-1$ in each column, therefore
-	\begin{equation}
-		\mathbf{1}^{T} B = 0 \implies \mathbf{1} \in \text{ker}(B^{T}) \, ,
-	\end{equation}
-	where $B^{T}$ is the adjoint matrix of $B$, $\text{ker}(B^{T})$ is the left nullspace of $B$ a subsapce of $\mathbb{R}^{n}$,  and $\mathbf{1}$ is really working as a summation operator, since 
-	\begin{equation}
-		\mathbf{1}^{T} v = \sum_i v_i
-	\end{equation}
-	The nullspace of $B$ and $B^{T}$ live in different spaces and play different roles. In the state space we have
-	\begin{equation}
-		\text{ker}(B^{T}) \subseteq \mathbb{R}^{n} \, , \qquad \text{dim}(\text{ker}(B^{T})) = n - \text{rank}(B) \, ,
-	\end{equation}
-	whereas in the process space we have
-	\begin{equation}
-		\text{ker}(B) \subseteq \mathbb{R}^{m} \, , \qquad \text{dim}(\text{ker}(B)) = m - \text{rank}(B) \, .
-	\end{equation}
-	For a connected graph $\text{rank}(B) = n-1$, and hence
-	\begin{equation}
-		\text{dim}(\text{ker}(B^{T})) = 1 \, , \qquad \& \qquad \text{dim}(\text{ker}(B)) = m - n + 1 \, .
-	\end{equation}
-	So, $\text{ker}(B^{T}) = \text{span}\{\mathbf{1}\}$, and from which it follows that the unique linear conserved quantity is the total population $N$; 
-	\item Compartment models have a mass conservation: $\sum_{i=1}^{n} z_{i} = N$. Physically this conservation is equivalent to the absence of sources or sinks in the graph model. 
-\end{enumerate}
+\begin{claim}[Conserved quantity]
+\label{claim:conserved}
+Let the graph $G$ be connected. Then $\text{ker}(B^{T}) = \text{span}\{\mathbf{1}\}$ and
+$\text{dim}(\text{ker}(B)) = m - n + 1$. In particular, the only linear function of $z$ that is conserved for
+every process vector $f$ is, up to scale, the total population $N = \sum_i z_i$.
+\end{claim}
+\begin{proof}
+The assembly matrix $B$ has one $+1$ and one $-1$ in each column, therefore
+\begin{equation}
+	\mathbf{1}^{T} B = 0 \implies \mathbf{1} \in \text{ker}(B^{T}) \, ,
+\end{equation}
+where $B^{T}$ is the adjoint matrix of $B$, $\text{ker}(B^{T})$ is the left nullspace of $B$ a subsapce of $\mathbb{R}^{n}$,  and $\mathbf{1}$ is really working as a summation operator, since
+\begin{equation}
+	\mathbf{1}^{T} v = \sum_i v_i
+\end{equation}
+The nullspace of $B$ and $B^{T}$ live in different spaces and play different roles. In the state space we have
+\begin{equation}
+	\text{ker}(B^{T}) \subseteq \mathbb{R}^{n} \, , \qquad \text{dim}(\text{ker}(B^{T})) = n - \text{rank}(B) \, ,
+\end{equation}
+whereas in the process space we have
+\begin{equation}
+	\text{ker}(B) \subseteq \mathbb{R}^{m} \, , \qquad \text{dim}(\text{ker}(B)) = m - \text{rank}(B) \, .
+\end{equation}
+For a connected graph $\text{rank}(B) = n-1$ (a standard fact about the incidence matrix of a connected graph), and hence
+\begin{equation}
+	\text{dim}(\text{ker}(B^{T})) = 1 \, , \qquad \& \qquad \text{dim}(\text{ker}(B)) = m - n + 1 \, .
+\end{equation}
+So, $\text{ker}(B^{T}) = \text{span}\{\mathbf{1}\}$, since $\mathbf{1}$ lies in the one dimensional space $\text{ker}(B^{T})$.
+A linear function $a^{T}z$ is conserved for every $f$ if and only if $a^{T}Bf = 0$ for all $f$, that is $a \in \text{ker}(B^{T})$, so $a$ is a multiple of $\mathbf{1}$, and from which it follows that the unique linear conserved quantity is the total population $N$.
+\end{proof}
+
+Compartment models have a mass conservation: $\sum_{i=1}^{n} z_{i} = N$. Physically this conservation is equivalent to the absence of sources or sinks in the graph model. 
 
 
 There are several ways to couple a neural network to a compartment model (see earlier sections), and the different levels of correction (parameter, process, derivative) have physical properties that must be preserved.
@@ -122,6 +135,14 @@ which is the set of functionals the neural network can represent for all values 
 \end{equation}
 where $x$ is the quantity being corrected, subject to it's physical constraint in Equation~\eqref{eq:physical_constraints}.  In order to compare whether a gating interaction is equivalent to a perturbative interaction, we are interested in the collection of points reachable as we vary the output of the neural network.
 
+\begin{claim}[Reduction]
+\label{claim:reduction}
+At the parameter level ($x > 0$) and at the process level ($x \geq 0$, vanishing only on a set with empty interior),
+and for continuous elements of $\mathcal{U}$,
+$\text{Im}(\mathcal{P}) = \text{Im}(\mathcal{G}) \iff 1 + \mathcal{U} = \mathcal{U}$.
+At points where $x = 0$ both interactions vanish for every $u \in \mathcal{U}$ and impose no condition.
+\end{claim}
+\begin{proof}
 For parameter correcting UDEs, we have $x > 0$, so multiplicative by $x \cdot $ is injective and we can factor it out hence
 \begin{equation}
 	\text{Im}(\mathcal{P}) = \text{Im}(\mathcal{G}) \iff 1 + \mathcal{U} = \mathcal{U} 
@@ -135,13 +156,21 @@ However for process UDEs, we can have $x \approx 0$, due to a compartment $z \ap
 \begin{equation}
 	\mathcal{G}\restriction_{x=0}(u) = 0 \, , \qquad \mathcal{P}\restriction_{x=0}(u) = 0 \, , \qquad \forall u \in \mathcal{U} \, ,
 \end{equation}
-so the two interactions also agree at this point.  Therefore also for process correcting UDEs, we have that Equation~\eqref{eq:IntervalEquivalence} holds.
+so the two interactions also agree at this point. Since the zero set of $x$ has empty interior and the elements of $\mathcal{U}$ are continuous, equality of $1+u$ and $u'$ away from $\{x=0\}$ gives equality everywhere. Therefore also for process correcting UDEs, we have that Equation~\eqref{eq:IntervalEquivalence} holds.
+\end{proof}
 
 
 
 
 
 \paragraph{No final activation function, and a final bias. }
+\begin{claim}[Final bias, no final activation]
+\label{claim:bias}
+Let the hidden layers be fixed, and let the network have a trainable final bias and no final activation function.
+Then $1 + \mathcal{U} = \mathcal{U}$, so $\text{Im}(\mathcal{P}) = \text{Im}(\mathcal{G})$ for $x>0$: for $u_{\theta} = w\,l_{i-1} + b$ the two
+interactions coincide when the gating network has $w' = w$ and $b' = b + 1$.
+\end{claim}
+\begin{proof}
 We first focus on the case where there is no final activation function, but there is a final bias. We can write the output of our feed forward NN as
 \begin{equation}
 	u_{\theta} = (w \, l_{i-1} + b) \, , 
@@ -160,9 +189,17 @@ then the two interactions coincide as functionals of $l_{i-1}$, in the absence o
 	b' = b+1 \, , \qquad \& \qquad  w' = w \, .
 \end{equation}
 We note that the set of affine functions is closed under addition by a constant function, hence the equivalence is satisfied here.
+\end{proof}
 
 
 \paragraph{No final activation function and no final bias. }
+\begin{claim}[No final bias, no final activation]
+\label{claim:nobias}
+Let the hidden layers be fixed, and let the network have no final bias and no final activation function, so that
+$\mathcal{U} = \{\, w\,l_{i-1} \,\}$. If the constant function $1$ is not a linear combination of the components of $l_{i-1}$
+(for example if $l_{i-1}(x) = 0$ at some input), then $1 + \mathcal{U} \neq \mathcal{U}$, so $\text{Im}(\mathcal{P}) \neq \text{Im}(\mathcal{G})$ for $x>0$.
+\end{claim}
+\begin{proof}
 If instead we assume no final bias and no final activation function, then 
 \begin{equation}
 	\mathcal{P}(u) = x (1 + w \, l_{i-1}) \, , \qquad \& \qquad \mathcal{G}(u) = x \, w \, l_{i-1} .
@@ -172,7 +209,8 @@ So,
 \begin{equation}
 	1 + \mathcal{U} = \{\, 1 + w \, l_{i-1} \, \} \, ,
 \end{equation}
-is a set of function who are affine with intercept at $1$, and therefore are not linear functions, so in this case $1 + \mathcal{U} \neq \mathcal{U}$.
+is a set of function who are affine with intercept at $1$, and therefore are not linear functions, so in this case $1 + \mathcal{U} \neq \mathcal{U}$. Indeed, if $1 + w\,l_{i-1} = w'\,l_{i-1}$ for all inputs then $1 = (w'-w)\,l_{i-1}$, which the hypothesis excludes.
+\end{proof}
 
 
 
@@ -181,6 +219,13 @@ is a set of function who are affine with intercept at $1$, and therefore are not
 
 
 \paragraph{Derivative level UDE. }
+\begin{claim}[Derivative level]
+\label{claim:deriv_level}
+At the derivative level, $\text{Im}(\mathcal{P}) = \text{Im}(\mathcal{G})$ is again equivalent to Equation~\eqref{eq:IntervalEquivalence}.
+For a network with a final bias and no final activation function the two interactions are equivalent, whereas a
+bounded final activation function breaks the equivalence, without any physical reason to do so.
+\end{claim}
+\begin{proof}
 
 The criterion we established in Equation~\eqref{eq:IntervalEquivalence} is level independent, however our further analysis used the fact that $x \geq 0 $. For derivative correction $x = \dot{z}_{i}$ , so $x$
 can take either sign, but injectivity requires only $x \neq 0$, so the factorisation is
@@ -190,12 +235,13 @@ interactions again agree trivially.
 
 Furthermore, equation~\eqref{eq:physical_constraints} gives us
 $\text{Im}(\tilde{dC}) = \mathbb{R}$, so there is no constraint placed on
-$\text{Im}(\mathcal{F})$, so for a network with no final activation
+$\text{Im}(\mathcal{F})$, so for a network with a final bias and no final activation
 function the equivalence also holds here. 
 In comparison for process and parameter
 levels, where the physical constraint forced $\text{Im}(\mathcal{F})$ to be bounded below
 and so the equivalence could not hold. 
-So if we did choose a bounded activation function at the derivative level, we would be breaking the equivalence without any physical reason to do so.
+So if we did choose a bounded activation function at the derivative level, we would be breaking the equivalence without any physical reason to do so, since by Proposition~\ref{claim:final_activation} a bounded image is not $\mathbb{R}$.
+\end{proof}
 
 
 
@@ -214,12 +260,23 @@ Now suppose we did include a final activation function, which we denote by $\mat
 	u_{\theta}  = \mathcal{F} (w \, l_{i-1} + b)  \, , 
 \end{equation}
 and hence $u_{\theta}$ takes values in $\text{Im}(\mathcal{F})$.
+\begin{claim}[Final activation]
+\label{claim:final_activation}
+Let $\mathcal{F}$ be continuous, and let the final bias $b$ be trainable. For $x>0$,
+$\text{Im}(\mathcal{P}) = \text{Im}(\mathcal{G})$ forces $\text{Im}(\mathcal{F}) = \mathbb{R}$.
+None of $\tanh$, sigmoid, softplus or ReLU satisfies this.
+\end{claim}
+\begin{proof}
 Equation~\eqref{eq:IntervalEquivalence} requires
 \begin{equation}
 	1 + \text{Im}(\mathcal{F}) = \text{Im}(\mathcal{F}) \, .
 \end{equation}
-So, since $\text{Im}(\mathcal{F})$ is an interval for continuous functions, so we must have $\text{Im}(\mathcal{F}) = \mathbb{R} $.
-if we look at the common possible final activation functions in Equinox [REF];
+Here we used that, since the final bias $b$ is trainable, every value of $\text{Im}(\mathcal{F})$ is attained by some member of $\mathcal{U}$ at some input, and that $1 + \mathcal{U} = \mathcal{U}$ also gives $\mathcal{U} - 1 = \mathcal{U}$.
+Write $I = \text{Im}(\mathcal{F})$, an interval since $\mathcal{F}$ is continuous. If $I$ had a
+finite infimum $a$, then $1 + I$ would have infimum $a + 1 \neq a$, contradicting $1 + I = I$;
+the same argument rules out a finite supremum. So $I$ is unbounded in both directions, and
+therefore $\text{Im}(\mathcal{F}) = \mathbb{R}$.
+If we look at the common possible final activation functions in Equinox [REF];
 \begin{align}
 	\text{Im}(\text{tanh}(u) )    = & \, (-1, 1) \\
 	\text{Im}(\text{sigmoid}(u))  = & \, (0, 1) \\
@@ -227,6 +284,7 @@ if we look at the common possible final activation functions in Equinox [REF];
 	\text{Im}(\text{ReLU}(u))     = & \, [0, \infty) 
 \end{align}
 Then we see that none of these functions satisfy the criterion.
+\end{proof}
 For tanh and sigmoid, this addition by a constant function (a shifted set of values) can leave the range entirely e.g. $1 + (-1, 1) = (0,2)$ which contains values that are not in the range of tanh. 
 For softplus and Relu, the shifted set remains inside the range, however it is strictly a subset, hence the perturbative interaction never reaches the interval below $1$;
 \begin{align}
@@ -235,6 +293,14 @@ For softplus and Relu, the shifted set remains inside the range, however it is s
 \end{align}
 Physically, the perturbative interaction can not suppress $x$ only amplify. 
 
+\begin{claim}[Leaky ReLU]
+\label{claim:leaky}
+Let $\mathcal{F} = \text{lr}$ be the leaky ReLU with slope $\alpha > 0$, $\alpha \neq 1$, for negative arguments, so that
+$\text{Im}(\text{lr}) = \mathbb{R}$. For $w \neq 0$ there are no $w', b'$ with
+$\text{lr}(w' l + b') = 1 + \text{lr}(w l + b)$ for all $l$. Hence $1 + \mathcal{U} \neq \mathcal{U}$ and the two interactions
+are not equivalent, so $\text{Im}(\mathcal{F}) = \mathbb{R}$ is necessary but not sufficient for the equivalence.
+\end{claim}
+\begin{proof}
 Furthermore, we could also consider a leaky Relu final activation function since $\text{Im}(\text{leaky\_relu}) = \mathbb{R}$, so it may look like this is a final activation under which the two operators would be equivalent, but we will show this is not the case. 
 For $\alpha >0$
 \begin{align}
@@ -245,15 +311,25 @@ but for equivalence we'd need
 \begin{equation}
 	\text{lr}(w' l +b') = 1 + \text{lr}(wl +b ) \, , \qquad \forall l  \,,
 \end{equation}
-but rhs has a kink at $l = - b/w $ and the lhs has a kink at $l= -b'/w'$, so in order for these piecewise linear functions to be equivalent the slopes and kinks must agree; so we must have from matching slopes that $w' = w$, and then from matching the kink locations this tells us that $b' = b$.
+but rhs has a kink at $l = - b/w $ and the lhs has a kink at $l= -b'/w'$, so in order for these piecewise linear functions to be equivalent the slopes and kinks must agree; so we must have from matching slopes that $w' = w$ (the slopes as $l \to \pm\infty$ are $\{w, \alpha w\}$ on the right hand side and $\{w', \alpha w'\}$ on the left hand side, and a change of sign of $w$ would need $\alpha^{2} = 1$), and then from matching the kink locations this tells us that $b' = b$.
 but then we can just evaluate at the kink point the left hand side gives $lr(0) = 0 $ and the right hand side gives $1 + lr(0) = 1$, hence there doesn't exist $w',b'$.   This shows that having $\text{Im}(\mathcal{F}) = \mathbb{R}$ is necessary but not sufficient for the equivalence. 
+\end{proof}
  
+\begin{claim}[Physical constraints at the process level]
+\label{claim:physical_process}
+At the process level ($x > 0$), if the interactions must keep the corrected process non-negative for every $u \in \mathcal{U}$, then
+$\text{Im}(\mathcal{F}) \subseteq [0, \infty)$ for the gating interaction and $\text{Im}(\mathcal{F}) \subseteq [-1, \infty)$ for the
+perturbative interaction. Both are bounded below, so neither equals $\mathbb{R}$, and by Proposition~\ref{claim:final_activation}
+the two interactions are then not equivalent.
+\end{claim}
+\begin{proof}
 Furthermore, if we consider the physical constraints in Equation~\eqref{eq:physical_constraints}, then  for process correction
 \begin{align}
 	\text{Gating}: \qquad & \mathcal{G}(u)  \geq 0    \longrightarrow \text{Im}(\mathcal{F}) \subseteq [0, \infty) \\
 	\text{Perturbative}: \qquad & \mathcal{P}(u)  \geq 0    \longrightarrow \text{Im}(\mathcal{F}) \subseteq [-1, \infty)
 \end{align}
 hence, both are bounded below and therefore neither can be equal to $\mathbb{R}$. 
+\end{proof}
 
 
 
@@ -302,6 +378,13 @@ There are two possible interaction types to consider;
 \end{equation}
 where $\text{diag}(\mathbf{1} + u_{\theta})$ is an $n \times n$ matrix. 
 
+\begin{claim}[Perturbative derivative correction]
+\label{claim:pert_cons}
+On a connected graph, let $\tilde{\dot{z}} = \text{diag}(\mathbf{1}+u_{\theta})\,Bf$ with
+$u_{\theta}\in\mathbb{R}^{n}$. If $N$ is conserved for every process vector $f$, then
+$u_{\theta} = c\,\mathbf{1}$ for some $c\in\mathbb{R}$, and $\tilde{\dot{z}} = (1+c)\,Bf$.
+\end{claim}
+\begin{proof}
 We first act on the left by $\mathbf{1}^{T}$, which is a $1 \times n $ vector
 \begin{align}
 	\mathbf{1}^{T} \tilde{\dot{z}} & = \mathbf{1}^{T} \text{diag}(\mathbf{1} + u_{\theta}) Bf \\
@@ -324,7 +407,7 @@ but this must hold for all $f$ so this implies
 \begin{equation}
 	(B^{T} u_{\theta}) = 0 \implies u_{\theta} \in \text{ker}(B^{T}) .
 \end{equation}
-For the graphs corresponding to our compartment models
+For the graphs corresponding to our compartment models (Proposition~\ref{claim:conserved})
 \begin{equation}
 	\text{ker}(B^{T}) = \text{span}\{  \mathbf{1} \} \, ,
 \end{equation}
@@ -333,7 +416,8 @@ so this implies that
 \begin{equation}
 	\tilde{\dot{z}} = (1 + c ) Bf 
 \end{equation}
-This tells us that the only mass preserving, perturbative, derivative corrections, are in fact, a global multiplicative rescaling of this component of the vector field. 
+\end{proof}
+This tells us that the only mass preserving, perturbative, derivative corrections, are in fact, a global multiplicative rescaling of this component of the vector field.
 
 
 \paragraph{\textbf{Additive interaction:}}
@@ -342,13 +426,21 @@ This tells us that the only mass preserving, perturbative, derivative correction
 \begin{equation}
  \tilde{\dot{z}}  = \dot{z} + u_{\theta} = (Bf) + u_{\theta} 
 \end{equation}
+\begin{claim}[Additive derivative correction]
+\label{claim:add_cons}
+On a connected graph, let $\tilde{\dot{z}} = Bf + u_{\theta}$ with $u_{\theta} \in \mathbb{R}^{n}$. Then $N$ is conserved if and only if
+$u_{\theta} \in \text{Im}(B)$. In that case $u_{\theta} = Bq$ for some $q \in \mathbb{R}^{m}$ and $\tilde{\dot{z}} = B(f + q)$, so a
+conserving additive derivative correction is a process correction.
+\end{claim}
+\begin{proof}
 We once again act on the left with $\mathbf{1}^{T}$
 \begin{align}
 	\mathbf{1}^{T} \tilde{\dot{z}} & = \mathbf{1}^{T} Bf + \mathbf{1}^{T} u_{\theta} \\
 	\mathbf{1}^{T} \tilde{\dot{z}} & = 0 +   \mathbf{1}^{T} u_{\theta}  \\
 	\mathbf{1}^{T} \tilde{\dot{z}} & =   \mathbf{1}^{T} u_{\theta}  
 \end{align}
-So, this requires $u_{\theta} \in \text{Im}(B)$, therefore $u_{\theta} = Bq$, for some $q$, a process, hence, a $N$ preserving derivative correction is in fact a process correction. 
+So, conservation requires $\mathbf{1}^{T} u_{\theta} = 0$, and $\{ u : \mathbf{1}^{T} u = 0 \} = \text{ker}(B^{T})^{\perp} = \text{Im}(B)$ by Proposition~\ref{claim:conserved}, so $u_{\theta} \in \text{Im}(B)$, therefore $u_{\theta} = Bq$, for some $q$, a process, hence, a $N$ preserving derivative correction is in fact a process correction. 
+\end{proof}
 
 
 
@@ -370,14 +462,32 @@ This implies several things about mass conservation;
 	\item for a single active additive correction it is impossible to preserve the mass conservation since $u_\theta = u_i e_i, $ and $ \mathbf{1}^T u_{\theta}  = u_{i} \neq 0, $.
 	\end{enumerate}
 
-Let A be the set of active corrections then;
+\begin{claim}[Active corrections]
+\label{claim:active}
+Let $n \geq 2$, and let $A \neq \emptyset$ be the set of active corrections, so $(u_{\theta})_i = 0$ for $i \notin A$.
+On a connected graph, for conservation of $N$ for every process vector $f$:
+\begin{enumerate}
+	\item if $|A| = 1$, neither the perturbative nor the additive interaction conserves $N$ unless $u_{\theta} = 0$;
+	\item the perturbative interaction conserves $N$ only if $u_{\theta} = 0$, or if $|A| = n$ and $u_{\theta} = c\,\mathbf{1}$;
+	\item the additive interaction conserves $N$ if and only if $u_{\theta} \in \text{Im}(B)$, and for $|A| \geq 2$ there are nonzero such
+	corrections supported on $A$.
+\end{enumerate}
+\end{claim}
+\begin{proof}
+For the perturbative interaction, Proposition~\ref{claim:pert_cons} gives $u_{\theta} = c\,\mathbf{1}$. All $n$ components of $c\,\mathbf{1}$ equal $c$,
+so its support is all of $\{1,\dots,n\}$ unless $c = 0$; hence $u_{\theta} = 0$ when $|A| < n$.
+For the additive interaction, Proposition~\ref{claim:add_cons} gives $\mathbf{1}^{T}u_{\theta} = 0$. If $|A| = 1$ then $u_{\theta} = u_i e_i$ and
+$\mathbf{1}^{T}u_{\theta} = u_i$, so $u_i = 0$. If $|A| \geq 2$, then for $i \neq j$ in $A$ the vector $e_i - e_j$ is supported on $A$ and lies in
+$\{ u : \mathbf{1}^{T}u = 0 \} = \text{Im}(B)$.
+\end{proof}
+The conclusions are summarised in the following table, where $A$ is the set of active corrections;
 \begin{center}
 \begin{tabular}{c|c|c}
 	\hline
 	$|A|$ & perturbative & additive \\
 	\hline
 	$1$ & $u_{\theta} = 0$ & $u_{\theta} = 0$ \\
-	$2 \leq A| < n$ & $u_{\theta} = 0$ & $u_{\theta} \in \text{Im}(B)$ \\
+	$2 \leq |A| < n$ & $u_{\theta} = 0$ & $u_{\theta} \in \text{Im}(B)$ \\
 	$|A| = n$ & $u_{\theta} = c \mathbf{1}$ & $u_{\theta} \in \text{Im}(B)$ \\
 	\hline
 \end{tabular}
@@ -409,6 +519,16 @@ scaled correction. The interpolated interaction is
 		+ \Big[ (1-\lambda) I + \lambda \, \text{diag}(\dot{z}) \Big] \tilde{u} \, .
 	\label{eq:additive_interp}
 \end{equation}
+\begin{claim}[Convex combination]
+\label{claim:interp_convex}
+For $\lambda \in [0,1]$, the interpolated vector field of Equation~\eqref{eq:additive_interp} is the convex combination
+\begin{equation*}
+	\tilde{\dot{z}} = (1-\lambda)\,\tilde{\dot{z}}_{\text{add}} + \lambda\,\tilde{\dot{z}}_{\text{pert}} \, ,
+\end{equation*}
+where $\tilde{\dot{z}}_{\text{add}} = \dot{z} + \tilde{u}$ and $\tilde{\dot{z}}_{\text{pert}} = \text{diag}(\mathbf{1} + \tilde{u})\,\dot{z}$.
+It recovers the additive interaction at $\lambda = 0$ and the perturbative interaction at $\lambda = 1$.
+\end{claim}
+\begin{proof}
 Expanding the bracket, and using $\text{diag}(\dot{z}) \tilde{u} = \text{diag}(\tilde{u}) \dot{z}$,
 \begin{align}
 	\tilde{\dot{z}} & = (1-\lambda)\big[ \dot{z} + \tilde{u} \big]
@@ -418,9 +538,22 @@ Expanding the bracket, and using $\text{diag}(\dot{z}) \tilde{u} = \text{diag}(\
 \end{align}
 so this family is 1 parameter convex combination of the two corrected vector fields, recovering the
 additive interaction at $\lambda = 0$ and the perturbative interaction at $\lambda = 1$.
+\end{proof}
 %
 %
 \paragraph{\textbf{Mass conservation:}}
+\begin{claim}[Conservation along the family]
+\label{claim:interp_cons}
+Let $\lambda \in [0,1]$ and let $\tilde{u}$ be a derivative correction. Then $N$ is conserved if and only if
+Equation~\eqref{eq:interp_conservation} holds. Moreover:
+\begin{enumerate}
+	\item for a single active correction $\tilde{u} = \tilde{u}_i e_i$, conservation at a point requires $\tilde{u}_i = 0$, or $\lambda > 0$ and
+	$\dot{z}_i = 1 - 1/\lambda$;
+	\item for the global rescaling $\tilde{u} = c\,\mathbf{1}$, conservation requires $\lambda = 1$ or $c = 0$.
+\end{enumerate}
+Hence the global rescaling that the perturbative interaction admits survives only at $\lambda = 1$.
+\end{claim}
+\begin{proof}
 Acting on Equation~\eqref{eq:interp_convex} with $\mathbf{1}^{T}$, and substituting
 $\mathbf{1}^{T}\tilde{\dot{z}}_{\text{add}} = \mathbf{1}^{T} \tilde{u}$ and
 $\mathbf{1}^{T}\tilde{\dot{z}}_{\text{pert}} = \tilde{u}^{T} \dot{z}$ from
@@ -448,6 +581,7 @@ endpoint.
 Physically, this means that for any $\lambda < 1$ the correction violates mass conservation rather than just moving people between compartments, and the only correction which
 does not do this is a uniform speeding up or slowing down of the whole epidemic at
 $\lambda = 1$.
+\end{proof}
 
 \section{Consistency between neural network output and UDE}
 

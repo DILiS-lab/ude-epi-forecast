@@ -6,6 +6,7 @@ num_epochs : 100
 print_every: 200
 patience: 1000
 early_stop_tol : 1e-9
+checkpoint_every: 500
 
 loss: mse
 
@@ -18,10 +19,6 @@ optimizer:
 
   #learning_rate_start : 1e-3
   #learning_rate_end : 1e-4
-
-strategy:
-  _target_: src.training.training_strategies.standard
-  _partial_: true
 
 logging:
   debug : true
