@@ -31,7 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 def _run_basic_pipeline(run_dir,test_seed)-> dict[str, np.ndarray]:
     """
-    Run run_forecast.py on basic_run (5 epochs, silent, local save) into run_dir,
+    Run run_forecast.py on basic_run (5 epochs, silent) into run_dir,
     and return the saved results as a dict of arrays.
 
 
@@ -50,7 +50,7 @@ def _run_basic_pipeline(run_dir,test_seed)-> dict[str, np.ndarray]:
     cmd = [
         "uv", "run", "python", "run_forecast.py",
         "presets=basic_run",
-        "architecture=ude_flow", # different seeds needs it to be a UDE
+        "architecture=process_perturbative", # different seeds needs it to be a UDE
         # not multirun
         "hydra.mode=RUN",
         f"hydra.run.dir={run_dir}",  # f:= replace with input
@@ -62,7 +62,6 @@ def _run_basic_pipeline(run_dir,test_seed)-> dict[str, np.ndarray]:
         "experiments.print.enabled=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
-        "experiments.local_save.enabled=true",
         # fixed seed, going to try on two seeds just to increase rigour
         f"experiments.seed={test_seed}",    # f:= replace with input
     ]
