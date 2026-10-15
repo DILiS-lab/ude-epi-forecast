@@ -1,0 +1,60 @@
+# Process UDE: NN modulates individual prior processes (the prior calls them flows).
+# construction: process_replacement -- f -> softplus(nn); the prior process is discarded,
+# so alpha only selects which process is replaced.
+name: process_replacement
+family: ude
+
+mlp:
+  _target_: equinox.nn.MLP
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
+  out_size: 1
+
+  # capacity comes from the `nn` config group (configs/nn/), so it is identical
+  # across architectures and sweepable with `-m nn=small,standard,large`
+  use_final_bias: ${nn.use_final_bias}
+  width_size: ${nn.width_size}
+  depth: ${nn.depth}
+  activation: ${nn.activation}
+
+  # output range is derived from the construction by the
+  # interaction_activation resolver (src/models/model_utils/ude_consistency.py)
+  final_activation:
+    _target_: hydra.utils.get_method
+    path: ${interaction_activation:${architecture.model.construction}}
+
+
+
+
+model:
+  _target_: src.models.ude.UDE
+  nn_cfg: ${architecture.mlp}
+  prior_cfg: ${priors.prior}
+
+
+
+  construction: process_replacement
+
+
+
+
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictFlow
+    flow_index: ${priors.pred_flow_index}
+
+  _recursive_: false
+
+
+  ## set up this way to have the architecture prior agnostic
+  alpha: ${priors.alpha_process}   # length = flow_dim
+
+
+
+
+
+  nn_input_mode: time # full_state # time #full_state # time #normalized_state #full_state
+  autonomous: false #true #false
+  N_model: ${data.population}
+  integration: ${solvers}
+  init_strategy: ${priors.init_strategy}
+  z0_constraint: ${priors.z0_constraint}

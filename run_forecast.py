@@ -49,8 +49,8 @@ logging.getLogger("jax._src.xla_bridge").setLevel(logging.ERROR)
 # custom ${...} formulas used in the configs (add, eq, nn_in_size)
 register_config_resolvers()
 
-# final_activation (NN output range) is derived from (interaction_level,
-# interaction_type) so config can't set a range that contradicts the interaction.
+# final_activation (NN output range) is derived from the construction name, so
+# config can't set a range that contradicts the interaction.
 register_interaction_resolvers()
 
 

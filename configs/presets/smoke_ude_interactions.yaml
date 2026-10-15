@@ -1,6 +1,5 @@
 # @package _global_
-# Smoke test: sweeps all UDE interaction_level x interaction_type combinations.
-# 2 levels (process, deriv) x 3 types (perturbative, additive, replacement) = 6 runs.
+# Smoke test: runs every named UDE construction, one run each (5 runs).
 # Uses minimal training (100 epochs) — goal is to catch crashes, not fit well.
 #
 # Run with:
@@ -25,13 +24,10 @@ experiments:
     master_panel: false
     show: false
 
-# Sweep the ARCHITECTURE (which carries the matching interaction_level, prediction
-# and alpha) x interaction_type. Sweeping interaction_level alone on a fixed
-# architecture would mismatch the prediction/alpha to the level. final_activation
-# is derived per (level, type) by the interaction_activation resolver.
+# Sweep the ARCHITECTURE: each file carries its construction and the alpha and
+# prediction map that go with its level, so there is nothing else to sweep.
 hydra:
   mode: MULTIRUN
   sweeper:
     params:
-      architecture: process_perturbative,derivative_additive
-      architecture.model.interaction_type: perturbative,additive,replacement
+      architecture: process_perturbative,process_replacement,parameter_perturbative,parameter_additive,derivative_additive
