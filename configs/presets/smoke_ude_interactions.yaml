@@ -9,7 +9,7 @@
 preset_name: smoke_ude_interactions
 
 defaults:
-  - /architecture: ude_process
+  - /architecture: process_perturbative
   - /priors: seir
   - /data: covid_counts_max
   - /experiments: frac_holdout
@@ -33,5 +33,5 @@ hydra:
   mode: MULTIRUN
   sweeper:
     params:
-      architecture: ude_process,ude_derivs
+      architecture: process_perturbative,derivative_additive
       architecture.model.interaction_type: perturbative,additive,replacement

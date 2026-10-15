@@ -1,12 +1,12 @@
 # Parameter UDE: NN corrects a kinetic parameter (e.g. beta) at time t,
-# before it feeds into the prior's own, unmodified flow equations.
+# before it feeds into the prior's own, unmodified process equations.
 # interaction_type is swept in the preset (perturbative / additive / replacement).
-name: ude_parameter
+name: parameter_additive
 family: ude
 
 mlp:
   _target_: equinox.nn.MLP
-  in_size: ${add:${priors.latent_dim}, 1}
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
   out_size: 1
 
   # capacity comes from the `nn` config group (configs/nn/), so it is identical

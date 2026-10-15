@@ -2,7 +2,7 @@
 preset_name : testing
 
 defaults:
-  - /architecture: mlp #ude_process #ude_derivs # ude_process #prior
+  - /architecture: mlp #process_perturbative #derivative_additive # process_perturbative #prior
   #- /priors: seir_fixed_constant
   - /data: covid_counts_max
   - /experiments: frac_holdout # forecast

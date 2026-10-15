@@ -1,5 +1,5 @@
 # @package _global_
-# SEIR z0 constructor sweep: basic_run's setup (ude_process UDE, SEIR prior,
+# SEIR z0 constructor sweep: basic_run's setup (process_perturbative UDE, SEIR prior,
 # covid data), varying only how z0 starts, how the data are scaled, and the seed.
 #   init:     seir_data (deterministic, from the first observation)
 #             seir_random_uniform (log-uniform, 1/2 to 2 x first observation)
@@ -13,7 +13,7 @@
 preset_name: seir_init_sweep
 
 defaults:
-  - /architecture: ude_process
+  - /architecture: process_perturbative
   - /priors: seir
   - /data: early_covid_no_scaling
   - /experiments: frac_holdout
