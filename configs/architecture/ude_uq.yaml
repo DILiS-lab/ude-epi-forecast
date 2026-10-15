@@ -8,7 +8,7 @@ family: ude
 
 mlp:
   _target_: equinox.nn.MLP
-  in_size: ${add:${priors.latent_dim}, 1}
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
   out_size: 1
 
   # capacity comes from the `nn` config group (configs/nn/), so it is identical
@@ -24,8 +24,7 @@ model:
   nn_cfg: ${architecture.mlp}
   prior_cfg: ${priors.prior}
 
-  interaction_level: flow
-  interaction_type: perturbative
+  construction: process_perturbative
 
   prediction:
     #_target_: src.models.model_utils.prediction_maps.HeteroscedasticPriorFlow
@@ -35,7 +34,7 @@ model:
 
   _recursive_: false
 
-  alpha: ${priors.alpha_flow}
+  alpha: ${priors.alpha_process}
 
   nn_input_mode: full_state
   autonomous: false

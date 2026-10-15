@@ -3,10 +3,70 @@ Simple saving saving function
 """
 # pylint: disable=trailing-whitespace
 from __future__ import annotations
+import subprocess
+import sys
 from pathlib import Path   # file system directory paths
 from typing import Any
+from importlib.metadata import distributions
+import platform
+import datetime
 import numpy as np  # saving arrays to .npz
 from omegaconf import DictConfig
+import jax
+
+
+def get_run_info() -> dict:
+    """
+    Record what produced the run;
+    git branch, commit and uncommitted changes,
+    Python and package versions,
+    environment, device and start time.
+    """
+    # git branch --show-current
+    branch = subprocess.run(["git", "branch", "--show-current"],
+                            capture_output=True, text=True, check=False)
+    # `git rev-parse HEAD` prints the full ID of the commit that is checked out.
+    # capture_output=True keeps the output instead of printing it; text=True returns it as a string.
+    commit_id = subprocess.run(["git", "rev-parse", "HEAD"],
+                               capture_output=True, text=True, check=False)
+
+    # `git status --porcelain` prints one short line per changed or untracked file,
+    # e.g. " M run_sweep.py" (modified) or "?? prior_sweep.yaml" (untracked).
+    # Nothing printed = the code is exactly the commit.
+    status = subprocess.run(["git", "status", "--porcelain"],
+                            capture_output=True, text=True, check=False)
+
+    # python version
+    python_version = platform.python_version()
+
+    # versions of packages used to produce a run
+    # distributions() - installed packages in python
+    package_versions = []
+    for d in distributions():
+        package_versions.append(f"{d.metadata['Name']}=={d.version}")
+    package_versions.sort()
+
+    # device it was ran on
+    device = jax.devices()[0].device_kind
+
+    # env e.g. .venv or conda env etc
+    environment = Path(sys.prefix).name
+
+    # time the run started
+    start_time = datetime.datetime.now().isoformat(timespec="seconds")
+
+    run_dict = {"branch" : branch.stdout.strip(),
+                "commit": commit_id.stdout.strip(),
+                "uncommitted_changes":status.stdout.splitlines(),
+                "device": device,
+                "start_time": start_time,
+                "python": python_version,
+                "environment": environment,
+                "packages": package_versions,
+                }
+
+    return run_dict
+
 
 
 def _standardise_name(x: str) -> str:
@@ -88,19 +148,14 @@ def save_run(*,
         "y_raw",
         "ts_forecast_raw",
         "preds_std_raw",   # UQ: predictive std (only present when using a ProbabilisticReadout)
-        "correction_traj",         # m_theta(t): NN correction evaluated along the trajectory
+        "correction_traj",         # applied correction (corrected - base) at each active index;
+                                   #   base_values_traj + correction_traj == the corrected object
         "correction_active_idx",   # which flows/params/derivs each correction column corresponds to
         "base_values_traj",        # raw/uncorrected value at each active index, same shape as correction_traj
-        "correction_labels",       # human-readable name per active index (e.g. "beta", "flow_0")
+        "correction_labels",       # human-readable name per active index (e.g. "beta", "process_0")
         "y_scale",                 # target_scaler.max_val, needed to convert scaled corrections to physical units
     }
 
-
-    # save diagnostics under their own key (e.g. "diagnostics_trained/flow_0_base");
-    # extract_diagnostics (plotting.py) strips these prefixes when reloading a run
-    for k, v in analysis.items():
-        if k.startswith("diagnostics"):
-            store[k] = np.asarray(v)
 
     # saving all of history ( from training )
     for k, v in history.items():

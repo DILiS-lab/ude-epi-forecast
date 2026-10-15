@@ -86,9 +86,6 @@ experiments:
   wandb:
     enabled: false    # local test — aggregate from disk, don't spam W&B with the sweep
 
-  local_save:
-    enabled: true  ## must have local save to aggregate
-
 
   plotting:
     master_panel: false

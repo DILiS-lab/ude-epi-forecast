@@ -52,6 +52,7 @@ from omegaconf import OmegaConf, DictConfig
 
 # local import
 from src.utils.load_run import _read_yaml
+from src.models.model_utils.ude_consistency import CONSTRUCTIONS
 from src.utils.plotting_aggregate import (
     plot_latent_states_ensemble,
     plot_correction_ensemble,
@@ -124,6 +125,28 @@ def _select(cfg, key: str, default="none"):
     """
     value = OmegaConf.select(cfg, key, default=default)
     return default if value is None else value
+
+
+def _construction_columns(cfg) -> dict[str, str]:
+    """
+    construction, interaction_level and interaction_type for a run's summary row.
+
+    A run that names a construction gets its level and type from CONSTRUCTIONS.
+    Pure priors (construction "none"), MLP NODEs, and runs saved before
+    constructions were named have their level and type read from the config
+    fields directly, so old and new sweeps aggregate into the same columns.
+    """
+    name = str(_select(cfg, "architecture.model.construction")).lower()
+    if name in CONSTRUCTIONS and name != "none":
+        level, itype = CONSTRUCTIONS[name]
+    else:
+        level = _select(cfg, "architecture.model.interaction_level")
+        itype = _select(cfg, "architecture.model.interaction_type")
+    return {
+        "construction": name,
+        "interaction_level": str(level),
+        "interaction_type": str(itype),
+    }
 
 
 
@@ -528,8 +551,7 @@ def extract_scalar_row(
         "training": str(_select(cfg, "training.name")),
         "seed": int(_select(cfg, "experiments.seed", default=-1)),
 
-        "interaction_level": str(_select(cfg, "architecture.model.interaction_level")),
-        "interaction_type": str(_select(cfg, "architecture.model.interaction_type")),
+        **_construction_columns(cfg),
         "interp_lambda": float(_select(cfg, "architecture.model.interp_lambda", default=0.0)),
         "loss": str(_select(cfg, "training.loss")),
 
@@ -544,7 +566,7 @@ def extract_scalar_row(
     if _select(cfg, "architecture.model.alpha_nn") not in (None, "none"):
         row["alpha_nn"] = float(cfg.architecture.model.alpha_nn)
 
-    # Which alpha vector the model actually used (resolves alpha_flow or alpha_derivs
+    # Which alpha vector the model actually used (resolves alpha_process or alpha_derivs
     # depending on architecture, so it's unambiguous when comparing across sweep arms).
     row["alpha_active"] = str(_select(cfg, "architecture.model.alpha", default="none"))
 

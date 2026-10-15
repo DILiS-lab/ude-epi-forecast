@@ -2,7 +2,7 @@
 preset_name : basic_run
 
 defaults:
-  - /architecture: ude_flow
+  - /architecture: process_perturbative
   - /priors: seir
   - /data: early_covid_no_scaling
   - /experiments: frac_holdout
@@ -14,8 +14,6 @@ defaults:
 experiments:
   wandb:
     enabled: false
-  local_save:
-    enabled: false
   plotting:
     master_panel: true
     show: true
@@ -24,7 +22,7 @@ experiments:
 
 
 ### model options;
-# ude_derivs, ude_flow,  ude_para, mlp,  pure_prior
+# derivative_additive, process_perturbative,  parameter_additive, mlp,  pure_prior
 # mlp_uq, ude_uq,  (( require UQ training for loss function ))
 
 
@@ -39,7 +37,8 @@ experiments:
 
 
 ### training options
-#  curriculum, standard , standard_uncertainty
+#  curriculum,
+#   standard , standard_uncertainty
 
 
 ### launchers options;

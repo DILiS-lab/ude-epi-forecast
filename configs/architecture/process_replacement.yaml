@@ -1,12 +1,12 @@
-# Flow/Process UDE: NN modulates individual prior flows.
-# interaction_type (perturbative / gating / additive / replacement).
-name: ude_flow
+# Process UDE: NN modulates individual prior processes (the prior calls them flows).
+# construction: process_replacement -- f -> softplus(nn); the prior process is discarded,
+# so alpha only selects which process is replaced.
+name: process_replacement
 family: ude
 
 mlp:
   _target_: equinox.nn.MLP
   in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
-  # old, need this new one for full compat ${add:${priors.latent_dim}, 1}
   out_size: 1
 
   # capacity comes from the `nn` config group (configs/nn/), so it is identical
@@ -16,11 +16,11 @@ mlp:
   depth: ${nn.depth}
   activation: ${nn.activation}
 
-  # output range is derived from (interaction_level, interaction_type) by the
+  # output range is derived from the construction by the
   # interaction_activation resolver (src/models/model_utils/ude_consistency.py)
   final_activation:
     _target_: hydra.utils.get_method
-    path: ${interaction_activation:${architecture.model.interaction_level},${architecture.model.interaction_type}}
+    path: ${interaction_activation:${architecture.model.construction}}
 
 
 
@@ -32,8 +32,7 @@ model:
 
 
 
-  interaction_level: flow
-  interaction_type: perturbative
+  construction: process_replacement
 
 
 
@@ -47,7 +46,7 @@ model:
 
 
   ## set up this way to have the architecture prior agnostic
-  alpha: ${priors.alpha_flow}   # length = flow_dim
+  alpha: ${priors.alpha_process}   # length = flow_dim
 
 
 

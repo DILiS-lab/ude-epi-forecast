@@ -1,17 +1,12 @@
 # @package _global_
-# Sweep the four interaction TYPES at a FIXED interaction LEVEL. The level is set
-# by the architecture (ude_flow -> flow); each type automatically gets its correct
-# final_activation from the interaction_activation resolver
-# (src/models/model_utils/ude_consistency.py), so the runs differ only in the
-# interaction, not in an accidentally-mismatched output range.
+# Sweep the named UDE constructions. Each architecture file carries its own
+# level, interaction, final activation, alpha and prediction map, so the arms
+# differ only in the construction.
 #
-# 1 level x 4 types = 4 runs.
+# 5 constructions = 5 runs.
 #
-# Run with (flow level):
+# Run with:
 #   uv run python run_forecast.py --multirun presets=type_scan
-# Switch level without editing this file:
-#   uv run python run_forecast.py --multirun presets=type_scan architecture=ude_derivs
-#   uv run python run_forecast.py --multirun presets=type_scan architecture=ude_parameter
 #
 # Note: with a trainable prior (seir) the mechanistic rates can absorb the
 # correction. To force the NN to do the work instead, freeze them explicitly --
@@ -22,7 +17,7 @@
 preset_name: type_scan
 
 defaults:
-  - /architecture: ude_flow          # fixes interaction_level = flow
+  - /architecture: process_perturbative
   - /priors: seir
   - /data: covid_counts_max
   - /experiments: frac_holdout
@@ -34,8 +29,6 @@ defaults:
 experiments:
   wandb:
     enabled: false
-  local_save:
-    enabled: false
   plotting:
     master_panel: false
     show: false
@@ -44,4 +37,4 @@ hydra:
   mode: MULTIRUN
   sweeper:
     params:
-      architecture.model.interaction_type: perturbative,gating,additive,replacement
+      architecture: process_perturbative,process_replacement,parameter_perturbative,parameter_additive,derivative_additive

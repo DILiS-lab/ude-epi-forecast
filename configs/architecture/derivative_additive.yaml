@@ -1,11 +1,11 @@
 # State UDE: NN modulates the assembled dz/dt vector directly.
-# interaction_type is swept in the preset (perturbative / gating / additive / replacement).
-name: ude_derivs
+# construction: derivative_additive -- dz/dt -> dz/dt + alpha * nn.
+name: derivative_additive
 family: ude
 
 mlp:
   _target_: equinox.nn.MLP         #### constructable / class
-  in_size: ${add:${priors.latent_dim}, 1}
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
   out_size: 1
 
   # capacity comes from the `nn` config group (configs/nn/), so it is identical
@@ -15,11 +15,11 @@ mlp:
   depth: ${nn.depth}
   activation: ${nn.activation}
 
-  # output range is derived from (interaction_level, interaction_type) by the
+  # output range is derived from the construction by the
   # interaction_activation resolver (src/models/model_utils/ude_consistency.py)
   final_activation:
     _target_: hydra.utils.get_method
-    path: ${interaction_activation:${architecture.model.interaction_level},${architecture.model.interaction_type}}
+    path: ${interaction_activation:${architecture.model.construction}}
 
 
 
@@ -28,11 +28,10 @@ model:
   nn_cfg: ${architecture.mlp}
   prior_cfg: ${priors.prior}
 
-  interaction_level: deriv
-  interaction_type: additive
+  construction: derivative_additive
 
   ## choice of alpha must match the type of interaction level
-  # flow / derivs
+  # process / derivs
   alpha: ${priors.alpha_derivs}   # length = latent_dim
 
   prediction:

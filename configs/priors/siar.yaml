@@ -1,7 +1,7 @@
 latent_dim: 4          # S I A R  (I=symptomatic, A=asymptomatic)
 flow_dim: 4            # incidence_p, incidence_notp, recovery_I, recovery_A
 alpha_derivs:    [1, 0, 0, 0]
-alpha_flow:      [1, 0, 0, 0]
+alpha_process:   [1, 0, 0, 0]
 alpha_parameter: [1, 0, 0, 0, 0]   # correct beta_I (kinetic_parameter_names = beta_I, beta_A, gamma_I, gamma_A, prob_symptom)
 alpha_zero:   [0, 0, 0, 0]
 init_strategy:

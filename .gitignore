@@ -77,5 +77,8 @@ env/
 *.bib.bak
 
 # MacOS noise
-.DS_Storemlflow.db
 *.lb
+
+
+# playing around notebook
+notebooks/introduction_ode_diffrax.ipynb

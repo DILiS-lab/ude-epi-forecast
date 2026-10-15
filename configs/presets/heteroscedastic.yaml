@@ -15,7 +15,7 @@ defaults:
 
 
 ### model options;
-# ude_derivs, ude_flow,  mlp, pure_prior
+# derivative_additive, process_perturbative,  mlp, pure_prior
 # mlp_uq, ude_uq,  (require training=[standard_uncertainty] for  nll)
 
 
@@ -31,7 +31,7 @@ defaults:
 
 
 ### training options
-#  curriculum,  two_stage
+#  curriculum
 #   standard , short, standard_uncertainty
 
 
@@ -52,8 +52,6 @@ experiments:
   # horizon: 4
   wandb:
     enabled: false
-  local_save:
-    enabled: true
   plotting:
     master_panel: true
     show: true

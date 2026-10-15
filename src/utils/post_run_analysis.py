@@ -2,10 +2,9 @@
 Module to calculate useful quantities after training the model
 
 1) solve the trained model
-2) diagnostics of trained model (norms on the final trajectory)
-3) Infection peak on forecasting and trained
-4) counts the number of trainable parameters
-5) stores useful quantities into dictionaries
+2) Infection peak on forecasting and trained
+3) counts the number of trainable parameters
+4) stores useful quantities into dictionaries
 """
 
 # pylint: disable=trailing-whitespace
@@ -15,15 +14,12 @@ Module to calculate useful quantities after training the model
 
 from __future__ import annotations
 from typing import Any
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig
 import numpy as np
 
 # local imports
 from src.utils.printing_reporting import count_parameters
 from src.data.data_structures import ExpData
-from src.models.model_utils.model_diagnostics import (
-    compute_diags as _compute_diags,
-)
 from src.data.preprocess import _to_observations_units
 
 
@@ -97,15 +93,6 @@ def build_run_analysis(cfg: DictConfig,
 
 
 
-
-    #------------------------------------------------------#
-    # Diagnostics of trained model
-    #------------------------------------------------------#
-    diagnostics_enabled = bool(OmegaConf.select(cfg, "experiments.diagnostics.enabled", default=True))
-    diagnostics = build_diagnostics(
-            exp_data=exp_data,
-            model=model,
-            sol=sol,) if diagnostics_enabled else {}
 
     #-----------------------------------------------------#
     # Peak detection on each window
@@ -224,7 +211,7 @@ def build_run_analysis(cfg: DictConfig,
     #----------------------------------------------------#
     # Stored locally (goes to plotting, local save)
     #----------------------------------------------------#
-    analysis = {**common, **diagnostics, "col": cfg.data.col}
+    analysis = {**common, "col": cfg.data.col}
     analysis.update({
         "ts_forecast_raw": ts_fore_raw,
         "sol": sol,
@@ -292,27 +279,6 @@ def peak_detection(y_raw: np.ndarray,
     }
     return peak_detect_acc
 
-
-
-
-def build_diagnostics(*,
-                exp_data: ExpData,
-                model: Any,
-                sol: Any,
-            ) -> dict[str, Any]:
-    """Diagnostics over the full train+forecast solution."""
-    diag_input = exp_data.full_window
-
-    diags = _compute_diags(
-        model,
-        model_input=diag_input,
-        zs=sol.ys,
-    )
-
-    return {
-        f"diagnostics_trained/{k}": np.asarray(v)
-        for k, v in diags.items()
-    }
 
 
 

@@ -5,7 +5,7 @@
 latent_dim: 3          # S I R
 flow_dim: 2            # incidence, recovery
 alpha_derivs:    [1, 0, 0]       # correct dS (incidence-driven)
-alpha_flow:      [1, 0]          # correct incidence flow
+alpha_process:   [1, 0]          # correct incidence flow
 alpha_parameter: [1, 0]          # correct beta (kinetic_parameter_names = beta, gamma)
 alpha_zero:   [0, 0]
 # Seed I0 from the first observed value so the epidemic starts "on" (avoids the

@@ -2,7 +2,7 @@
 preset_name : basic_slurm_allegro_test
 
 defaults:
-  - /architecture: mlp # #ude_flow # ude_derivs # flow_prod
+  - /architecture: mlp # #process_perturbative # derivative_additive # flow_prod
   - /priors: seir
   - /data: covid_counts_max
   - /experiments: forecast #frac_holdout # forecast
@@ -15,7 +15,7 @@ defaults:
 
 
 # model options;
-# ude_derivs, ude_flow, mlp_uq, ude_uq, mlp, flow_prod,  pure_prior
+# derivative_additive, process_perturbative, mlp_uq, ude_uq, mlp, flow_prod,  pure_prior
 
 
 
@@ -30,7 +30,7 @@ defaults:
 
 
 # training options
-#  curriculum,  two_stage,  adaptive_curriculum ,
+#  curriculum,
 #   standard , short, standard_uncertainty
 
 
@@ -44,8 +44,6 @@ defaults:
 
 experiments:
   wandb:
-    enabled: false
-  local_save:
     enabled: false
   plotting:
     master_panel: false

@@ -12,8 +12,6 @@ end: ${data.window.end}
 
 seed: 0
 
-local_save:
-  enabled: true
 
 hydra:
   output_subdir: hydra_config
@@ -31,15 +29,8 @@ print:
   enabled: true
 
 
-diagnostics:
-  enabled: true   # ude_diagnostics/node_diagnostics (model_diagnostics.py) -- set false to
-                  # skip both the in-training diag_every logging and the post-run analysis
-
 
 plotting:
   master_panel : false
   show: true
   save_individual: true
-
-save_model: false   # set true to serialise trained weights to <run_dir>/<model>_seed<N>.eqx
-

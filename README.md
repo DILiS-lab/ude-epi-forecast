@@ -15,9 +15,11 @@ The core design separates:
 - mechanistic priors
 - neural components
 - data preprocessing
-- model construction and prediction
-- training orchestration
-- logging, analysis, and reporting
+- model construction
+- training
+- logging,
+- analysis,
+- reporting.
 
  This enables flexible combinations of informed and purely data-driven models.
 
@@ -142,7 +144,7 @@ where the preset is of the form
 # @package _global_
 preset_name: covid_seir
 defaults:
-  - /architecture: ude_flow
+  - /architecture: process_perturbative
   - /priors: seir
   - /data: covid_counts_max
   - /experiments: frac_holdout
@@ -172,8 +174,8 @@ The project supports optional experiment tracking via [W&amp;B](https://wandb.ai
 │   ├── config.yaml               # Root config entry point
 │   ├── architecture/             # Model architecture configs
 │   │   ├── pure_prior.yaml       # Pure mechanistic prior (baseline)
-│   │   ├── ude_flow.yaml         # Flow-modulation UDE
-│   │   ├── ude_derivs.yaml       # Deriv-modulation UDE
+│   │   ├── process_perturbative.yaml # Process-modulation UDE
+│   │   ├── derivative_additive.yaml  # Deriv-modulation UDE
 │   │   ├── ude_uq.yaml           # UDE with uncertainty quantification
 │   │   ├── mlp.yaml              # Pure MLP (baseline)
 │   │   └── mlp_uq.yaml           # Pure MLP with uncertainty quantification
@@ -185,7 +187,7 @@ The project supports optional experiment tracking via [W&amp;B](https://wandb.ai
 │   ├── presets/                  # Full experiment presets (basic_run, prior_scan, etc.)
 │   ├── scripts/                  # Configs for standalone scripts (e.g. gen_prior.yaml)
 │   ├── solvers/                  # ODE solver configs (e.g., tsit5)
-│   └── training/                 # Training strategy configs (standard, curriculum, two_stage, etc.)
+│   └── training/                 # Training strategy configs (standard, curriculum, etc.)
 ├── data/                         # Raw and processed datasets
 │   ├── covid/                    # COVID-19 case count data
 │   ├── simbaml_synthetic/        # Synthetic SIR/SEIR data
@@ -221,5 +223,4 @@ A detailed repository guide is available in:
 
 This includes:
 
-- repository guide
 - usage instructions with some examples
