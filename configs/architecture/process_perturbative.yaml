@@ -1,5 +1,5 @@
 # Process UDE: NN modulates individual prior processes (the prior calls them flows).
-# construction: process_perturbative -- f -> f * (1 + alpha * nn).
+# construction: process_perturbative -- f -> f * (1 + alpha * expm1(nn)), i.e. f * exp(nn) at alpha = 1.
 name: process_perturbative
 family: ude
 
@@ -16,11 +16,8 @@ mlp:
   depth: ${nn.depth}
   activation: ${nn.activation}
 
-  # output range is derived from the construction by the
-  # interaction_activation resolver (src/models/model_utils/ude_consistency.py)
-  final_activation:
-    _target_: hydra.utils.get_method
-    path: ${interaction_activation:${architecture.model.construction}}
+  # no final_activation: the output range is set by the construction's link,
+  # applied in UDE.interaction (src/models/model_utils/ude_consistency.py)
 
 
 

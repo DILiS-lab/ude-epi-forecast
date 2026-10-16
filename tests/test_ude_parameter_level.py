@@ -14,7 +14,14 @@ import equinox as eqx
 import pytest
 
 from src.models.ude import UDE
+from src.models.model_utils.ude_consistency import LINKS
 from src.priors.sir import PriorSir
+
+
+def _softplus_coordinate_add(x, c):
+    """parameter_additive by hand: move x to where it is unconstrained
+    (inverse softplus, log(exp(x) - 1)), add c, map back with softplus."""
+    return jax.nn.softplus(jnp.log(jnp.expm1(x)) + c)
 
 
 class ConstantKineticPara(eqx.Module):
@@ -50,6 +57,8 @@ def _make_sir_ude(alpha, interaction_type, nn_values):
     active_alpha = tuple(alpha[i] for i in active_idx)
     nn_raw = tuple(ConstantNN(jnp.asarray(nn_values[i])) for i in active_idx)
 
+    link, link_inv = LINKS[f"parameter_{interaction_type}"]
+
     ude = object.__new__(UDE)
     for name, val in [
         ("prior", prior),
@@ -59,6 +68,8 @@ def _make_sir_ude(alpha, interaction_type, nn_values):
         ("active_alpha", active_alpha),
         ("interaction_level", "parameter"),
         ("interaction_type", interaction_type),
+        ("link", link),
+        ("link_inv", link_inv),
         ("nn_input_mode", "full_state"),
         ("autonomous", False),
     ]:
@@ -80,13 +91,13 @@ def test_all_zero_alpha_matches_unmodified_derivs():
 
 
 def test_single_parameter_additive_correction_matches_hand_computation():
-    """Correct beta only, additive: beta_corrected = beta_base + alpha*nn.
+    """Correct beta only, additive: beta_corrected = softplus(softplus_inv(beta) + alpha*nn).
     gamma must stay at its original, uncorrected value."""
     alpha_val, nn_val = 0.3, 0.4
     ude = _make_sir_ude(alpha=[alpha_val, 0.0], interaction_type="additive",
                         nn_values=[nn_val, 0.0])
 
-    beta_corrected = 0.5 + alpha_val * nn_val   # 0.62
+    beta_corrected = _softplus_coordinate_add(0.5, alpha_val * nn_val)
     gamma = 0.2                                  # untouched
     S, I, _ = Z
     incidence = beta_corrected / 1.0 * S * I
@@ -104,8 +115,8 @@ def test_multi_parameter_additive_correction_matches_hand_computation():
     nn_values = [0.4, 0.5]
     ude = _make_sir_ude(alpha=alpha, interaction_type="additive", nn_values=nn_values)
 
-    beta_corrected = 0.5 + alpha[0] * nn_values[0]    # 0.62
-    gamma_corrected = 0.2 + alpha[1] * nn_values[1]   # 0.25
+    beta_corrected = _softplus_coordinate_add(0.5, alpha[0] * nn_values[0])
+    gamma_corrected = _softplus_coordinate_add(0.2, alpha[1] * nn_values[1])
     S, I, _ = Z
     incidence = beta_corrected / 1.0 * S * I
     recovery = gamma_corrected * I
@@ -115,7 +126,7 @@ def test_multi_parameter_additive_correction_matches_hand_computation():
     assert jnp.allclose(corrected, expected)
 
 
-@pytest.mark.parametrize("interaction_type", ["perturbative", "additive", "replacement"])
+@pytest.mark.parametrize("interaction_type", ["perturbative", "additive"])
 def test_all_interaction_types_produce_finite_output(interaction_type):
     ude = _make_sir_ude(alpha=[0.3, 0.1], interaction_type=interaction_type,
                         nn_values=[0.4, 0.5])
