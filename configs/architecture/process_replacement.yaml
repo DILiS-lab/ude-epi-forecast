@@ -7,7 +7,6 @@ family: ude
 mlp:
   _target_: equinox.nn.MLP
   in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
-  # old, need this new one for full compat ${add:${priors.latent_dim}, 1}
   out_size: 1
 
   # capacity comes from the `nn` config group (configs/nn/), so it is identical

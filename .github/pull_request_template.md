@@ -1,6 +1,10 @@
 
 <!-- One-line summary of the change -->
 
+## Changes
+
+<!-- Bullet list of what changed, one line each -->
+
 ## Type of Change
 
 - [ ] Bugfix

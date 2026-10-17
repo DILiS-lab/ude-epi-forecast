@@ -49,8 +49,6 @@ experiments:
   train_fraction: 0.5   # train on growth phase only (cutoff just before the day-51 peak)
   wandb:
     enabled: false
-  local_save:
-    enabled: true
   plotting:
     master_panel: true
     show: false

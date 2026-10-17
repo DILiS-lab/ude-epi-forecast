@@ -77,8 +77,6 @@ experiments:
   train_fraction: 0.5
   wandb:
     enabled: false
-  local_save:
-    enabled: true
   plotting:
     master_panel: true
     show: false

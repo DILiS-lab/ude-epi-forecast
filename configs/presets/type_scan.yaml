@@ -29,8 +29,6 @@ defaults:
 experiments:
   wandb:
     enabled: false
-  local_save:
-    enabled: false
   plotting:
     master_panel: false
     show: false

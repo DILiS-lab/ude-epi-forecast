@@ -3,17 +3,43 @@ Utility functions for training
 """
 # Responsibilities:
 # - checkpoints and helpers
+from pathlib import Path
 import equinox as eqx
+import optax
 import jax.numpy as jnp
 import jax.tree_util as jtu
 from jaxtyping import Array, Float, PyTree
 
 
-def save_model(model: eqx.Module, f_name: str) -> None:
+def _safe_serialise(pytree: PyTree, path: Path) -> None:
     """
-    saves the trained model
+    Write to a temporary file, then rename: the file at `path` is never half-written.
+    In case the run crashes while saving, only the temporary file (e.g. checkpoint.tmp)
+    is broken; the previous complete file at `path` is left untouched.
     """
-    eqx.tree_serialise_leaves(f_name, model)
+    tmp = path.with_suffix(".tmp")
+    eqx.tree_serialise_leaves(tmp, pytree)
+    tmp.replace(path)
+    return None
+
+
+def save_model(model: eqx.Module, path: Path) -> None:
+    """
+    safely saves the trained model
+    see _safe_serialise
+    """
+    _safe_serialise(model, path)
+    return None
+
+
+def save_checkpoint(epoch: int, model: eqx.Module, opt_state: optax.OptState, path: Path) -> None:
+    """
+    safely saves a checkpoint (as the model is training)
+    frequency controlled by checkpoint_every in configs
+    saved as dict so loading needs a skeleton dict with the same three keys
+    """
+    _safe_serialise({"epoch": epoch, "model": model, "opt_state": opt_state}, path)
+    return None
 
 
 def param_norm(params_tree: PyTree) -> Float[Array, ""]:

@@ -3,8 +3,7 @@ name: tests    # name on PR
 
 
 on: ## when?
-  pull_request:
-    branches: [main]   # PR onto main
+  pull_request:   # any PR, including ones stacked on other branches
   push:
     branches: [main]   # after landing on main
 
