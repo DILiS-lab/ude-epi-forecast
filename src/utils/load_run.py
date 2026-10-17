@@ -19,6 +19,66 @@ import numpy as np
 import yaml
 import pandas as pd
 from omegaconf import OmegaConf, DictConfig
+import jax
+import equinox as eqx
+# local imports
+from src.utils.config_resolvers import register_config_resolvers
+from src.data import load_preprocess, build_exp_data
+from src.data.data_structures import ExpData
+from src.models.model_builder import build_model
+
+
+def load_model(run_dir: Path)-> tuple[eqx.Module, LoadedRun, ExpData]:
+    """
+    This function loads a trained model (deserialising)
+    https://docs.kidger.site/equinox/examples/serialisation/
+
+    Much of the ingredients we need are in the Hydra configs and loaded_run dataclass
+    This requires assembling most of the pipeline
+
+    Returns:
+    trained_model - trained equinox model
+    loaded_run - LoadedRun dataclass of configs & results
+    exp_data - ExpData ; training data, forecast window, metadata, t_scale, N
+
+    Args:
+    run_dir - directory of the saved run
+    """
+    # 1) register config resolvers to interpret configs
+    # we use resolvers for nn_input_size
+    register_config_resolvers()
+
+    # 2) load the configs
+    loaded_run: LoadedRun = load_hydra_run(run_dir)
+    model_path = loaded_run.run_dir / "model.eqx"
+    if not model_path.exists():
+        raise FileNotFoundError(f"No model.eqx in {loaded_run.run_dir}")
+
+
+    # 3) make the data path absolute
+    # the config has paths relative to the repo folder
+    abs_path = _project_root_from_this_file() / loaded_run.cfg.data.path
+    loaded_run.cfg.data.path = str(abs_path)
+
+    # 4) build experiment data
+    raw = load_preprocess(loaded_run.cfg.data)
+    exp_data = build_exp_data(loaded_run.cfg, raw)  # split & scale
+
+
+    # 5) build skeleton
+    # this is a randomly-initialised model with the same structure as our trained model
+    # deserialising then fills in our saved weights and values into the skeleton
+
+    throwaway_key = jax.random.PRNGKey(loaded_run.cfg.experiments.seed)
+    # build model needs a key (our contract requires passing it to z0 constructor)
+    # but model is overwritten
+    skeleton = build_model(loaded_run.cfg, exp_data, throwaway_key)
+
+    # 6) assemble trained model
+    trained_model = eqx.tree_deserialise_leaves(loaded_run.run_dir / "model.eqx", like=skeleton)
+
+    return trained_model, loaded_run, exp_data
+
 
 
 
@@ -31,9 +91,20 @@ def _project_root_from_this_file() -> Path:
 class LoadedRun:
     """
     A stored hydra run
+
+    Everything read back from one saved run folder (see load_hydra_run).
+    frozen=True: the fields can't be reassigned after loading,
+    but the objects inside them (e.g. cfg) can still be edited.
+
+    Attributes:
+    run_dir: Path                   # absolute path of the run folder
+    results: dict[str, np.ndarray]   # *_results.npz: preds_raw, train/loss, ...
+    cfg: DictConfig                 # the full config the run used (hydra_config/config.yaml)
+    hydra_cfg: dict[str, Any]       # Hydra's own settings (hydra.yaml), read as plain YAML
+    overrides: list[str]            # what was typed on the command line (overrides.yaml)
     """
     run_dir : Path
-    arrays : dict[str, np.ndarray]
+    results : dict[str, np.ndarray]
     cfg : DictConfig
     hydra_cfg : dict[str, Any]
     overrides: list[str]
@@ -45,6 +116,8 @@ def _read_yaml(path: Path) -> Any:
     """
     with path.open("r", encoding="utf-8") as f:
         return yaml.safe_load(f)
+
+
 
 
 
@@ -64,9 +137,9 @@ def load_hydra_run(run_dir: Path, *, results_name: str = "*_results.npz")->Loade
     if not cfg_path.exists():
         raise FileNotFoundError(f"Missing Hydra config snapshot: {cfg_path}")
 
-    # arrays
+    # arrays of results
     with np.load(results_path, allow_pickle=False) as npz:
-        arrays = {key: npz[key] for key in npz.files}
+        results = {key: npz[key] for key in npz.files}
 
     # configs
     cfg = OmegaConf.load(cfg_path)  # DictConfig
@@ -76,7 +149,7 @@ def load_hydra_run(run_dir: Path, *, results_name: str = "*_results.npz")->Loade
 
     return LoadedRun(
         run_dir=run_dir,
-        arrays=arrays,
+        results=results,
         cfg=cfg,
         hydra_cfg=hydra_cfg,
         overrides=overrides,

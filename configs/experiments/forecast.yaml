@@ -22,9 +22,6 @@ train_end  : 22    # right edge of training window / forecast origin.
 
 seed: 0 # seed for key   # PRNG seed for model init / training stochasticity (swept in seed-scan presets)
 
-local_save:
-  enabled: true   # write *_results.npz + config to the run dir (src/utils/save_run.py) —
-                  # required for later local aggregation via hydra_aggregators/local_aggregator.py
 
 hydra:
   output_subdir: hydra   # NOTE: overridden by configs/config.yaml's `hydra.output_subdir: hydra_config`
@@ -48,6 +45,3 @@ plotting:
   master_panel: true   # combined multi-panel summary figure
   show: true            # calls plt.show() — must be false for headless/cluster runs
   save_individual: false # also save each sub-plot separately
-
-save_model: false   # set true to serialise trained weights to <run_dir>/<model>_seed<N>.eqx
-

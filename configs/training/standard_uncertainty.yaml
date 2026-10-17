@@ -8,6 +8,7 @@ num_epochs: 6000
 print_every: 500
 patience: 5000
 early_stop_tol: 1e-9
+checkpoint_every: 500
 
 loss: nll
 
@@ -18,10 +19,6 @@ optimizer:
     init_value: 3e-3    # slightly lower than standard
     transition_steps: 1
     decay_rate: 0.9995
-
-strategy:
-  _target_: src.training.training_strategies.standard
-  _partial_: true
 
 logging:
   debug: true

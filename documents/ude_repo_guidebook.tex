@@ -1285,12 +1285,12 @@ Training is three nested pieces, in \texttt{src/training/}:
 \]
 \begin{itemize}
 	\item \texttt{train\_orchestrator} assembles the runtime objects; loss function,
-optimiser, optimiser state, and strategy,
+optimiser, and optimiser state,
 \item \texttt{train\_runner} controls the stage\footnote{for curriculum training} and epoch loops, as well as logging into \texttt{history},  forwards both to
 W\&B and MLflow if enabled, and stops early if the loss has not improved for
 \texttt{patience} epochs. It returns the trained model and \texttt{history}.
 \item \texttt{train\_step} is the \texttt{@eqx.filter\_jit} boundary of the training
-loop: it computes the loss and its gradient, applies any freezing, and
+loop: it computes the loss and its gradient, and
 updates the model and optimiser state.
 \end{itemize}
 
@@ -1538,7 +1538,6 @@ forecasting path depends on either.
 \item \texttt{train\_orchestrator} --- assembles the runtime objects and calls the runner
 \item \texttt{train\_runner} --- the stage and epoch loops, logging, early stopping
 \item \texttt{train\_step} --- single JIT-compiled optimisation step
-\item \texttt{training\_strategies} --- \texttt{standard}, \texttt{fixed\_curriculum\_cap}, \texttt{two\_stage\_freeze}
 \item \texttt{training\_utils} --- checkpointing, diagnostics, parameter norms
 \item \texttt{loss\_functions} --- the loss registry: MSE, MAE, RMSE, relative RMSE, NLL,
       MAPE, Poisson NLL, log MSE, and the compartment-simplex regulariser
@@ -1580,9 +1579,11 @@ file covers:
       \texttt{BaseODE.\_rhs}
 \item \texttt{test\_scalers} --- \texttt{MaxScaler} round-trip
 \item \texttt{test\_training} --- the loss functions on a minimal model
-\item \texttt{test\_two\_stage} --- two-stage training: that the freeze holds the
-      networks fixed once Adam has momentum, that an unknown freeze target raises, and
-      that the switch reaches \texttt{train\_step} through the runner
+\item \texttt{test\_curriculum} --- curriculum staging in the runner: which stage caps get
+      built from \texttt{start\_fraction} and \texttt{step\_fraction}, that an uneven step
+      still ends on the full dataset, how \texttt{num\_epochs} is split between stages,
+      that standard training builds no stages, that bad fractions or too few epochs raise,
+      and how \texttt{patience} cuts a stage short
 \item \texttt{test\_aggregation} --- multirun aggregation helpers
 \item \texttt{test\_full\_pipeline} --- end-to-end, invoking \texttt{run\_forecast.py} as a
       subprocess
@@ -1595,6 +1596,9 @@ The gaps worth knowing about: there are no tests for \texttt{z0\_constraints} or
 \subsection{Implementation}
 \label{sec:implementation}
 In this section we will discuss how we implemented UDEs.
+
+
+\
 
 
 
@@ -1902,7 +1906,8 @@ The configured half subdivides further into three tiers:
 
 \subsubsection{Trainable parameters}
 Every trainable quantity is a leaf of the single Equinox module built in
-Stage~3 (Section~\ref{sec:anatomy}). There are three kinds:
+Stage~3 (Section~\ref{sec:anatomy}). 
+There are three kinds:
 \begin{itemize}
 \item \textbf{Neural network weights} --- one network per active correction index.
 \item \textbf{Kinetic parameters} --- the mechanistic rates, e.g.\ $\beta$, $\sigma$,
@@ -1940,7 +1945,7 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 \texttt{patience}           & \texttt{training}          & \texttt{1000} \\
 \texttt{early\_stop\_tol}   & \texttt{training}          & \texttt{1e-7} \\
 \texttt{loss}               & \texttt{training}          & \texttt{mse} \\
-\texttt{strategy}           & \texttt{training}          & \texttt{\_target\_: \ldots training\_strategies.standard} \\
+\texttt{curriculum}         & \texttt{training}          & absent (standard training) \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Solver}} \\
 \texttt{rtol}, \texttt{atol} & \texttt{solvers}          & \texttt{1e-3}, \texttt{1e-6} \\
@@ -2006,8 +2011,8 @@ rather than open-ended:
 \item \textbf{Loss} (\texttt{src/training/loss\_functions.py}) --- \texttt{mse},
       \texttt{mae}, \texttt{rmse}, \texttt{rel\_rmse}, \texttt{nll}, \texttt{mape},
       \texttt{poisson\_nll}, \texttt{log\_mse}, \texttt{compartment\_simplex}.
-\item \textbf{Training strategy} (\texttt{src/training/training\_strategies.py}) ---
-      \texttt{standard}, \texttt{fixed\_curriculum\_cap}.
+\item \textbf{Training mode} (\texttt{src/training/train\_runner.py}) --- standard, or
+      curriculum when the training config carries a \texttt{curriculum} block.
 \item \textbf{Target scaler} (\texttt{src/data/data\_scalings.py}) --- \texttt{max},
       \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}.
 \item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---
@@ -2214,217 +2219,3 @@ The agent can also be parallelised
 \end{document}
 
 
-
-\newpage
-\section{Transformations of universal differential equations}
-\label{sec:transformations}
-One of the challenges of UDEs on real life data is wildly varying scales. For example, population counts can vary from single digits to millions, this can lead to stiffness in ode solvers~\cite{suyond2021}.
-
-
-
-
-
-
-\subsection{Equivariance of compartment model under multiplicative scaling}
-We can write any compartment model as the form
-\begin{equation}
-	 \dot z = B f(t,z) \, , \qquad z \in \mathbb{R}^{n} \, , B \in \mathbb{R}^{n \times m} \,  ,
-\end{equation}
-where $m$ is the number of processes in the model, all of the models such as this we consider have a conserved quantity
-\begin{equation}
-	N = \sum_{i} \,  z_{i} ,
-	\qquad \text{conserved because} \qquad
-	\sum_{i} \, \dot{z}_{i} = \mathbf{1}^{\top} B f = 0 .
-\end{equation}
-Now we want to show the following is true, for data $(z_{0},N)$, and $c$ a  multiplicative scalar
-
-\begin{equation}
-    \tilde z = \frac{z}{c},
-    \qquad
-    \tilde N = \frac{N}{c}.
-\end{equation}
-We scale the observations $z$ by a multiplicative scalar e.g. \texttt{MaxScaler} in \texttt{src/data/data\_scalings.py} :
-\begin{equation}
-	z \mapsto \tilde{z} = \frac{z}{c} , \qquad c > 0  ,
-\end{equation}
-
-
-
-
-We focus on SIR system:
-\begin{equation}
-	\frac{dS}{dt} = - \frac{\beta}{N} S I , \qquad \frac{dI}{dt} = \frac{\beta}{N} S I - \gamma I , \qquad \frac{dR}{dt} = \gamma I .
-	\label{eq:SIR}
-\end{equation}
- Under a multiplicative transformation, the latent states scale as
-\begin{equation}
-	\tilde{S} = \frac{S}{c} , \qquad \tilde{I} = \frac{I}{c} , \qquad \tilde{R} = \frac{R}{c} \,,
-\end{equation}
-and the derivatives of these latent states are
-\begin{equation}
-	\frac{d \tilde{S}}{dt} = \frac{1}{c} \frac{dS}{dt} , \qquad
-	\frac{d \tilde{I}}{dt} = \frac{1}{c} \frac{dI}{dt}, \qquad
-	\frac{d \tilde{R}}{dt} = \frac{1}{c} \frac{dR}{dt} \ .
-\end{equation}
-We can then substitute this into $F_{\text{SIR}}$
-\begin{align}
-	\frac{d \tilde{S}}{dt} & =- \frac{ \beta }{\tilde{N}} \tilde{S}\tilde{I}  \\
-	\frac{d \tilde{I}}{dt} & = \frac{\beta}{\tilde{N}} \tilde{S} \tilde{I} - \gamma \tilde{I}  \\
-	\frac{d \tilde{R}}{dt} & = \gamma \tilde{I} ,
-\end{align}
-where $ \tilde{N} = \frac{N}{c}$.
- Now we resubstitute the original variables
- \begin{align}
-	 \frac{1}{c} \frac{dS}{dt} & = - \frac{1}{c} \frac{\beta  }{N} S I , \\
-	 \frac{1}{c} \frac{dI}{dt} &  = \phantom{-} \frac{1}{c} (\frac{\beta}{N} SI - \gamma I), \\
-	 \frac{1}{c} \frac{dR}{dt} &  = \phantom{-} \frac{1}{c}  \gamma I .
-\end{align}
-So we can see the common factor of $c^{-1}$, and hence as long as we handle $\tilde{N}$ correctly, the equations are invariant.
-
-
-
-
-\subsection{Log transformation of compartment models}
-There are essentially two ways we can think of implementing a log transform;
-\begin{enumerate}
-	\item active transformation
-	\begin{equation}
-		\frac{dz}{dt} = \log ( F_{\text{prior}}(t,z(t)))
-	\end{equation}
-	\item passive transformation,
-	\begin{equation}
-		\frac{du}{dt} = \exp(-u)  \odot F_{\text{prior}}(t, \exp(u)) .
-\end{enumerate}
-We focus on the passive transformation, an active transformation is really a different model rather than a change of coordinate system.
-\noindent
-We first define the transformed states
-\begin{equation}
-	u(t) = \log z(t) \, , \qquad z(t) = \exp(u(t)) ,
-	\label{eq:ulog}
-\end{equation}
-and use the chain rule on $u$ to get
-\begin{equation}
-	\frac{du_{i}}{dt} = \frac{1}{z_{i}} \frac{d z_{i} }{dt},
-	\label{eq:log_chain}
-\end{equation}
-where division is component wise.
-Hence the dynamical system in log space evolves as
-\begin{equation}
-	\frac{du}{dt} = \text{exp}(-u) \odot F_{\text{prior}}( t, \text{exp}(u)) \, .
-\end{equation}
-The mechanistic vector field is evaluated in the physical state
-$z=\exp(u)$, and then rescaled component wise by $1/z$.
-In the implementation we actually use a regularised inverse $1/(z_i + \varepsilon)$,
-with $\varepsilon = 10^{-8}$, to avoid division by zero when $z_i \to 0$.
-
-The initial condition is set in log-space. The physical $z_0$ is first constrained
-(e.g.\ the constraint $\sum_i z_{0,i} = N$) and then encoded as $u_0 = \log(z_0)$,
-so that $u_0$ always decodes to a valid physical state.
-
-
-
-
-
-
-
-
-We can apply this to the SIR  dynamical system, with coordinates in log space as
-\begin{equation}
-	S = \exp(u_{S}) , \qquad I = \exp(u_{I}) , \qquad R = \exp(u_{R}) .
-\end{equation}
-The physical flows rewritten in terms of $u$ are
-\begin{equation}
-	f^{(1)}_{log} = \frac{\beta}{N} \exp(u_{S} + u_{I}) , \qquad  \qquad
-	f^{(2)}_{log} = \gamma \exp(u_{I}) .
-\end{equation}
-The log-transformed ODE system is given by
-\begin{align}
-	\frac{du_{S}}{dt} & = \frac{1}{S} \frac{dS}{dt}  = - \frac{\beta}{N} I , \\
-	\frac{du_{I}}{dt} & = \frac{1}{I} \frac{dI}{dt}  =   \frac{\beta}{N} S - \gamma ,\\
-	\frac{du_{R}}{dt} & = \frac{1}{R} \frac{dR}{dt}  =   \gamma \frac{I}{R} .
-	\label{eq:logSIR}
-\end{align}
-We introduce log-coordinates
-\begin{equation}
-	u = \log z, \qquad z = \exp(u).
-\end{equation}
-Applying the chain rule componentwise gives
-\begin{equation}
-	\frac{du_i}{dt}
-	=
-	\frac{1}{z_i}\frac{dz_i}{dt},
-\end{equation}
-Substituting this into the additive vector field we get
-\begin{equation}
-	\frac{du}{dt} = \frac{1}{z} \odot  F_{\text{tot}}(t, z) =\frac{1}{z} \odot (F_{\text{prior}} + F_{\theta})(t,z)  =  \frac{1}{z} \odot \big( F_{\text{prior}}(t,z) + F_{\theta}(t,z) \big) ,
-\end{equation}
-where division is component wise.
-Using distributivity of componentwise multiplication, we obtain
-\begin{equation}
-	\frac{du}{dt}
-	=
-	\frac{1}{z}\odot F_{\text{prior}}(t,z)
-	+
-	\frac{1}{z}\odot F_{\theta}(t,z).
-\end{equation}
-We substitute $z = \exp(u)$ to get
-\begin{equation}
-	\frac{du}{dt} = \exp(-u) \odot F_{\text{prior}} (t , \exp(u) ) + \exp(-u) \odot F_{\theta}(t , \exp(u)).
-\end{equation}
-Therefore both the prior and the neural components must be rescaled by a factor of $1/z$,
-due to the Jacobian of the coordinate change, which therefore acts on the entire vector field.
-If we only rescaled the prior by $1/z$, then transforming back to physical coordinates would give
-\begin{equation}
-	\frac{dz}{dt} = F_{\text{prior}}(t,z) + z \odot F_{\theta}(t,z) ,
-\end{equation}
-which is not the original model.
-For process modulating UDE we have
-\begin{equation}
-	\frac{dz}{dt} = \text{Derivs}(f^{(i)}(t,z) \odot m_{\theta}(t,z)) = \text{Derivs}( f^{(i)} \odot m_{\theta})(t,z) ,
-\end{equation}
-where by $\text{Derivs}$ we mean the assembly map.
-Introducing log-coordinates $u = \log(z)$ and applying the chain rule gives
-\begin{equation}
-		\frac{du}{dt}  = \frac{1}{z} \text{Derivs}( f^{(i)} \odot m_{\theta})(t,z)
-\end{equation}
-Substituting $z=\exp(u)$ gives
-\begin{align}
-	\frac{du}{dt}
-	& =
-	\exp(-u)\odot
-	\mathrm{Derivs}\big(f^{(i)}(t,\exp(u))\odot m_{\theta}(t,\exp(u))\big) \\
-	& = \exp(-u) \odot
-	\text{Derivs}[ \, (f^{(i)} \odot m_{\theta})(t, \exp(u)) \, ] \,.
-\end{align}
-where in the last equality we use the pointwise definition of the
-product of functions, namely
-\begin{equation}
-	(f \odot m_\theta)(t,z) := f(t,z)\odot m_\theta(t,z).
-\end{equation}
-Equivalently, one may either evaluate $f$ and $m_\theta$ at $(t,z)$ and
-then multiply componentwise, or first form the combined map
-$f \odot m_\theta$ and then evaluate it at $(t,z)$.
-
-
-In our framework, this corresponds to the fact that one may either evaluate
-\texttt{prior.base\_flows} and the modulation $m_\theta$ separately at
-$(t,z)$ and then multiply componentwise, or define a combined method which
-returns their product and evaluate this combined method at $(t,z)$.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-\end{document}

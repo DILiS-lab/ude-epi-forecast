@@ -31,7 +31,7 @@ defaults:
 
 
 ### training options
-#  curriculum,  two_stage
+#  curriculum
 #   standard , short, standard_uncertainty
 
 
@@ -52,8 +52,6 @@ experiments:
   # horizon: 4
   wandb:
     enabled: false
-  local_save:
-    enabled: true
   plotting:
     master_panel: true
     show: true
