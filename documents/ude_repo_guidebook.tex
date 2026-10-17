@@ -64,6 +64,40 @@
 
 \newcommand\nn{\nonumber}
 
+% \lhsgrid[seed]{K}: Latin hypercube of K starts for two parameters (beta, gamma), K >= 2.
+% Column i gets row perm(i), a random shuffle; each start sits at a random spot inside its cell.
+% The seed fixes the picture, so it is the same on every compile.
+\newcommand{\lhsgrid}[2][1]{%
+  \pgfmathsetseed{#1}%
+  % perm = (1, 2, ..., K), then shuffle it (Fisher-Yates)
+  \foreach \i in {1,...,#2} {\expandafter\xdef\csname lhsperm\i\endcsname{\i}}%
+  \foreach \i in {#2,...,2} {%
+    \pgfmathrandominteger{\j}{1}{\i}%
+    \edef\lhsa{\csname lhsperm\i\endcsname}%
+    \edef\lhsb{\csname lhsperm\j\endcsname}%
+    \expandafter\xdef\csname lhsperm\i\endcsname{\lhsb}%
+    \expandafter\xdef\csname lhsperm\j\endcsname{\lhsa}%
+  }%
+  \begin{tikzpicture}[x=4cm, y=4cm]
+    \foreach \k in {0,...,#2} {
+      \draw[gray!40] (\k/#2,0) -- (\k/#2,1);
+      \draw[gray!40] (0,\k/#2) -- (1,\k/#2);
+    }
+    \draw[thick] (0,0) rectangle (1,1);
+    \node[below=14pt] at (0.5,0) {$(\gamma)_{i}$};
+    \node[left=14pt]  at (0,0.5) {$(\beta)_{i}$};
+    \node[below=2pt, font=\scriptsize] at (0,0) {$\gamma_{min}$};
+    \node[below=2pt, font=\scriptsize] at (1,0) {$\gamma_{max}$};
+    \node[left=2pt,  font=\scriptsize] at (0,0) {$\beta_{min}$};
+    \node[left=2pt,  font=\scriptsize] at (0,1) {$\beta_{max}$};
+    \foreach \i in {1,...,#2} {
+      \pgfmathsetmacro{\ux}{(\i - 1 + 0.15 + 0.7*rnd)/#2}
+      \pgfmathsetmacro{\uy}{(\csname lhsperm\i\endcsname - 1 + 0.15 + 0.7*rnd)/#2}
+      \fill[blue!70!black] (\ux,\uy) circle (2.5pt);
+    }
+  \end{tikzpicture}%
+}
+
 % \begin{claim} ... \end{claim} — statement set in italic, numbered per section.
 \theoremstyle{plain}
 \newtheorem{claim}{Claim}[section]
@@ -1082,9 +1116,228 @@ The four-stage cascade $E \to P \to (I,A)$ is visible as a sequence of peaks nea
 days~36, 42 and 48.}
 \label{fig:sepiar_dynamics}
 \end{figure}
+\newpage
+
+
+
+
+\section{Multistart Initialisation of ODE kinetic parameters}
+\label{sec:initialisation}
+% reduce bias ( cherry picked starting point)
+ODEs, in particular initial value problems (IVPs), really take a point in the configuration space and a rule (differential equation) that governs how it evolves in time~\eqref{eq:ivp_solution}. 
+By the configuration space we mean a choice of each kinetic parameter of the model and a choice of $z_{0}$, initial point. Then we basically have two choices;
+
+\begin{enumerate}
+	\item we scan the parameter space for good initialisation configurations,
+	\item we start with several configurations, distributed in some way (probabilistically or deterministically) . 
+\end{enumerate}
+However if one wants to benchmark, as we do, the usefulness of UDEs for epidemiology then finding a perfect initial configuration is a huge bias. 
+
+We will focus on kinetic parameters for now.
+To be concrete, lets focus on the case where our ODE is SIR~\eqref{sec:prior_sir}, and choose our observation space to be raw counts, then a configuration is specified by $v \in V$ s.t. 
+\begin{equation}
+	v = (\beta, \gamma) . 
+\end{equation}
+
+
+
+To prevent the optimiser landing in trivial solutions we implement bounds which are physically motivated (see Section~\eqref{kinetic_para_values}) . 
+So this means we are looking for multistarts
+\begin{align*}
+	& (\beta)_{i} \in [\beta_{min} , \beta_{max}] \\
+	& (\gamma)_{i} \in [\gamma_{min} , \gamma_{max}] \\
+\end{align*}
+Here we will discuss how to implement multistart initialisation, in particular latin hyper cube ~\cite{Philipps2025,McKay1979,latin_hypercube_uncertainity} and probabilistic initialisation~\cite{}
+
+
+
+\subsection{Latin hypercube initalisation}
+\label{sec:latin}
+Here we will discuss the first algorithm for initialisation namely, latin hyper cube, introduced in ~\cite{McKay1979}, and applied to UDEs in ~\cite{Philipps2025}. 
+The core idea is to start several runs, each with different values of the kinetic parameters.
+We sample each kinetic parameter from a probability distribution, which we divide into $K$ bins,
+and choose $K$ configurations from the Cartesian product of the bins such that every bin of every
+parameter is used exactly once.
+
+
+
+For a general kinetic parameter $\lambda$, which we want to initialise several times from within
+$I := [\lambda_{\min}, \lambda_{\max}]$, we fix one start distribution on the whole interval $I$,
+with cumulative distribution function $C: \mathbb{R}\rightarrow [0,1]$, e.g.
+\begin{align}
+	& \lambda \sim \text{Uniform}(\lambda_{\min}, \lambda_{\max}) , \\
+	& \lambda \sim \text{LogUniform}(\lambda_{\min}, \lambda_{\max}) , \\
+	& \lambda \sim \text{Normal}(\mu, \sigma) \ \text{bounded within } I .
+\end{align}
+We divide $I$ into $K$ disjoint bins $I_j$ of equal probability under this distribution,
+$P(\lambda \in I_j) = 1/K$,
+\begin{equation}
+	I_{j} = \big[\, C^{-1}\big(\tfrac{j-1}{K}\big) ,\; C^{-1}\big(\tfrac{j}{K}\big) \big) \, ,
+	\qquad j = 1, \dots, K ,
+\end{equation}
+where $C^{-1}$ turns a number $u \in [0,1)$ into a value of $\lambda$, such that equal steps in $u$
+are equal steps in probability. Inside its bin a start is drawn from the same distribution
+restricted to $I_j$.
+
+For the uniform distribution $C^{-1}(u) = \lambda_{\min} + (\lambda_{\max} - \lambda_{\min})\,u$,
+so the bins are equally spaced, with width $\delta_I = (\lambda_{\max} - \lambda_{\min})/K$,
+\begin{equation}
+	I_{j} = \big[\, \lambda_{\min} + (j-1)\,\delta_I ,\; \lambda_{\min} + j\,\delta_I \big) ,
+\end{equation}
+with the last one closed, $I_K = [\lambda_{\max} - \delta_I, \lambda_{\max}]$. For the
+log-uniform $C^{-1}(u) = \lambda_{\min} (\lambda_{\max}/\lambda_{\min})^{u}$, so the bins are
+equally spaced in $\log \lambda$.
+
+Now that we have the bins we shuffle the bin indices for each kinetic parameter, i.e.
+\begin{align*}
+	i_{\beta} = (1,2,3)  &\longrightarrow  i_{\beta} = (2,3,1) \, , \\
+	i_{\gamma} = (1,2,3)  &\longrightarrow  i_{\gamma} = (3,1,2) \, .
+\end{align*}
+Run $k$ then takes the $k$-th entry of each shuffled index, i.e. for $K = 3$
+\begin{align*}
+	k = 1 &: \quad \beta \in I_{\beta,2} \, , \quad \gamma \in I_{\gamma,3} \, , \\
+	k = 2 &: \quad \beta \in I_{\beta,3} \, , \quad \gamma \in I_{\gamma,1} \, , \\
+	k = 3 &: \quad \beta \in I_{\beta,1} \, , \quad \gamma \in I_{\gamma,2} \, .
+\end{align*}
+So every bin of every parameter is used exactly once, and which bins are paired is random,
+see Figure~\ref{fig:lhs}. With few runs this covers each parameter's range evenly, where random
+draws can bunch up.
+
+In general, writing $i_\lambda(k)$ for the $k$-th entry of the shuffled index of $\lambda$, 
+let $u^(k)$  is the k'th run's position in the image of $C$
+\begin{equation}
+	\lambda^{(k)} = C^{-1}\big( u_\lambda^{(k)} \big) \, , \qquad
+	u_\lambda^{(k)} = \frac{i_\lambda(k) - 1 + U_\lambda^{(k)}}{K} \, , \qquad
+	U_\lambda^{(k)} \sim \text{Uniform}(0,1) \ \text{i.i.d.} ,
+\end{equation}
+where $u_\lambda^{(k)} \in [0,1)$ is the position of run $k$ on the probability scale:
+$(i_\lambda(k) - 1)/K$ is the left edge of its bin, and $U_\lambda^{(k)}$ places it inside.
+Figure~\ref{fig:lhs} shows the points $u^{(k)}$.
+
+Inside its bin $I_j = [a_j, b_j)$ the value is drawn from the restricted distribution; for the
+uniform case $\lambda = a_j + U\,(b_j - a_j)$ with $U \sim \text{Uniform}(0,1)$.
+
+
+
+\begin{figure}[H]
+\centering
+\lhsgrid{5}
+\caption{Latin hypercube sampling of $K = 5$ starts for two parameters. Each axis is cut into
+$K$ slices of equal probability, and every row and every column holds exactly one start.}
+\label{fig:lhs}
+\end{figure}
+
+
+For example, for SIR with $K = 3$ and uniform distributions on $\beta \in [0.3, 0.9]$ and
+$\gamma \in [0.10, 0.25]$, the bins are
+\begin{align*}
+	I_{\beta,1} &= [0.3, 0.5) \, , & I_{\beta,2} &= [0.5, 0.7) \, , & I_{\beta,3} &= [0.7, 0.9] \, , \\
+	I_{\gamma,1} &= [0.10, 0.15) \, , & I_{\gamma,2} &= [0.15, 0.20) \, , & I_{\gamma,3} &= [0.20, 0.25] \, .
+\end{align*}
+With $i_\beta = (2,3,1)$ and $i_\gamma = (3,1,2)$, and one draw inside each bin, the three runs
+start from
+\begin{align*}
+	k = 1 &: \quad (\beta, \gamma) = (0.58, \, 0.22) \, , \\
+	k = 2 &: \quad (\beta, \gamma) = (0.83, \, 0.12) \, , \\
+	k = 3 &: \quad (\beta, \gamma) = (0.41, \, 0.17) \, .
+\end{align*}
+Each bin of $\beta$ and each bin of $\gamma$ appears exactly once.
+
+So, for implementation we need the following
+\begin{enumerate}
+	\item for each kinetic parameter, a start distribution (e.g.\ log-uniform on $I$),
+	\item one choice per run of how the start is chosen: fixed, random or Latin hypercube,
+	      the same for all parameters,
+	\item for the Latin hypercube, $K$ and a design seed, shared by all runs of the sweep,
+	\item a sampler that computes each run's start from its seed, before the model is built.
+\end{enumerate}
+
+
+
+\subsection{random initialisation}
+\label{sec:random_init}
+The simplest alternative is to draw each start independently from the same start distribution,
+\begin{equation}
+	\lambda^{(k)} = C^{-1}\big( U^{(k)} \big) \, , \qquad U^{(k)} \sim \text{Uniform}(0,1) \ \text{i.i.d.} ,
+\end{equation}
+for each kinetic parameter and each run $k = 1, \dots, K$. There are no bins, and the runs do not
+need to know about each other. Every start follows the start distribution, as for the Latin
+hypercube, but nothing guarantees that the range is covered: with few runs the starts can bunch
+up and leave parts of $I$ untried. For large $K$ the two methods give similar coverage.
+
+
+
+
+\subsection{MAP}
+By Bayes' theorem, the probability of the parameters $\lambda$ given the data $y$ is
+\begin{equation}
+	p(\lambda \mid y) = \frac{p(y \mid \lambda)\, p(\lambda)}{p(y)} \propto p(y \mid \lambda)\, p(\lambda) \, ,
+\end{equation}
+where $p(y \mid \lambda)$ is the likelihood, how well $\lambda$ explains the data, and
+$p(\lambda)$ is the prior, what we believe about $\lambda$ before seeing the data, e.g.\ from the
+literature (Section~\ref{kinetic_para_values}). 
+Fitting without a prior maximises the likelihood
+alone (maximum likelihood estimation, MLE). 
+The maximum a posteriori (MAP) estimate maximises the
+posterior instead.
+
+The start distributions above say where a run begins. The same distributions can also act as
+priors on the kinetic parameters, which changes what training optimises. 
+Instead of the loss
+$\mathcal{L}$ alone, the maximum a posteriori (MAP) estimate minimises
+\begin{equation}
+		\lambda_{\mathrm{MAP}} = \operatorname*{arg\,min}_{\lambda} \big[ \mathcal{L}(\lambda) - \log p(\lambda) \big] \, ,
+	\label{eq:map}
+\end{equation}
+so values the literature considers implausible are penalised, while the data can still overrule
+the prior.
+A flat prior on $I$ adds nothing beyond the bounds, so MAP needs a peaked prior, e.g.\
+log-normal. nic
+Priors on the mechanistic parameters are also used in~\cite{Philipps2025}.
+
+
+
+
 
 
 \newpage
+
+\section{Kinetic Parameter Physical values}
+\label{kinetic_para_values}
+
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{} l l l l l >{\raggedright\arraybackslash}p{3.0cm} @{}}
+\toprule
+\textbf{Parameter} & \textbf{Distribution} & \textbf{COVID-like start} & \textbf{Broad start} & \textbf{Hard bounds} & \textbf{Basis} \\
+\midrule
+$\sigma$   & log-uniform              & 0.17 -- 0.45           & 0.08 -- 2.5            & 0.02 -- 5.0    & infectiousness starts 2.3\,d before symptom onset \\
+$\gamma$   & log-uniform              & 0.10 -- 0.25           & 0.07 -- 0.85           & 0.02 -- 2.0    & culturable virus $\leq$ 9\,d; direct influenza infectious period \\
+$\gamma_A$ & ratio $\times\,\gamma$   & 0.8 -- 1.8             & 0.8 -- 1.8             & 0.02 -- 2.0    & faster clearance in 5 of 6 studies \\
+$\kappa$   & log-uniform              & 0.25 -- 1.0            & 0.20 -- 5.0            & 0.05 -- 10.0   & presymptomatic period $\approx$ 2\,d mean \\
+$\omega$   & log-uniform              & $3\times10^{-4}$ -- $4\times10^{-3}$ & $10^{-5}$ -- $10^{-2}$ & $10^{-6}$ -- $5\times10^{-2}$ & protection at 4, 40 and 80 weeks \\
+$p$        & uniform                  & 0.65 -- 0.92           & 0.30 -- 0.98           & 0.05 -- 0.99   & stated 80\% (75--83\%) \\
+$\beta$    & \textbf{derived}         & $r + \gamma$           & $r + \gamma$           & 0.005 -- 50.0  & early growth rate $r$ \\
+$\beta_A$  & ratio $\times\,\beta_I$  & 0.11 -- 0.95           & 0.11 -- 0.95           & 0.001 -- 10.0  & relative SAR 0.32, prediction interval \\
+$\beta_P$  & ratio $\times\,\beta_I$  & 0.5 -- 2.0             & 0.5 -- 2.0             & 0.001 -- 10.0  & relative SAR 1.00 \\
+\bottomrule
+\end{tabular}
+\caption{Start ranges and hard bounds for the kinetic parameters, from
+\texttt{documents/parameter\_ranges/kinetic\_parameter\_ranges.md}. Rates are per day; $p$ is the
+fraction of infections that become symptomatic (\texttt{prob\_symptom} in the configs). For the ratio
+rows the ranges are for the ratio, not the parameter. $\beta = r + \gamma$ is the SIR form; for SEIR,
+$\beta = (r + \sigma)(r + \gamma)/\sigma$. SAR: secondary attack rate.}
+\label{tab:kinetic_ranges}
+\end{table}
+
+
+
+\newpage
+
 
 \section{Repository guide}
 \label{sec:repo}
