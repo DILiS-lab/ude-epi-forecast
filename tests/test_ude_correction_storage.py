@@ -14,19 +14,21 @@ The UDE is built directly (bypassing __init__, which needs hydra configs
 unrelated to these methods), with local constant stand-ins for the kinetic
 parameters and the network.
 """
-import itertools
-
 import jax
 import jax.numpy as jnp
 import equinox as eqx
 import pytest
 
 from src.models.ude import UDE
+from src.models.model_utils.ude_consistency import CONSTRUCTIONS, LINKS, parameter_links
 from src.priors.sir import PriorSir
 
 
 class ConstantKineticPara(eqx.Module):
     value: jnp.ndarray
+    # config-style bounds, read by the parameter constructions' links
+    lower: float = eqx.field(static=True, default=0.05)
+    upper: float = eqx.field(static=True, default=2.0)
 
     def __call__(self):
         return jnp.asarray(self.value)
@@ -51,8 +53,9 @@ EXPECTED_LABELS = {
     "parameter": ("beta",),
     "deriv":     ("S",),
 }
-INTERACTION_TYPES = ("perturbative", "additive", "replacement")
-CASES = list(itertools.product(ALPHA, INTERACTION_TYPES))
+# every named construction except the pure prior, as (level, type)
+CASES = [pair for name, pair in CONSTRUCTIONS.items() if name != "none"]
+NAME_OF = {pair: name for name, pair in CONSTRUCTIONS.items()}
 
 TS = jnp.array([0.0, 0.5])
 ZS = jnp.array([[0.7, 0.2, 0.1],
@@ -70,6 +73,11 @@ def _make_sir_ude(level, itype, nn_value=0.3):
     active_idx = tuple(i for i, a in enumerate(alpha) if abs(a) > 1e-12)
     active_alpha = tuple(alpha[i] for i in active_idx)
     nn_raw = tuple(ConstantNN(jnp.asarray(nn_value)) for _ in active_idx)
+    construction = NAME_OF[(level, itype)]
+    if level == "parameter":
+        links = parameter_links(construction, prior, active_idx)
+    else:
+        links = tuple(LINKS[construction] for _ in active_idx)
 
     ude = object.__new__(UDE)
     for name, val in [
@@ -80,6 +88,7 @@ def _make_sir_ude(level, itype, nn_value=0.3):
         ("active_alpha", active_alpha),
         ("interaction_level", level),
         ("interaction_type", itype),
+        ("links", links),
         ("nn_input_mode", "full_state"),
         ("autonomous", False),
     ]:

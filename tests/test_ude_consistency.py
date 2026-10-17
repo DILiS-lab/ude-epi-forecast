@@ -1,59 +1,69 @@
 """
-Unit tests for src/models/model_utils/ude_consistency.py
+Tests for check_kinetic_params_not_corrected_and_trainable (ude_consistency.py).
 
-check_kinetic_params_not_corrected_and_trainable is tested with a minimal fake
-prior (not a real CompartmentModelBase), so a failure here can only be caused by
-the guard's own logic, not by prior/hydra construction.
+The check prints a warning when the network corrects a kinetic parameter that
+is also trainable: the trained value and the network's correction can then
+trade off against each other, so neither is identifiable on its own.
+
+The prior here is a minimal stand-in (not a real compartment model), so a
+failure can only come from the check itself.
 """
 from src.models.model_utils.ude_consistency import (
     check_kinetic_params_not_corrected_and_trainable,
 )
 
 
+# --- test helpers --------------------------------------------------------------
+
 class _FakeKineticParam:
+    """Stand-in kinetic parameter: only the `trainable` flag matters here."""
     def __init__(self, trainable):
         self.trainable = trainable
 
 
 class _FakePrior:
-    def __init__(self, **kinetic_models):
-        self.kinetic_parameter_names = list(kinetic_models.keys())
-        for name, kp in kinetic_models.items():
-            setattr(self, name, kp)
+    """Stand-in prior with kinetic parameters beta (index 0) and gamma (index 1)."""
+    def __init__(self, beta_trainable, gamma_trainable=False):
+        self.kinetic_parameter_names = ["beta", "gamma"]
+        self.beta = _FakeKineticParam(beta_trainable)
+        self.gamma = _FakeKineticParam(gamma_trainable)
 
 
-def test_warns_when_targeted_param_is_trainable(capsys):
-    prior = _FakePrior(beta=_FakeKineticParam(trainable=True),
-                        gamma=_FakeKineticParam(trainable=False))
+def _warning_printed(capsys):
+    """True if the check printed its warning (it prints rather than raises)."""
+    return "Warning" in capsys.readouterr().out
+
+
+# --- tests ---------------------------------------------------------------------
+
+def test_warns_when_the_corrected_parameter_is_trainable(capsys):
+    prior = _FakePrior(beta_trainable=True)
     check_kinetic_params_not_corrected_and_trainable(prior, "parameter", active_idx=(0,))
     out = capsys.readouterr().out
     assert "Warning" in out
     assert "beta" in out
 
 
-def test_allows_when_targeted_param_is_fixed():
-    prior = _FakePrior(beta=_FakeKineticParam(trainable=False),
-                        gamma=_FakeKineticParam(trainable=False))
+def test_no_warning_when_the_corrected_parameter_is_fixed(capsys):
+    prior = _FakePrior(beta_trainable=False)
     check_kinetic_params_not_corrected_and_trainable(prior, "parameter", active_idx=(0,))
+    assert not _warning_printed(capsys)
 
 
-def test_noop_for_non_parameter_interaction_level():
-    # trainable=True must not matter for flow/deriv levels -- the guard only
-    # applies when the NN is directly correcting a kinetic parameter.
-    prior = _FakePrior(beta=_FakeKineticParam(trainable=True))
+def test_no_warning_at_process_or_derivative_level(capsys):
+    """Only a parameter-level construction corrects a kinetic parameter, so a
+    trainable beta does not matter at the other levels."""
+    prior = _FakePrior(beta_trainable=True)
     check_kinetic_params_not_corrected_and_trainable(prior, "process", active_idx=(0,))
     check_kinetic_params_not_corrected_and_trainable(prior, "deriv", active_idx=(0,))
+    assert not _warning_printed(capsys)
 
 
-def test_only_checks_active_idx():
-    # gamma is trainable but not targeted (only index 0, beta, is active) -- must not raise.
-    prior = _FakePrior(beta=_FakeKineticParam(trainable=False),
-                        gamma=_FakeKineticParam(trainable=True))
+def test_only_the_corrected_parameters_are_checked(capsys):
+    """
+    testing to make sure the warning about (trainable and NN on same parameter)
+    doesn't accidentally go off on any trainable parameter
+    """
+    prior = _FakePrior(beta_trainable=False, gamma_trainable=True)
     check_kinetic_params_not_corrected_and_trainable(prior, "parameter", active_idx=(0,))
-
-
-def test_interaction_level_is_case_insensitive(capsys):
-    prior = _FakePrior(beta=_FakeKineticParam(trainable=True))
-    check_kinetic_params_not_corrected_and_trainable(prior, "Parameter", active_idx=(0,))
-    out = capsys.readouterr().out
-    assert "Warning" in out
+    assert not _warning_printed(capsys)

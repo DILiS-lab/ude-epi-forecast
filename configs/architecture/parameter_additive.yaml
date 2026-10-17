@@ -1,6 +1,7 @@
 # Parameter UDE: NN corrects a kinetic parameter (e.g. beta) at time t,
 # before it feeds into the prior's own, unmodified process equations.
-# construction: parameter_additive -- beta -> beta + alpha * nn (softplus keeps the correction >= 0).
+# construction: parameter_additive -- beta stays inside its own (lower, upper): away from the
+# bounds beta -> about beta + alpha * nn (two-sided softplus link).
 name: parameter_additive
 family: ude
 
@@ -16,11 +17,8 @@ mlp:
   depth: ${nn.depth}
   activation: ${nn.activation}
 
-  # output range is derived from the construction by the
-  # interaction_activation resolver (src/models/model_utils/ude_consistency.py)
-  final_activation:
-    _target_: hydra.utils.get_method
-    path: ${interaction_activation:${architecture.model.construction}}
+  # no final_activation: the output range is set by the construction's link,
+  # applied in UDE.interaction (src/models/model_utils/ude_consistency.py)
 
 
 model:

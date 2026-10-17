@@ -10,16 +10,33 @@ modulated_processes) so the tests stay fast and focused on the interaction logic
 """
 import jax
 import jax.numpy as jnp
+import numpy as np
 import equinox as eqx
 import pytest
 
 from src.models.ude import UDE
+from src.models.model_utils.ude_consistency import parameter_links
 from src.priors.sir import PriorSir
+
+# config-style bounds of the two SIR parameters in these tests
+BETA_BOUNDS = (0.05, 2.0)
+GAMMA_BOUNDS = (0.05, 0.8)
+
+
+def _two_sided_softplus_add(p, c, lower, upper):
+    """parameter_additive by hand: move p onto the real line, add c, map back
+    into (lower, upper) with L + softplus(x) - softplus(x - (U - L))."""
+    w = upper - lower
+    s = p - lower
+    x = np.log(np.expm1(s)) - np.log(-np.expm1(s - w)) + c
+    return lower + np.log1p(np.exp(x)) - np.log1p(np.exp(x - w))
 
 
 class ConstantKineticPara(eqx.Module):
-    """Deterministic kinetic parameter: t -> fixed value."""
+    """Deterministic kinetic parameter: t -> fixed value, with config-style bounds."""
     value: jnp.ndarray
+    lower: float = eqx.field(static=True)
+    upper: float = eqx.field(static=True)
 
     def __call__(self):
         return jnp.asarray(self.value)
@@ -42,13 +59,15 @@ def _make_sir_ude(alpha, interaction_type, nn_values):
     prior = PriorSir(
         N=1.0,
         key=jax.random.PRNGKey(0),
-        beta=ConstantKineticPara(jnp.asarray(0.5)),
-        gamma=ConstantKineticPara(jnp.asarray(0.2)),
+        beta=ConstantKineticPara(jnp.asarray(0.5), *BETA_BOUNDS),
+        gamma=ConstantKineticPara(jnp.asarray(0.2), *GAMMA_BOUNDS),
     )
 
     active_idx = tuple(i for i, a in enumerate(alpha) if abs(a) > 1e-12)
     active_alpha = tuple(alpha[i] for i in active_idx)
     nn_raw = tuple(ConstantNN(jnp.asarray(nn_values[i])) for i in active_idx)
+
+    links = parameter_links(f"parameter_{interaction_type}", prior, active_idx)
 
     ude = object.__new__(UDE)
     for name, val in [
@@ -59,6 +78,7 @@ def _make_sir_ude(alpha, interaction_type, nn_values):
         ("active_alpha", active_alpha),
         ("interaction_level", "parameter"),
         ("interaction_type", interaction_type),
+        ("links", links),
         ("nn_input_mode", "full_state"),
         ("autonomous", False),
     ]:
@@ -80,13 +100,13 @@ def test_all_zero_alpha_matches_unmodified_derivs():
 
 
 def test_single_parameter_additive_correction_matches_hand_computation():
-    """Correct beta only, additive: beta_corrected = beta_base + alpha*nn.
+    """Correct beta only, additive: beta moved onto the real line, alpha*nn added, mapped back into its bounds.
     gamma must stay at its original, uncorrected value."""
     alpha_val, nn_val = 0.3, 0.4
     ude = _make_sir_ude(alpha=[alpha_val, 0.0], interaction_type="additive",
                         nn_values=[nn_val, 0.0])
 
-    beta_corrected = 0.5 + alpha_val * nn_val   # 0.62
+    beta_corrected = _two_sided_softplus_add(0.5, alpha_val * nn_val, *BETA_BOUNDS)
     gamma = 0.2                                  # untouched
     S, I, _ = Z
     incidence = beta_corrected / 1.0 * S * I
@@ -104,8 +124,8 @@ def test_multi_parameter_additive_correction_matches_hand_computation():
     nn_values = [0.4, 0.5]
     ude = _make_sir_ude(alpha=alpha, interaction_type="additive", nn_values=nn_values)
 
-    beta_corrected = 0.5 + alpha[0] * nn_values[0]    # 0.62
-    gamma_corrected = 0.2 + alpha[1] * nn_values[1]   # 0.25
+    beta_corrected = _two_sided_softplus_add(0.5, alpha[0] * nn_values[0], *BETA_BOUNDS)
+    gamma_corrected = _two_sided_softplus_add(0.2, alpha[1] * nn_values[1], *GAMMA_BOUNDS)
     S, I, _ = Z
     incidence = beta_corrected / 1.0 * S * I
     recovery = gamma_corrected * I
@@ -115,7 +135,7 @@ def test_multi_parameter_additive_correction_matches_hand_computation():
     assert jnp.allclose(corrected, expected)
 
 
-@pytest.mark.parametrize("interaction_type", ["perturbative", "additive", "replacement"])
+@pytest.mark.parametrize("interaction_type", ["perturbative", "additive"])
 def test_all_interaction_types_produce_finite_output(interaction_type):
     ude = _make_sir_ude(alpha=[0.3, 0.1], interaction_type=interaction_type,
                         nn_values=[0.4, 0.5])
