@@ -43,15 +43,11 @@ from src.training.train_orchestrator import train_orchestrator
 from src.training.training_utils import save_model, save_checkpoint
 from src.utils.run_logging import Tee
 from src.utils.config_resolvers import register_config_resolvers
-from src.models.model_utils.ude_consistency import register_interaction_resolvers
 logging.getLogger("jax._src.xla_bridge").setLevel(logging.ERROR)
 
 # custom ${...} formulas used in the configs (add, eq, nn_in_size)
 register_config_resolvers()
 
-# final_activation (NN output range) is derived from the construction name, so
-# config can't set a range that contradicts the interaction.
-register_interaction_resolvers()
 
 
 

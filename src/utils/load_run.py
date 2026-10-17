@@ -23,7 +23,6 @@ import jax
 import equinox as eqx
 # local imports
 from src.utils.config_resolvers import register_config_resolvers
-from src.models.model_utils.ude_consistency import register_interaction_resolvers
 from src.data import load_preprocess, build_exp_data
 from src.data.data_structures import ExpData
 from src.models.model_builder import build_model
@@ -48,7 +47,6 @@ def load_model(run_dir: Path)-> tuple[eqx.Module, LoadedRun, ExpData]:
     # 1) register config resolvers to interpret configs
     # we use resolvers for nn_input_size
     register_config_resolvers()
-    register_interaction_resolvers()
 
     # 2) load the configs
     loaded_run: LoadedRun = load_hydra_run(run_dir)

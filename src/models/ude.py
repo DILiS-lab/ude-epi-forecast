@@ -15,13 +15,14 @@ interaction_level : "process"   — NN modifies individual prior processes (the
                     "deriv"     — NN modifies the assembled dz/dt vector directly.
                     "parameter" -
 
-interaction_type  : "perturbative"   — obj  *  (1 + alpha * nn)
-                    "additive"       — obj  + alpha * nn
-                    "replacement"    — obj  = nn
+interaction_type  : "perturbative"   — obj  *  (1 + alpha * L(nn))
+                    "additive"       — L(L_inv(obj) + alpha * nn)
+                    "replacement"    — obj  = L(nn)
 
 The config names a construction (e.g. construction: process_perturbative), which
-fixes the level and type together; only the pairings in CONSTRUCTIONS
-(model_utils/ude_consistency.py) can be configured.
+fixes the level, the type and the link L together; only the pairings in
+CONSTRUCTIONS (model_utils/ude_consistency.py) can be configured. The network
+has no final activation: its output range is set by L, applied in interaction().
 
 Gating (obj * nn) is not offered: with a final bias it is perturbative with that
 bias shifted by 1, so it adds nothing to compare (documents/mia_results.tex,
@@ -48,7 +49,7 @@ _ __call__
 """
 # pylint: disable=trailing-whitespace
 # pylint: disable=invalid-name
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 from omegaconf import DictConfig
 import hydra
 import jax
@@ -61,7 +62,7 @@ from src.data.data_scalings import DataScaler
 from src.models.base_ode import BaseODE
 from src.priors.base_compartment_model import CompartmentModelBase
 from src.models.model_utils.nn_utils import make_nn_input, scale_final_layer_weights
-from src.models.model_utils.ude_consistency import construction_factory
+from src.models.model_utils.ude_consistency import LINKS, construction_factory, parameter_links
 from src.models.model_utils.ude_consistency import check_kinetic_params_not_corrected_and_trainable
 
 
@@ -80,6 +81,9 @@ class UDE(BaseODE):
     construction:      str = eqx.field(static=True)
     interaction_type:  Optional[str] = eqx.field(static=True)
     interaction_level: str = eqx.field(static=True)
+    # one (link, link_inv) per corrected index, used in interaction(); link_inv is
+    # None where unused. Kinetic parameters each get a link onto their own bounds.
+    links: tuple[tuple[Callable, Optional[Callable]], ...] = eqx.field(static=True)
 
     # what does the NN see
     nn_input_mode: str = eqx.field(static=True) # time v full_states
@@ -153,6 +157,12 @@ class UDE(BaseODE):
         check_kinetic_params_not_corrected_and_trainable(
             self.prior, self.interaction_level, self.active_idx
         )
+        # one (link, link_inv) per corrected index; a kinetic parameter's link is
+        # built from its own (lower, upper)
+        if self.interaction_level == "parameter":
+            self.links = parameter_links(self.construction, self.prior, self.active_idx)
+        else:
+            self.links = tuple(LINKS[self.construction] for _ in self.active_idx)
         keys = jax.random.split(key_nn, len(self.active_idx))
 
         # instantiate nns
@@ -192,25 +202,31 @@ class UDE(BaseODE):
                          assembled via prior.base_flows(kinetic=...)
 
         interaction_type: (  how )
-          "perturbative"   — obj[i]  * (1 + alpha_i * nn_i)
-          "additive"       — obj[i]  + alpha_i * nn_i
-          "replacement"    — obj[i]  = nn_i
+          "perturbative"   — obj[i]  * (1 + alpha_i * L(nn_i))
+          "additive"       — obj[i]  = L(L_inv(obj[i]) + alpha_i * nn_i)
+          "replacement"    — obj[i]  = L(nn_i)
+
+        Kinetic parameters use the additive form for both constructions, with a
+        link onto the parameter's own (lower, upper). L / L_inv are self.links[k].
         """
         output = jnp.asarray(obj)
 
-        for idx, nn_i, alpha_i in zip(self.active_idx, nn, self.active_alpha):
-            scaled = alpha_i * jnp.squeeze(nn_i)
+        for idx, nn_i, alpha_i, (link, link_inv) in zip(
+                self.active_idx, nn, self.active_alpha, self.links):
+            u = jnp.squeeze(nn_i)
 
-            if self.interaction_type == "perturbative":
-                # f[i]  * (1 + alpha_i * nn_i)
-                output = output.at[idx].mul(1.0 + scaled)
+            if self.interaction_level == "parameter" or self.interaction_type == "additive":
+                # f[i] = L(L_inv(f[i]) + alpha_i * u): added where f[i] is unconstrained,
+                # then mapped back; L = identity at deriv level, so f[i] + alpha_i * u
+                output = output.at[idx].set(link(link_inv(output[idx]) + alpha_i * u))
 
-            elif self.interaction_type == "additive":
-                # f[i]  + alpha_i * nn_i
-                output = output.at[idx].add(scaled)
+            elif self.interaction_type == "perturbative":
+                # f[i] * (1 + alpha_i * L(u)); L = expm1, so at alpha = 1 this is f[i] * exp(u)
+                output = output.at[idx].mul(1.0 + alpha_i * link(u))
 
             elif self.interaction_type == "replacement":
-                output = output.at[idx].set(jnp.squeeze(nn_i))
+                # f[i] = L(u); the prior value is discarded, alpha only selects the index
+                output = output.at[idx].set(link(u))
             else:
                 raise ValueError(f"Unknown interaction type: {self.interaction_type!r}")
         return output
