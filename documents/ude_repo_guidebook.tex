@@ -1125,15 +1125,22 @@ days~36, 42 and 48.}
 \label{sec:initialisation}
 % reduce bias ( cherry picked starting point)
 ODEs, in particular initial value problems (IVPs), really take a point in the configuration space and a rule (differential equation) that governs how it evolves in time~\eqref{eq:ivp_solution}. 
-By the configuration space we mean a choice of each kinetic parameter of the model and a choice of $z_{0}$, initial point. Then we basically have two choices;
-
+By the configuration space we mean a choice of each kinetic parameter of the model and a choice of $z_{0}$, initial point. We will focus on kinetic parameters for now and return to $z_{0}$ at a later time.
+At the moment we have basically two initiasation schemes
+\begin{equation}
+	\text{random: } \lambda^{(k)} = C^{-1}\big(U^{(k)}\big), \quad U^{(k)} \sim \mathcal{U}(0,1) \text{ i.i.d.}
+	\qquad\qquad
+	\text{fixed: } \lambda^{(k)} = \lambda_0 \ \forall k .
+\end{equation}
+However if one wants to benchmark, as we do, the usefulness of UDEs for epidemiology then finding a perfect initial configuration is a huge bias. 
+ Then for we basically have two choices;
 \begin{enumerate}
 	\item we scan the parameter space for good initialisation configurations,
 	\item we start with several configurations, distributed in some way (probabilistically or deterministically) . 
 \end{enumerate}
-However if one wants to benchmark, as we do, the usefulness of UDEs for epidemiology then finding a perfect initial configuration is a huge bias. 
 
-We will focus on kinetic parameters for now.
+
+
 To be concrete, lets focus on the case where our ODE is SIR~\eqref{sec:prior_sir}, and choose our observation space to be raw counts, then a configuration is specified by $v \in V$ s.t. 
 \begin{equation}
 	v = (\beta, \gamma) . 
@@ -1147,7 +1154,7 @@ So this means we are looking for multistarts
 	& (\beta)_{i} \in [\beta_{min} , \beta_{max}] \\
 	& (\gamma)_{i} \in [\gamma_{min} , \gamma_{max}] \\
 \end{align*}
-Here we will discuss how to implement multistart initialisation, in particular latin hyper cube ~\cite{Philipps2025,McKay1979,latin_hypercube_uncertainity} and probabilistic initialisation~\cite{}
+Here we will discuss how to implement multistart initialisation, in particular latin hyper cube ~\cite{Philipps2025,McKay1979,latin_hypercube_uncertainity} and probabilistic initialisation. 
 
 
 
@@ -1163,7 +1170,7 @@ parameter is used exactly once.
 
 For a general kinetic parameter $\lambda$, which we want to initialise several times from within
 $I := [\lambda_{\min}, \lambda_{\max}]$, we fix one start distribution on the whole interval $I$,
-with cumulative distribution function $C: \mathbb{R}\rightarrow [0,1]$, e.g.
+with cumulative distribution function $C: I \rightarrow [0,1]$, e.g.
 \begin{align}
 	& \lambda \sim \text{Uniform}(\lambda_{\min}, \lambda_{\max}) , \\
 	& \lambda \sim \text{LogUniform}(\lambda_{\min}, \lambda_{\max}) , \\
@@ -1188,7 +1195,7 @@ with the last one closed, $I_K = [\lambda_{\max} - \delta_I, \lambda_{\max}]$. F
 log-uniform $C^{-1}(u) = \lambda_{\min} (\lambda_{\max}/\lambda_{\min})^{u}$, so the bins are
 equally spaced in $\log \lambda$.
 
-Now that we have the bins we shuffle the bin indices for each kinetic parameter, i.e.
+Now that we have the bins, we shuffle the bin indices for each kinetic parameter, i.e.
 \begin{align*}
 	i_{\beta} = (1,2,3)  &\longrightarrow  i_{\beta} = (2,3,1) \, , \\
 	i_{\gamma} = (1,2,3)  &\longrightarrow  i_{\gamma} = (3,1,2) \, .
@@ -1269,33 +1276,64 @@ up and leave parts of $I$ untried. For large $K$ the two methods give similar co
 
 
 \subsection{MAP}
-By Bayes' theorem, the probability of the parameters $\lambda$ given the data $y$ is
+\label{sec:map}
+% dist on kinetic <-> prior
+Once we have chosen a start distribution (e.g.\ log-uniform or uniform) for each kinetic parameter
+(e.g.\ $\beta$) for the Latin hypercube, we already have a distribution that says which values of the kinetic parameter are
+plausible: 
+in essence our belief about the permissible values of the parameter. 
+The same kind of distribution can also act as a prior on the parameter, which adds a penalty term to the loss.
+
+% bayes -> products of probs
+By Bayes' theorem, the probability of the kinetic parameters $\lambda$ given the data $y$, the posterior, is
 \begin{equation}
 	p(\lambda \mid y) = \frac{p(y \mid \lambda)\, p(\lambda)}{p(y)} \propto p(y \mid \lambda)\, p(\lambda) \, ,
+	\label{eq:bayes}
 \end{equation}
-where $p(y \mid \lambda)$ is the likelihood, how well $\lambda$ explains the data, and
-$p(\lambda)$ is the prior, what we believe about $\lambda$ before seeing the data, e.g.\ from the
-literature (Section~\ref{kinetic_para_values}). 
-Fitting without a prior maximises the likelihood
-alone (maximum likelihood estimation, MLE). 
-The maximum a posteriori (MAP) estimate maximises the
-posterior instead.
+where 
+\begin{itemize}
+	\item $p(y \mid \lambda)$ is the likelihood, how well $\lambda$ explains the data,
+	\item $p(\lambda)$ is the prior
+	\footnote{Not to be confused with prior in the sense of mechanistic ODE for our UDE.}, what we believe about $\lambda$ before seeing the data, e.g.\ from the
+literature (Section~\ref{kinetic_para_values}),
+	\item $p(y)$ is the evidence, which does not depend on $\lambda$.
+\end{itemize}
 
-The start distributions above say where a run begins. The same distributions can also act as
-priors on the kinetic parameters, which changes what training optimises. 
-Instead of the loss
-$\mathcal{L}$ alone, the maximum a posteriori (MAP) estimate minimises
+
+% MLE vs MAP
+Training without a prior maximises the likelihood alone (maximum likelihood estimation, MLE).
+The maximum a posteriori (MAP) estimate maximises the posterior instead, i.e.\ by
+Equation~\eqref{eq:bayes} the product of likelihood and prior: the value that both fits the data
+well and is plausible a priori.
+i.e. sufficiently
+\begin{itemize}
+	\item MLE - maximises the likelihood
+	\item MAP - maximises the posterior
+\end{itemize}
+
+% -log: prod -> sum =  -> loss + penalty
+Taking acting on the product of probabilities with a $-\log$ function, turns the product into a sum, and with the loss as the negative log-likelihood,
 \begin{equation}
-		\lambda_{\mathrm{MAP}} = \operatorname*{arg\,min}_{\lambda} \big[ \mathcal{L}(\lambda) - \log p(\lambda) \big] \, ,
+	\mathcal{L} = -\log p(y \mid \lambda) \, .
+\end{equation}
+So we can write
+\begin{equation}
+	\lambda_{\mathrm{MAP}} = \operatorname*{arg\,max}_{\lambda}\, p(\lambda \mid y)
+	= \operatorname*{arg\,min}_{\lambda} \big[ \mathcal{L}(\lambda) - \log p(\lambda) \big] \, .
 	\label{eq:map}
 \end{equation}
-so values the literature considers implausible are penalised, while the data can still overrule
-the prior.
-A flat prior on $I$ adds nothing beyond the bounds, so MAP needs a peaked prior, e.g.\
-log-normal. nic
+
+% why a penalty ; flat vs peaked
+The second term is small where the prior is high and large where it is low, so implausible values
+are penalised, while the data can still overrule the prior. A flat prior adds nothing beyond the
+bounds, so MAP needs a peaked one, e.g.\ log-normal centred on the literature values. 
 Priors on the mechanistic parameters are also used in~\cite{Philipps2025}.
 
-
+% MAP gives us (UDEs): interpretability
+For UDEs MAP matters because the NN can compensate for implausible kinetic parameters, i.e. we could have a poor value of $\beta$, but we have a NN compensating for this poor value.
+MLE alone cannot tell a wrong $\beta$ with a large NN correction from the right $\beta$ with a small one. 
+The prior keeps the mechanistic part interpretable, and comparing MLE and MAP fits over the same
+Latin hypercube starts shows how much the data alone determine a kinetic parameter $\lambda$.
 
 
 
