@@ -1141,14 +1141,14 @@ However if one wants to benchmark, as we do, the usefulness of UDEs for epidemio
 
 
 
-To be concrete, lets focus on the case where our ODE is SIR~\eqref{sec:prior_sir}, and choose our observation space to be raw counts, then a configuration is specified by $v \in V$ s.t. 
+To be concrete, let's focus on the case where our ODE is SIR~\ref{sec:prior_sir}, and choose our observation space to be raw counts, then a configuration is specified by $v \in V$ s.t. 
 \begin{equation}
 	v = (\beta, \gamma) . 
 \end{equation}
 
 
 
-To prevent the optimiser landing in trivial solutions we implement bounds which are physically motivated (see Section~\eqref{kinetic_para_values}) . 
+To prevent the optimiser landing in trivial solutions we implement bounds which are physically motivated (see Section~\ref{kinetic_para_values}) . 
 So this means we are looking for multistarts
 \begin{align*}
 	& (\beta)_{i} \in [\beta_{min} , \beta_{max}] \\
@@ -1158,7 +1158,7 @@ Here we will discuss how to implement multistart initialisation, in particular l
 
 
 
-\subsection{Latin hypercube initalisation}
+\subsection{Latin hypercube initialisation}
 \label{sec:latin}
 Here we will discuss the first algorithm for initialisation namely, latin hyper cube, introduced in ~\cite{McKay1979}, and applied to UDEs in ~\cite{Philipps2025}. 
 The core idea is to start several runs, each with different values of the kinetic parameters.
@@ -1261,7 +1261,7 @@ So, for implementation we need the following
 
 
 
-\subsection{random initialisation}
+\subsection{Random initialisation}
 \label{sec:random_init}
 The simplest alternative is to draw each start independently from the same start distribution,
 \begin{equation}
