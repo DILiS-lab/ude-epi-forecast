@@ -1,18 +1,24 @@
 """
-We have the following  parameterisations for kinetic parameters in compartment priors
-    2. bounded trainable constant (bounds supplied by config)
-    4. user chosen fixed constant from config (not trainable)
+We have the following  methods for initialising kinetic parameters in compartment models
+    1. user chosen fixed constant from config
+    2. random drawn from a specificed probability distribution
+Then with either initialisation the kinetic parameter can be trainable/not so;
+(fixed,  trainable), (fixed,  non-trainable)
+(random, trainable), (random, non-trainable)
+
 
 
 A kinetic parameter is  callable as `__call__ -> scalar`.
 Trainable scalar bounded to (lower, upper) via a sigmoid transform.
 """
 from __future__ import annotations
-from typing import Optional
+from typing import Optional, Mapping
 import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
 import equinox as eqx
+# local imports
+from src.priors.prob_distributions import ProbabilityDistribution, probability_distribution_factory
 
 
 class KineticParameter(eqx.Module):
@@ -20,7 +26,7 @@ class KineticParameter(eqx.Module):
     A single scalar kinetic parameter, fixed or trainable within bounds.
 
     Fixed:
-        X_model:
+        kinetic_para:
             _target_: src.priors.kinetic_params.KineticParameter
             value: 0.34
             lower: 0.05
@@ -28,33 +34,44 @@ class KineticParameter(eqx.Module):
             trainable: false
 
     Trainable, starting at `value`:
-        X_model:
+        kinetic_para:
             _target_: src.priors.kinetic_params.KineticParameter
             value: 1.4
             lower: 0.05
             upper: 2.0
             trainable: true
 
-    Trainable, starting from a random draw over [lower, upper] (e.g. for an
-    ensemble of runs with different seeds):
-        X_model:
+    Trainable, starting from a random draw from `start_dist` (e.g. for an ensemble of
+    runs with different seeds). start_dist must lie strictly inside (lower, upper);
+    with random_init: false it is stored but `value` is the start:
+        kinetic_para:
             _target_: src.priors.kinetic_params.KineticParameter
-            value: 1.4
-            lower: 0.05
-            upper: 2.0
+            value: 0.25
+            lower: 0.02
+            upper: 5.0
             trainable: true
             random_init: true
+            start_dist:
+                dist_type: log_uniform    # uniform | log_uniform
+                min_value: 0.17
+                max_value: 0.45
     """
     # this is for trainable values for the kinetic parameters
     raw: Optional[Float[Array, ""]]
 
-    # this is for user specificed values but also for fixed initialisation
+    # this is for user specificed values but also for fixed initialisation of trainable
     fixed_value: float = eqx.field(static=True)
 
+    # probability distribution for random initialisation of
+    # kinetic parameters
+    start_dist: ProbabilityDistribution | None = eqx.field(static=True)
+
+
+    # if trainable - supply boundaries for trained values
+    trainable: bool = eqx.field(static=True)
     lower: float = eqx.field(static=True)
     upper: float = eqx.field(static=True)
 
-    trainable: bool = eqx.field(static=True)
 
     def __init__(self,
                  *,
@@ -64,32 +81,92 @@ class KineticParameter(eqx.Module):
                  upper: float,
                  trainable: bool = False,
                  random_init: bool = False,
+                 start_dist: Mapping | None = None,
                  ):
+        """
+        Build the parameter from its config block (Hydra passes the yaml keys as arguments).
+
+        Args:
+            key         - JAX random key, from the prior's split of the run seed; only used
+                           when random_init: true
+            value       - initial value when random_init : false; - not trainable
+            lower       - lower bound; trainable always stays above
+            upper       - upper bound; trainable always stays below
+            trainable   - whether the optimiser updates the parameter
+            random_init - start from start_dist instead of value
+            start_dist  - config block {dist_type, min_value, max_value}, or None;
+                          must lie strictly inside (lower, upper)
+        """
         if trainable and lower >= upper:
             raise ValueError(
                 f"trainable=True needs lower < upper, got lower={lower}, upper={upper}"
             )
 
-        self.fixed_value = float(value)
+        # if trainable - supply boundaries for trained values
+        self.trainable = bool(trainable)
         self.lower = float(lower)
         self.upper = float(upper)
-        self.trainable = bool(trainable)
 
-        if not trainable:
+        # start_dist is the probability distribution for random initialisation
+        # of kinetic parameters
+        if start_dist is None:  # no dist specified in config
+            # this is for NOT a probabilistic initialisation
+            self.start_dist = start_dist
+        # if initial value for the kinetic parameter is drawn from a p-dist
+
+        else:
+            # start_dist arg comes from config / none
+            self.start_dist = probability_distribution_factory(start_dist)
+
+            # must have well ordering of trainable-bounds and random bounds for the dist
+            if not (self.lower < self.start_dist.min_value
+                    and self.start_dist.max_value < self.upper):
+                # well ordering
+                raise ValueError(
+                    f"start_dist [{self.start_dist.min_value}, {self.start_dist.max_value}] "
+                    f"must be within ({self.lower}, {self.upper})"
+                )
+
+        # draw a first value for a kinetic parameter from a p-dist
+        if random_init:
+            if self.start_dist is None:
+                # config checking
+                raise ValueError("random_init=True needs a start_dist")
+            start = float(self.start_dist.sample(key=key))
+        else:
+            start = float(value)
+        self.fixed_value = start  # user input initialisation, or the random draw
+
+        if not trainable:  # fixed at initialised value
             self.raw = None
             return
 
-        if random_init:
-            u = jax.random.uniform(key)
-        else:
-            u = (self.fixed_value - self.lower) / (self.upper - self.lower)
+        # raw is for the optimiser - any real number
+        # u is a fraction from in (0,1)
+        u = (self.fixed_value - self.lower) / (self.upper - self.lower)
+        # logit is inverse sigmoid
+        # raw is setup so that the value property will return u exactly, jax array
         self.raw = jax.scipy.special.logit(jnp.asarray(u, dtype=jnp.float32))
+
+
+
 
     @property
     def value(self) -> Float[Array, ""]:
-        if not self.trainable:
+        """
+        Processing on the trainable value to keep it within the bounds
+        value  maps the returned raw value within the specificed bounds
+
+        Returns:
+            value - scalar; fixed_value if not trainable,
+                    lower + (upper - lower) * sigmoid(raw) if trainable
+        """
+        if not self.trainable: #
             return jnp.asarray(self.fixed_value, dtype=jnp.float32)
         return self.lower + (self.upper - self.lower) * jax.nn.sigmoid(self.raw)
 
     def __call__(self) -> Float[Array, ""]:
+        """
+        The current value, so a prior can call the parameter, e.g. self.beta().
+        """
         return jnp.asarray(self.value, dtype=jnp.float32)

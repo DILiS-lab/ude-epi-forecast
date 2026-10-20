@@ -1788,9 +1788,7 @@ All priors all have two key methods;
 This allows easy integration in UDEs. All priors also expose metadata such
 as compartment names via \texttt{state\_names}, which enables automated
 labelling in plots.
-All kinetic parameters are Equinox modules built from
-\newline \texttt{src/priors/kinetic\_params.py}, whose
-parameterisation (fixed vs. trainable within bounds) is selected in the prior configuration file.
+
 
 The choice of prior is made in the preset group  and then this line of code in \texttt{ude.py} is all we need to make a UDE
 
@@ -1802,6 +1800,27 @@ The choice of prior is made in the preset group  and then this line of code in \
                                        )
 \end{lstlisting}
 
+
+\subsubsection{kinetic parameter initialisation and parameterisation}
+\label{sec:kinetic_para_init}
+All kinetic parameters are Equinox modules built from
+\newline \texttt{src/priors/kinetic\_params.py}, whose
+parameterisation (fixed vs. trainable within bounds) is selected in the prior configuration file.
+There are two initialisation (initial values wrt training) parameterisations for the value of each kinetic parameter
+\begin{enumerate}
+	\item \text{Fixed}: a value is supplied by the config,
+	\item \text{Probabilistic} initial value is drawn from a probability distribution in \newline \texttt{src/priors/prob\_distributions} .
+\end{enumerate}
+In either of these cases the kinetic parameter can be trainable or not via a Boolean flag: \texttt{trainable:} in the config file.
+If the parameter is chosen to be trainable bounds must be supplied e.g. for the probability of developing symptoms in \texttt{sepiar.yaml} (see Section~\ref{sec:prior_sepiar} for details on SEPIAR)
+\begin{lstlisting}
+    prob_symptom:
+       _target_: src.priors.kinetic_params.KineticParameter
+       value: 0.5
+       lower: 0.0
+       upper: 1.0
+       trainable: true
+\end{lstlisting}
 
 \subsubsection{Initial condition and initialisation}
 \label{sec:z0_implementation}
@@ -1968,8 +1987,7 @@ There are three kinds:
 \item \textbf{Neural network weights} --- one network per active correction index.
 \item \textbf{Kinetic parameters} --- the mechanistic rates, e.g.\ $\beta$, $\sigma$,
       $\gamma$. These are Equinox modules in their own right
-      (\texttt{src/priors/kinetic\_params.py}), so a rate may be constant or time-varying
-      depending on the parameterisation chosen in the prior config.
+      (\texttt{src/priors/kinetic\_params.py}), may be set for each kinetic parameer, 
 \item \textbf{The initial condition} --- stored as the unconstrained \texttt{z0\_free} and
       mapped to a valid state $z_0$ by the configured \texttt{z0\_constraint}.
 \end{itemize}
@@ -2073,15 +2091,13 @@ rather than open-ended:
       \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}.
 \item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---
       \texttt{positive}, \texttt{compartment\_flow\_early}, \texttt{no\_recovered\_compartment},
-      \texttt{identity}.
 \item \textbf{$z_0$ initialisation} (\texttt{src/models/model\_utils/initial\_conditions.py})
       --- fifteen strategies, split between data-derived (\texttt{sir\_data},
       \texttt{seir\_data}, \texttt{seiar\_syn\_data}, \ldots) and random
       (\texttt{si\_rand}, \texttt{sir\_rand}, \texttt{seir\_random\_normal}, \ldots).
 \item \textbf{Kinetic parameterisation} (\texttt{src/priors/kinetic\_params.py}) ---
       a single \texttt{KineticParameter} class, fixed or trainable within bounds
-      (\texttt{trainable: true/false}), with optional random initialisation
-      (\texttt{random\_init}) for ensembles.
+      (\texttt{trainable: true/false}), with either fixed initial value or drawn from a probability distribution.
 \end{itemize}
 
 \subsubsection{Choices made, and why}
@@ -2134,12 +2150,7 @@ These are recorded as open rather than settled:
       \texttt{mse}.
 \end{itemize}
 
-\paragraph{Settled since.} Kinetic parameter initialisation, previously open (should trainable
-parameters expose an \texttt{init\_scale} knob, and which parameterisation should own it) is now
-resolved: every \texttt{KineticParameter} starts deterministically at its configured \texttt{value}
-by default (inverted through the sigmoid transform), with an explicit \texttt{random\_init} flag
-to instead draw the starting value uniformly over \texttt{[lower, upper]} when ensemble diversity
-across seeds is wanted.
+
 
 \subsection{Running experiments}
 \label{sec:running_experiments}
