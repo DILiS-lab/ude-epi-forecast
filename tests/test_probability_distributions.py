@@ -1,5 +1,5 @@
 """
-Unit tests for src/models/model_utils/prob_distributions.py
+Unit tests for src/models/model_utils/probability_distributions.py
 
 Classes are instantiated.
 
@@ -17,7 +17,7 @@ Tests:
 """
 import numpy as np
 import pytest
-from src.models.model_utils.prob_distributions import Uniform, LogUniform, LogNormal
+from src.models.model_utils.probability_distributions import Uniform, LogUniform, LogNormal
 
 DISTS = [
     Uniform(min_value=0.1, max_value=0.9),
