@@ -48,7 +48,6 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 │   ├── early_covid_no_scaling.yaml
 │   ├── seir_misspec_syn.yaml
 │   ├── seir_syn.yaml
-│   ├── seir_syn_index.yaml
 │   ├── sir_quad_nconservation.yaml
 │   └── sir_synthetic.yaml
 ├── experiments
