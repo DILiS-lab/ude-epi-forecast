@@ -10,6 +10,24 @@ Then with either initialisation the kinetic parameter can be trainable/not so;
 
 A kinetic parameter is  callable as `__call__ -> scalar`.
 Trainable scalar bounded to (lower, upper) via a sigmoid transform.
+
+
+
+Fixed:
+    kinetic_para:
+        _target_: src.priors.kinetic_params.KineticParameter
+        value: 0.34
+        lower: 0.05
+        upper: 2.0
+        trainable: false
+
+Trainable, starting at `value`:
+    kinetic_para:
+        _target_: src.priors.kinetic_params.KineticParameter
+        value: 1.4
+        lower: 0.05
+        upper: 2.0
+        trainable: true
 """
 from __future__ import annotations
 from typing import Optional, Mapping
@@ -25,22 +43,6 @@ class KineticParameter(eqx.Module):
     """
     A single scalar kinetic parameter, fixed or trainable within bounds.
 
-    Fixed:
-        kinetic_para:
-            _target_: src.priors.kinetic_params.KineticParameter
-            value: 0.34
-            lower: 0.05
-            upper: 2.0
-            trainable: false
-
-    Trainable, starting at `value`:
-        kinetic_para:
-            _target_: src.priors.kinetic_params.KineticParameter
-            value: 1.4
-            lower: 0.05
-            upper: 2.0
-            trainable: true
-
     Trainable, starting from a random draw from `start_dist` (e.g. for an ensemble of
     runs with different seeds). start_dist must lie strictly inside (lower, upper);
     with random_init: false it is stored but `value` is the start:
@@ -52,7 +54,7 @@ class KineticParameter(eqx.Module):
             trainable: true
             random_init: true
             start_dist:
-                dist_type: log_uniform    # uniform | log_uniform
+                dist_type: log_uniform    # | uniform
                 min_value: 0.17
                 max_value: 0.45
     """
@@ -65,6 +67,8 @@ class KineticParameter(eqx.Module):
     # probability distribution for random initialisation of
     # kinetic parameters
     start_dist: ProbabilityDistribution | None = eqx.field(static=True)
+    # whether the start was drawn from start_dist (start_dist is stored either way)
+    random_init: bool = eqx.field(static=True)
 
 
     # if trainable - supply boundaries for trained values
@@ -86,14 +90,19 @@ class KineticParameter(eqx.Module):
         """
         Build the parameter from its config block (Hydra passes the yaml keys as arguments).
 
+        Returns:
+            None - sets trainable, lower, upper, start_dist, random_init, fixed_value
+            (the start: value, or the draw from start_dist) and raw (None if not trainable)
+
         Args:
-            key         - JAX random key, from the prior's split of the run seed; only used
+            key         - JAX random key, from prior's seed; used
                            when random_init: true
             value       - initial value when random_init : false; - not trainable
             lower       - lower bound; trainable always stays above
             upper       - upper bound; trainable always stays below
             trainable   - whether the optimiser updates the parameter
-            random_init - start from start_dist instead of value
+            random_init - start from start_dist instead of value; stored, so the run
+                          printout can say how the start was set
             start_dist  - config block {dist_type, min_value, max_value}, or None;
                           must lie strictly inside (lower, upper)
         """
@@ -128,6 +137,7 @@ class KineticParameter(eqx.Module):
                 )
 
         # draw a first value for a kinetic parameter from a p-dist
+        self.random_init = bool(random_init)
         if random_init:
             if self.start_dist is None:
                 # config checking

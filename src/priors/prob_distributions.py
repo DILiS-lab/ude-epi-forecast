@@ -3,10 +3,15 @@ Module to store probability distributions for random initialisation of kinetic p
 Factory intentionally made to reduce clutter in config block
 
 
-every probability distribution needs
-
+every probability distribution needs:
 1) map from the interval:= [min_value, max_value) into the p-dist, inverse Cumulative Distribution Function (CDF)
-2)
+2) possibily extra post __init__ checks
+
+here u is a random number drawn from Uniform[0,1) , equally likely
+So, u is the actual random number
+from_unit maps u to a parameter value inside [min_value, max_value), with the p-dist's shape
+for multistart: each seed gives a different key, so a different u, so a different start
+(LHS will instead choose the u's spread evenly over [0, 1))
 """
 from __future__ import annotations
 from abc import ABC, abstractmethod
@@ -31,8 +36,6 @@ class ProbabilityDistribution(ABC):
         Check to make sure min_value, max_value entered correctly
 
         Returns: check
-
-        Args: self
         """
         if not self.min_value < self.max_value:
             raise ValueError(f"must have min_value < max_value, got min_value={self.min_value},max_value={self.max_value}")
@@ -56,7 +59,7 @@ class ProbabilityDistribution(ABC):
         One random draw from the distribution.
 
         Returns:
-            draw - float32 scalar, in [min_value, max_value)
+            scalar, in [min_value, max_value)
 
         Args:
             key - JAX random key
@@ -131,9 +134,9 @@ class LogUniform(ProbabilityDistribution):
 @dataclass(frozen=True)
 class LogNormal(ProbabilityDistribution):
     """
-    Log-normal distribution truncated to [min_value, max_value): log(value) is normal
-    with mean log(median) and standard deviation log_std, cut to the interval.
-    Truncated so a draw always lies strictly inside a kinetic parameter's bounds.
+    Log-normal distribution truncated to [min_value, max_value)
+    log(value) is normal with mean log(median) and standard deviation log_std, cut to the interval.
+    Truncated so that the actual value is within a kinetic parameter's bounds.
     """
     min_value: float
     max_value: float
@@ -149,11 +152,11 @@ class LogNormal(ProbabilityDistribution):
         super().__post_init__() # min_value < max_value
 
         if self.min_value <= 0:
-            raise ValueError(f"Must have min_value > 0 , got min_value={self.min_value}")
+            raise ValueError(f"Must have min_value > 0, got min_value={self.min_value}")
         if self.median <= 0:
-            raise ValueError(f"Must have median > 0 , got median={self.median}")
+            raise ValueError(f"Must have median > 0, got median={self.median}")
         if self.log_std <= 0:
-            raise ValueError(f"Must have log_std > 0 , got log_std={self.log_std}")
+            raise ValueError(f"Must have log_std > 0, got log_std={self.log_std}")
 
 
     def from_unit(self, u: float | Array) -> float | Array:
@@ -161,10 +164,12 @@ class LogNormal(ProbabilityDistribution):
         Map u in [0, 1) to a value in [min_value, max_value) (inverse CDF).
 
         Returns:
-            cdf_inv in [min_value, max_value)
+            cdf_inv in interval := [min_value, max_value)
             cdf_inv = exp(mu + log_std * Phi^-1(Phi(a) + (Phi(b) - Phi(a)) * u)),
-            mu = log(median), Phi = standard normal CDF,
-            a = (log(min_value) - mu) / log_std, b = (log(max_value) - mu) / log_std
+            mu = log(median),
+            Phi = standard normal CDF,
+            a = (log(min_value) - mu) / log_std,    ## min
+            b = (log(max_value) - mu) / log_std     ## max
 
         Args:
             u - float or array in [0,1)
@@ -209,7 +214,7 @@ def probability_distribution_factory(dist_cfg: Mapping[str, Any]) -> Probability
 
     Args:
         dist_cfg - mapping with dist_type ("uniform" | "log_uniform" | "log_normal") and
-                   that class's fields, e.g. min_value, max_value (+ median, log_std for log_normal)
+                   that class's fields, e.g. min_value, max_value (and also median, log_std for log_normal)
     """
 
     # copy into a plain dict, so pop() below doesn't change the caller's config
