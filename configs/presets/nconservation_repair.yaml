@@ -69,5 +69,7 @@ hydra:
   # Fixed (non-timestamped) run dir, same reasoning as nconservation.yaml's
   # hydra.sweep.dir: gives collect_and_plot.py an exact path instead of scanning
   # outputs/ for the newest result. Re-running this preset overwrites the directory.
+  # NOTE: configs/config.yaml sets hydra.run.dir after this preset and wins, so
+  # run.sh also passes hydra.run.dir=outputs/nconservation_repair on the CLI.
   run:
     dir: outputs/nconservation_repair
