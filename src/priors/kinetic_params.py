@@ -110,6 +110,13 @@ class KineticParameter(eqx.Module):
             raise ValueError(
                 f"trainable=True needs lower < upper, got lower={lower}, upper={upper}"
             )
+        # a trainable fixed start must sit strictly inside the bounds: on or outside them,
+        # logit((value - lower) / (upper - lower)) below is inf or NaN
+        if trainable and not random_init and not lower < value < upper:
+            raise ValueError(
+                f"trainable=True needs lower < value < upper, got lower={lower}, "
+                f"value={value}, upper={upper}"
+            )
 
         # if trainable - supply boundaries for trained values
         self.trainable = bool(trainable)

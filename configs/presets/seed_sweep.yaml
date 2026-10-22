@@ -1,0 +1,28 @@
+# @package _global_
+# basic_run as is, over a few seeds. Aggregates and plots every seed's trajectory on one plot.
+#
+# Run with:
+#   uv run python run_sweep.py presets=seed_sweep --trajectory seed
+# Plot: multirun/<date>/<time>/multirun/plots/trajectory_by_seed.png
+#
+# Any other override works as usual, e.g. random starts: add priors=seir_random_init
+preset_name: seed_sweep
+
+defaults:
+  - /presets/basic_run
+  - _self_
+
+training:
+  # standard.yaml is now 4000; this experiment's results were made at 5000
+  num_epochs: 2000
+
+experiments:
+  plotting:
+    master_panel: false   # no per-run plot windows during the sweep
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      experiments.seed: 0,1,2,3,4,5,6,7,8,9,10,11

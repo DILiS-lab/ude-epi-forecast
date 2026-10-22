@@ -237,3 +237,11 @@ def test_random_init_without_start_dist_raises():
     with pytest.raises(ValueError):
         KineticParameter(lower=lower, value=value, upper=upper, trainable=True,
                          random_init=True, key=key)
+
+
+# on a bound or outside it (lower = 0.05, upper = 1.0); each would give an inf or NaN raw
+@pytest.mark.parametrize("bad_value", [1.5, 1.0, 0.05, 0.01])
+def test_trainable_value_outside_bounds_raises(bad_value):
+    """A trainable fixed start must lie strictly inside (lower, upper)."""
+    with pytest.raises(ValueError):
+        KineticParameter(lower=lower, value=bad_value, upper=upper, trainable=True, key=key)
