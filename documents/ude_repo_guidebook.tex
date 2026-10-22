@@ -1155,12 +1155,18 @@ So this means we are looking for multistarts
 	& (\gamma)_{i} \in [\gamma_{min} , \gamma_{max}] \\
 \end{align*}
 Here we will discuss how to implement multistart initialisation, in particular latin hyper cube ~\cite{Philipps2025,McKay1979,latin_hypercube_uncertainity} and probabilistic initialisation. 
-
+We would like to be able to draw our initialisations from standard distributions such as; 
+\begin{align}
+	& \lambda \sim \text{Uniform}(\lambda_{\min}, \lambda_{\max}) , \\
+	& \lambda \sim \text{LogUniform}(\lambda_{\min}, \lambda_{\max}) , \\
+	& \lambda \sim \text{Normal}(\mu, \sigma) \ \text{bounded within } I .
+	\label{eq:pdist}
+\end{align}
 
 
 \subsection{Latin hypercube initialisation}
 \label{sec:latin}
-Here we will discuss the first algorithm for initialisation namely, latin hyper cube, introduced in ~\cite{McKay1979}, and applied to UDEs in ~\cite{Philipps2025}. 
+Here we will discuss the latin hyper cube initialisation, introduced in ~\cite{McKay1979}, and applied to UDEs in ~\cite{Philipps2025}. 
 The core idea is to start several runs, each with different values of the kinetic parameters.
 We sample each kinetic parameter from a probability distribution, which we divide into $K$ bins,
 and choose $K$ configurations from the Cartesian product of the bins such that every bin of every
@@ -1168,15 +1174,11 @@ parameter is used exactly once.
 
 
 
-For a general kinetic parameter $\lambda$, which we want to initialise several times from within
+We want to initialise a kinetic parameter $\lambda$ several times from within
 $I := [\lambda_{\min}, \lambda_{\max}]$, we fix one start distribution on the whole interval $I$,
-with cumulative distribution function $C: I \rightarrow [0,1]$, e.g.
-\begin{align}
-	& \lambda \sim \text{Uniform}(\lambda_{\min}, \lambda_{\max}) , \\
-	& \lambda \sim \text{LogUniform}(\lambda_{\min}, \lambda_{\max}) , \\
-	& \lambda \sim \text{Normal}(\mu, \sigma) \ \text{bounded within } I .
-\end{align}
-We divide $I$ into $K$ disjoint bins $I_j$ of equal probability under this distribution,
+with cumulative distribution function $C: I \rightarrow [0,1]$, e.g. one of Equation~\eqref{eq:pdist}. 
+
+We divide $I$ into $K$ disjoint bins which we denote by $I_j$ of equal probability under this distribution,
 $P(\lambda \in I_j) = 1/K$,
 \begin{equation}
 	I_{j} = \big[\, C^{-1}\big(\tfrac{j-1}{K}\big) ,\; C^{-1}\big(\tfrac{j}{K}\big) \big) \, ,
@@ -1195,17 +1197,6 @@ with the last one closed, $I_K = [\lambda_{\max} - \delta_I, \lambda_{\max}]$. F
 log-uniform $C^{-1}(u) = \lambda_{\min} (\lambda_{\max}/\lambda_{\min})^{u}$, so the bins are
 equally spaced in $\log \lambda$.
 
-Now that we have the bins, we shuffle the bin indices for each kinetic parameter, i.e.
-\begin{align*}
-	i_{\beta} = (1,2,3)  &\longrightarrow  i_{\beta} = (2,3,1) \, , \\
-	i_{\gamma} = (1,2,3)  &\longrightarrow  i_{\gamma} = (3,1,2) \, .
-\end{align*}
-Run $k$ then takes the $k$-th entry of each shuffled index, i.e. for $K = 3$
-\begin{align*}
-	k = 1 &: \quad \beta \in I_{\beta,2} \, , \quad \gamma \in I_{\gamma,3} \, , \\
-	k = 2 &: \quad \beta \in I_{\beta,3} \, , \quad \gamma \in I_{\gamma,1} \, , \\
-	k = 3 &: \quad \beta \in I_{\beta,1} \, , \quad \gamma \in I_{\gamma,2} \, .
-\end{align*}
 So every bin of every parameter is used exactly once, and which bins are paired is random,
 see Figure~\ref{fig:lhs}. With few runs this covers each parameter's range evenly, where random
 draws can bunch up.
@@ -1234,13 +1225,19 @@ $K$ slices of equal probability, and every row and every column holds exactly on
 \label{fig:lhs}
 \end{figure}
 
-
-For example, for SIR with $K = 3$ and uniform distributions on $\beta \in [0.3, 0.9]$ and
+\paragraph{SIR, $K=3$, uniform}
+For uniform distributions on $\beta \in [0.3, 0.9]$ and
 $\gamma \in [0.10, 0.25]$, the bins are
 \begin{align*}
 	I_{\beta,1} &= [0.3, 0.5) \, , & I_{\beta,2} &= [0.5, 0.7) \, , & I_{\beta,3} &= [0.7, 0.9] \, , \\
 	I_{\gamma,1} &= [0.10, 0.15) \, , & I_{\gamma,2} &= [0.15, 0.20) \, , & I_{\gamma,3} &= [0.20, 0.25] \, .
 \end{align*}
+Now that we have the bins, we shuffle the bin indices for each kinetic parameter, i.e.
+\begin{align*}
+	i_{\beta} = (1,2,3)  &\longrightarrow  i_{\beta} = (2,3,1) \, , \\
+	i_{\gamma} = (1,2,3)  &\longrightarrow  i_{\gamma} = (3,1,2) \, .
+\end{align*}
+Run $k$ then takes the $k$-th entry of each shuffled index.
 With $i_\beta = (2,3,1)$ and $i_\gamma = (3,1,2)$, and one draw inside each bin, the three runs
 start from
 \begin{align*}
@@ -1250,13 +1247,52 @@ start from
 \end{align*}
 Each bin of $\beta$ and each bin of $\gamma$ appears exactly once.
 
-So, for implementation we need the following
+\paragraph{Worked example, $K = 4$, log-uniform}
+Take the \texttt{covid\_like} ranges \\ (\texttt{documents/parameter\_ranges/kinetic\_parameter\_ranges.md}),
+$\beta \sim \text{LogUniform}(0.15, 1.5)$ and $\gamma \sim \text{LogUniform}(0.10, 0.25)$, so the bins
+are equally spaced in $\log$,
+\begin{align*}
+	I_{\beta} &: \ [0.150, 0.267),\ [0.267, 0.474),\ [0.474, 0.844),\ [0.844, 1.500] , \\
+	I_{\gamma} &: \ [0.100, 0.126),\ [0.126, 0.158),\ [0.158, 0.199),\ [0.199, 0.250] .
+\end{align*}
+\textbf{1. The shuffles, made once.} Each parameter gets its own random order of the bins,
+\begin{equation*}
+	i_\beta = (1, 3, 2, 4) \, , \qquad i_\gamma = (1, 4, 2, 3) \, .
+\end{equation*}
+These two shuffles are the same for all four runs. If each run made its own shuffle, two runs
+could land in the same bin of $\beta$ and another bin would never be used.
+
+\textbf{2. Each run reads its own position.} Run $k$ takes the $k$-th entry of each shuffle.
+
+\textbf{3. A point inside the bin.} $U_\lambda^{(k)}$ places the run inside its bin,
+$u_\lambda^{(k)} = (i_\lambda(k) - 1 + U_\lambda^{(k)})/K$, and $C^{-1}$ maps it to a value:
+\begin{center}
+\begin{tabular}{c|ccc|ccc}
+	run $k$ & $i_\beta(k)$ & $u_\beta^{(k)}$ & $\beta^{(k)}$ & $i_\gamma(k)$ & $u_\gamma^{(k)}$ & $\gamma^{(k)}$ \\
+	\hline
+	1 & 1 & $(0 + 0.283)/4 = 0.071$ & 0.177 & 1 & $(0 + 0.579)/4 = 0.145$ & 0.114 \\
+	2 & 3 & $(2 + 0.104)/4 = 0.526$ & 0.504 & 4 & $(3 + 0.091)/4 = 0.773$ & 0.203 \\
+	3 & 2 & $(1 + 0.228)/4 = 0.307$ & 0.304 & 2 & $(1 + 0.752)/4 = 0.438$ & 0.149 \\
+	4 & 4 & $(3 + 0.633)/4 = 0.908$ & 1.214 & 3 & $(2 + 0.952)/4 = 0.738$ & 0.197 \\
+\end{tabular}
+\end{center}
+Each run's $\beta^{(k)}$ lies in bin $i_\beta(k)$ and its $\gamma^{(k)}$ in bin $i_\gamma(k)$; over
+the four runs every individual bin is used exactly once.
+
+In the code, run $k$ is \texttt{ode\_init\_seed} $= k - 1$, and the shuffles come from
+\texttt{ode\_init\_seed // K}, which is $0$ for all four runs, so they share them.
+
+So, for multistart implementation we need the following
 \begin{enumerate}
-	\item for each kinetic parameter, a start distribution (e.g.\ log-uniform on $I$),
-	\item one choice per run of how the start is chosen: fixed, random or Latin hypercube,
-	      the same for all parameters,
-	\item for the Latin hypercube, $K$ and a design seed, shared by all runs of the sweep,
-	\item a sampler that computes each run's start from its seed, before the model is built.
+	\item one method for the whole sweep: fixed, random or Latin hypercube (\texttt{ode\_init} config group),
+	\item for random and Latin hypercube, a start distribution (\texttt{start\_dist}) for each kinetic
+	      parameter that is sampled; the others start at their configured \texttt{value},
+	\item per run, an \texttt{ode\_init\_seed}: for random it seeds the sample; for the Latin
+	      hypercube with $K$ starts it gives the shuffles (\texttt{ode\_init\_seed // K}) and the run's
+	      position (\texttt{ode\_init\_seed \% K}), so a sweep over $0, \dots, K-1$ is one hypercube,
+	\item a sampler that computes the run's start from \texttt{ode\_init\_seed},
+	\item a step in \texttt{run\_forecast.py} that writes the start into the config before the model
+	      is built.
 \end{enumerate}
 
 
