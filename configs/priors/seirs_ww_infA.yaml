@@ -1,0 +1,71 @@
+# SEIRS prior for wastewater (InfA, Fulton)
+# Rates should be per day
+# sigma/gamma/omega fixed; beta trainable 
+# process correcion on incidence flow
+
+latent_dim: 4       # S, E, I, R
+flow_dim: 4         # incidence, progression, waning_immun, recovery
+
+# --------------------
+# Correcting mode
+# --------------------
+# for process correcting, incidence is corrected
+alpha_process:    [1, 0, 0, 0]
+alpha_derivs:     [1, 0, 0, 0] # not read
+alpha_parameter:  [1, 0, 0, 0] # not read
+alpha_zero:       [0, 0, 0, 0] # not read
+
+# --------------------
+# init value strategy
+# --------------------
+init_strategy:
+  _target_: src.models.model_utils.initial_conditions.seir_pop # based on N; E0, I0, R0 are trainable
+  _partial_: true
+z0_constraint: no_recovered_compartment # S0 is chosen so that mass constraint is met
+
+# --------------------
+# Prediction map
+# --------------------
+pred_flow_index: 1 # E -> I
+pred_state_index: 2 # I
+pred_shedding_indices: [1,2] # E and I compartments shed viral RNA
+rho_init: 1000.0 # initial guess for sheeding rate conc ~3e3 – 6e3
+
+# --------------------
+# Kinetic parameters
+# --------------------
+prior:
+  _target_: src.priors.seirs.PriorSeirs
+  _recursive_: false
+
+# transmission rate S -> E baseline; NN rescales it in time: beta(t)
+beta:
+  _target_: src.priors.kinetic_params.KineticParameter
+  value: 0.4
+  lower: 0.05
+  upper: 2.0
+  trainable: true
+
+# progression rate E -> I (ca. 2 day latent period)
+sigma:
+  _target_: src.priors.kinetic_params.KineticParameter
+  value: 0.5
+  lower: 0.02
+  upper: 1.0
+  trainable: False
+
+# recovery rate I -> R (ca. 3.3 day infectious period)
+gamma:
+  _target_: src.priors.kinetic_params.KineticParameter
+  value: 0.3
+  lower: 0.05
+  upper: 0.8
+  trainable: false
+
+# waning immunity rate R -> S (ca. 1 year)
+omega:
+  _target_: src.priors.kinetic_params.KineticParameter
+  value: 0.0027
+  lower: 0.0
+  upper: 1.0
+  trainable: false

@@ -1,4 +1,4 @@
-# wastewater data
+# wastewater data config
 # Influenza A wwtp measures from Fulton, USA (WaterSCAN, CDC)
 # Sep 2022 - Feb 2023, 3 samples per week (Mo, Tu, Wed) 
 
@@ -17,7 +17,7 @@ window :
 
 # Time axis: name of an integer time column, or null to use the row index
 time:
-  time_col: null #"date"
+  time_col: "date_diff"
   time_scaling: none #"max"
 
 
