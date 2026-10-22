@@ -22,14 +22,20 @@ prior:
   _target_: src.priors.sir.PriorSir
   _recursive_ : false
 
-  # Warm-started TIGHTLY around the known ground truth (beta=0.34, gamma=0.18) so the
-  
+  # beta starts at the ground truth (0.34) and trains within WIDE bounds. They are wide
+  # because parameter_perturbative keeps the CORRECTED beta inside (lower, upper) too:
+  # the data needs beta' up to ~0.43, which a tight range like [0.32, 0.36] would cap,
+  # collapsing the parameter arm onto the pure prior.
+  # Bounds match the generator's (configs/priors/sir_quad.yaml).
   beta:
     _target_: src.priors.kinetic_params.KineticParameter
-    value: 0.34   # true beta
-    lower: 0.32   # mid 0.34 = true beta
-    upper: 0.36
+    value: 0.34   # true beta (starting value)
+    lower: 0.05
+    upper: 2.0
     trainable: true
+
+  # gamma is not corrected in any arm (alpha_parameter: [1, 0]), so its tight
+  # trainable range around the ground truth (0.18) only constrains the prior.
 
   gamma:
     _target_: src.priors.kinetic_params.KineticParameter
