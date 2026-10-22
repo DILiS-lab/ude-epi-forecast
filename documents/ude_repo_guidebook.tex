@@ -1611,42 +1611,7 @@ Run the suite with
 \begin{lstlisting}
 uv run pytest tests/ -q
 \end{lstlisting}
-The integration test is marked, so \texttt{-m "not integration"} skips the slow one. What each
-file covers:
-\begin{itemize}
-\item \texttt{test\_prior\_common} --- properties every compartment model must satisfy,
-      applied across all priors: among them that each kinetic parameter's model is
-      exposed on the prior, and that rebuilding the parameter tuple in
-      \texttt{kinetic\_parameter\_names} order reproduces the default flows. Together
-      these catch a parameter that exists on the prior but is missing from the names
-      list, which would leave it silently unreachable by a parameter-level correction
-\item \texttt{test\_sir} --- the SIR prior specifically, as a worked example of the pattern
-\item \texttt{test\_kinetic\_params} --- each kinetic parameterisation: output shape, dtype,
-      finiteness, and that gradients flow
-\item \texttt{test\_ude\_parameter\_level} --- the \texttt{parameter} level, both parameter
-      constructions, against hand computations
-\item \texttt{test\_ude\_constructions} --- the named constructions: each name's level and
-      type, unnamed pairings rejected, each link's formula by hand, exact recovery at
-      $u_\theta = 0$, and corrected parameters inside their bounds
-\item \texttt{test\_ude\_correction\_storage} --- \texttt{base\_values\_traj} plus
-      \texttt{correction\_traj} reproduces the vector field that was integrated
-\item \texttt{test\_rhs\_finiteness} --- the non-finite $z$ and $\dot z$ guards in
-      \texttt{BaseODE.\_rhs}
-\item \texttt{test\_scalers} --- \texttt{MaxScaler} round-trip
-\item \texttt{test\_training} --- the loss functions on a minimal model
-\item \texttt{test\_curriculum} --- curriculum staging in the runner: which stage caps get
-      built from \texttt{start\_fraction} and \texttt{step\_fraction}, that an uneven step
-      still ends on the full dataset, how \texttt{num\_epochs} is split between stages,
-      that standard training builds no stages, that bad fractions or too few epochs raise,
-      and how \texttt{patience} cuts a stage short
-\item \texttt{test\_aggregation} --- multirun aggregation helpers
-\item \texttt{test\_full\_pipeline} --- end-to-end, invoking \texttt{run\_forecast.py} as a
-      subprocess
-\end{itemize}
-
-\noindent
-The gaps worth knowing about: there are no tests for \texttt{z0\_constraints} or
-\texttt{initial\_conditions}, none for the prediction maps, and none for the data pipeline.
+The integration test is marked, so \texttt{-m "not integration"} skips the slow one.
 
 \subsection{Implementation}
 \label{sec:implementation}
@@ -1822,7 +1787,26 @@ If the parameter is chosen to be trainable bounds must be supplied e.g. for the 
        trainable: true
 \end{lstlisting}
 
-\subsubsection{Initial condition and initialisation}
+
+For a probabilistic initialisation of a kinetic parameter, set \texttt{random\_init: true} and supply a \texttt{start\_dist}, which must lie strictly inside the bounds:
+\begin{lstlisting}
+    beta:
+       _target_: src.priors.kinetic_params.KineticParameter
+       value: 0.25
+       lower: 0.05
+       upper: 2.0
+       trainable: true
+       random_init: true
+       start_dist:
+          dist_type: log_uniform   # uniform | log_uniform | log_normal
+          min_value: 0.15
+          max_value: 0.3
+\end{lstlisting}
+The start is $\eta_0 = C^{-1}(u)$,where $u \sim \mathcal{U}[0,1)$ is sampled with the parameter's key (from the run seed) and $C^{-1}$ is the inverse Cumulative Distribution Function (CDF) of the distribution on $[\texttt{min\_value}, \texttt{max\_value})$ (\texttt{from\_unit}). 
+Every $u$ maps inside the interval; a different seed gives a different $u$ and so a different start.
+
+
+\subsubsection{Integration initial condition and initialisation}
 \label{sec:z0_implementation}
 Solving the ODE, Eq.~\eqref{eq:ivp_solution}, requires an initial condition $z_0$. It is not known
 from the data, so it is trainable: initialisation supplies a first guess, and training updates it
