@@ -95,6 +95,7 @@ CONSTRUCTIONS = {
     "parameter_perturbative": ("parameter", "perturbative"),
     "parameter_additive":     ("parameter", "additive"),
     "derivative_additive":    ("deriv",     "additive"),
+    "derivative_perturbative": ("deriv",    "perturbative"),
     "none":                   ("process",   None),  # process is a dummy here
 }
 
@@ -104,6 +105,8 @@ LINKS = {
     "process_perturbative":   (jnp.expm1,       None),
     "process_replacement":    (jax.nn.softplus, None),
     "derivative_additive":    (identity,        identity),
+    # dz_i/dt * exp(u): keeps the sign of each derivative, so cannot move a turning point
+    "derivative_perturbative": (jnp.expm1,      None),
     "none":                   (identity,        None),
 }
 
