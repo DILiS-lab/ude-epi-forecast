@@ -7,7 +7,7 @@
 name: sir_quad_nconservation
 path: data/synth_from_this_repo/sir_quad_nconservation.csv
 
-col: "new_cases"
+col: "new_infections"
 location: null
 
 # Window on the dataset (index-based; NOT the train/test split)
