@@ -1774,7 +1774,7 @@ parameterisation (fixed vs. trainable within bounds) is selected in the prior co
 There are two initialisation (initial values wrt training) parameterisations for the value of each kinetic parameter
 \begin{enumerate}
 	\item \text{Fixed}: a value is supplied by the config,
-	\item \text{Probabilistic} initial value is drawn from a probability distribution in \newline \texttt{src/priors/prob\_distributions} .
+	\item \text{Probabilistic} initial value is drawn from a probability distribution in \newline \texttt{src/models/model\_utils/prob\_distributions.py}.
 \end{enumerate}
 In either of these cases the kinetic parameter can be trainable or not via a Boolean flag: \texttt{trainable:} in the config file.
 If the parameter is chosen to be trainable bounds must be supplied e.g. for the probability of developing symptoms in \texttt{sepiar.yaml} (see Section~\ref{sec:prior_sepiar} for details on SEPIAR)

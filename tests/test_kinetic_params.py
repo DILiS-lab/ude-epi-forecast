@@ -27,7 +27,7 @@ import jax.numpy as jnp
 import equinox as eqx
 import numpy as np
 import pytest
-from src.priors.prob_distributions import probability_distribution_factory
+from src.models.model_utils.prob_distributions import probability_distribution_factory
 
 
 from src.priors.kinetic_params import (

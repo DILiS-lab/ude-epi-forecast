@@ -36,7 +36,7 @@ import jax.numpy as jnp
 from jaxtyping import Float, Array
 import equinox as eqx
 # local imports
-from src.priors.prob_distributions import ProbabilityDistribution, probability_distribution_factory
+from src.models.model_utils.prob_distributions import ProbabilityDistribution, probability_distribution_factory
 
 
 class KineticParameter(eqx.Module):
