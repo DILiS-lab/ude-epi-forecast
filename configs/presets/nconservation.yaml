@@ -70,7 +70,8 @@ data:
 
 experiments:
   # Pinned, not inherited: frac_holdout.yaml is shared, and the seed decides the whole
-  # run. Its train_fraction default (0.6) is likewise overridden below.
+  # run. Its train_fraction default (0.6) is likewise overridden below. This is the
+  # seed for a single run; the sweep below replaces it with experiments.seed=range(...).
   seed: 0
   # Train only on the growth phase, cutting off just before the day-51 peak. This
   # matches the early-outbreak forecasting theme and keeps the derivative correction
@@ -78,8 +79,11 @@ experiments:
   train_fraction: 0.5
   wandb:
     enabled: false
+  # Per-run plots off: with one run per (arm, seed) they cost ~0.8 MB each, and
+  # collect_and_plot.py draws the figures from the saved results instead.
   plotting:
-    master_panel: true
+    master_panel: false
+    save_individual: false
     show: false
 
 hydra:
@@ -89,6 +93,11 @@ hydra:
   sweeper:
     params:
       architecture: pure_prior,process_perturbative,derivative_perturbative,parameter_perturbative
+      # One run per (arm, seed). The seed sets the NN weights' and initial condition's
+      # starting values; the data are noise-free, so the spread across seeds is
+      # sensitivity to initialisation. run.sh passes experiments.seed on the CLI
+      # (N_SEEDS, default 100), which takes precedence over this value.
+      experiments.seed: range(0,100)
       # Each construction's link is fixed in src/models/model_utils/ude_consistency.py:
       # process / derivative -> x * exp(nn), parameter -> logit link inside beta's bounds.
       # NN sees only the compartments (S, I, R), not time. mlp.in_size follows
