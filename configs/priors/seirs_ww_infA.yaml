@@ -29,7 +29,7 @@ z0_constraint: no_recovered_compartment # S0 is chosen so that mass constraint i
 pred_flow_index: 1 # E -> I
 pred_state_index: 2 # I
 pred_shedding_indices: [1,2] # E and I compartments shed viral RNA
-rho_init: 1000.0 # initial guess for sheeding rate conc ~3e3 – 6e3
+rho_init: 300.0 # initial guess for sheeding rate conc ~3e3 – 6e3
 
 # --------------------
 # Kinetic parameters
@@ -38,34 +38,34 @@ prior:
   _target_: src.priors.seirs.PriorSeirs
   _recursive_: false
 
-# transmission rate S -> E baseline; NN rescales it in time: beta(t)
-beta:
-  _target_: src.priors.kinetic_params.KineticParameter
-  value: 0.4
-  lower: 0.05
-  upper: 2.0
-  trainable: true
+  # transmission rate S -> E baseline; NN rescales it in time: beta(t)
+  beta:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.267 #0.4
+    lower: 0.198 #0.05
+    upper: 0.457 #2.0
+    trainable: true
 
-# progression rate E -> I (ca. 2 day latent period)
-sigma:
-  _target_: src.priors.kinetic_params.KineticParameter
-  value: 0.5
-  lower: 0.02
-  upper: 1.0
-  trainable: False
+  # progression rate E -> I (ca. (2) day latent period)
+  sigma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 1.0 #0.5
+    lower: 0.667 #0.02
+    upper: 1.25 #1.0
+    trainable: False
 
-# recovery rate I -> R (ca. 3.3 day infectious period)
-gamma:
-  _target_: src.priors.kinetic_params.KineticParameter
-  value: 0.3
-  lower: 0.05
-  upper: 0.8
-  trainable: false
+  # recovery rate I -> R (ca. 5 (3.3) day infectious period)
+  gamma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.208 #0.3
+    lower: 0.167 #0.05
+    upper: 0.333 #0.8
+    trainable: false
 
-# waning immunity rate R -> S (ca. 1 year)
-omega:
-  _target_: src.priors.kinetic_params.KineticParameter
-  value: 0.0027
-  lower: 0.0
-  upper: 1.0
-  trainable: false
+  # waning immunity rate R -> S (ca. 1 year)
+  omega:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.0027
+    lower: 0.0
+    upper: 1.0
+    trainable: false
