@@ -9,8 +9,9 @@ cd "$(dirname "$0")/../.."
 #    data/synth_from_this_repo/sir_quad_nconservation.csv
 uv run python scripts/gen_synth_from_prior.py
 
-# 2. Three-way comparison (all additive corrections on a plain SIR prior):
-#    parameter- / flow- / derivative-correcting. MULTIRUN -> multirun/nconservation/{0,1,2,3}/
+# 2. Three-way comparison (all perturbative corrections on a plain SIR prior), plus a
+#    pure-prior baseline: parameter- / process- / derivative-correcting.
+#    MULTIRUN -> multirun/nconservation/{0,1,2,3}/
 #    (fixed dir, set via hydra.sweep.dir in configs/presets/nconservation.yaml)
 uv run python run_forecast.py -m presets=nconservation
 

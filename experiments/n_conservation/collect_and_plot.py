@@ -1,7 +1,7 @@
 """
 Collect the N-conservation experiment runs and produce the paper figures.
 
-For each construction-type arm (flow / deriv / parameter, plus the repair arm) this
+For each construction arm (process / derivative / parameter, plus the repair arm) this
 loads the saved run `.npz`, recomputes N(t) = sum of compartments from `compartments_raw`
 (physical units), and makes:
 
@@ -32,7 +32,7 @@ import jax                                     # noqa: E402
 import jax.numpy as jnp                        # noqa: E402
 import diffrax as dfx                          # noqa: E402
 from src.priors.sir_quad import PriorSirQuad   # noqa: E402
-from src.priors.kinetic_params import FixedConstant  # noqa: E402
+from src.priors.kinetic_params import KineticParameter  # noqa: E402
 
 # Shared plot styling. No figure-level titles anywhere (axis titles only, and only
 # where multiple axes need to be told apart); no fontsize overrides (always default).
@@ -43,12 +43,13 @@ FIG4_WIDTH = 20         # inches
 XLABEL = "Time (days)"
 
 # nice display order + labels keyed by architecture name
-ARM_ORDER = ["pure_prior", "ude_parameter", "ude_flow", "ude_derivs"]
+ARM_ORDER = ["pure_prior", "parameter_perturbative", "process_perturbative",
+             "derivative_perturbative"]
 ARM_LABEL = {
-    "pure_prior":    "pure SIR prior (no NN)",
-    "ude_parameter": "parameter-correcting",
-    "ude_flow":      "process-correcting",
-    "ude_derivs":    "derivative-correcting",
+    "pure_prior":              "pure SIR prior (no NN)",
+    "parameter_perturbative":  "parameter-correcting",
+    "process_perturbative":    "process-correcting",
+    "derivative_perturbative": "derivative-correcting",
 }
 
 
@@ -75,22 +76,20 @@ def n_of_t(run: dict) -> np.ndarray:
 
 def physical_correction(run: dict, arm_base: str) -> tuple[np.ndarray, np.ndarray]:
     """
-    correction_traj is the raw NN output m_theta(t) -- under the perturbative
-    interaction (`q -> q*(1+alpha*NN)`, alpha=1 for every active index in this
-    experiment) that's a dimensionless *fraction*, not an absolute delta in the
-    base quantity's own units. The actual physical amount added is
-    base_physical * raw_NN (elementwise); base_values_traj/correction_traj
-    themselves are evaluated on the model's internal N_model-scaled state (sol.ys),
-    so base_values_traj needs the same y_scale conversion compartments_raw does
-    for flow/derivs levels (parameter-level base is already a physical per-day
-    rate, no scaling needed).
+    correction_traj is the correction actually applied, corrected - base
+    (UDE.evaluate_correction), already in the base quantity's own units, whatever
+    the construction's link. Both it and base_values_traj are evaluated on the
+    model's internal N_model-scaled state (sol.ys), so they need the same y_scale
+    conversion compartments_raw does for the process/derivative levels
+    (parameter-level values are already physical per-day rates, no scaling needed).
     """
-    raw_nn = np.asarray(run["correction_traj"])
+    corr = np.asarray(run["correction_traj"])
     base = np.asarray(run["base_values_traj"])
-    if arm_base != "ude_parameter":
+    if arm_base != "parameter_perturbative":
         y_scale = float(np.asarray(run["y_scale"]).ravel()[0])
+        corr = corr * y_scale
         base = base * y_scale
-    return base * raw_nn, base
+    return corr, base
 
 
 def ground_truth_compartments(ts: np.ndarray) -> np.ndarray:
@@ -105,9 +104,10 @@ def ground_truth_compartments(ts: np.ndarray) -> np.ndarray:
     key = jax.random.PRNGKey(0)
     prior = PriorSirQuad(
         N=10000.0, key=key,
-        beta_model=FixedConstant( key=key, value=0.34),
-        gamma_model=FixedConstant(key=key, value=0.18),
-        sigma_model=FixedConstant(key=key, value=0.00005),
+        # fixed (trainable=False); bounds as in configs/priors/sir_quad.yaml
+        beta=KineticParameter( key=key, value=0.34,    lower=0.05, upper=2.0),
+        gamma=KineticParameter(key=key, value=0.18,    lower=0.05, upper=0.8),
+        sigma=KineticParameter(key=key, value=0.00005, lower=0.0,  upper=0.0001),
     )
     ts_j = jnp.asarray(ts, dtype=jnp.float32)
     sol = dfx.diffeqsolve(
@@ -241,7 +241,7 @@ def main(argv: list[str]) -> None:
                              label=f"[{lbl}] (true target)")
             add_cutoff(ax, cutoff)
             ax.set_title(ARM_LABEL.get(base_arm, base_arm))
-            units = "per-day rate" if base_arm == "ude_parameter" else "people/day"
+            units = "per-day rate" if base_arm == "parameter_perturbative" else "people/day"
             ax.set(xlabel=XLABEL, ylabel=f"learned correction ({units})")
             ax.legend()
             ax.grid(True, alpha=0.4)
