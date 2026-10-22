@@ -130,7 +130,7 @@ def ground_truth_correction_targets(ts: np.ndarray, labels: list[str]) -> dict[s
         true incidence = base incidence + quad(t)
         dS_true = base dS - quad(t),   dI_true = base dI + quad(t)
     so the ideal target is +-quad(t) depending on which quantity a given UDE
-    corrects (flow_0/S/I), or, for the parameter-level UDE, the additive shift to
+    corrects (process_0/S/I), or, for the parameter-level UDE, the additive shift to
     beta that reproduces the same true incidence: sigma * I_true(t) (solving
     beta' * S*I/N = beta*S*I/N + quad(t) for beta' - beta).
     """
@@ -138,7 +138,7 @@ def ground_truth_correction_targets(ts: np.ndarray, labels: list[str]) -> dict[s
     S_true, I_true = truth[:, 0], truth[:, 1]
     sigma, N = 0.00005, 10000.0
     quad = (sigma / N) * S_true * I_true**2
-    targets = {"flow_0": quad, "beta": sigma * I_true, "S": -quad, "I": quad}
+    targets = {"process_0": quad, "beta": sigma * I_true, "S": -quad, "I": quad}
     return {lbl: targets[lbl] for lbl in labels if lbl in targets}
 
 
@@ -240,7 +240,7 @@ def main(argv: list[str]) -> None:
                     ax.plot(ts, targets[lbl], ls=":", alpha=0.5, color=colors[j],
                              label=f"[{lbl}] (true target)")
             add_cutoff(ax, cutoff)
-            ax.set_title(ARM_LABEL.get(base_arm, base_arm))
+            ax.set_title(ARM_LABEL.get(base_arm, base_arm) + (" + penalty" if "repair" in k else ""))
             units = "per-day rate" if base_arm == "parameter_perturbative" else "people/day"
             ax.set(xlabel=XLABEL, ylabel=f"learned correction ({units})")
             ax.legend()
