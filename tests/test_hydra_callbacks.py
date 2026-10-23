@@ -7,18 +7,23 @@ pytest's tmp_path.
 
 Tests:
     test_writes_one_column_per_kinetic_parameter - csv: every kinetic parameter, sampled or not
+    test_csv_values_match_json_u                 - the json's u gives back the csv's values
     test_same_ode_init_seed_same_table           - same seed same table, another seed another one
     test_no_samplable_parameter_raises           - a multistart with nothing to sample stops
     test_unknown_method_raises                   - a method the callback doesn't know stops
 
 NOTE: @pytest.mark.parametrize(...) means run the following tests for each entry of (...)
 """
+import json
+
+import numpy as np
 import pandas as pd
 import pytest
 from omegaconf import OmegaConf
 
 # local
 from src.models.model_utils.initialisation_samplers import KINETIC_PARAMETER_TARGET
+from src.models.model_utils.probability_distributions import LogUniform, Uniform
 from src.utils.hydra_callbacks import WriteOdeInitTable
 
 N_STARTS = 5
@@ -90,6 +95,24 @@ def test_writes_one_column_per_kinetic_parameter(tmp_path, method):
     # not sampled: the value, the same in every row
     assert (table["rho"] == 0.5).all()
     assert (table["sigma"] == 0.2).all()
+
+
+def test_csv_values_match_json_u(tmp_path):
+    """
+    The two files describe the same table: each sampled parameter's u in the json, through its
+    start_dist's from_unit, gives back the csv column. So the json is enough to rebuild the csv.
+    """
+    WriteOdeInitTable().on_multirun_start(_config(tmp_path))
+    table = _read_csv(tmp_path)
+    with open(tmp_path / f"ode_init_{PRIOR_NAME}.json", encoding="utf-8") as f:
+        info = json.load(f)
+
+    dists = {"beta": LogUniform(min_value=0.15, max_value=1.5),
+             "gamma": Uniform(min_value=0.1, max_value=0.25)}
+    for name, dist in dists.items():
+        values = np.asarray(dist.from_unit(np.asarray(info["u"][name])))
+        # rtol: the csv stores float32 values as text
+        np.testing.assert_allclose(table[name].to_numpy(), values, rtol=1e-6)
 
 
 def test_same_ode_init_seed_same_table(tmp_path):

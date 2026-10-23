@@ -15,7 +15,7 @@ hydra:
   sweeper:
     params:
       ode_init.row: range(0, ${ode_init.n_starts})
-  # writes ode_init_<prior>.csv into the sweep folder once, before the jobs
+  # writes ode_init_<prior>.csv/.json into the sweep folder once, before the jobs
   # (src/utils/hydra_callbacks.py); registered here so it only runs for multistarts
   callbacks:
     ode_init_table:
