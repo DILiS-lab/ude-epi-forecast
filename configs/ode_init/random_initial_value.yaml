@@ -1,0 +1,4 @@
+# random_initial_value: one run, samplable parameters start at one random draw from their start_dist
+method: random_initial_value
+design_seed: 0        # which random draw; change it for another start
+hold_fixed: []        # samplable parameters to keep at their value

@@ -1,4 +1,0 @@
-# configs/ode_init/latin_hypercube.yaml
-method: lhs
-n_starts: 2
-ode_init_seed: 5
