@@ -1611,7 +1611,42 @@ Run the suite with
 \begin{lstlisting}
 uv run pytest tests/ -q
 \end{lstlisting}
-The integration test is marked, so \texttt{-m "not integration"} skips the slow one.
+The integration test is marked, so \texttt{-m "not integration"} skips the slow one. What each
+file covers:
+\begin{itemize}
+\item \texttt{test\_prior\_common} --- properties every compartment model must satisfy,
+      applied across all priors: among them that each kinetic parameter's model is
+      exposed on the prior, and that rebuilding the parameter tuple in
+      \texttt{kinetic\_parameter\_names} order reproduces the default flows. Together
+      these catch a parameter that exists on the prior but is missing from the names
+      list, which would leave it silently unreachable by a parameter-level correction
+\item \texttt{test\_sir} --- the SIR prior specifically, as a worked example of the pattern
+\item \texttt{test\_kinetic\_params} --- each kinetic parameterisation: output shape, dtype,
+      finiteness, and that gradients flow
+\item \texttt{test\_ude\_parameter\_level} --- the \texttt{parameter} level, both parameter
+      constructions, against hand computations
+\item \texttt{test\_ude\_constructions} --- the named constructions: each name's level and
+      type, unnamed pairings rejected, each link's formula by hand, exact recovery at
+      $u_\theta = 0$, and corrected parameters inside their bounds
+\item \texttt{test\_ude\_correction\_storage} --- \texttt{base\_values\_traj} plus
+      \texttt{correction\_traj} reproduces the vector field that was integrated
+\item \texttt{test\_rhs\_finiteness} --- the non-finite $z$ and $\dot z$ guards in
+      \texttt{BaseODE.\_rhs}
+\item \texttt{test\_scalers} --- \texttt{MaxScaler} round-trip
+\item \texttt{test\_training} --- the loss functions on a minimal model
+\item \texttt{test\_curriculum} --- curriculum staging in the runner: which stage caps get
+      built from \texttt{start\_fraction} and \texttt{step\_fraction}, that an uneven step
+      still ends on the full dataset, how \texttt{num\_epochs} is split between stages,
+      that standard training builds no stages, that bad fractions or too few epochs raise,
+      and how \texttt{patience} cuts a stage short
+\item \texttt{test\_aggregation} --- multirun aggregation helpers
+\item \texttt{test\_full\_pipeline} --- end-to-end, invoking \texttt{run\_forecast.py} as a
+      subprocess
+\end{itemize}
+
+\noindent
+The gaps worth knowing about: there are no tests for \texttt{z0\_constraints} or
+\texttt{initial\_conditions}, none for the prediction maps, and none for the data pipeline.
 
 \subsection{Implementation}
 \label{sec:implementation}
@@ -1753,7 +1788,9 @@ All priors all have two key methods;
 This allows easy integration in UDEs. All priors also expose metadata such
 as compartment names via \texttt{state\_names}, which enables automated
 labelling in plots.
-
+All kinetic parameters are Equinox modules built from
+\newline \texttt{src/priors/kinetic\_params.py}, whose
+parameterisation (fixed vs. trainable within bounds) is selected in the prior configuration file.
 
 The choice of prior is made in the preset group  and then this line of code in \texttt{ude.py} is all we need to make a UDE
 
@@ -1766,47 +1803,7 @@ The choice of prior is made in the preset group  and then this line of code in \
 \end{lstlisting}
 
 
-\subsubsection{kinetic parameter initialisation and parameterisation}
-\label{sec:kinetic_para_init}
-All kinetic parameters are Equinox modules built from
-\newline \texttt{src/priors/kinetic\_params.py}, whose
-parameterisation (fixed vs. trainable within bounds) is selected in the prior configuration file.
-There are two initialisation (initial values wrt training) parameterisations for the value of each kinetic parameter
-\begin{enumerate}
-	\item \text{Fixed}: a value is supplied by the config,
-	\item \text{Probabilistic} initial value is drawn from a probability distribution in \newline \texttt{src/models/model\_utils/probability\_distributions.py}.
-\end{enumerate}
-In either of these cases the kinetic parameter can be trainable or not via a Boolean flag: \texttt{trainable:} in the config file.
-If the parameter is chosen to be trainable bounds must be supplied e.g. for the probability of developing symptoms in \texttt{sepiar.yaml} (see Section~\ref{sec:prior_sepiar} for details on SEPIAR)
-\begin{lstlisting}
-    prob_symptom:
-       _target_: src.priors.kinetic_params.KineticParameter
-       value: 0.5
-       lower: 0.0
-       upper: 1.0
-       trainable: true
-\end{lstlisting}
-
-
-For a probabilistic initialisation of a kinetic parameter, set \texttt{random\_init: true} and supply a \texttt{start\_dist}, which must lie strictly inside the bounds:
-\begin{lstlisting}
-    beta:
-       _target_: src.priors.kinetic_params.KineticParameter
-       value: 0.25
-       lower: 0.05
-       upper: 2.0
-       trainable: true
-       random_init: true
-       start_dist:
-          dist_type: log_uniform   # uniform | log_uniform | log_normal
-          min_value: 0.15
-          max_value: 0.3
-\end{lstlisting}
-The start is $\eta_0 = C^{-1}(u)$,where $u \sim \mathcal{U}[0,1)$ is sampled with the parameter's key (from the run seed) and $C^{-1}$ is the inverse Cumulative Distribution Function (CDF) of the distribution on $[\texttt{min\_value}, \texttt{max\_value})$ (\texttt{from\_unit}). 
-Every $u$ maps inside the interval; a different seed gives a different $u$ and so a different start.
-
-
-\subsubsection{Integration initial condition and initialisation}
+\subsubsection{Initial condition and initialisation}
 \label{sec:z0_implementation}
 Solving the ODE, Eq.~\eqref{eq:ivp_solution}, requires an initial condition $z_0$. It is not known
 from the data, so it is trainable: initialisation supplies a first guess, and training updates it
@@ -1971,7 +1968,8 @@ There are three kinds:
 \item \textbf{Neural network weights} --- one network per active correction index.
 \item \textbf{Kinetic parameters} --- the mechanistic rates, e.g.\ $\beta$, $\sigma$,
       $\gamma$. These are Equinox modules in their own right
-      (\texttt{src/priors/kinetic\_params.py}), may be set for each kinetic parameer, 
+      (\texttt{src/priors/kinetic\_params.py}), so a rate may be constant or time-varying
+      depending on the parameterisation chosen in the prior config.
 \item \textbf{The initial condition} --- stored as the unconstrained \texttt{z0\_free} and
       mapped to a valid state $z_0$ by the configured \texttt{z0\_constraint}.
 \end{itemize}
@@ -2075,13 +2073,15 @@ rather than open-ended:
       \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}.
 \item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---
       \texttt{positive}, \texttt{compartment\_flow\_early}, \texttt{no\_recovered\_compartment},
+      \texttt{identity}.
 \item \textbf{$z_0$ initialisation} (\texttt{src/models/model\_utils/initial\_conditions.py})
       --- fifteen strategies, split between data-derived (\texttt{sir\_data},
       \texttt{seir\_data}, \texttt{seiar\_syn\_data}, \ldots) and random
       (\texttt{si\_rand}, \texttt{sir\_rand}, \texttt{seir\_random\_normal}, \ldots).
 \item \textbf{Kinetic parameterisation} (\texttt{src/priors/kinetic\_params.py}) ---
       a single \texttt{KineticParameter} class, fixed or trainable within bounds
-      (\texttt{trainable: true/false}), with either fixed initial value or drawn from a probability distribution.
+      (\texttt{trainable: true/false}), with optional random initialisation
+      (\texttt{random\_init}) for ensembles.
 \end{itemize}
 
 \subsubsection{Choices made, and why}
@@ -2134,7 +2134,12 @@ These are recorded as open rather than settled:
       \texttt{mse}.
 \end{itemize}
 
-
+\paragraph{Settled since.} Kinetic parameter initialisation, previously open (should trainable
+parameters expose an \texttt{init\_scale} knob, and which parameterisation should own it) is now
+resolved: every \texttt{KineticParameter} starts deterministically at its configured \texttt{value}
+by default (inverted through the sigmoid transform), with an explicit \texttt{random\_init} flag
+to instead draw the starting value uniformly over \texttt{[lower, upper]} when ensemble diversity
+across seeds is wanted.
 
 \subsection{Running experiments}
 \label{sec:running_experiments}
