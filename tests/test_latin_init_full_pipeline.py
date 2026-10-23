@@ -1,7 +1,7 @@
 """
-Full pipeline test for the random multistart.
+Full pipeline test for the multistarts (random and Latin hypercube).
 
-    random multistart on SIR -> the callback writes ode_init_sir.csv -> every job trains 1 epoch
+    multistart on SIR -> the callback writes ode_init_sir.csv -> every job trains 1 epoch
     -> each job's model started from its row of the table
 
 Runs run_forecast.py for real (subprocess, as tests/test_full_pipeline.py does): a 2-start
@@ -37,7 +37,8 @@ def _job_row(job_dir: Path) -> int:
 
 
 @pytest.mark.integration
-def test_lhs_jobs_start_from_their_table_rows(tmp_path):
+@pytest.mark.parametrize("method", ["multistart_random", "multistart_latin_hyper_cube"])
+def test_lhs_jobs_start_from_their_table_rows(tmp_path, method):
     """
     The table is the record of every run's start, so each job's model must start from exactly
     its row: beta and gamma before the first epoch equal row ode_init.row of ode_init_sir.csv.
@@ -52,7 +53,7 @@ def test_lhs_jobs_start_from_their_table_rows(tmp_path):
         "+priors.prior.gamma.start_dist={dist_type:log_uniform,min_value:0.1,max_value:0.25}",
 
         # the multistart: a multirun with one job per row, the table written before the jobs
-        "ode_init=multistart_random",
+        f"ode_init={method}",
         f"ode_init.n_starts={N_STARTS}",
         f"hydra.sweep.dir={sweep_dir}",
 

@@ -9,6 +9,9 @@ Tests:
     test_writes_one_column_per_kinetic_parameter - csv: every kinetic parameter, sampled or not
     test_same_ode_init_seed_same_table           - same seed same table, another seed another one
     test_no_samplable_parameter_raises           - a multistart with nothing to sample stops
+    test_unknown_method_raises                   - a method the callback doesn't know stops
+
+NOTE: @pytest.mark.parametrize(...) means run the following tests for each entry of (...)
 """
 import pandas as pd
 import pytest
@@ -68,13 +71,14 @@ def _read_csv(sweep_dir):
     return pd.read_csv(sweep_dir / f"ode_init_{PRIOR_NAME}.csv", index_col="row")
 
 
-def test_writes_one_column_per_kinetic_parameter(tmp_path):
+@pytest.mark.parametrize("method", ["multistart_latin_hyper_cube", "multistart_random"])
+def test_writes_one_column_per_kinetic_parameter(tmp_path, method):
     """
     The csv is the record of every run's start: one row per run, one column per kinetic
     parameter in yaml order, sampled or not. Sampled columns lie inside their start_dist range;
     every other parameter repeats its value in every row.
     """
-    WriteOdeInitTable().on_multirun_start(_config(tmp_path))
+    WriteOdeInitTable().on_multirun_start(_config(tmp_path, method=method))
     table = _read_csv(tmp_path)
 
     assert list(table.columns) == ["beta", "rho", "gamma", "sigma"]
@@ -112,3 +116,12 @@ def test_no_samplable_parameter_raises(tmp_path):
     prior = {name: block for name, block in _prior().items() if name not in ("beta", "gamma")}
     with pytest.raises(SystemExit, match="samplable"):
         WriteOdeInitTable().on_multirun_start(_config(tmp_path, prior=prior))
+
+
+def test_unknown_method_raises(tmp_path):
+    """
+    The callback picks the sampler by method; a method it doesn't know stops the multirun
+    (SystemExit) instead of writing a table from the wrong sampler.
+    """
+    with pytest.raises(SystemExit, match="Unknown"):
+        WriteOdeInitTable().on_multirun_start(_config(tmp_path, method="multistart_sobol"))
