@@ -30,13 +30,25 @@ class WriteOdeInitTable(Callback):
         """
         Hydra's hook, once before the multistart's jobs: write the table of starts.
 
+        A failure here (e.g. a start_dist outside its bounds) means there is no table, so every
+        job would fail the same way. Hydra only warns about an exception raised in a callback and
+        launches the jobs anyway, so the error is turned into SystemExit, which Hydra doesn't
+        catch: the multirun stops before any job, with the error as its message. Failures inside
+        a job don't pass through here; the multirun carries on after those.
+
         Returns:
             None - writes ode_init_<prior>.csv into the sweep folder
 
         Args:
             config - the multirun's config, composed once before the sweep
         """
-        self._write_table(config)
+        try:
+            self._write_table(config)
+        except Exception as e:  # pylint: disable=broad-except
+            raise SystemExit(
+                f"\nWriteOdeInitTable: no table of starts written, no jobs launched.\n"
+                f"  {type(e).__name__}: {e}"
+            ) from e
 
     def _write_table(self, config):
         """
@@ -79,10 +91,18 @@ class WriteOdeInitTable(Callback):
         # 2. list of what was sampled & it's probability distributions
         #---------------------------------#
 
+        # hold_fixed means don't multistart initialise
+        hold_fixed = config.ode_init.hold_fixed
         prior_cfg = config.priors.prior
 
         # list["kinetics paras", ...] ,  list[ probdist (min = , max = ,...), ...   ]
-        sampled_params, prob_dists = sampled_parameters(prior_cfg)
+        sampled_params, prob_dists = sampled_parameters(prior_cfg, hold_fixed)
+
+        if not sampled_params:
+            raise ValueError(
+                f"ode_init={config.ode_init.method} but no kinetic parameter is samplable "
+                f"(trainable, with a start_dist, not in hold_fixed)"
+        )
 
         #---------------------------------#
         # 3.  the u table

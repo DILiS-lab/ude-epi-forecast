@@ -9,6 +9,10 @@ Tests:
     test_same_key_same_table               - same key gives the same table, another key another one
 
     test_picks_trainable_with_start_dist_in_yaml_order - only samplable parameters, in yaml order
+    test_hold_fixed_removes_a_parameter                - a held parameter is not a column
+    test_hold_fixed_name_not_samplable_raises          - typo / no start_dist / not trainable raise
+    test_random_init_raises                            - the single-start flag can't mix with ode_init
+    test_start_dist_outside_bounds_raises              - a start range reaching the bounds stops the run
 """
 import numpy as np
 import pytest
@@ -98,8 +102,53 @@ def test_picks_trainable_with_start_dist_in_yaml_order():
     names[d]), each with the distribution its start_dist describes. rho (no start_dist) and
     sigma (not trainable) start at their value.
     """
-    names, dists = sampled_parameters(_prior())
+    names, dists = sampled_parameters(_prior(), hold_fixed=[])
     assert names == ["beta", "gamma"]
     # the distribution objects match each start_dist block
     assert dists == [LogUniform(min_value=0.15, max_value=1.5),
                      Uniform(min_value=0.1, max_value=0.25)]
+
+
+def test_hold_fixed_removes_a_parameter():
+    """
+    A samplable parameter in hold_fixed starts at its value this run, so it is not a column.
+    """
+    names, _ = sampled_parameters(_prior(), hold_fixed=["beta"])
+    assert names == ["gamma"]
+
+
+# a typo, a trainable parameter without start_dist, a non-trainable parameter
+@pytest.mark.parametrize("held", ["betta", "rho", "sigma"])
+def test_hold_fixed_name_not_samplable_raises(held):
+    """
+    Holding a parameter that would not be sampled anyway does nothing, so it is almost
+    certainly a mistake (e.g. a typo); it raises instead of being ignored.
+    """
+    with pytest.raises(ValueError, match="hold_fixed"):
+        sampled_parameters(_prior(), hold_fixed=[held])
+
+
+def test_random_init_raises():
+    """
+    random_init draws its own start inside KineticParameter and would overwrite the start
+    chosen by ode_init, so a parameter with random_init: true raises.
+    """
+    prior = _prior()
+    prior.gamma.random_init = True
+    with pytest.raises(ValueError, match="random_init"):
+        sampled_parameters(prior, hold_fixed=[])
+
+
+# beta's bounds are (0.05, 2.0): a range below them, one above them, and one touching a bound
+@pytest.mark.parametrize("min_value, max_value", [(0.01, 1.5), (0.15, 2.5), (0.05, 1.5)])
+def test_start_dist_outside_bounds_raises(min_value, max_value):
+    """
+    A start must lie strictly inside the bounds (lower, upper), or KineticParameter refuses it
+    when each job builds its model. sampled_parameters checks the start_dist up front, so a
+    multistart with a bad range stops in the callback, before any job runs.
+    """
+    prior = _prior()
+    prior.beta.start_dist.min_value = min_value
+    prior.beta.start_dist.max_value = max_value
+    with pytest.raises(ValueError, match="inside its bounds"):
+        sampled_parameters(prior, hold_fixed=[])
