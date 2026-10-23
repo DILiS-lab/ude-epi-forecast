@@ -8,8 +8,8 @@ The physical constraint is on the CORRECTED object, so each construction also
 fixes a link, applied in UDE.interaction to the NN's raw output u.
 NOTE NN must not have a final activation, see theory notes
 
-- perturbative  x * (1 +  expm1(u)).
-                positive for any u, and exactly x at u = 0.
+- perturbative  x * (1 + u).
+                exactly x at u = 0; negative where u < -1 (identity link, #72).
 - additive      link(link_inv(x) + alpha * u).
                 The correction is added where x
                 is unconstrained and mapped back, so the result is admissible
@@ -101,7 +101,7 @@ CONSTRUCTIONS = {
 # construction name -> (link, link_inv). link_inv is only used by additive
 # constructions; perturbative applies the link to u, replacement discards x.
 LINKS = {
-    "process_perturbative":   (jnp.expm1,       None),
+    "process_perturbative":   (identity,        None),
     "process_replacement":    (jax.nn.softplus, None),
     "derivative_additive":    (identity,        identity),
     "none":                   (identity,        None),

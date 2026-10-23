@@ -202,30 +202,24 @@ def test_every_construction_has_a_link():
 # --- 2. formulas ---------------------------------------------------------------
 
 # This test pins each construction's exact link formula, so it fails whenever a link is changed.
-# Off while the links are being chosen (#72); the property tests below (u = 0 gives the prior back,
-# bounds, conservation, finite gradients) still check what any link must satisfy.
-# To turn it back on, uncomment the block (the cases are the links before #72).
-#
-# @pytest.mark.parametrize("construction, x, u, expected", [
-#     # perturbative: x * exp(u), positive even where x * (1 + u) was negative
-#     ("process_perturbative",   0.5,  -1.5, 0.5 * np.exp(-1.5)),
-#
-#     # parameters: added on the real line, mapped back into (LOWER, UPPER)
-#     ("parameter_perturbative", 0.5,  -1.5, _expected_logit(0.5, -1.5)),
-#
-#     #parameter additive x + u
-#     ("parameter_additive",     0.5,  -3.0, _expected_two_sided_softplus(0.5, -3.0)),
-#
-#     # derivative additive: x + u
-#     ("derivative_additive",    -0.3,  0.4, 0.1),
-#
-#     # replacement: softplus(u), x discarded
-#     ("process_replacement",    0.5,  -2.0, float(jax.nn.softplus(-2.0))),
-# ])
-#
-#
-# def test_link_gives_the_construction_formula(construction, x, u, expected):
-#     assert np.isclose(_interaction(construction, x, u), expected, rtol=1e-6)
+@pytest.mark.parametrize("construction, x, u, expected", [
+    # perturbative: x * (1 + u) (identity link, #72); can go negative, here 0.5 * (1 - 1.5)
+    ("process_perturbative",   0.5,  -1.5, -0.25),
+
+    # parameters: added on the real line, mapped back into (LOWER, UPPER)
+    ("parameter_perturbative", 0.5,  -1.5, _expected_logit(0.5, -1.5)),
+
+    #parameter additive x + u
+    ("parameter_additive",     0.5,  -3.0, _expected_two_sided_softplus(0.5, -3.0)),
+
+    # derivative additive: x + u
+    ("derivative_additive",    -0.3,  0.4, 0.1),
+
+    # replacement: softplus(u), x discarded
+    ("process_replacement",    0.5,  -2.0, float(jax.nn.softplus(-2.0))),
+])
+def test_link_gives_the_construction_formula(construction, x, u, expected):
+    assert np.isclose(_interaction(construction, x, u), expected, rtol=1e-6)
 
 
 @pytest.mark.parametrize("construction", [
