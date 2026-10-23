@@ -551,6 +551,9 @@ def extract_scalar_row(
         "training": str(_select(cfg, "training.name")),
         "seed": int(_select(cfg, "experiments.seed", default=-1)),
 
+        # ODE initialisation (configs/ode_init/): the method; "none" for runs from before ode_init
+        "ode_init_method": str(_select(cfg, "ode_init.method")),
+
         **_construction_columns(cfg),
         "interp_lambda": float(_select(cfg, "architecture.model.interp_lambda", default=0.0)),
         "loss": str(_select(cfg, "training.loss")),
