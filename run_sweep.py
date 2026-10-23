@@ -154,7 +154,16 @@ def parse_args() -> argparse.Namespace:
 
 def run_forecast(overrides: list[str]) -> None:
     """
-    Launchs:  `python run_forecast.py <overrides>` as a subprocess
+    Launches `python run_forecast.py <overrides>` as a subprocess.
+
+    If run_forecast.py itself stops (non-zero exit code), exits run_sweep.py with a one-line
+    message instead of a traceback: the reason is already printed above, and there is nothing
+    to aggregate.
+
+    Returns:
+        None
+    Args:
+        overrides - Hydra overrides passed on to run_forecast.py, e.g. ["presets=basic_run"]
     """
     cmd = [sys.executable, "run_forecast.py", *overrides]
 
@@ -164,7 +173,12 @@ def run_forecast(overrides: list[str]) -> None:
     print(f"\nRunning: {display}{jobs_str}")
     print("-" * min(len(display) + len(jobs_str) + 9, 80))
 
-    subprocess.run(cmd, cwd=PROJECT_ROOT, check=True)
+    result = subprocess.run(cmd, cwd=PROJECT_ROOT, check=False)
+    if result.returncode != 0:
+        # the sweep itself stopped (e.g. a config error); the reason is printed above.
+        # Single jobs that fail don't land here: run_forecast.py catches those and carries on.
+        sys.exit(f"\nrun_forecast.py stopped (exit code {result.returncode}), see above: "
+                 f"nothing to aggregate.")
     print("\n" + "=" * 60 + "\n")
 
 
