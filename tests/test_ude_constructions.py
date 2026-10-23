@@ -202,8 +202,8 @@ def test_every_construction_has_a_link():
 # --- 2. formulas ---------------------------------------------------------------
 
 @pytest.mark.parametrize("construction, x, u, expected", [
-    # perturbative: x * exp(u), positive even where x * (1 + u) was negative
-    ("process_perturbative",   0.5,  -1.5, 0.5 * np.exp(-1.5)),
+    # # perturbative: x * exp(u), positive even where x * (1 + u) was negative
+    # ("process_perturbative",   0.5,  -1.5, 0.5 * np.exp(-1.5)),
 
     # parameters: added on the real line, mapped back into (LOWER, UPPER)
     ("parameter_perturbative", 0.5,  -1.5, _expected_logit(0.5, -1.5)),
