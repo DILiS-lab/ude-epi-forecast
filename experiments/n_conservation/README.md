@@ -67,28 +67,20 @@ All three train on a **plain SIR prior** (no knowledge of the quadratic term) an
 
   - Every arm is perturbative by choice of architecture: the construction name fixes the interaction type, so there is no separate `interaction_type` override.
   - `autonomous=true` — the NN sees only `[S, I, R]`, not `[t, S, I, R]`. `mlp.in_size` follows automatically (`nn_in_size` resolver).
-  - Training pinned rather than inherited from the shared `training: standard`: `num_epochs=5000`, learning rate `5e-3` (exponential decay 0.9995), observations as counts scaled by their maximum.
-  - Seeds swept as well as arms: `experiments.seed: range(0,100)`, one run per (arm, seed). The seed sets the starting values of the NN weights and of the initial condition; the data are noise-free, so the spread across seeds measures sensitivity to initialisation, not data noise. The pure prior has no NN and a data-seeded initial condition, so its runs are identical across seeds.
-  - Per-run plots off (`master_panel` / `save_individual: false`): with one run per (arm, seed), `collect_and_plot.py` draws the figures from the saved results instead.
+  - Training pinned rather than inherited from the shared `training: standard`: `num_epochs=5000`, learning rate `5e-3` (exponential decay 0.9995), `seed=0`, observations as counts scaled by their maximum.
   - `training.patience: 1000000` — early stopping effectively disabled, so every UDE trains the full `num_epochs=5000`.
   - `/launchers: local_parallel` — the 4-way sweep runs concurrently (joblib, `n_jobs=4`) rather than one job at a time; MLflow logging is disabled by this launcher (SQLite can't handle concurrent writes from parallel jobs).
-- [`configs/presets/nconservation_repair.yaml`](../../configs/presets/nconservation_repair.yaml) — trains the **derivative-correcting UDE with the conservation penalty** (the "repair" run): retrains `derivative_perturbative` with a soft mass-conservation penalty added to the loss (`compartment_simplex = mean((sum(z)/N - 1)^2)`, weighted equally with `mse`, overridden inline on top of `training: standard` — see the file). Mirrors all of `nconservation.yaml`'s overrides above (`autonomous` S/I/R-only input, `patience=1000000`, the same training/scaling pins, and the same seed sweep). Fixed sweep dir `multirun/nconservation_repair`.
+- [`configs/presets/nconservation_repair.yaml`](../../configs/presets/nconservation_repair.yaml) — trains the **derivative-correcting UDE with the conservation penalty** (the "repair" run): retrains `derivative_perturbative` with a soft mass-conservation penalty added to the loss (`compartment_simplex = mean((sum(z)/N - 1)^2)`, weighted equally with `mse`, overridden inline on top of `training: standard` — see the file). Mirrors all of `nconservation.yaml`'s overrides above (`autonomous` S/I/R-only input, `patience=1000000`, and the same training/seed/scaling pins). Fixed output dir `outputs/nconservation_repair`, passed on the command line by `run.sh`: `configs/config.yaml`'s own `hydra.run.dir` is merged after the preset and would otherwise win.
 
 #### How to run
 
-Everything — data generation, the three UDEs and the pure-prior baseline, the repair run, and every figure below — reproduces with a single command from the repo root. It runs every arm over `N_SEEDS` seeds (default 100; 500 runs, roughly an hour on a laptop CPU with 4 in parallel):
+Everything — data generation, the three UDEs and the pure-prior baseline, the repair run, and every figure below — reproduces with a single command from the repo root:
 
 ```bash
 bash experiments/n_conservation/run.sh
 ```
 
-For a quick check with fewer seeds:
-
-```bash
-N_SEEDS=10 bash experiments/n_conservation/run.sh
-```
-
-See [`run.sh`](run.sh) for the four steps it runs in order, after first clearing both fixed output dirs so leftovers from earlier runs can't be plotted (regenerate data → `presets=nconservation` sweep → `presets=nconservation_repair` sweep → [`collect_and_plot.py`](collect_and_plot.py), which reads every run in the fixed `multirun/nconservation/` and `multirun/nconservation_repair/` directories, draws each arm as its median across seeds with a 5–95% band, and writes the figures plus a `summary.md`/`summary.csv` metrics table into [`figures/`](figures)). A run that crashes or produces non-finite output is left out of the medians and counted as failed in the summary.
+See [`run.sh`](run.sh) for the four steps it runs in order, after first clearing both fixed output dirs so leftovers from earlier runs can't be plotted (regenerate data → `presets=nconservation` sweep → `presets=nconservation_repair` → [`collect_and_plot.py`](collect_and_plot.py), which reads the fixed `multirun/nconservation/` and `outputs/nconservation_repair/` directories and writes the figures into [`experiments/n_conservation/figures`](experiments/n_conservation/figures)).
 
 ## Results
 

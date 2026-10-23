@@ -6,8 +6,8 @@
 # compartment_simplex = mean((sum(z)/N - 1)^2) on top of mse). This shows the
 # drift can be pulled back toward the true N without changing the construction type.
 #
-# Run with (one run per seed, like nconservation.yaml):
-#   uv run python run_forecast.py -m presets=nconservation_repair
+# Run with:
+#   uv run python run_forecast.py presets=nconservation_repair
 
 preset_name: nconservation_repair
 
@@ -18,7 +18,7 @@ defaults:
   - /experiments: frac_holdout
   - /solvers: tsit5
   - /training: standard
-  - /launchers: local_parallel
+  - /launchers: local
 
 # The model lives under the architecture group (cfg.architecture.model).
 architecture:
@@ -57,23 +57,19 @@ data:
     y_scaler: max
 
 experiments:
-  seed: 0               # single-run seed; the sweep below replaces it
+  seed: 0               # pinned to match nconservation.yaml
   train_fraction: 0.5   # train on growth phase only (cutoff just before the day-51 peak)
   wandb:
     enabled: false
-  # Per-run plots off, as in nconservation.yaml.
   plotting:
-    master_panel: false
-    save_individual: false
+    master_panel: true
     show: false
 
 hydra:
-  mode: MULTIRUN
-  # Fixed (non-timestamped) sweep dir, same reasoning as nconservation.yaml's:
-  # gives collect_and_plot.py an exact path. run.sh clears it before each run.
-  sweep:
-    dir: multirun/nconservation_repair
-  sweeper:
-    params:
-      # Same seeds as nconservation.yaml; run.sh passes experiments.seed on the CLI.
-      experiments.seed: range(0,100)
+  # Fixed (non-timestamped) run dir, same reasoning as nconservation.yaml's
+  # hydra.sweep.dir: gives collect_and_plot.py an exact path instead of scanning
+  # outputs/ for the newest result. Re-running this preset overwrites the directory.
+  # NOTE: configs/config.yaml sets hydra.run.dir after this preset and wins, so
+  # run.sh also passes hydra.run.dir=outputs/nconservation_repair on the CLI.
+  run:
+    dir: outputs/nconservation_repair
