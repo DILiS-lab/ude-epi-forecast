@@ -6,6 +6,17 @@ numbers u in [0, 1). Row k is the start of run k; column d belongs to the d-th s
     multi_rand_indep_init  - every u drawn independently
     latin_hyper_cube_init  - Latin hypercube: each column uses each of its n_starts bins once
 
+
+
+Which parameters are the columns:
+    sampled_parameters     - walks the prior's kinetic parameters in yaml order and keeps those
+                             that are trainable and have a start_dist, minus ode_init.hold_fixed;
+                             these become the table's columns, every other parameter starts at
+                             its value.
+
+
+
+
 u is not a parameter value. It is the fraction of the parameter's start distribution that lies
 below the start (its CDF value): u = 0.6 means 60% of start_dist lies below it. Each parameter's
 start_dist (its probability distribution, from the prior yaml) turns its column into values with
@@ -56,9 +67,17 @@ https://en.wikipedia.org/wiki/Latin_hypercube_sampling
 
 """
 from __future__ import annotations
+from collections.abc import Mapping, Sequence
+from typing import Any
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
+# local
+from src.models.model_utils.probability_distributions import (
+    ProbabilityDistribution,
+    probability_distribution_factory,
+)
+
 
 
 
@@ -145,3 +164,70 @@ def latin_hyper_cube_init(key :jax.Array,
     # divide by n_starts to make each entry in [0,1)
     u_normalised = u / n_starts
     return u_normalised
+
+
+
+
+# _target_ of a kinetic parameter block in a prior yaml
+KINETIC_PARAMETER_TARGET = "src.priors.kinetic_params.KineticParameter"
+
+
+def sampled_parameters(prior_cfg: Mapping[str, Any],
+                       hold_fixed: Sequence[str]) -> tuple[list[str], list[ProbabilityDistribution]]:
+    """
+    Which kinetic parameters a random or multistart initialisation samples: the columns of
+    the sampler's table, in yaml order.
+
+    A parameter is sampled if it is trainable, has a start_dist, and is not in hold_fixed.
+    Every other parameter starts at its value.
+
+    Returns:
+        names - sampled parameter names in yaml order; column d of the table is names[d]
+        dists - their start distributions (built from start_dist), in the same order
+
+    Args:
+        prior_cfg  - the prior block of the config, cfg.priors.prior
+        hold_fixed - names of samplable parameters to keep at their value this run
+
+    Raises:
+        ValueError - a name in hold_fixed is not a samplable parameter (a typo, or a parameter
+                     without start_dist), or a parameter has random_init: true
+    """
+    names = []
+    dists = []
+    # every parameter that could be sampled, to check hold_fixed against
+    samplable = []
+
+    for name, block in prior_cfg.items():
+        # only kinetic parameter blocks; skips the prior's own _target_ and _recursive_
+        if not (isinstance(block, Mapping) and block.get("_target_") == KINETIC_PARAMETER_TARGET):
+            continue
+
+        # random_init draws its own start inside KineticParameter and would overwrite ours
+        if block.get("random_init", False):
+            raise ValueError(
+                f"'{name}' has random_init: true, but the start is chosen by ode_init. "
+                f"Remove random_init, or use ode_init=fixed_initial_value."
+            )
+
+        # samplable: it trains, and the yaml says where plausible starts lie
+        if not (block.get("trainable", False) and block.get("start_dist") is not None):
+            continue
+        samplable.append(name)
+
+        # held at its value this run, still trains
+        if name in hold_fixed:
+            continue
+
+        names.append(name)
+        dists.append(probability_distribution_factory(block["start_dist"]))
+
+    # a hold_fixed name that matches nothing samplable would silently do nothing
+    not_samplable = [name for name in hold_fixed if name not in samplable]
+    if not_samplable:
+        raise ValueError(
+            f"hold_fixed has {not_samplable}, which are not samplable parameters "
+            f"(trainable with a start_dist). Samplable here: {samplable}"
+        )
+
+    return names, dists
