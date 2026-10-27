@@ -217,7 +217,7 @@ def seir_pop(model_input: SeriesData,
              N_model: float = 1.0,) -> Float[Array, "3"]:
     """
     Initial guess, anchored to the population: E0, I0 and R0 are trainable.
-    Use with no_recovered_compartment constrained.
+    Use with mass_conservation_on_s0 constrained.
     """
     del model_input
     N = N_model
