@@ -10,9 +10,10 @@ def register_config_resolvers()-> None:
     Register custom OmegaConf resolvers for the configs.
     Call once before a config is composed or loaded; calling again is harmless (replace=True).
     """
-    # good for NCDEs e.g. hidden_dim + control_dim
     OmegaConf.register_new_resolver("add", lambda x, y: x + y, replace=True)
+    OmegaConf.register_new_resolver("sub", lambda x, y: x - y, replace=True)
     OmegaConf.register_new_resolver("multi", lambda x, y: x * y, replace=True)
+    OmegaConf.register_new_resolver("div", lambda x, y: x / y, replace=True)
 
     # string equality, e.g. for a kinetic parameter's trainable flag comparing
     # itself against a single sweep_trainable_param override
