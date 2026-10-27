@@ -21,15 +21,15 @@ alpha_zero:       [0, 0, 0, 0] # not read
 init_strategy:
   _target_: src.models.model_utils.initial_conditions.seir_pop # based on N; E0, I0, R0 are trainable
   _partial_: true
-z0_constraint: no_recovered_compartment # S0 is chosen so that mass constraint is met
+z0_constraint: mass_conservation_on_s0 # S0 is chosen so that mass constraint is met
 
 # --------------------
 # Prediction map
 # --------------------
-pred_flow_index: 1 # E -> I
+pred_flow_index: 1 # E -> I (incidence)
 pred_state_index: 2 # I
 pred_shedding_indices: [1,2] # E and I compartments shed viral RNA
-rho_init: 300.0 # initial guess for sheeding rate conc ~3e3 – 6e3
+rho_init: 300.0 # initial guess for shedding rate conc ~3e3 – 6e3
 
 # --------------------
 # Kinetic parameters
@@ -41,25 +41,25 @@ prior:
   # transmission rate S -> E baseline; NN rescales it in time: beta(t)
   beta:
     _target_: src.priors.kinetic_params.KineticParameter
-    value: 0.267 #0.4
-    lower: 0.198 #0.05
-    upper: 0.457 #2.0
+    value: 0.267
+    lower: 0.198
+    upper: 0.457
     trainable: true
 
-  # progression rate E -> I (ca. (2) day latent period)
+  # progression rate E -> I (ca. 1 day latent period)
   sigma:
     _target_: src.priors.kinetic_params.KineticParameter
-    value: 1.0 #0.5
-    lower: 0.667 #0.02
-    upper: 1.25 #1.0
+    value: 1.0
+    lower: 0.667
+    upper: 1.25
     trainable: False
 
-  # recovery rate I -> R (ca. 5 (3.3) day infectious period)
+  # recovery rate I -> R (ca. 5 day infectious period)
   gamma:
     _target_: src.priors.kinetic_params.KineticParameter
-    value: 0.208 #0.3
-    lower: 0.167 #0.05
-    upper: 0.333 #0.8
+    value: 0.208
+    lower: 0.167
+    upper: 0.333
     trainable: false
 
   # waning immunity rate R -> S (ca. 1 year)

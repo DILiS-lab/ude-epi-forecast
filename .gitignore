@@ -48,7 +48,6 @@ mlruns/
 .venv/
 venv/
 env/
-.python-version
 .devcontainer/
 
 
