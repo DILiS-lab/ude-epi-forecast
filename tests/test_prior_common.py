@@ -263,7 +263,7 @@ def test_kinetic_tuple_order_matches_base_flows(name, make_prior):
 
 # state order: state_names matches the z order used in base_flows / rhs
 @pytest.mark.parametrize("name, make_prior", PRIOR_CASES)
-def test_state_names_order_matches_dynamics(name, make_prior):
+def test_state_names_order_matches_S_I(name, make_prior):
     """
     z built by name through state_names gives the dynamics to the correct latent states.
     1) everyone in "S", nobody infected: nothing happens (disease-free state).
@@ -273,6 +273,7 @@ def test_state_names_order_matches_dynamics(name, make_prior):
     """
     prior, _ = make_prior()
     names = prior.state_names
+    # indices corresponding to the state names S and I
     s_idx, i_idx = names.index("S"), names.index("I")
     t = jnp.array(0.0)
 
