@@ -88,17 +88,15 @@ class BaseODE(eqx.Module):
 
                  ):
         """
-            Builds a Universal Differential Equation:
-            the base class (solver, z0, predictor), then the MLP
+            Builds the parts every model shares: solver, predictor, scalings, z0.
+            The subclass (MlpNode, UDE) adds its vector field.
 
         Returns:
-            None - sets nn, and the BaseODE fields
+            None - sets the BaseODE fields
 
         Args:
-            nn_cfg        - config block of the MLP
             integration   - config block ; solver, stepsize_controller, dt0 (time unit), max_steps
             prediction    - config block of the prediction map P: z -> y
-            key           - JAX random key, split for the MLP, the predictor and z0
             model_input   - data window (training or forecast)
             init_strategy - config block of the z0 builder (old z0 path)
             z0_constraint - name of the z0 constraint, e.g. "no_constraint" (old z0 path)
@@ -107,7 +105,6 @@ class BaseODE(eqx.Module):
             target_scaler - scaler of the observations (input data y)
             autonomous    - true: MLP sees z only; false: MLP sees (t, z)
             transform_cfg - optional latent-space transform (not data transformation)
-            ode_start     - only in subclasses and only for multistart
             key_z0        - JAX random key for z0
             key_pred      - JAX random key for the predictor, None if it has no parameters
             z0_cfg        - per-compartment z0 config block (new z0 path), None for the old path
