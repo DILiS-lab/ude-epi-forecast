@@ -1,0 +1,39 @@
+# @package _global_
+# Old vs new z0 initialisation on the synthetic SIR data (simbaML, true beta 0.2, gamma 0.1,
+# z0 = (1000, 10, 0)), pure SIR ODE predicting I, over a few seeds; both on one plot.
+#   old: priors=sir          (init_strategy sir_rand + z0_constraint)
+#   new: priors=sir_z0_new   (z0 config block; I drawn from the same distribution as sir_rand,
+#                             same key numbering, so each seed starts both from the same I0)
+#
+# Run with:
+#   uv run python run_sweep.py presets=z0_compare_sir --trajectory prior
+#   in parallel: add launchers=local_parallel before --trajectory
+# Plot: <aggregate dir>/plots/trajectory_by_prior.png, summary.csv has both per seed
+preset_name: z0_compare_sir
+
+defaults:
+  - /architecture: pure_prior_state
+  - /priors: sir_z0_new                # overridden by the sweep below
+  - /data: sir_synthetic
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - _self_
+
+experiments:
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  plotting:
+    master_panel: false   # no per-run plot windows during the sweep
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      # first param varies slowest: all old runs, then all new
+      priors: sir,sir_z0_new
+      experiments.seed: 0,1,2,3,4
