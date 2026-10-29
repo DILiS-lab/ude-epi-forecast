@@ -1,0 +1,30 @@
+# @package _global_
+# Prior scan of basic_run: process_perturbative on early covid, seed 0, every prior.
+# Each prior uses its own yaml as is: its own pred_flow_index, alpha_process, kinetic starts and
+# z0 (old init_strategy + z0_constraint, except seir_z0_covid_de_wave1 which uses the new z0 block).
+# seir and seir_z0_covid_de_wave1 are both in, so the old and new z0 path are compared on the same data.
+#   priors: si, sis, sir, sirs, seis, seir, seir_z0_covid_de_wave1, seirs, siar, seiar, sepiar   (sir_quad left out)
+#
+# 11 runs. Run with:
+#   uv run python run_sweep.py presets=prior_scan_covid --trajectory prior
+#   in parallel: add launchers=local_parallel before --trajectory
+# Plot: <aggregate dir>/plots/trajectory_by_prior.png
+#
+# NOTE: uses whatever link ude_consistency.py has for process_perturbative (identity for these results)
+preset_name: prior_scan_covid
+
+defaults:
+  - /presets/basic_run
+  - _self_
+
+experiments:
+  seed: 0
+  plotting:
+    master_panel: false   # no per-run plot windows during the sweep
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      priors: si,sis,sir,sirs,seis,seir,seir_z0_covid_de_wave1,seirs,siar,seiar,sepiar
