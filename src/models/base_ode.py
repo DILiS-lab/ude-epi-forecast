@@ -2,8 +2,9 @@
 Base class for all ODE/UDE models.
 
 Holds shared infrastructure (solver, predictor, time/population scalings,
-constraints) and trainable initial conditions with an optional latent transform.
-Subclass and implement vector_field().
+constraints) and trainable initial integation condition.
+Optional latent transform.
+Subclassses implement vector_field().
 """
 # pylint: disable=trailing-whitespace
 # pylint: disable=unused-argument
@@ -19,8 +20,10 @@ import diffrax as dfx
 import equinox as eqx
 # local imports
 from src.data.data_structures import SeriesData
-from src.data.data_scalings import DataScaler
+from src.data.data_scalings import DataScaler, IdentityScaler, MaxScaler
 from src.models.model_utils.z0_constraints import z0_constraints_factory
+from src.models.model_utils.initial_integration_condition import (check_z0_config, assemble_z0,
+                                                                    MassConservation)
 from src.models.model_utils.model_transform import ModelTransform
 
 PredictorFn = Callable[..., Float[Array, "T"]]
@@ -28,8 +31,7 @@ PredictorFn = Callable[..., Float[Array, "T"]]
 
 class BaseODE(eqx.Module):
     """
-    Base for all ODE/UDE models: solver infrastructure, trainable z0_free,
-    and an optional latent-space transform.
+    Base class for ODE/UDE models: solver infrastructure, trainable z0_free,
     Subclass and implement vector_field().
     """
     # data scalings
@@ -47,8 +49,8 @@ class BaseODE(eqx.Module):
     solver: dfx.AbstractSolver
     step_control: dfx.AbstractStepSizeController
 
-    # z0 constraint factory
-    constraints_fn: Callable = eqx.field(static=True)
+    # z0 constraint factory (old z0 path), None on the new path
+    constraints_fn: Optional[Callable] = eqx.field(static=True)
 
     # Bool for whether vector field is autonomous (f(z)) or non-autonomous (f(t,z))
     autonomous: bool = eqx.field(static=True)
@@ -56,52 +58,169 @@ class BaseODE(eqx.Module):
     # args
     default_args: Any = eqx.field(static=True)
 
-    # trainable latent initial state
-    z0_free: Float[Array, "..."]
+    # trainable latent initial state (old z0 path), None on the new path
+    z0_free: Optional[Float[Array, "..."]]
+    # new z0 path, None on the old path:
+    # {name: IntegrationInitialCondition | MassConservation} from the z0 config block
+    z0_params: Optional[dict]
+    # compartment order of the prior, sets the order of z0
+    state_names: Optional[tuple] = eqx.field(static=True)
+    # people -> model units, e.g. 1 / max_val for the max scaler
+    z0_scale: Optional[float] = eqx.field(static=True)
     # optional latent-space transform
     transform: Optional[ModelTransform] = eqx.field(static=True)
 
     def __init__(self,
-                 integration: DictConfig,
-                 prediction: DictConfig,
-                 key_z0: jax.Array,
-                 model_input: SeriesData,
-                 init_strategy: DictConfig,
-                 z0_constraint: str,
-                 t_scale: float,
-                 N_model: float,
-                 target_scaler: DataScaler,
-                 autonomous: bool = False,
-                 transform_cfg: Optional[DictConfig] = None,
-                 key_pred: Optional[jax.Array] = None,
+                integration: DictConfig,
+                prediction: DictConfig,
+                key_z0: jax.Array,
+                model_input: SeriesData,
+                init_strategy: Optional[DictConfig],
+                z0_constraint: Optional[str],
+                t_scale: float,
+                N_model: float,
+                target_scaler: DataScaler,
+                z0_cfg : Optional[DictConfig] = None,
+                state_names: Optional[tuple] = None,
+                autonomous: bool = False,
+                transform_cfg: Optional[DictConfig] = None,
+                key_pred: Optional[jax.Array] = None,
+
                  ):
+        """
+            Builds a Universal Differential Equation:
+            the base class (solver, z0, predictor), then the MLP
+
+        Returns:
+            None - sets nn, and the BaseODE fields
+
+        Args:
+            nn_cfg        - config block of the MLP
+            integration   - config block ; solver, stepsize_controller, dt0 (time unit), max_steps
+            prediction    - config block of the prediction map P: z -> y
+            key           - JAX random key, split for the MLP, the predictor and z0
+            model_input   - data window (training or forecast)
+            init_strategy - config block of the z0 builder (old z0 path)
+            z0_constraint - name of the z0 constraint, e.g. "no_constraint" (old z0 path)
+            t_scale       - time scale, the solver runs in tau = t / t_scale
+            N_model       - population from config in model units ( acted on by target_scaler)
+            target_scaler - scaler of the observations (input data y)
+            autonomous    - true: MLP sees z only; false: MLP sees (t, z)
+            transform_cfg - optional latent-space transform (not data transformation)
+            ode_start     - only in subclasses and only for multistart
+            key_z0        - JAX random key for z0
+            key_pred      - JAX random key for the predictor, None if it has no parameters
+            z0_cfg        - per-compartment z0 config block (new z0 path), None for the old path
+            state_names   - compartment order of the prior, needed with z0_cfg
+        """
         self.autonomous = bool(autonomous)
         self.default_args = None
         self.predictor = hydra.utils.instantiate(prediction, key=key_pred)
+        # key_pred has default of None
+
         self.t_scale = float(t_scale)
         self.target_scaler = target_scaler
         self.N = float(N_model)
-        # dt0 is configured in days; the solver runs in scaled time tau = t / t_scale
+
+        # NOTE: dt0 is configured in [time units];
+        # the solver can be in scaled time
+        # tau = [time_array] / t_scale
+        # where t_scale = max(time array)
         self.dt0 = float(integration.dt0) / self.t_scale
         self.max_steps = int(integration.max_steps)
         self.solver = hydra.utils.instantiate(integration.solver)
         self.step_control = hydra.utils.instantiate(integration.stepsize_controller)
-        self.constraints_fn = z0_constraints_factory(z0_constraint)
 
         resolved = None
         if transform_cfg is not None:
             resolved = OmegaConf.to_container(transform_cfg, resolve=True)
         self.transform = None if resolved is None else hydra.utils.instantiate(transform_cfg)
 
-        builder: Callable = hydra.utils.instantiate(init_strategy)
-        self.z0_free = jnp.asarray(
-            builder(model_input, key=key_z0, N_model=float(N_model)), dtype=jnp.float32)
+        # z0: exactly one of the two paths
+        # new: z0 config block, one entry per compartment
+        # old: init_strategy builder + z0_constraint
+        if z0_cfg is not None and init_strategy is not None:
+            raise ValueError("give either a z0 config block or init_strategy, not both "
+                             "(set the other to null, e.g. priors.init_strategy=null)")
+        if z0_cfg is None and init_strategy is None:
+            raise ValueError("no z0: give a z0 config block or init_strategy")
+
+        if z0_cfg is not None:
+            self._init_z0_params(z0_cfg, state_names, key_z0)
+        else:
+            self.z0_params = None
+            self.state_names = None
+            self.z0_scale = None
+            self.constraints_fn = z0_constraints_factory(z0_constraint)
+            builder: Callable = hydra.utils.instantiate(init_strategy)
+            self.z0_free = jnp.asarray(
+                builder(model_input, key=key_z0, N_model=float(N_model)), dtype=jnp.float32)
+
+    def _init_z0_params(self,
+                        z0_cfg: DictConfig,
+                        state_names: Optional[tuple],
+                        key_z0: jax.Array,
+                        ) -> None:
+        """
+        New z0 path: build one initial condition per compartment from the z0 config block
+
+        Returns:
+            None - sets z0_params, state_names, z0_scale; z0_free and constraints_fn are None
+
+        Args:
+            z0_cfg      - z0 config block {name: {_target_, value, ...}}, values in people
+            state_names - compartment order of the prior
+            key_z0      - JAX random key, one split per compartment
+        """
+        if state_names is None:
+            raise ValueError("a z0 config block needs state_names from the prior")
+
+        # values are in people: converting to model units is a single multiplication,
+        # only true for scalers without an offset
+        if not isinstance(self.target_scaler, (IdentityScaler, MaxScaler)):
+            raise ValueError(f"the z0 config block needs an identity or max scaler, "
+                             f"got {type(self.target_scaler).__name__}")
+
+        self.state_names = tuple(state_names)
+        self.z0_scale = float(self.target_scaler.transform(1.0))      # people -> model units
+        population = float(self.target_scaler.inverse_transform(self.N))  # N in people
+
+        # one key per compartment that can draw (not the mass conservation one), numbered in
+        # state_names order so the dict order doesn't matter, e.g. SEIR: E -> 0, I -> 1, R -> 2.
+        # Same numbering as the old constructors (seir_random_uniform: key_E0, key_I0 = split(key_z0, 2)),
+        # so a start_dist that copies an old constructor draws the same E0, I0 for the same seed
+        # (JAX split: key i is the same whatever the number of splits)
+        drawing = [name for name in self.state_names
+                   if name in z0_cfg
+                   and not issubclass(hydra.utils.get_class(z0_cfg[name]._target_), MassConservation)]
+        keys = dict(zip(drawing, jax.random.split(key_z0, max(len(drawing), 1))))
+        self.z0_params = {name: hydra.utils.instantiate(entry, key=keys.get(name))
+                          for name, entry in z0_cfg.items()}
+        check_z0_config(self.z0_params, self.state_names, population)
+
+        self.z0_free = None
+        self.constraints_fn = None
+
+    @property
+    def z0_phys(self) -> Float[Array, "D"]:
+        """
+        Initial state before any latent transform, from whichever z0 path is set
+
+        Returns:
+            z0_phys - initial state in model units, shape (D,)
+        """
+        if self.z0_params is not None:
+            return assemble_z0(self.z0_params, self.state_names, self.N, self.z0_scale)
+        return self.constraints_fn(self.z0_free, self.N, self.target_scaler)
 
     @property
     def z0(self) -> Float[Array, "D"]:
-        """Enforces constraints; encodes into latent space if a transform is configured."""
-        z0_phys = self.constraints_fn(self.z0_free, self.N, self.target_scaler)
-        #z0_phys = jnp.asarray(z0_phys, dtype=jnp.float32)
+        """Enforces constraints; encodes into latent space if a transform is configured.
+
+        Returns:
+            z0 - initial state in model units (latent if transform), shape (D,)
+        """
+        z0_phys = self.z0_phys
         if self.transform is None:
             return z0_phys
         return self.transform.encode(z0_phys)
@@ -112,6 +231,17 @@ class BaseODE(eqx.Module):
                      z: Float[Array, "D"],
                      args: Optional[Any] = None,
                      ) -> Float[Array, "D"]:
+        """
+        Any subclass must declare a vector field
+
+        Returns:
+            dzdt - derivative of the state in scaled time tau, shape (D,)
+
+        Args:
+            t    - time (scaled)
+            z    - state at time t
+            args - optional extra inputs, passed through by diffrax
+        """
         raise NotImplementedError
 
     def solve(self,
@@ -119,7 +249,19 @@ class BaseODE(eqx.Module):
               model_input: SeriesData,
               args: Optional[Any] = None,
               ) -> dfx.Solution:
-        """Returns a diffrax Solution object."""
+        """
+        Returns a diffrax Solution object.
+
+
+        Args:
+            model_input - data window; only its times ts are used (save times)
+            args- optional extra inputs for vector_field, default_args if None
+
+        Returns:
+            sol - Diffrax solution
+
+
+        """
         ts = model_input.ts
         if args is None:
             args = self.default_args
@@ -137,12 +279,7 @@ class BaseODE(eqx.Module):
             args=args,
             saveat=dfx.SaveAt(ts=ts),
             stepsize_controller=self.step_control,
-            # diffrax's default. DirectAdjoint was here, but it only earns its keep if you
-            # need forward AND reverse mode through the solve -- we only need reverse
-            # (training is filter_value_and_grad; the jacfwd in model_transform is inside
-            # the vector field, not through diffeqsolve). its cost also grows with
-            # max_steps even when those steps aren't taken, and tsit5.yaml asks for 100000
-            adjoint=dfx.RecursiveCheckpointAdjoint(),
+            adjoint=dfx.RecursiveCheckpointAdjoint(),  # used to be Direct adjoint
             max_steps=int(self.max_steps),
         )
         return sol
@@ -152,7 +289,17 @@ class BaseODE(eqx.Module):
                    zs: Float[Array, "T D"],
                    args: Optional[Any] = None,
                    ) -> Float[Array, "T"]:
-        """Optional latent transform then calls the predictor."""
+        """
+        Optional latent transform then calls the predictor.
+
+        Args:
+            ts - time array
+            zs - latent states (Compartments)
+            args - optional
+
+        Returns:
+            preds - Array of prediction
+        """
         if self.transform is None:
             zs_phys = zs
         else:
@@ -168,6 +315,17 @@ class BaseODE(eqx.Module):
                  model_input: SeriesData,
                  args: Optional[Any] = None,
                  ) -> Float[Array, "T"]:
+        """
+        output = pred(model(input))
+
+        Args:
+            model_input - data window; only its times ts are used (save times)
+            args - optional extra inputs for vector_field and the predictor
+
+        Return:
+            prediction - predicted observations at the times of model_input, shape (T,),
+                         or (mean, log_var) for the heteroscedastic (UQ) predictor
+        """
         sol = self.solve(model_input=model_input, args=args)
         ts = cast(Float[Array, "T"], sol.ts)
         zs = cast(Float[Array, "T D"], sol.ys)
