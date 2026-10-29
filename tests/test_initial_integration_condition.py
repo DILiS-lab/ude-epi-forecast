@@ -1,9 +1,9 @@
 """
-Unit tests for src/models/model_utils/initial_integration_condition.py
+Tests for src/models/model_utils/initial_integration_condition.py: the new z0 path
 
+Part 1, unit tests: the classes and functions on their own, no prior, no config.
 Numbers are SEIR-like, in people: E0 = 50 inside (lower, upper) = (1, 1e5).
 
-Tests:
 1. MassConservation returns N - sum(others)
 2. fixed: the value comes back, lower / upper / raw are None
 3. fixed: no array leaves, so the optimiser can't move it
@@ -20,22 +20,43 @@ Tests:
     (SI, IS, SEIR, SEIS)
 11. assemble_z0: values are scaled people -> model units, N isn't
 12. assemble_z0: the gradient of S0 with respect to E's and I's raw is negative (mass conservation)
+13. check_z0_mass_conservation raises for process and parameter corrections, skips derivative ones
+14. check_z0_mass_conservation passes float32 rounding at COVID's N = 8.3e7
+
+Part 2, in a built model: built from the real configs the way run_forecast.py builds a run.
+  old path: init_strategy + z0_constraint      (priors=sir)
+  new path: z0 config block                    (priors=sir_z0_new)
+Data: sir_synthetic (simbaML SIR, N = 1010, I0 = 10, max scaler), pure SIR ODE predicting I,
+so there is no NN and only z0 and the kinetic parameters are in the model.
+
+15. the new path starts from the same z0 as the old path, for each seed in SEEDS
+16. a fixed I0 = 10 people comes back as 10 people (S0 = 1000, R0 = 0) through the max scaler
+17. the training loss gradient reaches the trainable I0; the mass-conservation S has no parameters
+18. both z0 blocks given raises
+19. no z0 block given raises
+20. a z0_constraint that doesn't sum to N ('positive') raises in a pure prior model
 """
+from pathlib import Path
 import jax
 import jax.numpy as jnp
 import equinox as eqx
 import numpy as np
 import pytest
+from hydra import initialize_config_dir, compose
 
+from src.utils.config_resolvers import register_config_resolvers
+from src.data import load_preprocess, build_exp_data
+from src.models.model_builder import build_model
 from src.models.model_utils.probability_distributions import probability_distribution_factory
 from src.models.model_utils.initial_integration_condition import (
-    IntegrationInitialCondition, MassConservation, check_z0_config, assemble_z0)
+    IntegrationInitialCondition, MassConservation, check_z0_config, assemble_z0,
+    check_z0_mass_conservation)
 
 # one seed, one key for every test: jax is fully determined by the key, so draws are repeatable
 SEED = 0
 key = jax.random.PRNGKey(SEED)
 
-# seeds for the tests where the key matters (random_init); every other test ignores the key
+# seeds for the tests where the key matters (random_init, old vs new start); the rest ignore the key
 SEEDS = [0, 1, 2]
 
 # shared numbers for the single-compartment tests (people)
@@ -272,3 +293,118 @@ def test_mass_compartment_moves_against_the_others():
     # dE0/draw > 0 (sigmoid is increasing), dS0/dE0 = -1, so dS0/draw < 0; same for I
     assert float(grad["E"].raw) < 0.0
     assert float(grad["I"].raw) < 0.0
+
+
+# ---------------------------------------------------------------------------
+# check_z0_mass_conservation: z0 must sum to N unless the NN corrects the derivatives
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("level, raises", [("process", True), ("parameter", True), ("deriv", False)])
+def test_mass_check_only_skips_derivative_corrections(level, raises):
+    """
+    z0 = (900, 50, 30) sums to 980, N = 1000. Process and parameter corrections conserve the
+    total, so this must raise; a derivative correction doesn't, so it must pass.
+    """
+    z0 = jnp.array([900.0, 50.0, 30.0])
+    if raises:
+        with pytest.raises(ValueError):
+            check_z0_mass_conservation(z0, 1000.0, level)
+    else:
+        check_z0_mass_conservation(z0, 1000.0, level)
+
+
+def test_mass_check_tolerates_float32_rounding():
+    """N = 8.3e7 (COVID) in float32: S0 = N - rest is off by a few people; that must pass."""
+    N = 83166710.0
+    z0 = jnp.array([N - 36.81 - 18.71, 36.81, 18.71, 0.0], dtype=jnp.float32)
+    check_z0_mass_conservation(z0, N, "process")
+
+
+# ===========================================================================
+# Part 2: in a built model
+# ===========================================================================
+
+CONFIG_DIR = str(Path(__file__).resolve().parents[1] / "configs")
+SIR_SYNTHETIC = ["data=sir_synthetic", "architecture=pure_prior_state"]
+
+register_config_resolvers()
+
+
+def build(overrides: list[str], seed: int = SEED):
+    """Compose the config with these overrides and build the untrained model and its data."""
+    with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
+        cfg = compose("config", overrides=overrides)
+    exp_data = build_exp_data(cfg, load_preprocess(cfg.data))
+    model = build_model(cfg, exp_data=exp_data, key=jax.random.PRNGKey(seed), ode_start={})
+    return model, exp_data
+
+
+# ---------------------------------------------------------------------------
+# new path reproduces the old one
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_new_path_starts_where_old_path_starts(seed):
+    """
+    sir_z0_new draws I0 from the same distribution as the old constructor (sir_rand) with the
+    same key, so for every seed both models must start from the same z0, in model units
+    (max scaler). Catches a wrong key handout, a wrong people -> model units conversion or
+    a wrong compartment order.
+    """
+    old, _ = build(["priors=sir", *SIR_SYNTHETIC], seed)
+    new, _ = build(["priors=sir_z0_new", *SIR_SYNTHETIC], seed)
+    np.testing.assert_allclose(np.asarray(new.z0), np.asarray(old.z0), rtol=1e-5)
+
+
+def test_fixed_start_in_people_comes_back_in_people():
+    """
+    A fixed I0 = 10 people must be I0 = 10 people when z0 is mapped back to data units,
+    with S0 = N - 10 and R0 = 0: the max scaler divides on the way in and multiplies back.
+    """
+    model, exp_data = build(["priors=sir_z0_new", *SIR_SYNTHETIC,
+                             "priors.z0.I.random_init=false", "priors.z0.I.value=10"])
+    z0_people = np.asarray(exp_data.target_scaler.inverse_transform(model.z0_phys))
+    np.testing.assert_allclose(z0_people, [1000.0, 10.0, 0.0], rtol=1e-5)
+
+
+def test_loss_gradient_reaches_the_new_z0():
+    """
+    Training must be able to move z0: the gradient of a prediction loss with respect to the
+    trainable I0 is finite and non-zero. The mass-conservation entry S has no parameters.
+    """
+    model, exp_data = build(["priors=sir_z0_new", *SIR_SYNTHETIC])
+    data = exp_data.training
+
+    def loss(m):
+        return jnp.mean((m(model_input=data) - data.y.squeeze()) ** 2)
+
+    grad = eqx.filter_grad(loss)(model)
+    g_I = grad.z0_params["I"].raw
+    assert bool(jnp.isfinite(g_I)) and float(g_I) != 0.0
+    assert jax.tree_util.tree_leaves(eqx.filter(model.z0_params["S"], eqx.is_array)) == []
+
+
+# ---------------------------------------------------------------------------
+# exactly one z0 path
+# ---------------------------------------------------------------------------
+
+def test_both_z0_blocks_raise():
+    """seir_initial_integration_cond has both blocks; left in, the model can't tell which to use."""
+    with pytest.raises(ValueError, match="not both"):
+        build(["priors=seir_initial_integration_cond"])
+
+
+def test_no_z0_block_raises():
+    """The old block set to null and no z0 block: nothing builds z0."""
+    with pytest.raises(ValueError, match="no z0"):
+        build(["priors=sir", *SIR_SYNTHETIC, "priors.init_strategy=null", "priors.z0_constraint=null"])
+
+
+def test_non_conserving_z0_constraint_raises_in_a_conserving_model():
+    """
+    The 'positive' constraint gives a z0 that doesn't sum to N. With a pure prior
+    (interaction_level 'process') the total stays at its start, so the run would model a
+    different population: the build must refuse it.
+    """
+    with pytest.raises(ValueError, match="must sum to N"):
+        build(["priors=sir", *SIR_SYNTHETIC, "priors.z0_constraint=positive"])
