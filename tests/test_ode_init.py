@@ -16,26 +16,26 @@ from src.models.model_utils.ode_init import ode_init_info
 
 def _prior():
     """
-    A small prior block, one kinetic parameter of each kind, in this yaml order:
+    The kinetic block of an SEIRS prior: its four parameters, one of each kind, in this yaml order:
         beta  - trainable, start_dist
-        rho   - trainable, no start_dist
         gamma - trainable, start_dist
         sigma - not trainable, has start_dist
+        omega - trainable, no start_dist (waning, R -> S)
     """
     return OmegaConf.create({
-        "_target_": "src.priors.seir.PriorSeir",
+        "_target_": "src.priors.seirs.PriorSeirs",
         "_recursive_": False,
         "beta": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.05, "upper": 2.0,
                  "value": 0.3, "trainable": True,
                  "start_dist": {"dist_type": "log_uniform", "min_value": 0.15, "max_value": 1.5}},
-        "rho": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.01, "upper": 1.0,
-                "value": 0.5, "trainable": True},
         "gamma": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.05, "upper": 0.8,
                   "value": 0.14, "trainable": True,
                   "start_dist": {"dist_type": "uniform", "min_value": 0.1, "max_value": 0.25}},
         "sigma": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.02, "upper": 1.0,
                   "value": 0.2, "trainable": False,
                   "start_dist": {"dist_type": "log_uniform", "min_value": 0.17, "max_value": 0.45}},
+        "omega": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.001, "upper": 0.5,
+                  "value": 0.01, "trainable": True},
     })
 
 
@@ -43,7 +43,7 @@ def test_start_labels_multistart():
     """
     The json says why each parameter starts where it does. beta, gamma and sigma have a
     start_dist, so they are drawn and labelled with the method (sigma too, though it doesn't
-    train); rho has none and starts at its value. Only the drawn ones have u values.
+    train); omega has none and starts at its value. Only the drawn ones have u values.
     """
     info = ode_init_info(prior_cfg=_prior(), prior_name="toy", method="multistart_latin_hyper_cube",
                          ode_init_seed=0, n_starts=3,
@@ -51,6 +51,8 @@ def test_start_labels_multistart():
                          u_table=np.array([[0.1, 0.2, 0.3], [0.5, 0.6, 0.7], [0.9, 0.8, 0.4]]))
 
     starts = {name: p["start"] for name, p in info["parameters"].items()}
-    assert starts == {"beta": "multistart_latin_hyper_cube", "rho": "fixed_initial_value",
-                      "gamma": "multistart_latin_hyper_cube", "sigma": "multistart_latin_hyper_cube"}
+    assert starts == {"beta": "multistart_latin_hyper_cube",
+                      "gamma": "multistart_latin_hyper_cube",
+                      "sigma": "multistart_latin_hyper_cube",
+                      "omega": "fixed_initial_value"}
     assert info["u"] == {"beta": [0.1, 0.5, 0.9], "gamma": [0.2, 0.6, 0.8], "sigma": [0.3, 0.7, 0.4]}

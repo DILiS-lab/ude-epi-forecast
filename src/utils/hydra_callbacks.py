@@ -15,6 +15,7 @@ from hydra.experimental.callback import Callback
 # local imports
 from src.models.model_utils.initialisation_samplers import (
     KINETIC_PARAMETER_TARGET,
+    INITIAL_CONDITION_TARGET,
     latin_hyper_cube_init,
     multi_rand_indep_init,
     sampled_parameters,
@@ -50,6 +51,8 @@ class WriteOdeInitTable(Callback):
                 f"\nWriteOdeInitTable: no table of starts written, no jobs launched.\n"
                 f"  {type(e).__name__}: {e}"
             ) from e
+
+
 
     def _write_table(self, config):
         """
@@ -96,12 +99,16 @@ class WriteOdeInitTable(Callback):
 
         prior_cfg = config.priors.prior
 
+        # None on the old z0 path (init_strategy + z0_constraint): those priors have no z0 key
+        z0_cfg = config.priors.get("z0")
+
+
         # list["kinetics paras", ...] ,  list[ probdist (min = , max = ,...), ...   ]
-        sampled_params, prob_dists = sampled_parameters(prior_cfg)
+        sampled_params, prob_dists = sampled_parameters(prior_cfg, z0_cfg)
 
         if not sampled_params:
             raise ValueError(
-                f"ode_init={config.ode_init.method} but no kinetic parameter is samplable "
+                f"ode_init={config.ode_init.method} but no parameter is samplable "
                 f"(none has a start_dist)"
         )
 

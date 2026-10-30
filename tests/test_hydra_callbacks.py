@@ -32,26 +32,26 @@ PRIOR_NAME = "toy"   # stands in for hydra.runtime.choices.priors
 
 def _prior():
     """
-    A small prior block, one kinetic parameter of each kind, in this yaml order:
+    The kinetic block of an SEIRS prior: its four parameters, one of each kind, in this yaml order:
         beta  - trainable, start_dist         -> sampled
-        rho   - trainable, no start_dist      -> starts at value
         gamma - trainable, start_dist         -> sampled
         sigma - not trainable, has start_dist -> sampled
+        omega - trainable, no start_dist      -> starts at value (waning, R -> S)
     """
     return {
-        "_target_": "src.priors.seir.PriorSeir",
+        "_target_": "src.priors.seirs.PriorSeirs",
         "_recursive_": False,
         "beta": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.05, "upper": 2.0,
                  "value": 0.3, "trainable": True,
                  "start_dist": {"dist_type": "log_uniform", "min_value": 0.15, "max_value": 1.5}},
-        "rho": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.01, "upper": 1.0,
-                "value": 0.5, "trainable": True},
         "gamma": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.05, "upper": 0.8,
                   "value": 0.14, "trainable": True,
                   "start_dist": {"dist_type": "uniform", "min_value": 0.1, "max_value": 0.25}},
         "sigma": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.02, "upper": 1.0,
                   "value": 0.2, "trainable": False,
                   "start_dist": {"dist_type": "log_uniform", "min_value": 0.17, "max_value": 0.45}},
+        "omega": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.001, "upper": 0.5,
+                  "value": 0.01, "trainable": True},
     }
 
 
@@ -86,7 +86,7 @@ def test_writes_one_column_per_kinetic_parameter(tmp_path, method):
     WriteOdeInitTable().on_multirun_start(_config(tmp_path, method=method))
     table = _read_csv(tmp_path)
 
-    assert list(table.columns) == ["beta", "rho", "gamma", "sigma"]
+    assert list(table.columns) == ["beta", "gamma", "sigma", "omega"]
     assert len(table) == N_STARTS
 
     # sampled: inside the start_dist range
@@ -94,7 +94,7 @@ def test_writes_one_column_per_kinetic_parameter(tmp_path, method):
     assert table["gamma"].between(0.1, 0.25).all()
     assert table["sigma"].between(0.17, 0.45).all()   # not trainable, still drawn
     # not sampled: the value, the same in every row
-    assert (table["rho"] == 0.5).all()
+    assert (table["omega"] == 0.01).all()
 
 
 def test_csv_values_match_json_u(tmp_path):
@@ -136,7 +136,7 @@ def test_no_samplable_parameter_raises(tmp_path):
     it stops before any job. Hydra only warns about a callback's exceptions, so the callback
     turns the error into SystemExit, which stops the multirun.
     """
-    # only rho, the one parameter without a start_dist
+    # only omega, the one parameter without a start_dist
     prior = {name: block for name, block in _prior().items()
              if name not in ("beta", "gamma", "sigma")}
     with pytest.raises(SystemExit, match="samplable"):
