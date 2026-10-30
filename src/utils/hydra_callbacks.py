@@ -100,11 +100,10 @@ class WriteOdeInitTable(Callback):
         sampled_params, prob_dists = sampled_parameters(prior_cfg)
 
         if not sampled_params:
-                raise ValueError(
+            raise ValueError(
                 f"ode_init={config.ode_init.method} but no kinetic parameter is samplable "
                 f"(none has a start_dist)"
-                )
-
+        )
 
         #---------------------------------#
         # 3.  the u table

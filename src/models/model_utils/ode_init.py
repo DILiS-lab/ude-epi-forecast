@@ -96,20 +96,20 @@ def model_kinetic_start(model) -> dict[str, float]:
 
 
 def ode_init_info(*,
-                prior_cfg: Mapping[str, Any],
-                prior_name: str,
-                method: str,
-                ode_init_seed: int,
-                n_starts: int,
-                sampled_params: Sequence[str],
-                u_table: Float[Array, "n_starts n_params"]) -> dict:
+                  prior_cfg: Mapping[str, Any],
+                  prior_name: str,
+                  method: str,
+                  ode_init_seed: int,
+                  n_starts: int,
+                  sampled_params: Sequence[str],
+                  u_table: Float[Array, "n_starts n_params"]) -> dict:
     """
     How a table of starts was made: the content of ode_init_<prior>.json.
 
     Every kinetic parameter (the csv's columns, yaml order) gets its bounds, value,
     start_dist (None if it has none), trainable, and why it starts where it does:
-        method              -has a start_dist: drawn, one of sampled_params; the label is
-                            the method, e.g. multistart_latin_hyper_cube
+        method              - has a start_dist: drawn, one of sampled_params; the label is
+                              the method, e.g. multistart_latin_hyper_cube
         fixed_initial_value - no start_dist: starts at its value
 
 
@@ -166,9 +166,9 @@ def ode_init_info(*,
 
 
 def write_ode_init_record(save_dir: str | Path,
-                        prior_name: str,
-                        columns: Mapping[str, Any],
-                        info: Mapping[str, Any]) -> tuple[Path, Path]:
+                          prior_name: str,
+                          columns: Mapping[str, Any],
+                          info: Mapping[str, Any]) -> tuple[Path, Path]:
     """
     Write the record of the starts: ode_init_<prior>.csv and ode_init_<prior>.json.
 
