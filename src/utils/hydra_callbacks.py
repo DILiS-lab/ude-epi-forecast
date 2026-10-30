@@ -156,6 +156,23 @@ class WriteOdeInitTable(Callback):
                 # not sampled: its value, the same in every run
                 columns[name] = np.full(n_starts, float(block.value))
 
+        # z0 entries, after the kinetic ones (None on the old z0 path: no z0 columns)
+        if z0_cfg is not None:
+            for z0_name, z0_block in z0_cfg.items():
+                # only IntegrationInitialCondition entries; MassConservation (S) gets no column
+                if not (isinstance(z0_block, Mapping) and z0_block.get("_target_") == INITIAL_CONDITION_TARGET):
+                    continue
+                column = f"z0.{z0_name}"
+                if column in table_values:
+                    # sampled: the drawn values from step 4
+                    columns[column] = np.asarray(table_values[column])
+                else:
+                    # not sampled: its value, the same in every run (e.g. z0.R = 0)
+                    columns[column] = np.full(n_starts, float(z0_block.value))
+
+
+
+
         #---------------------------------#
         # 5. write the record: ode_init_<prior>.csv + .json (src/models/model_utils/ode_init.py)
         #---------------------------------#
