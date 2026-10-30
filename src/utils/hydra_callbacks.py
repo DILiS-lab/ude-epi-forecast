@@ -94,18 +94,17 @@ class WriteOdeInitTable(Callback):
         # 2. list of what was sampled & it's probability distributions
         #---------------------------------#
 
-        # hold_fixed means don't multistart initialise
-        hold_fixed = config.ode_init.hold_fixed
         prior_cfg = config.priors.prior
 
         # list["kinetics paras", ...] ,  list[ probdist (min = , max = ,...), ...   ]
-        sampled_params, prob_dists = sampled_parameters(prior_cfg, hold_fixed)
+        sampled_params, prob_dists = sampled_parameters(prior_cfg)
 
         if not sampled_params:
-            raise ValueError(
+                raise ValueError(
                 f"ode_init={config.ode_init.method} but no kinetic parameter is samplable "
-                f"(trainable, with a start_dist, not in hold_fixed)"
-        )
+                f"(none has a start_dist)"
+                )
+
 
         #---------------------------------#
         # 3.  the u table
@@ -161,7 +160,6 @@ class WriteOdeInitTable(Callback):
                              method=init_method,
                              ode_init_seed=ode_init_seed,
                              n_starts=n_starts,
-                             hold_fixed=hold_fixed,
                              sampled_params=sampled_params,
                              u_table=u_table)
 
