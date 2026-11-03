@@ -3,7 +3,7 @@
 # preset for Wastewater Influenza A (Fulton) dataset
 # SEIRS prior with fixed sigma, gamma, omega
 # beta(t) = beta * exp(nn(t)) via process_perturbativ on incidence flow
-# observed through shedding: cons = rho * (E+I), rho learnable
+# observed through shedding: conc = rho * (E+I), rho learnable
 
 # Run with:
 # uv run python run_forecast.py presets=ww_infA
