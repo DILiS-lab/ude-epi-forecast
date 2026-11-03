@@ -137,7 +137,7 @@ def test_random_init_starts_at_draw(seed):
     # same key -> same draw, so we can work out the expected start exactly
     seed_key = jax.random.PRNGKey(seed)
     expected = float(probability_distribution_factory(start_dist).sample(seed_key))
-    model = IntegrationInitialCondition(value=value, lower=lower, upper=upper, trainable=True,
+    model = IntegrationInitialCondition(lower=lower, upper=upper, trainable=True,
                                         random_init=True, start_dist=start_dist, key=seed_key)
     np.testing.assert_allclose(float(model()), expected, rtol=1e-6)
     # and the draw is a real start: inside start_dist, so inside (lower, upper)
@@ -240,6 +240,11 @@ BAD_BLOCKS = [
     ("draw_too_big",  {**seir_block(), "E": IntegrationInitialCondition(
         value=50.0, random_init=True, key=key,
         start_dist={"dist_type": "uniform", "min_value": 10.0, "max_value": 990.0})}, SEIR),
+    ("no_value", {**seir_block(), "E":IntegrationInitialCondition(
+        random_init=True, key=key,
+        start_dist={"dist_type": "uniform", "min_value": 10.0, "max_value": 990.0} )}, SEIR,
+     )
+    # ("no_value, dict()"),
 ]
 
 # each case changes one thing from the good block, so it raises for that reason only

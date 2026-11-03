@@ -104,7 +104,7 @@ class IntegrationInitialCondition(eqx.Module):
     # trainable value, None if not trainable
     raw: Optional[Float[Array, ""]]
 
-    # the start: value from the z0 config block or the random draw
+    # the start: either it is "value" from the z0 config block or the random draw
     fixed_value: float = eqx.field(static=True)
 
     # probability distribution for random initialisation
@@ -119,7 +119,7 @@ class IntegrationInitialCondition(eqx.Module):
     def __init__(self,
                  *,
                  key: jax.Array,
-                 value: float,
+                 value: Optional[float] = None, # for non random initalisation
                  lower: Optional[float] = None,
                  upper: Optional[float] = None,
                  trainable: bool = False,
@@ -131,7 +131,7 @@ class IntegrationInitialCondition(eqx.Module):
 
         Args:
             key         - JAX random key, used when random_init: true
-            value       - the start when random_init: false
+            value       - Optional the start when random_init: false
             lower       - lower bound, needed if trainable
             upper       - upper bound, needed if trainable
             trainable   - whether the optimiser updates it
@@ -165,12 +165,17 @@ class IntegrationInitialCondition(eqx.Module):
         else:
             self.raw = None
 
-    def _check_config(self, value: float, lower: Optional[float], upper: Optional[float]) -> None:
+    def _check_config(self, value: Optional[float], lower: Optional[float], upper: Optional[float]) -> None:
         """
         Raises ValueError for configs we can't use
         (log_uniform min_value > 0 is checked in LogUniform)
         """
         dist = self.start_dist
+
+        # without random_init the start is value, so it must be given
+        # (first: the checks below compare value with numbers)
+        if not self.random_init and value is None:
+            raise ValueError("random_init: false needs a value")
 
         # a compartment can't be negative
         if not self.random_init and value < 0:
@@ -243,7 +248,7 @@ def check_z0_config(z0: dict , state_names: tuple, N:float)-> None:
         state_names - tuple of state names
         N - population (people)
     """
-    # repeated state name - the dict keys can't repeat, so one compartment would go missing
+    # repeated state name - the dict keys can't repeat
     if len(set(state_names)) != len(state_names):
         raise ValueError(f"state_names must be unique, got {state_names}")
 
@@ -275,7 +280,7 @@ def check_z0_config(z0: dict , state_names: tuple, N:float)-> None:
         else:
             largest[name] = ic.fixed_value
 
-    # worst case for the mass conservation compartment e.g. S0 = N - (E0 + I0 + R0) all at their largest
+    # worst case for the mass conservation compartment e.g. S0 = N - (sum(rest)), rest all at their largest
     # if that is still > 0 then S0 > 0 always, so no check needed during training
     if sum(largest.values()) >= N:
         raise ValueError(
@@ -326,6 +331,7 @@ def check_z0_mass_conservation(z0: Float[Array, "D"],
     Only a derivative correction (interaction_level='deriv') can change the total.
     So for every other level the initial state must already sum to N.
 
+
     rtol = 1e-5: float32 only resolves S0 to ~1e-7 * N (8 people at N = 8.3e7), so a
     correct z0 is off by far less; 1e-5 * N is 830 people on COVID, 0.01 on N = 1010.
 
@@ -347,4 +353,4 @@ def check_z0_mass_conservation(z0: Float[Array, "D"],
             f"z0 sums to {total:.6g}, N = {N:.6g} (off by {abs(total - N) / N:.2e} relative, "
             f"tolerance {rtol:g}); with interaction_level='{interaction_level}' the total stays "
             f"at its start, so z0 must sum to N. Use a z0 block with MassConservation, or a "
-            f"z0_constraint that conserves N (not 'positive').")
+            f"z0_constraint that conserves N.")
