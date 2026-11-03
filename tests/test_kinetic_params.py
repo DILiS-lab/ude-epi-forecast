@@ -245,3 +245,13 @@ def test_trainable_value_outside_bounds_raises(bad_value):
     """A trainable fixed start must lie strictly inside (lower, upper)."""
     with pytest.raises(ValueError):
         KineticParameter(lower=lower, value=bad_value, upper=upper, trainable=True, key=key)
+
+
+
+def test_fixed_init_without_value_raises():
+    """
+    random_init = False -> deterministic start
+    must have value
+    """
+    with pytest.raises(ValueError):
+        KineticParameter(lower=lower, upper=upper, key=key)

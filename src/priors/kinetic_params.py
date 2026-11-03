@@ -90,6 +90,24 @@ class KineticParameter(eqx.Module):
         """
         Build the parameter from its config block (Hydra passes the yaml keys as arguments).
 
+        CASES
+
+        kinetic para choices=(initalisation, trainable)
+
+        1) (random_init, trainable)
+        2) (random_init, non-trainable),
+        3) (deterministic, trainable),
+        4) (deterministic, non-trainable),
+
+
+
+        if deterministic - must have value
+        if random_init   - must have start_dist {dist_type, min_value, max_value, ...}
+
+        NOTE:always need (lower, upper)
+            either for training bounds or UDE para correcting bounds
+
+
         Returns:
             None - sets trainable, lower, upper, start_dist, random_init, fixed_value
             (the start: value, or the draw from start_dist) and raw (None if not trainable)
@@ -106,6 +124,10 @@ class KineticParameter(eqx.Module):
             start_dist  - config block {dist_type, min_value, max_value}, or None;
                           must lie strictly inside (lower, upper)
         """
+
+        if not random_init and value is None:
+            raise ValueError("deterministic init needs value")
+
         if trainable and lower >= upper:
             raise ValueError(
                 f"trainable=True needs lower < upper, got lower={lower}, upper={upper}"
