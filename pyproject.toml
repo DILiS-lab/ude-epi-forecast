@@ -2,7 +2,7 @@
 name = "neural-ode"
 version = "0.1.0"
 description = "Neural ODE / CDE framework with mechanistic priors"
-requires-python = ">=3.11"
+requires-python = ">=3.11, <3.14"
 
 dependencies = [
   # JAX ecosystem
