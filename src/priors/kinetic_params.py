@@ -79,13 +79,13 @@ class KineticParameter(eqx.Module):
 
     def __init__(self,
                  *,
-                 key: jax.Array,
-                 value: float,
-                 lower: float,
-                 upper: float,
-                 trainable: bool = False,
-                 random_init: bool = False,
-                 start_dist: Mapping | None = None,
+                key: jax.Array,
+                lower: float,
+                upper: float,
+                value: Optional[float] = None,
+                trainable: bool = False,
+                random_init: bool = False,
+                start_dist: Mapping | None = None,
                  ):
         """
         Build the parameter from its config block (Hydra passes the yaml keys as arguments).
