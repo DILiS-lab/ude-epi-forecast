@@ -150,7 +150,7 @@ def ode_init_info(*,
             "start": start,
             "lower": float(block.lower),
             "upper": float(block.upper),
-            "value": float(block.value),
+            "value": None if block.get("value") is None else float(block.value), # none for random init
             # config block -> plain dict
             "start_dist": None if start_dist is None else OmegaConf.to_container(start_dist),
         }
