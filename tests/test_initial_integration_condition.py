@@ -166,6 +166,8 @@ def test_start_without_random_init_ignores_the_seed():
 # ---------------------------------------------------------------------------
 
 BAD_CONFIGS = [
+    # without random_init the start is value, so it must be given
+    ("no_value",              dict()),
     # a compartment can't be negative
     ("negative_value",        dict(value=-1.0)),
     ("negative_dist_min",     dict(value=value, random_init=True,
@@ -240,11 +242,6 @@ BAD_BLOCKS = [
     ("draw_too_big",  {**seir_block(), "E": IntegrationInitialCondition(
         value=50.0, random_init=True, key=key,
         start_dist={"dist_type": "uniform", "min_value": 10.0, "max_value": 990.0})}, SEIR),
-    ("no_value", {**seir_block(), "E":IntegrationInitialCondition(
-        random_init=True, key=key,
-        start_dist={"dist_type": "uniform", "min_value": 10.0, "max_value": 990.0} )}, SEIR,
-     )
-    # ("no_value, dict()"),
 ]
 
 # each case changes one thing from the good block, so it raises for that reason only
