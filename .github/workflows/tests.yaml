@@ -4,8 +4,24 @@ name: tests    # name on PR
 
 on: ## when?
   pull_request:   # any PR, including ones stacked on other branches
+    types: [opened, synchronize, reopened, edited]   # edited = base branch changed (also title/description edits)
+    paths-ignore:   # skip if the PR only changes docs
+      - 'documents/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '**/*.md'
+      - '**/*.tex'
   push:
     branches: [main]   # after landing on main
+    paths-ignore:   # skip if the push only changes docs
+      - 'documents/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '**/*.md'
+      - '**/*.tex'
+
+
+concurrency:   # one run per PR; a newer run cancels the older one
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 
 jobs:
