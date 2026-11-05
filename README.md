@@ -4,10 +4,10 @@
 
 [![tests](https://github.com/DILiS-lab/ude-epi-forecast/actions/workflows/tests.yaml/badge.svg?branch=main)](https://github.com/DILiS-lab/ude-epi-forecast/actions/workflows/tests.yaml)
 ![Python](https://img.shields.io/badge/python-3.12-blue)
-![JAX](https://img.shields.io/badge/JAX-orange)
-![Equinox](https://img.shields.io/badge/Equinox-purple)
-![Diffrax](https://img.shields.io/badge/Diffrax-purple)
-![Hydra](https://img.shields.io/badge/Hydra-lightblue)
+![JAX](https://img.shields.io/badge/-JAX-orange)
+![Equinox](https://img.shields.io/badge/-Equinox-purple)
+![Diffrax](https://img.shields.io/badge/-Diffrax-purple)
+![Hydra](https://img.shields.io/badge/-Hydra-lightblue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 📖 [Guidebook](documents/ude_repo_guidebook.pdf) | ⚙️ [Configs](configs/README.md) | 🧠 [Models](src/models/README.md)
@@ -88,7 +88,7 @@ $$
 The corrected processes are assembled into the derivative as
 
 $$
-\frac{dz}{dt} = B \, f_{\text{mod}}(t, z),
+\frac{dz}{dt} = B  f_{\text{mod}}(t, z),
 $$
 
 where $B$ maps each process to the compartments it moves people between.
