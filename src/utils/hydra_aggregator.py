@@ -1045,12 +1045,13 @@ def aggregate_records(
     records: list[RunRecord],
     *,
     chosen_scalars: list[str] | None = None,
-    chosen_arrays: list[str] | None = None,) -> AggregateResult:
+    chosen_arrays: list[str] | None = None,
+    out_dir: Path | None = None,) -> AggregateResult:
     """
     Aggregate a sweep whose runs are already loaded (load_sweep). aggregate_multirun
     and horizon_aggregator both call this, so each run is loaded once.
 
-    Saves into <multirun_dir>/aggregate_<preset>_<data>_DD_MM_YYYY/:
+    Saves into out_dir, by default <multirun_dir>/aggregate_<preset>_<data>_DD_MM_YYYY/:
         summary.csv       one row per completed run
         run_status.csv    one row per launched run (completed / failed / killed / ...)
         arrays.npz        if chosen_arrays is non-empty
@@ -1065,6 +1066,10 @@ def aggregate_records(
         records - from load_sweep(multirun_dir)
         chosen_scalars - npz keys for summary.csv columns; default DEFAULT_SCALARS
         chosen_arrays - npz keys to stack into arrays.npz; default DEFAULT_ARRAYS
+        out_dir - the aggregate folder to write into. The callback passes the folder it
+            made in on_multirun_start, so a multirun that runs past midnight still writes
+            into one folder. None (CLI, notebook) = make one here from the first
+            completed run (aggregate_<preset>_<data>_<date>).
     """
     #-----------------------------------------------#
     # Decide what we want to store
@@ -1075,7 +1080,13 @@ def aggregate_records(
     if chosen_arrays is None:
         chosen_arrays = DEFAULT_ARRAYS
 
-    out_dir = make_aggregate_dir(multirun_dir, aggregate_name(records))
+    #-----------------------------------------------#
+    # Where to write
+    #-----------------------------------------------#
+    # the callback already made the folder at the start of the multirun and passes it in;
+    # called by hand (CLI / notebook) there is no folder yet, so make one now
+    if out_dir is None:
+        out_dir = make_aggregate_dir(multirun_dir, aggregate_name(records))
 
     #-----------------------------------------------------#
     # Save scalers

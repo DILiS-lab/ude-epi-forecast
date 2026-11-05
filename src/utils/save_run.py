@@ -10,6 +10,7 @@ from typing import Any
 from importlib.metadata import distributions
 import platform
 import datetime
+import json
 import numpy as np  # saving arrays to .npz
 from omegaconf import DictConfig
 import jax
@@ -66,6 +67,28 @@ def get_run_info() -> dict:
                 }
 
     return run_dict
+
+
+def update_run_info(run_dir: Path, **fields: Any) -> None:
+    """
+    Add or replace top-level fields in run_dir/run_info.json, keeping everything else.
+    Creates the file if the run failed before run_info.json was first written.
+
+    Args:
+        run_dir - the run's folder
+        fields - keys and values to set, e.g. resources={...} or status="failed"
+
+    Example:
+        update_run_info(run_dir, resources={"wall_time_s": 12.3})
+    """
+    info_path = Path(run_dir) / "run_info.json"
+    info: dict[str, Any] = {}
+    if info_path.exists():
+        with open(info_path, encoding="utf-8") as f:
+            info = json.load(f)
+    info.update(fields)
+    with open(info_path, "w", encoding="utf-8") as f:
+        json.dump(info, f, indent=2)
 
 
 

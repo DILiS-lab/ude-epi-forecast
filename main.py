@@ -35,7 +35,8 @@ from omegaconf import DictConfig
 from src.data import load_preprocess, build_exp_data
 from src.utils.post_run_analysis import build_run_analysis
 from src.utils.plotting import plot_master_panel
-from src.utils.save_run import save_run, get_run_info
+from src.utils.save_run import save_run, get_run_info, update_run_info
+from src.utils.run_resources import resource_snapshot, calc_resources
 import src.utils.printing_reporting as pr
 import src.utils.run_logging as log
 from src.models.model_builder import build_model
@@ -231,6 +232,8 @@ def main(cfg: DictConfig)->None:
 
     import time
     t_start = time.time()
+    # CPU time and peak memory at the start, so this run's own use can be computed at the end
+    resources_start = resource_snapshot()
     try:
         # train, forecast and analyse (data -> model -> training -> metrics and plots)
         history, analysis = run_experiment(cfg)
@@ -257,6 +260,8 @@ def main(cfg: DictConfig)->None:
         )
     finally:
         # runs whether the run finished or failed:
+        # wall time, CPU time and peak memory of this run into run_info.json (failed runs too)
+        update_run_info(run_dir, resources=calc_resources(resources_start))
         # close any open W&B / MLflow runs, so the next job in a multirun starts clean
         log.end_active_runs()
         # stop copying output to run.log and close it
