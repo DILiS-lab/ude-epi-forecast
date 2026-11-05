@@ -87,6 +87,8 @@ class UDE(BaseODE):
 
     # what does the NN see
     nn_input_mode: str = eqx.field(static=True) # time v full_states
+    # periods in days for nn_input_mode="fourier_time"; None otherwise
+    periods: Optional[tuple[float, ...]] = eqx.field(static=True)
 
     # where does the NN correct
     active_idx:   tuple[int, ...]   = eqx.field(static=True)
@@ -111,6 +113,7 @@ class UDE(BaseODE):
         alpha: tuple,
         construction: str,
         nn_input_mode: str = "full_state",
+        periods: Optional[tuple] = None,
         autonomous: bool = False,
         transform_cfg: Optional[DictConfig] = None,):
         key_model, key_z0, key_pred = jax.random.split(key, 3)
@@ -149,6 +152,8 @@ class UDE(BaseODE):
         #  NN coupling
         #--------------------------------------------#
         self.nn_input_mode = str(nn_input_mode)
+        # config gives a list; a tuple of floats keeps the static field hashable
+        self.periods = None if periods is None else tuple(float(p) for p in periods)
         # in config :  alpha = [1.0 , 0.0 , ... ]
         # 1.0 => modulate the object
         # 0.0 => do not correct the object
@@ -356,6 +361,31 @@ class UDE(BaseODE):
         return self.transform.pushforward(z_phys, dzdt)
 
 
+    def nn_input(self,
+                 t: Float[Array, ""],
+                 z: Float[Array, "D"],
+                 ) -> Float[Array, "..."]:
+        """
+        The input vector the correction networks see at (t, z). The one place
+        the input is built, shared by _nn_outputs and nn_input_sensitivity.
+
+        Returns:
+            nn_input - see make_nn_input for its length in each nn_input_mode
+
+        Args:
+            t - current model time (rescaled)
+            z - current state vector, shape (D,)
+        """
+        # t_scale and periods are only read in fourier_time mode
+        fourier = {}
+        if self.nn_input_mode == "fourier_time":
+            fourier = {"t_scale": self.t_scale, "periods": self.periods}
+        return make_nn_input(t, z, self.autonomous,
+                             nn_input_mode=self.nn_input_mode,
+                             N=self.N,
+                             **fourier)
+
+
     def _nn_outputs(self,
                      t: Float[Array, ""],
                      z: Float[Array, "D"],
@@ -363,7 +393,7 @@ class UDE(BaseODE):
         """
         evaluation used by every interaction level.
         """
-        x = make_nn_input(t, z, self.autonomous, self.nn_input_mode, N=self.N)
+        x = self.nn_input(t, z)
         return tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
 
 
