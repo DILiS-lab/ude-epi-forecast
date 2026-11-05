@@ -13,9 +13,7 @@
 ```
 ude-epidemiology/
 ├── main.py                    ← Primary entry point (Hydra @main); writes run.log, run_info.json,
-│                                model.eqx, checkpoint.eqx
-├── run_sweep.py               ← Multirun + auto-aggregate wrapper
-│
+│                                model.eqx, checkpoint.eqx│
 ├── configs/                   ← Hydra configuration tree
 │   ├── config.yaml            ← Root: delegates to preset
 │   ├── presets/               ← 17 end-to-end preset files
@@ -125,12 +123,11 @@ ude-epidemiology/
 
 MLflow + SQLite deadlocks under concurrent writes; disabling it at the launcher level is the structural fix.
 
-### Entry Points
+### Entry Point
 
 | File                | Role                                                                              |
 | ------------------- | --------------------------------------------------------------------------------- |
-| `main.py`         | Single or multi-run experiments via`@hydra.main`                                |
-| `run_sweep.py`    | Wraps`main.py` as a subprocess then auto-aggregates the multirun output         |
+| `main.py`           | Single or multi-run experiments via`@hydra.main`                                  |
 
 ### Major Modules
 

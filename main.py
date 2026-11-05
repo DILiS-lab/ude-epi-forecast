@@ -211,22 +211,44 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
 def main(cfg: DictConfig)->None:
     """
     run experiment
+
+    Entry point for every run. Hydra calls this once for a single run, and once per
+    job in a multirun (each job gets its own folder and its own composed cfg).
+
+    Args:
+        cfg - the composed config for this run (Hydra builds it from configs/config.yaml,
+            the preset and any command-line overrides)
     """
+    # the folder Hydra made for this run, e.g. outputs/<date>/<preset>_<time>/
+    # or multirun/<date>/<time>/3/ for job 3 of a multirun
     run_dir = Path(HydraConfig.get().runtime.output_dir)
+
+    # copy everything printed during the run into run_dir/run.log as well as the terminal
+    # (Tee writes to both). buffering=1: the log is written line by line, so it is
+    # up to date even if the run is killed part way.
     log_file = open(run_dir / "run.log", "w", encoding="utf-8", buffering=1)  # pylint: disable=consider-using-with
     sys.stdout, sys.stderr = Tee(sys.__stdout__, log_file), Tee(sys.__stderr__, log_file)
+
     import time
     t_start = time.time()
     try:
+        # train, forecast and analyse (data -> model -> training -> metrics and plots)
         history, analysis = run_experiment(cfg)
 
+        # write the results npz into run_dir; the aggregator reads it later
         save_run(cfg=cfg, history=history, analysis=analysis, run_dir=run_dir)
+
+        # one summary line straight to the terminal (sys.__stdout__ skips the log copy)
         elapsed = time.time() - t_start
         sys.__stdout__.write(
             f"\n✓ Run finished in {elapsed:.1f}s  |  {cfg.architecture.name} | "
             f"{cfg.data.name} | preset={getattr(cfg, 'preset_name', '-')}\n\n"
         )
     except Exception as e:  # pylint: disable=broad-except
+        # never re-raise: a job that raises makes Hydra skip on_multirun_end,
+        # so the whole sweep would go unaggregated.
+        # The failure is recorded in run_info.json.
+        # The error type and message are printed (the full traceback is not).
         elapsed = time.time() - t_start
         sys.__stdout__.write(
             f"\n✗ Run failed in {elapsed:.1f}s  |  {cfg.architecture.name} | "
@@ -234,10 +256,12 @@ def main(cfg: DictConfig)->None:
             f"  {type(e).__name__}: {e}\n\n"
         )
     finally:
+        # runs whether the run finished or failed:
+        # close any open W&B / MLflow runs, so the next job in a multirun starts clean
         log.end_active_runs()
+        # stop copying output to run.log and close it
         sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
         log_file.close()
 
-# __name__ == "run_forcast"
 if __name__ == "__main__":
     main()          # pylint: disable=no-value-for-parameter
