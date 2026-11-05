@@ -255,7 +255,7 @@ Key Hydra instantiation points:
 
 | Location                  | What is instantiated                                                               |
 | ------------------------- | ---------------------------------------------------------------------------------- |
-| `main.py`               | `cfg.architecture.model` → model class (partial, then called with runtime args) |
+| `model_builder.py`      | `cfg.architecture.model` → model class (partial, then called with runtime args) |
 | `train_orchestrator.py` | `cfg.training.loss` → loss function or `CombinedLoss`                         |
 | `train_orchestrator.py` | `cfg.training.optimizer` → `optax.adam(...)`                                  |
 | `ude.py`                | `prior_cfg` → `PriorSeir` or other compartment model                          |
