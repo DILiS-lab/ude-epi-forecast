@@ -264,7 +264,10 @@ def run_plots(multirun_dir: Path, requested: dict[str, str]) -> None:
         print(f"Saved {name} plot → {save_path.relative_to(PROJECT_ROOT)}")
 
 
-def main() -> None:
+def mainer() -> None:
+    """
+    Entry point: run the sweep through main.py, then aggregate it and build the requested plots.
+    """
     args = parse_args()
 
     main(args.overrides)
@@ -281,4 +284,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    mainer()
