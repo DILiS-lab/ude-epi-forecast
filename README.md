@@ -1,13 +1,22 @@
+<div align="center">
+
 # Neural Differential Equation Framework for Time-Series Modelling
 
-This project implements a modular framework for neural differential equations, including:
+[![tests](https://github.com/DILiS-lab/ude-epi-forecast/actions/workflows/tests.yaml/badge.svg?branch=main)](https://github.com/DILiS-lab/ude-epi-forecast/actions/workflows/tests.yaml)
+![Python](https://img.shields.io/badge/python-3.12-blue)
+![JAX](https://img.shields.io/badge/JAX-orange)
+![Equinox](https://img.shields.io/badge/Equinox-purple)
+![Diffrax](https://img.shields.io/badge/Diffrax-purple)
+![Hydra](https://img.shields.io/badge/Hydra-lightblue)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-- Neural ODEs (NODEs)
-- Universal Differential Equations (UDEs)
+📖 [Guidebook](documents/ude_repo_guidebook.pdf) | ⚙️ [Configs](configs/README.md) | 🧠 [Models](src/models/README.md)
 
-with a focus on time series forecasting in epidemiology.
+</div>
 
- We have declared classes for many standard mechanistic priors (SI, SIS, SIR, SIRS, SEIS, SEIR, SEIRS, SIAR, SEIAR, SEPIAR).
+This project implements a modular framework for neural differential equations and universal differential equations with a focus on time series forecasting in epidemiology.
+
+Mechanistic priors included: SI, SIS, SIR, SIRS, SEIS, SEIR, SEIRS, SIAR, SEIAR, SEPIAR.
 
 The core design separates:
 
@@ -24,8 +33,6 @@ The core design separates:
  This enables flexible combinations of informed and purely data-driven models.
 
 
-This repository is an application of the [github.com/Miaza235/neural_ode](https://github.com/Miaza235/neural_ode) framework to epidemiological forecasting.
-
 ## Dependencies
 
 The framework is built on the following core libraries:
@@ -34,15 +41,17 @@ The framework is built on the following core libraries:
 - [Equinox](https://docs.kidger.site/equinox/) — lightweight neural network library for JAX
 - [Diffrax](https://docs.kidger.site/diffrax/) — numerical solvers for differential equations
 - [Optax](https://optax.readthedocs.io/) — gradient-based optimisation
-- [Hydra](https://hydra.cc/) — composable configuration system
+- [jaxtyping](https://docs.kidger.site/jaxtyping/) — array shape annotations
+- [Hydra](https://hydra.cc/) — composable configuration system, with the joblib and submitit launchers for parallel runs locally and on Slurm
 - [Pandas](https://pandas.pydata.org/) — data manipulation
-- [Weights &amp; Biases (W\&B)](https://wandb.ai/) — experiment tracking and logging
+- [Matplotlib](https://matplotlib.org/) and [Plotly](https://plotly.com/python/) — plotting
+- [Weights &amp; Biases (W\&B)](https://wandb.ai/) and [MLflow](https://mlflow.org/) — experiment tracking and logging
 
 ---
 
 ## Mathematical formulation
 
-Our repository is focused on universal differential equations, which combine neural differential equations and mechanistic ordinary differential equations
+Our repository is focused on universal differential equations, which combine neural differential equations and mechanistic ordinary differential equations.
 
 ### Neural ODE (NODE)
 
@@ -67,14 +76,22 @@ Hybrid models combine a mechanistic prior with a neural correction:
 **Additive derivative correcting UDE**
 
 $$
-\frac{dz}{dt} =  F_{prior}(t,z) +  F_\theta(t, z(t))
+\frac{dz}{dt} = F_{\text{prior}}(t, z) + F_\theta(t, z)
 $$
 
 **Multiplicative process correcting UDE**
 
 $$
-f^{(i)}_{mod} = f^{(i)}_{prior} \cdot     m_{\theta,i}(t,z)
+f^{(i)}_{\text{mod}} = f^{(i)}_{\text{prior}} \cdot m_{\theta,i}(t, z)
 $$
+
+The corrected processes are assembled into the derivative as
+
+$$
+\frac{dz}{dt} = B \, f_{\text{mod}}(t, z),
+$$
+
+where $B$ maps each process to the compartments it moves people between.
 
 ---
 
@@ -158,7 +175,9 @@ Results are saved under `outputs/` (single runs) or `multirun/` (sweeps).
 
 ## Experiment tracking with Weights & Biases and MLflow
 
-The project supports optional experiment tracking via [W&amp;B](https://wandb.ai/) as well as MLflow. Logging to either is controlled in the experiment config file.
+The project supports optional experiment tracking via [W&amp;B](https://wandb.ai/) as well as [MLflow](https://mlflow.org/). Logging to either is controlled in the experiment config file.
+
+MLflow needs no account: runs are stored locally in `mlflow.db`, and `uv run mlflow ui --backend-store-uri sqlite:///mlflow.db` opens them in the browser.
 
 ### Setup
 
@@ -170,38 +189,21 @@ The project supports optional experiment tracking via [W&amp;B](https://wandb.ai
 ## Repository Structure
 
 ```
-├── configs/                      # Hydra configuration files
-│   ├── config.yaml               # Root config entry point
-│   ├── architecture/             # Model architecture configs
-│   │   ├── pure_prior.yaml       # Pure mechanistic prior (baseline)
-│   │   ├── process_perturbative.yaml # Process-modulation UDE
-│   │   ├── derivative_additive.yaml  # Deriv-modulation UDE
-│   │   ├── ude_uq.yaml           # UDE with uncertainty quantification
-│   │   ├── mlp.yaml              # Pure MLP (baseline)
-│   │   └── mlp_uq.yaml           # Pure MLP with uncertainty quantification
-│   ├── data/                     # Data source and scaling configs
-│   ├── experiments/              # Experiment configs (frac_holdout, forecast)
-│   ├── launchers/                # Execution backend configs (local, slurm)
-│   ├── priors/                   # Mechanistic prior configs (SI, SIS, SIR, SIRS,
-│   │                              #   SEIR, SEIRS, SEIS, SIAR, SEIAR, none)
-│   ├── presets/                  # Full experiment presets (basic_run, prior_scan, etc.)
-│   ├── scripts/                  # Configs for standalone scripts (e.g. gen_prior.yaml)
-│   ├── solvers/                  # ODE solver configs (e.g., tsit5)
-│   └── training/                 # Training strategy configs (standard, curriculum, etc.)
-├── data/                         # Raw and processed datasets
-│   ├── covid/                    # COVID-19 case count data
-│   ├── simbaml_synthetic/        # Synthetic SIR/SEIR data
-│   └── synthetic_seir/           # Synthetic SEIR data
+├── configs/                      # Hydra configuration files (config.yaml is the root)
+│   ├── architecture/             # Model architectures: UDE constructions, pure prior, MLP
+│   ├── data/                     # Datasets and their scaling
+│   ├── experiments/              # Train / forecast split settings
+│   ├── launchers/                # Where runs execute (local, Slurm)
+│   ├── priors/                   # Compartment priors (SIR, SEIR, ...)
+│   ├── presets/                  # Full experiment setups (basic_run, sweeps, ...)
+│   ├── scripts/                  # Configs for standalone scripts
+│   ├── solvers/                  # ODE solver settings
+│   └── training/                 # Training strategies and optimiser
+├── data/                         # Datasets
 ├── src/                          # Core source code
 │   ├── data/                     # Data loading, preprocessing, and scaling
-│   ├── models/                   # Model definitions
-│   │   ├── base_ode.py           # Base ODE class (integration, z0, prediction)
-│   │   ├── ude.py                # Config-driven UDE (additive/multiplicative, flow/deriv level)
-│   │   ├── mlp.py                # Pure MLP neural ODE
-│   │   └── model_utils/          # Initial conditions, z0 constraints, prediction maps,
-│   │                              #   kinetic parameter functions, latent-space transforms, diagnostics
-│   ├── priors/                   # Mechanistic prior classes (SI, SIS, SIR, SIRS,
-│   │                              #   SEIR, SEIRS, SEIS, SIAR, SEIAR, SEPIAR)
+│   ├── models/                   # Model classes (UDE, pure MLP) and their utilities
+│   ├── priors/                   # Compartment prior classes and kinetic parameters
 │   ├── training/                 # Training orchestrator, runner, loss functions, strategies
 │   └── utils/                    # Plotting, logging, saving, post-run analysis,
 │                                  #   and aggregation of local Hydra multirun outputs
@@ -224,3 +226,15 @@ A detailed repository guide is available in:
 This includes:
 
 - usage instructions with some examples
+
+## ✨ Contributors
+
+<table>
+  <tr>
+    <td align="center"><a href="https://github.com/Miaza235"><img src="https://github.com/Miaza235.png" width="100px;" alt="Miaza235"/><br /><sub><b>Mia Conlon</b></sub></a><br />💻 📖</td>
+    <td align="center"><a href="https://github.com/umurcankaya"><img src="https://github.com/umurcankaya.png" width="100px;" alt="umurcankaya"/><br /><sub><b>Umur Can Kaya</b></sub></a><br />💻</td>
+    <td align="center"><a href="https://github.com/swewagner"><img src="https://github.com/swewagner.png" width="100px;" alt="swewagner"/><br /><sub><b>Swenja Wagner</b></sub></a><br />💻 📖</td>
+  </tr>
+</table>
+
+💻 code · 📖 documentation
