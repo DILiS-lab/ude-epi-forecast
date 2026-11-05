@@ -19,7 +19,7 @@ def test_forecast_pipeline_(tmp_path):
     # terminal command to run it
     # ultra stripped down
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
 
         # Use the real basic preset.
         "presets=basic_run",
@@ -79,7 +79,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
     How this works
     --------------
     pytest's `tmp_path` fixture gives us a fresh temporary directory for each
-    test run.  We launch run_forecast.py as a subprocess (the same way you
+    test run.  We launch main.py as a subprocess (the same way you
     would from the terminal), passing Hydra overrides as command-line
     arguments to keep the run tiny and silent.  After it finishes we load the
     saved .npz file and inspect the arrays directly.
@@ -94,7 +94,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
     repo_root = Path(__file__).resolve().parents[1]
 
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=testing",
 
         # force a single Hydra run into pytest's temp directory
@@ -127,7 +127,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
     assert "✗ Run failed" not in result.stdout
     assert "✓ Run finished" in result.stdout
 
-    # run_forecast.py writes one <preset>_<model>_results.npz per run
+    # main.py writes one <preset>_<model>_results.npz per run
     result_files = list(run_dir.glob("*_results.npz"))
     assert len(result_files) == 1
 
@@ -159,7 +159,7 @@ def test_smoke_ude_interactions(tmp_path):
     repo_root = Path(__file__).resolve().parents[1]
 
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=smoke_ude_interactions",
 
         # redirect multirun output to pytest's tmp dir

@@ -17,8 +17,8 @@ import os
 import pytest
 from hydra import compose, initialize_config_dir
 
-# importing run_forecast registers the ${...} resolvers the configs use
-import run_forecast  # noqa: F401
+# importing main registers the ${...} resolvers the configs use
+import main  # noqa: F401
 
 CONFIG_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "configs"))
 
@@ -30,7 +30,7 @@ def _compose(overrides=()):
     The full config, including the hydra node (mode, sweeper params, runtime choices).
 
     Returns:
-        cfg - composed DictConfig, as run_forecast.py would see it plus cfg.hydra
+        cfg - composed DictConfig, as main.py would see it plus cfg.hydra
     """
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         return compose(config_name="config", overrides=list(overrides), return_hydra_config=True)

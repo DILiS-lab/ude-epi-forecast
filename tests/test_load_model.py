@@ -24,7 +24,7 @@ def test_saved_model_reloads_to_the_same_predictions(tmp_path):
     run_dir = tmp_path / "RELOAD_TEST"
 
     cmd = [
-        "uv", "run", "python", "run_forecast.py",  # CLI commands
+        "uv", "run", "python", "main.py",  # CLI commands
         "presets=basic_run",
 
         # force Hydra run into pytest's temp directory
