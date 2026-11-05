@@ -958,7 +958,7 @@ if __name__ == "__main__":
     #   uv run python src/utils/hydra_aggregator.py \
     #       multirun/2026-06-11/12-30-00
     #
-    # This is intentionally separate from run_forecast.py:
+    # This is intentionally separate from main.py:
     # aggregation should happen only after the full Hydra multirun has finished.
 
 

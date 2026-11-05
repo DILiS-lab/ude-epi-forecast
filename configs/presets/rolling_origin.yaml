@@ -38,7 +38,7 @@
 
 
 # Run with:
-#   uv run python run_forecast.py presets=rolling_origin_test
+#   uv run python main.py presets=rolling_origin_test
 
 
 preset_name: rolling_origin_test
