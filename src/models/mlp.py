@@ -40,7 +40,9 @@ class MlpNode(BaseODE):
                 alpha_nn: float = 1.0,
                 autonomous: bool = False,
                 transform_cfg: Optional[DictConfig]= None,
+                ode_start: Optional[dict[str, float]] = None,
     ):
+        del ode_start   # no ODE prior: nothing to start (build_model passes it to every model)
         # split key : model & z0
         key_nn, key_pred, key_z0 = jax.random.split(key, 3)
 

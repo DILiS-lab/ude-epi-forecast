@@ -39,6 +39,7 @@ from src.utils.save_run import save_run, get_run_info
 import src.utils.printing_reporting as pr
 import src.utils.run_logging as log
 from src.models.model_builder import build_model
+from src.models.model_utils.ode_init import build_ode_init, model_kinetic_start
 from src.training.train_orchestrator import train_orchestrator
 from src.training.training_utils import save_model, save_checkpoint
 from src.utils.run_logging import Tee
@@ -108,7 +109,14 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     # Build the neural differential equation
     #--------------------------------------------------#
 
-    model = build_model(cfg, exp_data=exp_data, key=key)
+    # this run's ODE start: {} for the yaml values (configs/ode_init/)
+    ode_start = build_ode_init(cfg)
+    model = build_model(cfg, exp_data=exp_data, key=key, ode_start=ode_start)
+
+    # record the kinetic parameters the model actually starts from
+    run_info["start"] = model_kinetic_start(model)
+    with open(run_dir / "run_info.json", "w", encoding="utf-8") as f:
+        json.dump(run_info, f, indent=2)
 
 
     #-------------------------------------------------#
