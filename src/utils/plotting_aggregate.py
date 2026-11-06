@@ -121,12 +121,16 @@ def plot_trajectory_comparison(
     y_label: str = "new cases",
     show: bool = True,
     save_path: Optional[str | Path] = None,
+    y_max: float | None = None,
 ) -> None:
     """
     Observed vs predicted trajectories, grouped by group_col (e.g. 'model' or 'prior').
 
     Multiple runs per group (seeds) are drawn as thin semi-transparent lines;
     the median across seeds is drawn as a thicker line.
+
+    y_max - cut the y-axis here (None = matplotlib fits every line); see
+        plot_agg_trajectory_comparison_data_range
     """
     ts    = _require_array(arrays, "ts_raw")
     y_obs = _require_array(arrays, "y_raw")
@@ -167,9 +171,111 @@ def plot_trajectory_comparison(
         ax.axvspan(ts[0], split_t, alpha=0.05, color="steelblue")
         ax.axvspan(split_t, ts[-1], alpha=0.05, color="orange")
 
+    if y_max is not None:
+        ax.set_ylim(min(0.0, float(np.nanmin(y_obs))), y_max)
+
     ax.set_xlabel("Day")
     ax.set_ylabel(y_label)
     ax.set_title(title or f"Observed vs predicted — grouped by {group_col}")
+    ax.legend(fontsize=9)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+
+def plot_agg_trajectory_comparison_data_range(
+    summary_df: pd.DataFrame,
+    arrays: dict[str, np.ndarray],
+    *,
+    group_col: str = "model",
+    data_factor: float = 1.5,
+    y_label: str = "new cases",
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> int:
+    """
+    plot_trajectory_comparison with the y-axis fixed to the data: 0 up to data_factor x the
+    largest observed value. A run that blows up (near-exponential, huge) leaves the top of the
+    plot instead of squashing every other line flat; the title says how many runs go above it.
+    Only the view changes, not the data.
+
+    Returns:
+        n_above - number of runs whose prediction goes above the plotted range
+
+    Args:
+        summary_df, arrays, group_col, y_label, show, save_path - as plot_trajectory_comparison
+        data_factor - top of the y-axis as a multiple of the largest observed value
+    """
+    y_obs = _require_array(arrays, "y_raw")
+    preds = _require_array(arrays, "preds_raw")
+    if preds.ndim == 1:
+        preds = preds[None, :]
+
+    y_max = data_factor * float(np.nanmax(y_obs))
+    # a run counts as above the plot if any of its predictions is above y_max or not finite
+    n_above = int(np.sum(np.any(~np.isfinite(preds) | (preds > y_max), axis=1)))
+
+    title = f"Observed vs predicted — grouped by {group_col} (y-axis up to {data_factor:g}x the data)"
+    if n_above:
+        title += f" — {n_above} of {len(preds)} runs go above the plot"
+
+    plot_trajectory_comparison(summary_df, arrays, group_col=group_col, title=title,
+                               y_label=y_label, show=show, save_path=save_path, y_max=y_max)
+    return n_above
+
+
+def plot_training_curve_comparison(
+    summary_df: pd.DataFrame,
+    arrays: dict[str, np.ndarray],
+    *,
+    group_col: str = "model",
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> None:
+    """
+    Training loss against epoch, grouped by group_col (e.g. 'prior' or 'seed'): each run a thin
+    line, the median of each group a thick line, one colour per group. Log scale when every
+    loss is positive. Needs every run to have trained for the same number of epochs (then
+    train/loss stacks into arrays.npz as train_loss).
+
+    Returns:
+        None - draws (and saves when save_path is given)
+
+    Args:
+        summary_df - sweep_summary.csv, rows in the same order as the stacked arrays
+        arrays - arrays.npz (uses train_loss, shape (n_runs, n_epochs))
+        group_col - sweep_summary.csv column to colour the runs by
+        show - plt.show() at the end; False closes the figure
+        save_path - where to save the figure; None = don't save
+    """
+    losses = _require_array(arrays, "train_loss")
+    if losses.ndim == 1:
+        losses = losses[None, :]
+    epochs = np.arange(1, losses.shape[1] + 1)
+
+    groups = summary_df[group_col].unique()
+    color_map = {g: _PALETTE[i % len(_PALETTE)] for i, g in enumerate(groups)}
+
+    fig, ax = plt.subplots(figsize=(12, 4))
+    for group in groups:
+        idxs = summary_df[summary_df[group_col] == group].index.tolist()
+        color = color_map[group]
+        for loss in losses[idxs]:
+            ax.plot(epochs, loss, color=color, linewidth=1.0, alpha=0.35)
+        ax.plot(epochs, np.median(losses[idxs], axis=0), color=color, linewidth=2.2,
+                label=str(group))
+
+    if np.all(np.isfinite(losses)) and np.all(losses > 0):
+        ax.set_yscale("log")
+    ax.set_xlabel("Epoch")
+    ax.set_ylabel("training loss")
+    ax.set_title(f"Training loss — grouped by {group_col}")
     ax.legend(fontsize=9)
     ax.grid(alpha=0.3)
     fig.tight_layout()

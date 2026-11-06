@@ -28,7 +28,9 @@ from src.utils.hydra_aggregator import  (aggregate_name_from_config,
 from src.utils.printing_reporting import (printing_multirun_header,
                                           print_multirun_end,
                                           sweep_values)
-from src.utils.plotting_aggregate import plot_trajectory_comparison
+from src.utils.plotting_aggregate import (plot_trajectory_comparison,
+                                          plot_agg_trajectory_comparison_data_range,
+                                          plot_training_curve_comparison)
 
 
 # swept key (as Hydra names it) -> its sweep_summary.csv column, for the trajectory plots.
@@ -45,12 +47,18 @@ SWEEP_KEY_TO_COLUMN = {
 }
 
 
-def plot_trajectories_by_sweep(result, swept_keys: list[str]) -> list[Path]:
+def plot_comparisons_by_sweep(result, swept_keys: list[str]) -> list[Path]:
     """
-    One observed-vs-predicted trajectory plot per swept key, runs coloured by that key's value,
-    saved as <aggregate>/plots/trajectory_by_<column>.png. Made automatically at the end of a
-    multirun; skipped when the runs' predictions have different lengths (then preds_raw could
-    not be stacked into arrays.npz, e.g. rolling origin).
+    For each swept key, plots comparing its values, runs coloured by value, into
+    <aggregate>/plots/:
+        trajectory_comparison_<axis>.png             observed vs predicted
+        trajectory_comparison_data_range_<axis>.png  the same, y-axis fixed to the data
+                                                      (a blown-up run can't squash the rest)
+        training_curve_comparison_<axis>.png         training loss against epoch
+    where <axis> is the swept axis's summary column, e.g. prior, seed.
+    Made automatically at the end of a multirun. Trajectories are skipped when the runs'
+    predictions have different lengths (preds_raw not stacked, e.g. rolling origin), training
+    curves when the runs trained for different numbers of epochs.
 
     Returns:
         saved - the plot files written ([] if none)
@@ -59,18 +67,27 @@ def plot_trajectories_by_sweep(result, swept_keys: list[str]) -> list[Path]:
         result - the AggregateResult (uses result.summary, result.arrays, result.out_dir)
         swept_keys - what the multirun sweeps, e.g. ["priors", "experiments.seed"] (sweep_values)
     """
-    if "preds_raw" not in result.arrays:
-        return []
+    plots_dir = result.out_dir / "plots"
+    plots_dir.mkdir(parents=True, exist_ok=True)
     saved = []
     for key in swept_keys:
         column = SWEEP_KEY_TO_COLUMN.get(key)
         if column is None or column not in result.summary.columns:
             continue
-        save_path = result.out_dir / "plots" / f"trajectory_by_{column}.png"
-        save_path.parent.mkdir(parents=True, exist_ok=True)
-        plot_trajectory_comparison(result.summary, result.arrays, group_col=column,
-                                   y_label="observed", show=False, save_path=save_path)
-        saved.append(save_path)
+        if "preds_raw" in result.arrays:
+            path = plots_dir / f"trajectory_comparison_{column}.png"
+            plot_trajectory_comparison(result.summary, result.arrays, group_col=column,
+                                       y_label="observed", show=False, save_path=path)
+            range_path = plots_dir / f"trajectory_comparison_data_range_{column}.png"
+            plot_agg_trajectory_comparison_data_range(result.summary, result.arrays,
+                                                      group_col=column, y_label="observed",
+                                                      show=False, save_path=range_path)
+            saved += [path, range_path]
+        if "train_loss" in result.arrays:
+            path = plots_dir / f"training_curve_comparison_{column}.png"
+            plot_training_curve_comparison(result.summary, result.arrays, group_col=column,
+                                           show=False, save_path=path)
+            saved.append(path)
     return saved
 
 
@@ -292,12 +309,12 @@ class AutomatedMultirunAggregator(Callback):
                 aggregate_result = horizon_aggregator(multirun_dir, out_dir=self.out_dir)
             else:
                 aggregate_result = aggregate_multirun(multirun_dir, out_dir=self.out_dir)
-            # one trajectory plot per swept key (only if the predictions could be stacked);
+            # comparison plots per swept key (trajectories, data-range trajectories, training);
             # a plot that fails is skipped, the aggregation still counts
             try:
-                plot_trajectories_by_sweep(aggregate_result, list(sweep_values(config)))
+                plot_comparisons_by_sweep(aggregate_result, list(sweep_values(config)))
             except Exception as e:  # pylint: disable=broad-except
-                print(f"trajectory plots skipped: {type(e).__name__}: {e}")
+                print(f"comparison plots skipped: {type(e).__name__}: {e}")
             # closing box, matching the header: runs, failures, training time, results folder
             print_multirun_end(aggregate_result, self.t_start)
         except Exception as e:  # pylint: disable=broad-except
