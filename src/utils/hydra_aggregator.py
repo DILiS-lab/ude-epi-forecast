@@ -67,7 +67,6 @@ import re
 import numpy as np
 import pandas as pd
 from omegaconf import OmegaConf, DictConfig
-from hydra.experimental.callback import Callback
 
 # local import
 from src.utils.load_run import _read_yaml, LoadedRun, load_hydra_run
@@ -76,62 +75,6 @@ from src.utils.plotting_aggregate import (
     plot_latent_states_ensemble,
     plot_correction_ensemble,
 )
-
-
-class AutomatedMultirunAggregator(Callback):
-    """
-    Performs multiple tasks only activates in multirun mode
-    """
-    def __init__(self, aggregator: str = "default", trajectory: str | None = None):
-    # settings from hydra.callbacks.aggregate in config.yaml / the preset
-        self.aggregator = aggregator
-        self.trajectory = trajectory
-        self.out_dir = None          # set in on_multirun_start
-
-
-    def on_multirun_start(self, config, **kwargs):
-        """
-        make aggregation folder
-        make run_summary.csv ( blank initially )
-        maybe - do a config check for sensibility of settings?
-        if multirun initialisation - that callback is called in config.yaml
-        """
-        multirun_dir = Path(config.hydra.sweep.dir)
-
-        # 1) make the name for the folder
-        new_dir_name = aggregate_name_from_config(config)
-
-        # 2) make the folder
-        self.out_dir =make_aggregate_dir(multirun_dir, new_dir_name)
-
-        # 3) make blank table run_summary , blank master log?
-
-
-
-    def on_job_start(self, config, *, task_function, **kwargs):
-        """
-        print job index e..g 2/4 started
-        """
-        return
-
-    def on_job_end(self, config, job_return, **kwargs):
-        """
-        write a run_INDEX_summary.csv
-        these will be collected into the summary
-        """
-        return
-
-    def on_multirun_end(self, config, **kwargs):
-        """
-        call aggregation function
-        make aggreagted plots ( this may be depending on a flag e.g. --trajectory)
-        collate all of the logs from each run
-        stop arrays.npz
-        later (call sweep evaluation scripts (WIS, DT warping, MAP etc))
-        """
-        return
-
-
 
 
 # All scalar keys saved by save_run.py. Used as the default chosen_scalars in

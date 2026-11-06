@@ -11,7 +11,6 @@ from collections.abc import Mapping
 import numpy as np
 import jax
 from hydra.experimental.callback import Callback
-
 # local imports
 from src.models.model_utils.initialisation_samplers import (
     KINETIC_PARAMETER_TARGET,
@@ -20,6 +19,14 @@ from src.models.model_utils.initialisation_samplers import (
     sampled_parameters,
 )
 from src.models.model_utils.ode_init import ode_init_info, write_ode_init_record
+from src.utils.hydra_aggregator import  (aggregate_name_from_config,
+                                         make_aggregate_dir,
+                                         aggregate_multirun,   # on_multirun_end
+                                         horizon_aggregator
+                                         )
+from src.utils.printing_reporting import printing_multirun_header  # on_multirun_start
+
+
 
 
 class WriteOdeInitTable(Callback):
@@ -163,3 +170,61 @@ class WriteOdeInitTable(Callback):
                              u_table=u_table)
 
         write_ode_init_record(save_dir, prior_name, columns, info)
+
+
+class AutomatedMultirunAggregator(Callback):
+    """
+    Performs multiple tasks only activates in multirun mode
+    """
+    def __init__(self, aggregator: str = "default", trajectory: str | None = None):
+    # settings from hydra.callbacks.aggregate in config.yaml / the preset
+        self.aggregator = aggregator
+        self.trajectory = trajectory
+        self.out_dir = None          # set in on_multirun_start
+
+
+    def on_multirun_start(self, config, **kwargs):
+        """
+        make aggregation folder
+        make run_summary.csv ( blank initially )
+        maybe - do a config check for sensibility of settings?
+        if multirun initialisation - that callback is called in config.yaml
+        """
+        multirun_dir = Path(config.hydra.sweep.dir)
+
+        # 1) make the name for the folder
+        new_dir_name = aggregate_name_from_config(config)
+
+        # 2) make the folder
+        self.out_dir = make_aggregate_dir(multirun_dir, new_dir_name)
+
+        # 3) header
+        printing_multirun_header(config, self.out_dir)
+
+
+        # 3) make blank table run_summary , blank master log?
+
+
+
+    def on_job_start(self, config, *, task_function, **kwargs):
+        """
+        print job index e..g 2/4 started
+        """
+        return
+
+    def on_job_end(self, config, job_return, **kwargs):
+        """
+        write a run_INDEX_summary.csv
+        these will be collected into the summary
+        """
+        return
+
+    def on_multirun_end(self, config, **kwargs):
+        """
+        call aggregation function
+        make aggreagted plots ( this may be depending on a flag e.g. --trajectory)
+        collate all of the logs from each run
+        stop arrays.npz
+        later (call sweep evaluation scripts (WIS, DT warping, MAP etc))
+        """
+        return

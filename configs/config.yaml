@@ -46,4 +46,4 @@ hydra:
 
   callbacks:
     aggregate:
-      _target_: src.utils.hydra_aggregator.AutomatedMultirunAggregator
+      _target_: src.utils.hydra_callbacks.AutomatedMultirunAggregator

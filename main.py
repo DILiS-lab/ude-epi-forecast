@@ -232,6 +232,7 @@ def main(cfg: DictConfig)->None:
     # the folder Hydra made for this run, e.g. outputs/<date>/<preset>_<time>/
     # or multirun/<date>/<time>/3/ for job 3 of a multirun
     run_dir = Path(HydraConfig.get().runtime.output_dir)
+    preset_name = str(cfg.preset_name)
 
     # copy everything printed during the run into run_dir/run.log as well as the terminal
     # (Tee writes to both). buffering=1: the log is written line by line, so it is
@@ -252,9 +253,10 @@ def main(cfg: DictConfig)->None:
 
         # one summary line straight to the terminal (sys.__stdout__ skips the log copy)
         elapsed = time.time() - t_start
+
         sys.__stdout__.write(
             f"\n✓ Run finished in {elapsed:.1f}s  |  {cfg.architecture.name} | "
-            f"{cfg.data.name} | preset={getattr(cfg, 'preset_name', '-')}\n\n"
+            f"{cfg.data.name} | preset={preset_name}\n\n"
         )
     except Exception as e:  # pylint: disable=broad-except
         # never re-raise: a job that raises makes Hydra skip on_multirun_end,
@@ -264,7 +266,7 @@ def main(cfg: DictConfig)->None:
         elapsed = time.time() - t_start
         sys.__stdout__.write(
             f"\n✗ Run failed in {elapsed:.1f}s  |  {cfg.architecture.name} | "
-            f"{cfg.data.name} | preset={getattr(cfg, 'preset_name', '-')}\n"
+            f"{cfg.data.name} | preset={preset_name}\n"
             f"  {type(e).__name__}: {e}\n\n"
         )
     finally:
