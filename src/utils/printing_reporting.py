@@ -58,6 +58,11 @@ def print_header(model: Any, loss_name: str = "loss") -> None:
             columns.append(name)
             widths.append(10)
 
+    # initial condition per compartment, data units (people): z0 is trainable too
+    for name in _z0_column_names(model):
+        columns.append(name)
+        widths.append(11)
+
     header = " | ".join(f"{name:>{w}}" for name, w in zip(columns, widths))
     separator = "-|-".join("-" * w for w in widths)
     print(header)
@@ -93,7 +98,26 @@ def print_update(model: Any,
             key = f"model/{name}"
             if key in metrics:
                 values.append(f"{float(metrics[key]):10.5f}")
+
+    # must match print_header's z0 columns
+    z0_data = get_initial_cond_data_units(model)
+    if z0_data is not None and _z0_column_names(model):
+        for value in np.atleast_1d(z0_data):
+            values.append(f"{float(value):11.4g}")
     print(" | ".join(values))
+
+
+def _z0_column_names(model: Any) -> list[str]:
+    """
+    Column names for the z0 of each compartment in the training table
+
+    Returns:
+        names - e.g. ["S0", "E0", "I0", "R0"] from prior.state_names,
+                [] if the model has no prior (MlpNode) or no z0
+    """
+    if hasattr(model, "prior") and hasattr(model, "z0_phys"):
+        return [f"{name}0" for name in model.prior.state_names]
+    return []
 
 
 def get_initial_cond(model: Any) -> tuple[str, np.ndarray] | tuple[None, None]:
@@ -113,10 +137,10 @@ def get_initial_cond_data_units(model: Any) -> np.ndarray | None:
     z0 mapped back to data units (e.g. people), before any latent transform.
     model.z0 is in model units, which under y_scaler=max are divided by max_val.
     """
-    if not hasattr(model, "z0_free"):
+    if not hasattr(model, "z0_phys"):
         return None
-    z0_model = model.constraints_fn(model.z0_free, model.N, model.target_scaler)
-    return np.asarray(model.target_scaler.inverse_transform(z0_model))
+    # z0_phys works for both z0 paths (old z0_free + constraint, new z0 config block)
+    return np.asarray(model.target_scaler.inverse_transform(model.z0_phys))
 
 
 def print_initial_condition(model: Any, title: str) -> None:
