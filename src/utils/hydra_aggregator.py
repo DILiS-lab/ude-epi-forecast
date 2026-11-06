@@ -275,7 +275,9 @@ def evaluate_success_failed_run(row: pd.Series, y_peak: float) -> str:
 
 
 
-def horizon_aggregator(multirun_dir: str | Path) -> AggregateResult:
+def horizon_aggregator(multirun_dir: str | Path,
+                       *,
+                       out_dir: Path | None = None) -> AggregateResult:
     """
     This function is designed for the task of rolling horizon evaluation
     of forecasting
@@ -301,6 +303,8 @@ def horizon_aggregator(multirun_dir: str | Path) -> AggregateResult:
 
     Args:
         multirun_dir - the sweep folder, e.g. multirun/2026-06-11/12-30-00
+        out_dir - the aggregate folder to write into (the callback passes the one it made in
+            on_multirun_start); None = make one, see aggregate_records
     """
     # normalise the path: expand ~ and make absolute
     multirun_dir = Path(multirun_dir).expanduser().resolve()
@@ -322,6 +326,7 @@ def horizon_aggregator(multirun_dir: str | Path) -> AggregateResult:
         records,
         chosen_scalars=CORE_SCALARS + ["time/split_time"],
         chosen_arrays=["ts_forecast_raw", "train/loss"],
+        out_dir=out_dir,   # passed through; None = aggregate_records makes the folder
     )
     horizon_df = result.summary.copy()
     agg_dir = result.out_dir
@@ -1121,6 +1126,10 @@ def aggregate_records(
     # called by hand (CLI / notebook) there is no folder yet, so make one now
     if out_dir is None:
         out_dir = make_aggregate_dir(multirun_dir, aggregate_name(records))
+    else:
+        # a folder passed in: make sure it exists (nothing inside it is deleted)
+        out_dir = Path(out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
 
     #-----------------------------------------------------#
     # Save scalers
@@ -1202,7 +1211,8 @@ def aggregate_multirun(
     multirun_dir: str | Path,
     *,
     chosen_scalars: list[str] | None = None,
-    chosen_arrays: list[str] | None = None,) -> AggregateResult:
+    chosen_arrays: list[str] | None = None,
+    out_dir: Path | None = None,) -> AggregateResult:
     """
     Aggregate one local Hydra multirun.
 
@@ -1219,6 +1229,8 @@ def aggregate_multirun(
             (any folder with numbered run sub-folders works)
         chosen_scalars - npz keys for summary.csv columns; default DEFAULT_SCALARS
         chosen_arrays - npz keys to stack into arrays.npz; default DEFAULT_ARRAYS
+        out_dir - the aggregate folder to write into (the callback passes the one it made in
+            on_multirun_start); None = make one, see aggregate_records
 
     Example:
         result = aggregate_multirun("multirun/2026-06-11/12-30-00")
@@ -1235,6 +1247,7 @@ def aggregate_multirun(
         records,
         chosen_scalars=chosen_scalars,
         chosen_arrays=chosen_arrays,
+        out_dir=out_dir,   # passed through; None = aggregate_records makes the folder
     )
 
 
