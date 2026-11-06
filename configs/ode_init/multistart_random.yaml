@@ -1,0 +1,22 @@
+# @package _global_
+# multistart random ( not lhs, this is just for independent random)
+# sampler: multi_rand_indep_init in src/models/model_utils/initialisation_samplers.py
+# docs: documents/ude_repo_guidebook.pdf, "Implementation of Latin hypercube starts"
+#       (same wiring; only the sampler differs)
+ode_init:
+  method: multistart_random
+  n_starts: 4         # number of starts = number of runs (jobs)
+  ode_init_seed: 0      # which table; change it for other random starts
+  row: 0              # set per job by the sweep below
+  hold_fixed: []      # samplable parameters to keep at their value
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      ode_init.row: range(0, ${ode_init.n_starts})
+  # writes ode_init_<prior>.csv/.json into the sweep folder once, before the jobs
+  # (src/utils/hydra_callbacks.py); registered here so it only runs for multistarts
+  callbacks:
+    ode_init_table:
+      _target_: src.utils.hydra_callbacks.WriteOdeInitTable

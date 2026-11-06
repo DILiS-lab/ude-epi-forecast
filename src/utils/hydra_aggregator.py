@@ -58,11 +58,11 @@ prediction arrays have different lengths and cannot be stacked directly.
 
 from __future__ import annotations
 from dataclasses import dataclass, replace
+import json
 from datetime import date
 from pathlib import Path
 from typing import Any
 from shutil import copy2
-import json
 import re
 import numpy as np
 import pandas as pd
@@ -214,6 +214,34 @@ def _select(cfg, key: str, default="none"):
     """
     value = OmegaConf.select(cfg, key, default=default)
     return default if value is None else value
+
+
+def _learning_rate(cfg) -> float:
+    """
+    The run's starting learning rate. The training configs give optax a schedule
+    (learning_rate: {init_value: ...}); a plain number is taken as it is.
+
+    Returns:
+        lr - the initial learning rate; nan if the config has none
+    """
+    lr = _select(cfg, "training.optimizer.learning_rate", default=None)
+    if lr is None:
+        return float("nan")
+    if isinstance(lr, (int, float)):
+        return float(lr)
+    return float(_select(lr, "init_value", default=float("nan")))
+
+
+def _run_info(run_dir: Path) -> dict:
+    """
+    The run's run_info.json (what produced the run, the link it used); {} for runs saved
+    before it existed.
+    """
+    path = run_dir / "run_info.json"
+    if not path.exists():
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def _construction_columns(cfg) -> dict[str, str]:
@@ -791,13 +819,19 @@ def extract_scalar_row(
         "data": str(_select(cfg, "data.name")),
         "y_scaler": str(_select(cfg, "data.modelling_space.y_scaler")),
         "training": str(_select(cfg, "training.name")),
+        "num_epochs": int(_select(cfg, "training.num_epochs", default=-1)),
+        "lr": _learning_rate(cfg),
         "seed": int(_select(cfg, "experiments.seed", default=-1)),
 
-        # ODE initialisation (configs/ode_init/): the method; "none" for runs from before ode_init
+        # ODE initialisation (configs/ode_init/): the method, which table (ode_init_seed) and
+        # which row of it this run started from (multistarts; table in the sweep folder,
+        # ode_init_<prior>.csv). -1 where the method has none, "none" for runs from before ode_init.
         "ode_init_method": str(_select(cfg, "ode_init.method")),
+        "ode_init_seed": int(_select(cfg, "ode_init.ode_init_seed", default=-1)),
+        "ode_init_row": int(_select(cfg, "ode_init.row", default=-1)),
 
         **_construction_columns(cfg),
-        "interp_lambda": float(_select(cfg, "architecture.model.interp_lambda", default=0.0)),
+        "link": _run_info(rec.run_dir).get("link", "unknown"),
         "loss": str(_select(cfg, "training.loss")),
 
         "overrides": " ".join(overrides),
