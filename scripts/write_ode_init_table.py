@@ -6,7 +6,7 @@ Write a multistart's table of starts on its own: no training, no jobs.
 Composes the config the way a run would and calls the same callback a multistart sweep calls
 before its jobs (WriteOdeInitTable in src/utils/hydra_callbacks.py), so the table is the one a
 sweep with the same overrides would train from, and the same checks apply (start ranges inside
-the bounds, hold_fixed names, something to sample). Useful to look at the starts, or plot them,
+the bounds, something to sample). Useful to look at the starts, or plot them,
 before spending a sweep on them; like the start-point tables in Philipps et al. (2025).
 
 Usage:
