@@ -1,0 +1,68 @@
+# SEIR prior with every kinetic parameter starting at a random sample from its start_dist
+# (random_init: true). Otherwise identical to seir.yaml.
+#
+# start_dist ranges: the covid_like ranges in documents/parameter_ranges/kinetic_parameter_ranges.md
+#   beta:  fallback [0.15, 1.5], log-uniform (section 4.7; beta is derived per dataset there)
+#   gamma: [0.10, 0.25] (section 4.2)
+#   sigma: [0.17, 0.45] (section 4.1)
+# Each lies strictly inside the parameter's bounds. A different seed gives different starts.
+# value is not used for the start while random_init is true.
+latent_dim: 4          # S E I R
+flow_dim: 3            # incidence, progression, recovery
+alpha_derivs:    [1, 0, 0, 0]   # correct dS (incidence-driven)
+alpha_process:   [1, 0, 0]      # correct incidence flow
+alpha_parameter: [1, 0, 0]      # correct beta (kinetic_parameter_names = beta, gamma, sigma)
+alpha_zero:      [0, 0, 0]
+init_strategy:
+  _target_: src.models.model_utils.initial_conditions.seir_random_uniform
+  _partial_: true
+z0_constraint: compartment_flow_early
+pred_flow_index: 1    # E -> I progression (observed new cases)
+pred_state_index: 2   # I (state order S, E, I, R), for architecture=pure_prior_state
+
+
+
+prior:
+  _target_: src.priors.seir.PriorSeir
+  _recursive_ : false
+
+
+  beta:
+    _target_: src.priors.kinetic_params.KineticParameter
+    lower: 0.05
+    upper: 2.0
+    trainable: True
+    value : 0.1   # not used while random_init is true
+    random_init: true
+    start_dist:
+      dist_type: log_uniform
+      min_value: 0.15
+      max_value: 1.5
+
+
+
+  # --- gamma: recovery rate (KineticParameter, time-independent) ---
+  gamma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    lower: 0.05   # recovery rate lower bound (per day)
+    upper: 0.8
+    trainable: True
+    value : 0.5   # not used while random_init is true
+    random_init: true
+    start_dist:
+      dist_type: log_uniform
+      min_value: 0.10
+      max_value: 0.25
+
+  # --- sigma: incubation rate ( KineticParameter, time-independent) ---
+  sigma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    lower: 0.02   # incubation rate lower bound — prevents E->I flow collapsing to zero
+    upper: 1.0
+    trainable: True
+    value : 0.1   # not used while random_init is true
+    random_init: true
+    start_dist:
+      dist_type: log_uniform
+      min_value: 0.17
+      max_value: 0.45
