@@ -3,6 +3,8 @@ Utility functions for printing and reporting to terminal
 """
 from typing import Any, cast
 from collections.abc import Mapping
+from datetime import datetime
+from pathlib import Path
 import math
 import traceback
 import numpy as np
@@ -10,9 +12,94 @@ import jax
 from jaxtyping import Array
 import equinox as eqx
 from omegaconf import DictConfig
+from hydra.core.override_parser.overrides_parser import OverridesParser
+# local
 from src.data.data_structures import SeriesData
 from src.data.data_structures import ExpData
 from src.models.base_ode import BaseODE
+
+
+def printing_multirun_header(cfg: DictConfig, out_dir: Path) -> None:
+    """
+    Prints basic info
+    - number of runs
+    - what's being swept over
+    - make a box of what configs aren't in the sweep
+    ------- Fixed ---------
+    Data
+
+    Called once from the aggregation callback's on_multirun_start, before any job runs.
+
+    Returns:
+        None - prints to the terminal only
+
+    Args:
+        cfg - the multirun config the callback receives (with its hydra section)
+        out_dir - the aggregate folder the callback made, printed so it can be found
+            when quiet mode keeps each job's output out of the terminal
+    """
+    #----------------------------------------------------#
+    # Header for chosen run
+    #----------------------------------------------------#
+
+    sweep_dict = sweep_values(cfg)   # if in sweep_dict -> swept
+    num_runs = math.prod(len(v) for v in sweep_dict.values())
+    choices = cfg.hydra.runtime.choices # all choices
+
+    preset = str(cfg.preset_name)
+
+    # (label shown, sweep key that would change this row, value in the base config)
+    # if its a config group you need choices[]
+    candidates = [
+        ("model",    "architecture",     str(cfg.architecture.name)),
+        ("prior",    "priors",           choices["priors"]),
+        ("data",     "data",             str(cfg.data.name)),
+        ("training", "training",         str(cfg.training.name)),
+        ("ode_init", "ode_init",         choices["ode_init"]),
+        ("seed",     "experiments.seed", str(cfg.experiments.seed)),
+        ("launcher", "launchers",        choices["launchers"]),
+    ]
+    # a row is fixed when its sweep key is not swept
+    List_fixed = [(label, value) for label, sweep_key, value in candidates
+                  if sweep_key not in sweep_dict]
+    List_fixed.append(("preset", preset))
+
+    # Experiment tracking
+    wandb_on  = bool(getattr(getattr(cfg.experiments, "wandb",  None), "enabled", False))
+    mlflow_on = bool(getattr(getattr(cfg.experiments, "mlflow", None), "enabled", False))
+
+    # every swept value on one line, with the count; a long sweep wraps in the terminal
+    swept_rows = [(key, ", ".join(values) + f"  ({len(values)} values)")
+                  for key, values in sweep_dict.items()]
+
+    # box width from the fixed rows, so a long sweep doesn't stretch the dividers;
+    # labels from both sections so the colons line up
+    label_w = max(len(k) for k, _ in swept_rows + List_fixed)
+    col_w   = max(len(v) for _, v in List_fixed)
+    sep = "-" * (label_w + col_w + 5)
+
+    print()
+    print()
+    print(f"Multirun  ·  {num_runs} runs")
+    print(f"Sweep started at {datetime.now().strftime('%H.%M on %d.%m.%Y')}")
+    print(sep)
+    print(" Swept")
+    for key, val in swept_rows:
+        print(f"  {key:<{label_w}} : {val}")
+    print(sep)
+    print(" Fixed")
+    for key, val in List_fixed:
+        print(f"  {key:<{label_w}} : {val}")
+    print(sep)
+    print(" Experiment tracking")
+    print(f"  {'✓' if wandb_on  else '✗'} Weights & Biases logging")
+    print(f"  {'✓' if mlflow_on else '✗'} MLflow logging")
+    print(sep)
+    print(f"  folder : {out_dir}")
+    print()
+
+
+
 
 def get_kinetic_parameter_names(model: BaseODE)->list[str]:
     """
@@ -542,3 +629,35 @@ def count_params_per_obj(model: eqx.Module, attr:str) -> int:
     if not hasattr(model, attr):
         return 0
     return count_parameters(sub)
+
+
+def sweep_values(cfg: DictConfig) -> dict[str, list[str]]:
+    """
+    What this multirun sweeps over, read the same way Hydra's basic sweeper reads it.
+    made a checking script for it - scripts/check_sweep_vals.py
+
+    uv run python scripts/check_sweep_vals.py prior_sweep_incidence
+
+    prior_sweep_incidence
+    priors (6): ['sis', 'sir', 'sirs', 'seis', 'seir', 'seirs']
+    data.time.time_scaling (2): ['max', 'none']
+    runs: 12
+
+
+    Returns:
+        swept - {key: [values]} for every swept key, e.g. {"priors": ["si", "sis", "sir"]}.
+            The number of runs is the product of the list lengths.
+
+    Args:
+        cfg - the multirun config the callback receives (with its hydra section)
+    """
+    # sweeps written in the preset, under hydra.sweeper.params, e.g. priors: si,sis,sir
+    params = [f"{key}={value}" for key, value in (cfg.hydra.sweeper.params or {}).items()]
+    # overrides typed on the command line, e.g. training.seed=1,2
+    task = list(cfg.hydra.overrides.task)
+
+    swept = {}
+    for override in OverridesParser.create().parse_overrides(params + task):
+        if override.is_sweep_override():
+            swept[override.key_or_group] = list(override.sweep_string_iterator())
+    return swept
