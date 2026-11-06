@@ -101,21 +101,20 @@ def ode_init_info(*,
                   method: str,
                   ode_init_seed: int,
                   n_starts: int,
-                  hold_fixed: Sequence[str],
                   sampled_params: Sequence[str],
                   u_table: Float[Array, "n_starts n_params"]) -> dict:
     """
     How a table of starts was made: the content of ode_init_<prior>.json.
 
-    Every kinetic parameter (the csv's columns, yaml order) gets its bounds, value, start_dist
-    and why it starts where it does:
-        sampled       - drawn: one of sampled_params
-        not_trainable - constant at its value
-        no_start_dist - trainable, but the yaml gives no start_dist: starts at its value
-        hold_fixed    - samplable, held at its value this run (ode_init.hold_fixed)
+    Every kinetic parameter (the csv's columns, yaml order) gets its bounds, value,
+    start_dist (None if it has none), trainable, and why it starts where it does:
+        method              - has a start_dist: drawn, one of sampled_params; the label is
+                              the method, e.g. multistart_latin_hyper_cube
+        fixed_initial_value - no start_dist: starts at its value
+
 
     Returns:
-        info - plain python dict (json can't take config objects or arrays)
+        info - plain python dict
 
     Args:
         prior_cfg      - the prior block of the config, cfg.priors.prior
@@ -123,7 +122,6 @@ def ode_init_info(*,
         method         - ode_init.method
         ode_init_seed  - ode_init.ode_init_seed
         n_starts       - number of rows of the table
-        hold_fixed     - ode_init.hold_fixed
         sampled_params - names of the sampled parameters, column order of u_table
         u_table        - (n_starts, len(sampled_params)) u of the sampled parameters
     """
@@ -137,20 +135,18 @@ def ode_init_info(*,
 
         # why this parameter starts where it does
         if name in sampled_params:
-            start = "sampled"
-        elif not trainable:
-            start = "not_trainable"
-        elif start_dist is None:
-            start = "no_start_dist"
+            # has a start_dist: drawn by the multistart's method
+            start = method
         else:
-            start = "hold_fixed"
+            # no start_dist: starts at its value
+            start = "fixed_initial_value"
 
         parameters[name] = {
             "trainable": trainable,
             "start": start,
             "lower": float(block.lower),
             "upper": float(block.upper),
-            "value": float(block.value),
+            "value": None if block.get("value") is None else float(block.value), # none for random init
             # config block -> plain dict
             "start_dist": None if start_dist is None else OmegaConf.to_container(start_dist),
         }
@@ -160,7 +156,6 @@ def ode_init_info(*,
         "method": method,
         "ode_init_seed": int(ode_init_seed),
         "n_starts": int(n_starts),
-        "hold_fixed": list(hold_fixed),
         "jax_version": jax.__version__,     # the seed only rebuilds the shuffle with the same JAX
         "parameters": parameters,
         # u of each sampled parameter, one entry per run (the csv's row order);

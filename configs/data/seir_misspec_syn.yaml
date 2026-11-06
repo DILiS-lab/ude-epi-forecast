@@ -1,5 +1,9 @@
 name: seir_misspec_syn
 path: data/simbaml_synthetic/SEIR_misspec_0.csv
+# kinetic parameters in the dataset (constant):
+#   beta  = 0.3
+#   sigma = 0.05
+#   gamma = 0.1
 col: "Infected"
 location: null
 

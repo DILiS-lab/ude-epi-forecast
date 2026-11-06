@@ -58,7 +58,7 @@ def make_fixed():
     return KineticParameter(lower=lower, value=value, upper=upper, key=key)
 
 def make_trainable_random_init():
-    return KineticParameter(lower=lower, value=value, upper=upper,
+    return KineticParameter(lower=lower, upper=upper,
                             trainable=True, random_init=True, key=key, start_dist=start_dist)
 
 def make_trainable_fixed_init():
@@ -235,7 +235,7 @@ def test_wrong_ordering_raises(name, bad_cfg):
 def test_random_init_without_start_dist_raises():
     """random_init=True needs a start_dist to sample from."""
     with pytest.raises(ValueError):
-        KineticParameter(lower=lower, value=value, upper=upper, trainable=True,
+        KineticParameter(lower=lower, upper=upper, trainable=True,
                          random_init=True, key=key)
 
 
@@ -245,3 +245,13 @@ def test_trainable_value_outside_bounds_raises(bad_value):
     """A trainable fixed start must lie strictly inside (lower, upper)."""
     with pytest.raises(ValueError):
         KineticParameter(lower=lower, value=bad_value, upper=upper, trainable=True, key=key)
+
+
+
+def test_fixed_init_without_value_raises():
+    """
+    random_init = False -> deterministic start
+    must have value
+    """
+    with pytest.raises(ValueError):
+        KineticParameter(lower=lower, upper=upper, key=key)

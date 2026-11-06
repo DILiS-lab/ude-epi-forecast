@@ -30,15 +30,16 @@ from functools import partial
 import jax
 import hydra
 from hydra.core.hydra_config import HydraConfig
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 # local
 from src.data import load_preprocess, build_exp_data
 from src.utils.post_run_analysis import build_run_analysis
 from src.utils.plotting import plot_master_panel
-from src.utils.save_run import save_run, get_run_info
+from src.utils.save_run import save_run, get_run_info, get_uncommitted_diff
 import src.utils.printing_reporting as pr
 import src.utils.run_logging as log
 from src.models.model_builder import build_model
+from src.models.model_utils.ude_consistency import link_name
 from src.models.model_utils.ode_init import build_ode_init, model_kinetic_start
 from src.training.train_orchestrator import train_orchestrator
 from src.training.training_utils import save_model, save_checkpoint
@@ -65,8 +66,16 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     #--------------------------------------------------#
     # Run info
     # makes run_info.json
+    # makes uncommited.diff - git uncommited changes
     #--------------------------------------------------#
+
+    diff = get_uncommitted_diff()
+    with open(run_dir / "uncommitted.diff", "w", encoding="utf-8") as f:
+        f.write(diff)
+
     run_info = get_run_info()
+    # the link the UDE construction applies, as this code defines it (the summary reads it from here)
+    run_info["link"] = link_name(OmegaConf.select(cfg, "architecture.model.construction", default="none"))
     with open(run_dir / "run_info.json", "w", encoding="utf-8") as f:
         json.dump(run_info, f, indent=2)
 

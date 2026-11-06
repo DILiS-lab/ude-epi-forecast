@@ -49,9 +49,6 @@ mlruns/
 venv/
 env/
 
-
-
-
 # LaTeX build artifacts
 *.aux
 *.bbl
@@ -79,6 +76,8 @@ env/
 # MacOS noise
 *.lb
 
-
 # playing around notebook
 notebooks/introduction_ode_diffrax.ipynb
+
+# Personal notes
+documents/umur_scratchpad/

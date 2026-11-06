@@ -47,7 +47,8 @@ def load_preprocess(data_cfg: DictConfig) -> RawTimeSeries:
     if time_col is not None:
         t_axis = pd.to_numeric(df[time_col], errors="raise").to_numpy(dtype=float)
     else:
-        t_axis = np.arange(len(df), dtype=float)
+        # t_axis = np.arange(len(df), dtype=float)
+        t_axis = df.index.to_numpy(dtype=float)
 
     mask = _window_mask(data_cfg, t_axis)
     ts_raw = t_axis[mask]
