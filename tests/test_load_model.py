@@ -39,7 +39,7 @@ def test_saved_model_reloads_to_the_same_predictions(tmp_path):
         # silence all output and external services
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
     ]

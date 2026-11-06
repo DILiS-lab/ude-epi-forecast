@@ -39,7 +39,7 @@ def test_forecast_pipeline_(tmp_path):
         # Make the run silent.
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
 
@@ -109,7 +109,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
         # silence all output and external services
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
 
@@ -172,7 +172,7 @@ def test_smoke_ude_interactions(tmp_path):
 
         # silence external services
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
     ]
 
     result = subprocess.run(

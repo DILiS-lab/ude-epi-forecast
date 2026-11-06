@@ -65,7 +65,7 @@ def test_lhs_jobs_start_from_their_table_rows(tmp_path, method):
         # silent
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
     ]

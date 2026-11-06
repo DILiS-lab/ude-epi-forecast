@@ -59,7 +59,7 @@ def _run_basic_pipeline(run_dir,test_seed)-> dict[str, np.ndarray]:
         # logging and plotting
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
         # fixed seed, going to try on two seeds just to increase rigour
