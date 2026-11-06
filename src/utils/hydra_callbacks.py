@@ -28,6 +28,50 @@ from src.utils.hydra_aggregator import  (aggregate_name_from_config,
 from src.utils.printing_reporting import (printing_multirun_header,
                                           print_multirun_end,
                                           sweep_values)
+from src.utils.plotting_aggregate import plot_trajectory_comparison
+
+
+# swept key (as Hydra names it) -> its sweep_summary.csv column, for the trajectory plots.
+# A swept key not listed here (e.g. data.path) gets no trajectory plot.
+SWEEP_KEY_TO_COLUMN = {
+    "priors": "prior",
+    "architecture": "model",
+    "data": "data",
+    "training": "training",
+    "nn": "nn",
+    "experiments.seed": "seed",
+    "ode_init.row": "ode_init_row",
+    "data.modelling_space.y_scaler": "y_scaler",
+}
+
+
+def plot_trajectories_by_sweep(result, swept_keys: list[str]) -> list[Path]:
+    """
+    One observed-vs-predicted trajectory plot per swept key, runs coloured by that key's value,
+    saved as <aggregate>/plots/trajectory_by_<column>.png. Made automatically at the end of a
+    multirun; skipped when the runs' predictions have different lengths (then preds_raw could
+    not be stacked into arrays.npz, e.g. rolling origin).
+
+    Returns:
+        saved - the plot files written ([] if none)
+
+    Args:
+        result - the AggregateResult (uses result.summary, result.arrays, result.out_dir)
+        swept_keys - what the multirun sweeps, e.g. ["priors", "experiments.seed"] (sweep_values)
+    """
+    if "preds_raw" not in result.arrays:
+        return []
+    saved = []
+    for key in swept_keys:
+        column = SWEEP_KEY_TO_COLUMN.get(key)
+        if column is None or column not in result.summary.columns:
+            continue
+        save_path = result.out_dir / "plots" / f"trajectory_by_{column}.png"
+        save_path.parent.mkdir(parents=True, exist_ok=True)
+        plot_trajectory_comparison(result.summary, result.arrays, group_col=column,
+                                   y_label="observed", show=False, save_path=save_path)
+        saved.append(save_path)
+    return saved
 
 
 
@@ -184,19 +228,13 @@ class AutomatedMultirunAggregator(Callback):
     At the end: aggregates every run into that folder (sweep_summary.csv, sweep_status.csv,
     arrays.npz, plots, sweep.log). Never stops the sweep: a failure here only prints ✗.
     """
-    def __init__(self, trajectory: str | None = None):
+    def __init__(self):
         """
         Hydra builds this from hydra.callbacks.aggregate, also for single runs (keep it light).
-
-        Args:
-            aggregator - "default" or "horizon" (to be replaced: chosen by what is swept)
-            trajectory - sweep_summary.csv column to group the trajectory plot by
-                (e.g. "seed", "prior"); None = no trajectory plot
+        No settings: the aggregator and the trajectory plots follow from what is swept.
         """
-    # settings from hydra.callbacks.aggregate in config.yaml / the preset
     # don't need on_job_start or on_job_end  .
     # behavioir we want automatically occurs
-        self.trajectory = trajectory
         self.out_dir = None          # set in on_multirun_start
         self.t_start = None          # set in on_multirun_start; None if that hook failed early
 
@@ -254,6 +292,12 @@ class AutomatedMultirunAggregator(Callback):
                 aggregate_result = horizon_aggregator(multirun_dir, out_dir=self.out_dir)
             else:
                 aggregate_result = aggregate_multirun(multirun_dir, out_dir=self.out_dir)
+            # one trajectory plot per swept key (only if the predictions could be stacked);
+            # a plot that fails is skipped, the aggregation still counts
+            try:
+                plot_trajectories_by_sweep(aggregate_result, list(sweep_values(config)))
+            except Exception as e:  # pylint: disable=broad-except
+                print(f"trajectory plots skipped: {type(e).__name__}: {e}")
             # closing box, matching the header: runs, failures, training time, results folder
             print_multirun_end(aggregate_result, self.t_start)
         except Exception as e:  # pylint: disable=broad-except
