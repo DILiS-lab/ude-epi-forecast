@@ -1,0 +1,23 @@
+# @package _global_
+# multistart lhs: one run per row of a Latin hypercube table of starts
+# sampler: latin_hyper_cube_init in src/models/model_utils/initialisation_samplers.py
+# docs: documents/ude_repo_guidebook.pdf, "Multistart: seeds and keys for Latin hypercube starts"
+#       and "Implementation of Latin hypercube starts"
+ode_init:
+  method: multistart_latin_hyper_cube
+  n_starts: 4         # number of starts = number of runs (jobs) = bins per parameter
+  ode_init_seed: 0      # which table; change it for another hypercube
+  row: 0              # set per job by the sweep below
+  hold_fixed: []      # samplable parameters to keep at their value
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      ode_init.row: range(0, ${ode_init.n_starts})
+
+  # writes ode_init_<prior>.csv/.json into the sweep folder once, before the jobs
+  # (src/utils/hydra_callbacks.py); registered here so it only runs for multistarts
+  callbacks:
+    ode_init_table:
+      _target_: src.utils.hydra_callbacks.WriteOdeInitTable

@@ -3,6 +3,7 @@ Simple saving saving function
 """
 # pylint: disable=trailing-whitespace
 from __future__ import annotations
+import os
 import subprocess
 import sys
 from pathlib import Path   # file system directory paths
@@ -15,12 +16,50 @@ from omegaconf import DictConfig
 import jax
 
 
+def get_uncommitted_diff()-> str:
+    """
+    We want to store the differences from the committed work
+    this could be particular choices like running basic_run but with a different ODE
+    chosen in the preset.
+
+    Changes can be rebuilt (`git apply uncommitted.diff`).
+
+    Command-line overrides (e.g. `priors=sir`) are not in it; Hydra saves those
+    in hydra_config/overrides.yaml. Untracked files are not in it either; their
+    names are in run_info.json's uncommitted_changes. Binary files (e.g. PDFs)
+    appear only as "Binary files ... differ".
+
+    Returns:
+    diff - the patch text; "" means the run used exactly the commit
+    """
+    # `git diff HEAD` prints every change to tracked files since the last
+    # commit, staged or not, as a patch.
+    diffs = subprocess.run(["git", "diff", "HEAD"],
+                                capture_output=True, text=True, check=False)
+
+    return diffs.stdout
+
 def get_run_info() -> dict:
     """
     Record what produced the run;
     git branch, commit and uncommitted changes,
     Python and package versions,
     environment, device and start time.
+
+    Returns:
+    run_dict - dict written to run_info.json, with keys
+        branch              - current git branch ("" if detached)
+        commit              - full ID of the checked-out commit
+        uncommitted_changes - one `git status --porcelain` line per changed or
+                              untracked file, e.g. " M run_sweep.py"; [] if clean
+        device              - JAX device kind, e.g. "cpu"
+        start_time          - time the run started, e.g. "2026-10-16T14:02:11"
+        python              - Python version
+        environment         - name of the Python environment, e.g. ".venv"
+        host                - Slurm node name, or "local_or_not_slurm"
+        slurm_job_id        - id from cluster
+        operating system    - OS or UNIX etc
+        packages            - sorted "name==version" of every installed package
     """
     # git branch --show-current
     branch = subprocess.run(["git", "branch", "--show-current"],
@@ -55,6 +94,15 @@ def get_run_info() -> dict:
     # time the run started
     start_time = datetime.datetime.now().isoformat(timespec="seconds")
 
+    # where it ran: on Slurm the node and job ID (to find the job's log);
+    # otherwise (laptop, or a cluster with another scheduler) just "local_or_not_slurm",
+    # not the hostname, which can contain personal names
+    slurm_job = os.environ.get("SLURM_JOB_ID")
+    host = os.environ.get("SLURMD_NODENAME", "unknown") if slurm_job else "local_or_not_slurm"
+
+    # operating system, e.g. "macOS-14.6-arm64-arm-64bit" or "Linux-5.14...-x86_64"
+    operating_system = platform.platform()
+
     run_dict = {"branch" : branch.stdout.strip(),
                 "commit": commit_id.stdout.strip(),
                 "uncommitted_changes":status.stdout.splitlines(),
@@ -62,6 +110,9 @@ def get_run_info() -> dict:
                 "start_time": start_time,
                 "python": python_version,
                 "environment": environment,
+                "host": host,
+                "slurm_job_id": slurm_job,          # None locally
+                "operating_system": operating_system,
                 "packages": package_versions,
                 }
 
