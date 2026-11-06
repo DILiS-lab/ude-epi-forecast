@@ -39,6 +39,7 @@ from src.data import load_preprocess, build_exp_data
 from src.utils.post_run_analysis import build_run_analysis
 from src.utils.plotting import plot_master_panel
 from src.utils.save_run import save_run, get_run_info, get_uncommitted_diff, update_run_info
+from src.utils.hydra_aggregator import write_run_summary
 from src.utils.track_resources import resource_snapshot, calc_resources
 import src.utils.printing_reporting as pr
 import src.utils.run_logging as log
@@ -267,6 +268,8 @@ def main(cfg: DictConfig)->None:
 
         # write the results npz into run_dir; the aggregator reads it later
         save_run(cfg=cfg, history=history, analysis=analysis, run_dir=run_dir)
+        # this run's one-row summary (its row of sweep_summary.csv), next to its results
+        write_run_summary(run_dir)
 
         # after saving, so a crash while saving counts as failed
         update_run_info(run_dir, status="completed")

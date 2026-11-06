@@ -5,6 +5,7 @@ import numpy as np
 from omegaconf import OmegaConf
 
 from src.utils.hydra_aggregator import scalar_or_nan, _select, _construction_columns
+from src.utils.printing_reporting import sweep_values
 
 
 def test_scalar_or_nan_reads_scalar():
@@ -68,3 +69,16 @@ def test_construction_columns_for_an_mlp():
         "interaction_level": "none",
         "interaction_type": "none",
     }
+
+
+def test_sweep_values_reads_preset_and_command_line_sweeps():
+    """Swept keys come from the preset (hydra.sweeper.params) and the command line;
+    a plain override (data=covid) is not a sweep; the command line replaces the preset's list."""
+    cfg = OmegaConf.create({"hydra": {
+        "sweeper": {"params": {"priors": "si,sir"}},
+        "overrides": {"task": ["presets=x", "experiments.seed=1,2", "data=covid"]},
+    }})
+    assert sweep_values(cfg) == {"priors": ["si", "sir"], "experiments.seed": ["1", "2"]}
+
+    cfg.hydra.overrides.task.append("priors=sir,seir")
+    assert sweep_values(cfg)["priors"] == ["sir", "seir"]
