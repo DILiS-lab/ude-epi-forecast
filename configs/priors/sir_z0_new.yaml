@@ -1,0 +1,29 @@
+# SIR prior, new z0 path (old path: priors=sir)
+#   uv run run_forecast.py priors=sir_z0_new data=sir_synthetic architecture=pure_prior_state
+#
+# z0 block, in people: S = N - I - R, I trainable in (1, 10% of N), R = 0
+# I starts from a draw like the old sir_rand: 1/2 to 2 x the first observation
+# (10 on sir_synthetic -> [5, 20]); change min_value / max_value for other data.
+# e.g. fixed start: priors.z0.I.random_init=false priors.z0.I.value=10
+defaults:
+  - sir
+  - _self_
+
+# old path off
+init_strategy: null
+z0_constraint: null
+
+z0:
+  S:
+    _target_: src.models.model_utils.initial_integration_condition.MassConservation
+  I:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 10                                   # used if random_init: false
+    lower: 1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+    random_init: true
+    start_dist: {dist_type: log_uniform, min_value: 5, max_value: 20}
+  R:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 0

@@ -17,6 +17,27 @@ LossFn = Callable[
     [Any, SeriesData, Optional[Any]],Float[Array, ""],
     ]
 
+def _check_shapes(preds: Array, obs: Array) -> None:
+    """
+    Raise if predictions and observations differ in shape.
+
+    Without this, a (T, 1) prediction against a (T,) observation
+    broadcasts to (T, T) and the loss is silently wrong.
+    Under jit this runs at trace time only, so it costs nothing per step.
+
+    Returns:
+        None. Raises ValueError on mismatch.
+
+    Args:
+        preds: model output.
+        obs: observed series, model_input.y.
+    """
+    if preds.shape != obs.shape:
+        raise ValueError(
+            f"shape mismatch: preds {preds.shape} vs obs {obs.shape}"
+        )
+
+
 def mse_loss(model: Any,
             model_input : SeriesData,
             args: Optional[Any] = None,
@@ -26,6 +47,7 @@ def mse_loss(model: Any,
     """
     obs = model_input.y
     preds = model(model_input=model_input, args=args)
+    _check_shapes(preds, obs)
     mse = jnp.mean((preds - obs)**2)
     return mse
 
@@ -39,6 +61,7 @@ def mae_loss(model: Any,
     """
     obs = model_input.y
     preds = model(model_input=model_input,args=args)
+    _check_shapes(preds, obs)
     mae = jnp.mean(jnp.abs(preds - obs))
     return mae
 
@@ -53,6 +76,7 @@ def rmse_loss(model: Any,
     """
     obs = model_input.y
     preds = model(model_input=model_input,args=args)
+    _check_shapes(preds, obs)
     rmse = jnp.sqrt(jnp.mean((preds - obs)**2))
     return rmse
 
@@ -66,6 +90,7 @@ def rel_rmse_loss(model: Any,
     obs = model_input.y
     obs_mean = jnp.mean(obs)
     preds = model(model_input=model_input,args=args)
+    _check_shapes(preds, obs)
     rmse = jnp.sqrt(jnp.mean((preds - obs)**2))
     eps = 1e-10
     rel_rmse = rmse / (obs_mean + eps)
@@ -96,7 +121,8 @@ def mape_loss(model: Any,
     eps = 1e-10
     obs = model_input.y
     preds = model(model_input=model_input, args=args)
-    mape = jnp.mean(jnp.abs((obs - preds) / (jnp.abs(obs) + eps))) * 100
+    _check_shapes(preds, obs)
+    mape =jnp.mean(jnp.abs((obs - preds) / (jnp.abs(obs) + eps))) * 100
     return mape
 
 
@@ -128,7 +154,8 @@ def log_mse_loss(model: Any,
     eps   = 1e-8
     obs   = model_input.y
     preds = model(model_input=model_input, args=args)
-    log_mse = jnp.mean((jnp.log(preds + eps) - jnp.log(obs + eps)) ** 2.0)
+    _check_shapes(preds, obs)
+    log_mse =jnp.mean((jnp.log(preds + eps) - jnp.log(obs + eps)) ** 2.0)
     return log_mse
 
 

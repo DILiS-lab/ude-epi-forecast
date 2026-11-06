@@ -1,0 +1,37 @@
+# SEIR prior, new z0 path (old path: priors=seir)
+#   uv run run_forecast.py priors=seir_z0_covid_de_wave1
+#
+# z0 block, in people: S = N - E - I - R, E and I trainable in (1, 10% of N), R = 0
+# E, I start from a draw like the old seir_random_uniform: 1/2 to 2 x the first observation
+# (33 on early_covid -> [16.5, 66]); change min_value / max_value for other data.
+# e.g. fixed start: priors.z0.E.random_init=false priors.z0.E.value=50
+defaults:
+  - seir
+  - _self_
+
+# old path off
+init_strategy: null
+z0_constraint: null
+
+z0:
+  S:
+    _target_: src.models.model_utils.initial_integration_condition.MassConservation
+  E:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 33                                   # used if random_init: false
+    lower: 1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+    random_init: true
+    start_dist: {dist_type: log_uniform, min_value: 16.5, max_value: 66}
+  I:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 33                                   # used if random_init: false
+    lower: 1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+    random_init: true
+    start_dist: {dist_type: log_uniform, min_value: 16.5, max_value: 66}
+  R:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 0

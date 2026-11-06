@@ -1,0 +1,32 @@
+# @package _global_
+# Old vs new z0 initialisation on basic_run, over seeds; both trajectories on one plot.
+#   old: priors=seir          (init_strategy seir_random_uniform + z0_constraint)
+#   new: priors=seir_z0_covid_de_wave1   (z0 config block; E, I drawn from the same distribution as old)
+#
+# Run with:
+#   uv run python run_sweep.py presets=z0_compare --trajectory prior
+# Seed 0 only, sequential (default launcher): old run first, then new
+# Plot: <aggregate dir>/plots/trajectory_by_prior.png, summary.csv has both per seed
+#
+# NOTE: uses whatever link ude_consistency.py has for process_perturbative (identity for these results)
+preset_name: z0_compare
+
+defaults:
+  - /presets/basic_run
+  - _self_
+
+training:
+  print_every: 25   # fine-grained table (loss, kinetic params, z0 per compartment) to compare the runs
+
+experiments:
+  plotting:
+    master_panel: false   # no per-run plot windows during the sweep
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      # first param varies slowest: all old runs, then all new
+      priors: seir,seir_z0_covid_de_wave1
+      experiments.seed: 0

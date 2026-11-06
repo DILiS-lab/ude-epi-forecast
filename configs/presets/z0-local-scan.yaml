@@ -1,0 +1,41 @@
+# @package _global_
+# Local scan of z0 around a start that fits: basic_run, seed 0, new z0 path only.
+# Centre (E0, I0) = (36.81, 18.71), the old constructor's draw for seed 0, which fits on both paths
+# (presets=z0_compare). Each axis x 0.5, 0.71, 1, 1.41, 2 (steps of sqrt 2) -> 25 runs, covering
+# E0 < I0 and E0 > I0. Seed fixed, so only z0 changes between runs (same NN init, same kinetic start).
+#
+# Run with:
+#   uv run python run_sweep.py presets=z0-local-scan launchers=local_parallel
+# summary.csv: one row per (E0, I0), the values are in the overrides column
+#
+# NOTE: uses whatever link ude_consistency.py has for process_perturbative (identity for these results)
+preset_name: z0-local-scan
+
+defaults:
+  - /presets/basic_run
+  - override /priors: seir_initial_integration_cond
+  - _self_
+
+# new z0 path: old block off
+priors:
+  init_strategy: null
+  z0_constraint: null
+
+experiments:
+  seed: 0
+  plotting:
+    master_panel: false   # no per-run plot windows during the sweep
+    show: false
+
+training:
+  # good fits are within ~10% of their final loss by epoch 250-650 and ~7% by 1000
+  # (z0_compare, seeds 0 and 2, standard training); the lr schedule doesn't depend on num_epochs.
+  # Late escapes (seed 4 left the 2.5e6 plateau only at ~2600) would show as failures here.
+  num_epochs: 1000
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      priors.z0.E.value: 18.41,26.03,36.81,52.06,73.62
+      priors.z0.I.value: 9.36,13.23,18.71,26.46,37.42

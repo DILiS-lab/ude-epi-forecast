@@ -127,6 +127,26 @@ def construction_factory(choice: str) -> tuple:
     return CONSTRUCTIONS[key]
 
 
+def link_name(construction: str) -> str:
+    """
+    The name of the link a construction applies, for the run's record (run_info.json).
+
+    Returns:
+        name - the link function's name, e.g. "expm1", "identity", "logit";
+               "none" for a pure prior or a model without a construction (MLP)
+
+    Example:
+        link_name("parameter_perturbative") -> "logit"
+    """
+    key = str(construction).lower()
+    if key in PARAMETER_LINKS:
+        # builders are named <link>_link
+        return PARAMETER_LINKS[key].__name__.removesuffix("_link")
+    if key in LINKS and key != "none":
+        return LINKS[key][0].__name__
+    return "none"
+
+
 def parameter_links(construction: str, prior, active_idx: tuple[int, ...]) -> tuple:
     """
     One (link, link_inv) per corrected kinetic parameter, in active_idx order,
