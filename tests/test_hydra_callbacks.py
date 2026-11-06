@@ -36,7 +36,7 @@ def _prior():
         beta  - trainable, start_dist         -> sampled
         rho   - trainable, no start_dist      -> starts at value
         gamma - trainable, start_dist         -> sampled
-        sigma - not trainable, has start_dist -> constant at value
+        sigma - not trainable, has start_dist -> sampled
     """
     return {
         "_target_": "src.priors.seir.PriorSeir",
@@ -67,7 +67,7 @@ def _config(sweep_dir, *, method="multistart_random", ode_init_seed=0, prior=Non
                   "runtime": {"choices": {"priors": PRIOR_NAME}}},
         "priors": {"prior": _prior() if prior is None else prior},
         "ode_init": {"method": method, "n_starts": N_STARTS, "ode_init_seed": ode_init_seed,
-                     "row": 0, "hold_fixed": []},
+                     "row": 0},
     })
 
 
@@ -92,9 +92,9 @@ def test_writes_one_column_per_kinetic_parameter(tmp_path, method):
     # sampled: inside the start_dist range
     assert table["beta"].between(0.15, 1.5).all()
     assert table["gamma"].between(0.1, 0.25).all()
+    assert table["sigma"].between(0.17, 0.45).all()   # not trainable, still drawn
     # not sampled: the value, the same in every row
     assert (table["rho"] == 0.5).all()
-    assert (table["sigma"] == 0.2).all()
 
 
 def test_csv_values_match_json_u(tmp_path):
@@ -108,7 +108,8 @@ def test_csv_values_match_json_u(tmp_path):
         info = json.load(f)
 
     dists = {"beta": LogUniform(min_value=0.15, max_value=1.5),
-             "gamma": Uniform(min_value=0.1, max_value=0.25)}
+             "gamma": Uniform(min_value=0.1, max_value=0.25),
+             "sigma": LogUniform(min_value=0.17, max_value=0.45)}
     for name, dist in dists.items():
         values = np.asarray(dist.from_unit(np.asarray(info["u"][name])))
         # rtol: the csv stores float32 values as text
@@ -135,8 +136,9 @@ def test_no_samplable_parameter_raises(tmp_path):
     it stops before any job. Hydra only warns about a callback's exceptions, so the callback
     turns the error into SystemExit, which stops the multirun.
     """
-    # only the two parameters that can't be sampled
-    prior = {name: block for name, block in _prior().items() if name not in ("beta", "gamma")}
+    # only rho, the one parameter without a start_dist
+    prior = {name: block for name, block in _prior().items()
+             if name not in ("beta", "gamma", "sigma")}
     with pytest.raises(SystemExit, match="samplable"):
         WriteOdeInitTable().on_multirun_start(_config(tmp_path, prior=prior))
 
