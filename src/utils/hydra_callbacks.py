@@ -8,6 +8,7 @@ or specifically is called to occur at a certain time
 """
 from pathlib import Path
 from collections.abc import Mapping
+import time
 import numpy as np
 import jax
 from hydra.experimental.callback import Callback
@@ -20,11 +21,13 @@ from src.models.model_utils.initialisation_samplers import (
 )
 from src.models.model_utils.ode_init import ode_init_info, write_ode_init_record
 from src.utils.hydra_aggregator import  (aggregate_name_from_config,
-                                         make_aggregate_dir,
-                                         aggregate_multirun,   # on_multirun_end
-                                         horizon_aggregator
-                                         )
-from src.utils.printing_reporting import printing_multirun_header  # on_multirun_start
+                                        make_aggregate_dir,
+                                        aggregate_multirun,   # on_multirun_end
+                                        horizon_aggregator
+                                        )
+from src.utils.printing_reporting import (printing_multirun_header,
+                                          print_multirun_end,
+                                          sweep_values)
 
 
 
@@ -162,12 +165,12 @@ class WriteOdeInitTable(Callback):
 
         prior_name = config.hydra.runtime.choices.priors
         info = ode_init_info(prior_cfg=prior_cfg,
-                             prior_name=prior_name,
-                             method=init_method,
-                             ode_init_seed=ode_init_seed,
-                             n_starts=n_starts,
-                             sampled_params=sampled_params,
-                             u_table=u_table)
+                            prior_name=prior_name,
+                            method=init_method,
+                            ode_init_seed=ode_init_seed,
+                            n_starts=n_starts,
+                            sampled_params=sampled_params,
+                            u_table=u_table)
 
         write_ode_init_record(save_dir, prior_name, columns, info)
 
@@ -175,21 +178,43 @@ class WriteOdeInitTable(Callback):
 class AutomatedMultirunAggregator(Callback):
     """
     Performs multiple tasks only activates in multirun mode
+
+    Registered in configs/config.yaml (hydra.callbacks.aggregate), so every multirun gets it.
+    At the start: makes the aggregate folder and prints the multirun header.
+    At the end: aggregates every run into that folder (sweep_summary.csv, sweep_status.csv,
+    arrays.npz, plots, sweep.log). Never stops the sweep: a failure here only prints ✗.
     """
-    def __init__(self, aggregator: str = "default", trajectory: str | None = None):
+    def __init__(self, trajectory: str | None = None):
+        """
+        Hydra builds this from hydra.callbacks.aggregate, also for single runs (keep it light).
+
+        Args:
+            aggregator - "default" or "horizon" (to be replaced: chosen by what is swept)
+            trajectory - sweep_summary.csv column to group the trajectory plot by
+                (e.g. "seed", "prior"); None = no trajectory plot
+        """
     # settings from hydra.callbacks.aggregate in config.yaml / the preset
-        self.aggregator = aggregator
+    # don't need on_job_start or on_job_end  .
+    # behavioir we want automatically occurs
         self.trajectory = trajectory
         self.out_dir = None          # set in on_multirun_start
+        self.t_start = None          # set in on_multirun_start; None if that hook failed early
 
 
     def on_multirun_start(self, config, **kwargs):
         """
-        make aggregation folder
-        make run_summary.csv ( blank initially )
-        maybe - do a config check for sensibility of settings?
-        if multirun initialisation - that callback is called in config.yaml
+        make aggregation folder, geader
+        if multistart ODE initialisation - that callback is called in config.yaml
+
+        Returns:
+            None - sets self.out_dir to the aggregate folder and self.t_start to the start
+                time, and prints the header
+
+        Args:
+            config - the multirun's config, composed once before the sweep (with its hydra section)
         """
+        self.t_start = time.time()
+
         multirun_dir = Path(config.hydra.sweep.dir)
 
         # 1) make the name for the folder
@@ -202,29 +227,41 @@ class AutomatedMultirunAggregator(Callback):
         printing_multirun_header(config, self.out_dir)
 
 
-        # 3) make blank table run_summary , blank master log?
-
-
-
-    def on_job_start(self, config, *, task_function, **kwargs):
-        """
-        print job index e..g 2/4 started
-        """
-        return
-
-    def on_job_end(self, config, job_return, **kwargs):
-        """
-        write a run_INDEX_summary.csv
-        these will be collected into the summary
-        """
-        return
 
     def on_multirun_end(self, config, **kwargs):
         """
-        call aggregation function
+        Must branch on type of sweep with rolling_origin - the preds trajectory are different lengths
+        calls aggregation functions
         make aggreagted plots ( this may be depending on a flag e.g. --trajectory)
-        collate all of the logs from each run
-        stop arrays.npz
+
         later (call sweep evaluation scripts (WIS, DT warping, MAP etc))
+
+        Returns:
+            None
+            Writes- sweep_summary.csv, sweep_status.csv, arrays.npz, plots/, sweep.log
+
+        Args:
+
+            config - the multirun's config (with its hydra section);
+                    its sweep decides the
+                    aggregator: experiments.train_end swept -> horizon_aggregator
+
         """
+        multirun_dir = Path(config.hydra.sweep.dir)
+        try:
+            # rolling origin = train_end swept: prediction arrays differ in length (repo_todo 17)
+            if "experiments.train_end" in sweep_values(config):
+                aggregate_result = horizon_aggregator(multirun_dir, out_dir=self.out_dir)
+            else:
+                aggregate_result = aggregate_multirun(multirun_dir, out_dir=self.out_dir)
+            # closing box, matching the header: runs, failures, training time, results folder
+            print_multirun_end(aggregate_result, self.t_start)
+        except Exception as e:  # pylint: disable=broad-except
+            # never stop the sweep: the runs are on disk, aggregation can be redone by hand
+            print(f"\n✗ Aggregation failed: {type(e).__name__}: {e}\n"
+                  f"  The runs are on disk. Rerun by hand: "
+                  f"uv run python -m src.utils.hydra_aggregator {multirun_dir}")
+        # chosen_scalers, chosen_arrays declare in hydra_aggregators.py
+
+
         return

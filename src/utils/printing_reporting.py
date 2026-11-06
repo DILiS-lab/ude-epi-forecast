@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 import math
+import time
 import traceback
 import numpy as np
 import jax
@@ -52,10 +53,11 @@ def printing_multirun_header(cfg: DictConfig, out_dir: Path) -> None:
     # if its a config group you need choices[]
     candidates = [
         ("model",    "architecture",     str(cfg.architecture.name)),
-        ("prior",    "priors",           choices["priors"]),
+        # .get: some presets have no prior (e.g. testing, a pure MLP)
+        ("prior",    "priors",           choices.get("priors") or "none"),
         ("data",     "data",             str(cfg.data.name)),
         ("training", "training",         str(cfg.training.name)),
-        ("ode_init", "ode_init",         choices["ode_init"]),
+        ("ode_init", "ode_init",         choices.get("ode_init") or "none"),
         ("seed",     "experiments.seed", str(cfg.experiments.seed)),
         ("launcher", "launchers",        choices["launchers"]),
     ]
@@ -99,6 +101,53 @@ def printing_multirun_header(cfg: DictConfig, out_dir: Path) -> None:
     print()
 
 
+def print_multirun_end(result: Any, t_start: float | None = None) -> None:
+    """
+    Closing box of a multirun, matching printing_multirun_header: when it finished, how many
+    runs completed, which did not (with their error), where the results are.
+    Each fact once; the aggregation itself prints nothing.
+
+    Returns:
+        None - prints only
+
+    Args:
+        result - the AggregateResult from aggregate_multirun / horizon_aggregator
+            (uses result.status and result.out_dir)
+        t_start - time.time() when the sweep started (the callback's self.t_start);
+            None when aggregating by hand later, then the title says "Aggregated at"
+    """
+    now = datetime.now().strftime("%H.%M on %d.%m.%Y")
+    if t_start is None:
+        title = f" Aggregated at {now}"
+    else:
+        title = f" Sweep finished at {now} (took {(time.time() - t_start) / 60:.1f} min)"
+
+    status = result.status
+    counts = status["status"].value_counts()
+    counts_text = ", ".join(f"{n} {name}" for name, n in counts.items())
+
+    rows = [("runs", f"{len(status)}  ({counts_text})")]
+
+    # every run that did not complete, by number, with its error: never silently dropped
+    not_completed = status[status["status"] != "completed"]
+    for i, (_, row) in enumerate(not_completed.iterrows()):
+        error = row["error"] if isinstance(row["error"], str) else ""
+        label = "not done" if i == 0 else ""
+        rows.append((label, f"run {row['run_num']} {row['status']}  {error}".rstrip()))
+
+    rows.append(("results", str(result.out_dir)))
+
+    # box as wide as the title; long values (errors, paths) just wrap in the terminal
+    label_w = max(len(label) for label, _ in rows)
+    sep = "-" * (len(title) + 2)
+    print()
+    print(sep)
+    print(title)
+    print(sep)
+    for label, value in rows:
+        print(f"  {label:<{label_w}} : {value}" if label else f"  {'':<{label_w}}   {value}")
+    print(sep)
+    print()
 
 
 def get_kinetic_parameter_names(model: BaseODE)->list[str]:

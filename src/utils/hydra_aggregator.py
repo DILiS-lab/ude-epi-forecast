@@ -1,16 +1,5 @@
 """
-We want to aggregate a local Hydra multurun
-
-Aim : want to produce an aggregated directory  with a results file that contains one dataset
-        of chosen variables across the sub directories and some metadata / config
-
-
-1) scan_multirun(dir) -> list[Path]
-2) find results_fild ( dir) [[ use it on list]]
-3) load_one
-4) extra chosen stuff row of dict
-5) aggregate : two objects   1) summary.csv - scalers
-                             2) multirun_results.npz - arrays
+We want to aggregate a Hydra multurun
 
 
 Hydra creates:
@@ -28,30 +17,59 @@ Each numbered run directory is expected to contain:
     - Saved run outputs: *_results.npz
 
 This script collects:
-    1. scalar metrics/config metadata into summary.csv
+    1. scalar metrics/config metadata into sweep_summary.csv
     2. selected time-series arrays into arrays.npz
     3. plots into aggregate_<name>/plots/
-    4. run logs into aggregate_<name>/runs.log
+    4. run logs into aggregate_<name>/sweep.log
 
 Use aggregate_multirun(...) for ordinary sweeps.
-Use horizon_aggregator(...) for rolling forecast-origin sweeps, where
-prediction arrays have different lengths and cannot be stacked directly.
+NOTE : for rolling forecast-origin sweeps,
+Use horizon_aggregator(...)
+since prediction arrays have different lengths and cannot be stacked directly.
 
 
-## List of functions
+## List of functions (in file order)
 
-1. aggregate_multirun - normal sweeps
-2. horizon_aggregator - rolling-origin sweeps
-3. load_sweep - loads each run once (RunRecord), failed runs too
-4. read_status - how a run ended (from run_info.json)
-5. summary_table - summary.csv, completed runs
-6. status_table - run_status.csv, all runs
-7. stack_arrays - arrays.npz
-8. aggregate_records - writes the aggregate folder
-9. copy_plots, _aggregate_logs - plots and run.logs into the aggregate folder
-10. rolling_origin_summary - mean +/- std over the forecast origins
-11. lookup_dir - find old aggregate folders
-12. aggregate_from_cli - run from the terminal
+Start here:
+aggregate_multirun (normal sweeps),
+horizon_aggregator (rolling-origin sweeps),
+
+
+1)  CORE_SCALARS - cols of sweep_summary.csv
+2)  aggregate_name_from_config - aggregate folder name from multirun cfg
+3)  _select - read a nested config key
+4)  _learning_rate - a run's starting learning rate
+5)  _run_info - a run's run_info.json;
+6)  _construction_columns - constructions
+7)  evaluate_success_failed_run - outcome label per run (not written yet!!!)
+8)  horizon_aggregator - rolling-origin sweeps: aggregate + train_end column + predictions grid
+9)  rolling_origin_summary - mean +/- std over the forecast origins
+10) scan_multirun_subdirs -
+11) RunRecord - one run: job number, folder, status, error, loaded run
+12) read_status - how a run ended (from run_info.json)
+13) load_sweep - loads each run once (RunRecord), failed runs too
+14) STORE_ONCE_KEYS - arrays the same in every run, stored once in arrays.npz
+15) stack_arrays - per-run arrays stacked into arrays.npz
+16) _choices - a run's Hydra group choices
+17) load_one_run - config, results npz and overrides of one run folder
+18) make_aggregate_dir - creates aggregate_<name>_<date>/
+19) aggregate_name - folder name from the loaded runs (preset + data)
+20) scalar_or_nan - one scalar from a run's npz; NaN if the key is missing
+21) _parse_training_time - from run.log
+22) extract_scalar_row - one sweep_summary.csv row
+23) summary_table - sweep_summary.csv: the completed runs' run_summary.csv stacked
+23a) write_run_summary - a run's own run_summary.csv (called by main.py after save_run)
+24) _read_overrides - a run's overrides.yaml as a list
+25) status_table - sweep_status.csv, all runs
+26) status_counts - fin/fail
+27) copy_plots - per-run copied into aggregate/plots/
+28) _aggregate_logs - every run.log into aggregate/sweep.log
+29) AggregateResult - what aggregate_records returns (out_dir, records, summary, status, arrays)
+30) DEFAULT_ARRAYS - what aggregate_multirun stacks into arrays.npz by default
+31) aggregate_records - writes the aggregate folder (tables, arrays, plots, logs)
+32) aggregate_multirun - runner
+33) lookup_dir - find old aggregate folders
+34) aggregate_from_cli - run from the terminal
 
 
 """
@@ -70,6 +88,7 @@ from omegaconf import OmegaConf, DictConfig
 
 # local import
 from src.utils.load_run import _read_yaml, LoadedRun, load_hydra_run
+from src.utils.printing_reporting import print_multirun_end   # aggregate_from_cli
 from src.models.model_utils.ude_consistency import CONSTRUCTIONS
 from src.utils.plotting_aggregate import (
     plot_latent_states_ensemble,
@@ -77,8 +96,8 @@ from src.utils.plotting_aggregate import (
 )
 
 
-# All scalar keys saved by save_run.py. Used as the default chosen_scalars in
-# aggregate_multirun; scalar_or_nan returns NaN for any key absent in a run.
+# All scalar keys saved by save_run.py: the scalar columns of every run_summary.csv
+# (write_run_summary); scalar_or_nan returns NaN for any key absent in a run.
 CORE_SCALARS: list[str] = [
     # forecast-window error
     "forecast/rmse",
@@ -252,22 +271,21 @@ def horizon_aggregator(multirun_dir: str | Path,
     # normalise the path: expand ~ and make absolute
     multirun_dir = Path(multirun_dir).expanduser().resolve()
 
-    # load every run once (failed runs are kept, see run_status.csv)
+    # load every run once (failed runs are kept, see sweep_status.csv)
     records = load_sweep(multirun_dir)
     completed = [rec for rec in records if rec.status == "completed"]
     if not completed:
         raise RuntimeError(f"No successful runs found in multirun directory {multirun_dir}")
 
     # run the base aggregator
-    # chosen_scalars: one value per run -> goes into summary.csv columns
     # chosen_arrays:  one array per run -> stacked into arrays.npz
+    # (the scalar columns are each run's run_summary.csv)
 
     #  ts_forecast_raw is fixed shape (horizon,) for every run so it stacks cleanly
     #  preds_raw is NOT here because it's variable length (train_end slides)
     result = aggregate_records(
         multirun_dir,
         records,
-        chosen_scalars=CORE_SCALARS + ["time/split_time"],
         chosen_arrays=["ts_forecast_raw", "train/loss"],
         out_dir=out_dir,   # passed through; None = aggregate_records makes the folder
     )
@@ -282,14 +300,10 @@ def horizon_aggregator(multirun_dir: str | Path,
     }
     horizon_df["train_end"] = horizon_df["run_num"].map(train_end_by_run)
 
-    # train/loss is saved as an array (n_epochs,) per run
-    # aggregate_records stacks these into arrays.npz as train_loss shape (n_runs, n_epochs)
-    # [:, -1] takes the last epoch value for each run -> one scalar per run
-    if "train_loss" in result.arrays:
-        horizon_df["train_loss_final"] = result.arrays["train_loss"][:, -1]
+    # (train_loss_final is already a column: extract_scalar_row adds it for every run)
 
-    # overwrite summary.csv now that we have the extra columns
-    horizon_df.to_csv(agg_dir / "summary.csv", index=False)
+    # overwrite sweep_summary.csv now that we have the extra columns
+    horizon_df.to_csv(agg_dir / "sweep_summary.csv", index=False)
 
     # mean +/- std of the forecast metrics across the forecast origins (train_end values)
     group_cols = ["prior"] if horizon_df["prior"].nunique() > 1 else None
@@ -345,11 +359,11 @@ def rolling_origin_summary(
     Args:
         horizon_df - summary table of a rolling-origin sweep (horizon_aggregator)
         agg_dir - the aggregate folder to write into
-        group_cols - summary.csv columns to group by; None = all runs together
-        metrics - summary.csv columns to summarise; default forecast rmse, rel_rmse, mae
+        group_cols - sweep_summary.csv columns to group by; None = all runs together
+        metrics - sweep_summary.csv columns to summarise; default forecast rmse, rel_rmse, mae
 
     Important:
-        metrics must refer to columns in summary.csv, not raw .npz keys.
+        metrics must refer to columns in sweep_summary.csv, not raw .npz keys.
         All metric names use underscores (e.g. "forecast_rel_rmse"), not slashes.
     """
     if metrics is None:
@@ -500,8 +514,12 @@ def load_sweep(sweep_dir: str | Path) -> list[RunRecord]:
         if status == "completed":
             try:
                 run = load_hydra_run(run_dir)
+                if not (run_dir / "run_summary.csv").exists():
+                    raise FileNotFoundError("run_summary.csv")
             except FileNotFoundError:
-                # run_info.json says completed, but the results npz or config is gone
+                # run_info.json says completed, but the results npz, config or
+                # run_summary.csv is gone
+                run = None
                 status = "no_results"
 
         records.append(RunRecord(
@@ -737,7 +755,7 @@ def extract_scalar_row(
         arrays.npz by stack_arrays(...).
 
     Returns:
-        row - one summary.csv row (config metadata + chosen scalars) for this run
+        row - one sweep_summary.csv row (config metadata + chosen scalars) for this run
 
     Args:
         rec - one completed run from load_sweep
@@ -767,9 +785,9 @@ def extract_scalar_row(
         "data": str(_select(cfg, "data.name")),
         "y_scaler": str(_select(cfg, "data.modelling_space.y_scaler")),
         "training": str(_select(cfg, "training.name")),
-        "num_epochs": int(_select(cfg, "training.num_epochs", default=-1)),
+        "num_epochs": int(cfg.training.num_epochs),
         "lr": _learning_rate(cfg),
-        "seed": int(_select(cfg, "experiments.seed", default=-1)),
+        "seed": int(cfg.experiments.seed),
 
         # ODE initialisation (configs/ode_init/): the method, which table (ode_init_seed) and
         # which row of it this run started from (multistarts; table in the sweep folder,
@@ -785,22 +803,28 @@ def extract_scalar_row(
         "overrides": " ".join(overrides),
     }
 
-    # MLP-NODE hyperparameters.
+    # Network size. "nn" is the capacity group chosen (small / standard / large, configs/nn/);
+    # width_size and depth are what the network actually got, read from architecture.mlp
+    # (every architecture with a network keeps it there; mlp.yaml sets its own size inline,
+    # so for pure MLP-NODE runs these can differ from the nn group). pure_prior has no network.
+    row["nn"] = str((choices or {}).get("nn", "none"))
     if _select(cfg, "architecture.mlp") not in (None, "none"):
         row["width_size"] = int(cfg.architecture.mlp.width_size)
         row["depth"] = int(cfg.architecture.mlp.depth)
-
-    if _select(cfg, "architecture.model.alpha_nn") not in (None, "none"):
-        row["alpha_nn"] = float(cfg.architecture.model.alpha_nn)
-
-    # Which alpha vector the model actually used (resolves alpha_process or alpha_derivs
-    # depending on architecture, so it's unambiguous when comparing across sweep arms).
-    row["alpha_active"] = str(_select(cfg, "architecture.model.alpha", default="none"))
 
     # Scalar result metrics from the .npz file.
     for key in chosen_scalars:
         clean = key.replace("/", "_")
         row[clean] = scalar_or_nan(arrays, key)
+
+    # final value of the training loss curve (train/loss is saved per epoch)
+    row["train_loss_final"] = float(arrays["train/loss"][-1])
+
+    # kinetic parameters the model started from (run_info["start"], written by main.py):
+    # one start_<name> column each, e.g. start_beta. None for an MLP-NODE (no prior) and for
+    # runs saved before run_info had "start".
+    for name, value in _run_info(rec.run_dir).get("start", {}).items():
+        row[f"start_{name}"] = float(value)
 
     row["train_time_s"] = _parse_training_time(rec.run_dir)
 
@@ -808,32 +832,62 @@ def extract_scalar_row(
 
 
 def summary_table(records: list[RunRecord],
-                  chosen_scalars: list[str],
                   sweep_dir: Path,
                   ) -> pd.DataFrame:
     """
-    summary.csv: one row per **completed** run, in run_num order. No files are written.
+    sweep_summary.csv: one row per **completed** run, in run_num order. No files are written.
+    Each row is the run's own run_summary.csv (written by main.py when the run finished),
+    with run_num and run_dir set for this sweep.
 
     Rows line up with the rows of the stacked arrays (stack_arrays), which the
     plots in plotting_aggregate.py rely on. Runs that did not complete are not
-    rows here; they are in status_table / run_status.csv.
+    rows here; they are in status_table / sweep_status.csv.
 
     Returns:
-        summary_df - one row per completed run (see extract_scalar_row)
+        summary_df - one row per completed run
 
     Args:
         records - from load_sweep
-        chosen_scalars - keys of the results npz to store as columns
         sweep_dir - the sweep folder (for the run_dir column)
     """
-    # row e.g.
-    # [ {"run_num" : 0, "seed": 0, "forecast_rel_rmse" : 0.4}]
-    rows: list[dict[str, Any]] = [
-        extract_scalar_row(rec, chosen_scalars, sweep_dir)
-        for rec in records if rec.status == "completed"
-    ]
+    rows: list[dict[str, Any]] = []
+    for rec in records:
+        if rec.status != "completed":
+            continue
+        row = pd.read_csv(rec.run_dir / "run_summary.csv").iloc[0].to_dict()
+        # these depend on where the run sits in this sweep, not on the run itself
+        row["run_num"] = rec.run_num
+        row["run_dir"] = str(rec.run_dir.relative_to(sweep_dir))
+        rows.append(row)
     ## Convert the list of row dictionaries into a pandas table
     return pd.DataFrame(rows)
+
+
+def write_run_summary(run_dir: Path) -> dict[str, Any]:
+    """
+    One run's run_summary.csv: the same row the run gets in sweep_summary.csv (extract_scalar_row),
+    written into its own folder as soon as it finishes. Called by main.py after save_run, so
+    single runs have one too, and a sweep stopped part way keeps the rows of its finished runs.
+
+    Returns:
+        row - the row that was written
+
+    Args:
+        run_dir - the finished run's folder (results npz and hydra_config already saved)
+    """
+    run_dir = Path(run_dir)
+    rec = RunRecord(
+        # a job's folder is its number in a multirun; a single run's folder has a name.
+        # Both run_num and run_dir are set again when a sweep is aggregated.
+        run_num=int(run_dir.name) if run_dir.name.isdigit() else 0,
+        run_dir=run_dir,
+        status="completed",
+        error="",
+        run=load_hydra_run(run_dir),
+    )
+    row = extract_scalar_row(rec, CORE_SCALARS, sweep_dir=run_dir.parent)
+    pd.DataFrame([row]).to_csv(run_dir / "run_summary.csv", index=False)
+    return row
 
 
 def _read_overrides(run_dir: Path) -> list[str]:
@@ -855,7 +909,7 @@ def _read_overrides(run_dir: Path) -> list[str]:
 
 def status_table(records: list[RunRecord]) -> pd.DataFrame:
     """
-    run_status.csv: one row per **launched** run, failed ones included. No files are written.
+    sweep_status.csv: one row per **launched** run, failed ones included. No files are written.
     This is the denominator for any success rate ("fits in k of K").
 
     Returns:
@@ -909,7 +963,7 @@ def copy_plots(
 
     want to have
      multirun/YYYY-MM-DD/HH-MM-SS/aggregate_<new_dir_name>/
-        summary.csv
+        sweep_summary.csv
         arrays.npz
         plots/
             run_0_master_panel<model>.png
@@ -960,7 +1014,7 @@ def _aggregate_logs(
 ) -> None:
     """
     Concatenates run.log from each numbered subdir into
-    aggregate_<name>/runs.log, separated by a header per run. Copies, not
+    aggregate_<name>/sweep.log, separated by a header per run. Copies, not
     moves -- aggregate_multirun() routinely gets called more than once over
     the same sweep dir (re-running a notebook cell, re-aggregating for
     diagnostics), and a prior move-not-copy behaviour here meant the second
@@ -968,7 +1022,7 @@ def _aggregate_logs(
 
     Every launched run gets a section, failed ones included (their log says why).
     """
-    out_log = out_dir / "runs.log"
+    out_log = out_dir / "sweep.log"
     with open(out_log, "w", encoding="utf-8") as combined:
         for rec in records:
             log_path = rec.run_dir / log_filename
@@ -996,8 +1050,8 @@ class AggregateResult:
     Attributes:
         out_dir - the aggregate folder that was written
         records - every run of the sweep (load_sweep)
-        summary - summary.csv, one row per completed run
-        status - run_status.csv, one row per launched run
+        summary - sweep_summary.csv, one row per completed run
+        status - sweep_status.csv, one row per launched run
         arrays - arrays.npz contents (stack_arrays)
     """
     out_dir: Path
@@ -1008,7 +1062,6 @@ class AggregateResult:
 
 
 # what aggregate_multirun keeps by default (was hard-coded in run_sweep.run_aggregator)
-DEFAULT_SCALARS: list[str] = CORE_SCALARS
 DEFAULT_ARRAYS: list[str] = [
     "ts_raw",
     "y_raw",
@@ -1026,7 +1079,6 @@ def aggregate_records(
     multirun_dir: Path,
     records: list[RunRecord],
     *,
-    chosen_scalars: list[str] | None = None,
     chosen_arrays: list[str] | None = None,
     out_dir: Path | None = None,) -> AggregateResult:
     """
@@ -1034,11 +1086,11 @@ def aggregate_records(
     and horizon_aggregator both call this, so each run is loaded once.
 
     Saves into out_dir, by default <multirun_dir>/aggregate_<preset>_<data>_DD_MM_YYYY/:
-        summary.csv       one row per completed run
-        run_status.csv    one row per launched run (completed / failed / killed / ...)
+        sweep_summary.csv       one row per completed run
+        sweep_status.csv    one row per launched run (completed / failed / killed / ...)
         arrays.npz        if chosen_arrays is non-empty
         plots/            per-run plots (copied) and ensemble plots
-        runs.log          every run's run.log
+        sweep.log          every run's run.log
 
     Returns:
         result - AggregateResult (out_dir, records, summary, status, arrays)
@@ -1046,7 +1098,6 @@ def aggregate_records(
     Args:
         multirun_dir - the sweep folder (absolute)
         records - from load_sweep(multirun_dir)
-        chosen_scalars - npz keys for summary.csv columns; default DEFAULT_SCALARS
         chosen_arrays - npz keys to stack into arrays.npz; default DEFAULT_ARRAYS
         out_dir - the aggregate folder to write into. The callback passes the folder it
             made in on_multirun_start, so a multirun that runs past midnight still writes
@@ -1056,9 +1107,6 @@ def aggregate_records(
     #-----------------------------------------------#
     # Decide what we want to store
     #-----------------------------------------------#
-    if chosen_scalars is None:
-        chosen_scalars = DEFAULT_SCALARS
-
     if chosen_arrays is None:
         chosen_arrays = DEFAULT_ARRAYS
 
@@ -1077,19 +1125,16 @@ def aggregate_records(
     #-----------------------------------------------------#
     # Save scalers
     #-----------------------------------------------------#
-    summary_df = summary_table(records, chosen_scalars, multirun_dir)
-
-    num_runs    = len(summary_df)
-    time_taken  = summary_df["train_time_s"].sum() if "train_time_s" in summary_df.columns else float("nan")
+    summary_df = summary_table(records, multirun_dir)
 
     # save summary table
-    summary_df.to_csv(out_dir / "summary.csv", index=False)
+    summary_df.to_csv(out_dir / "sweep_summary.csv", index=False)
 
     #-----------------------------------------------------#
     # Save run status: every launched run, failed ones included
     #-----------------------------------------------------#
     status_df = status_table(records)
-    status_df.to_csv(out_dir / "run_status.csv", index=False)
+    status_df.to_csv(out_dir / "sweep_status.csv", index=False)
 
 
     #-----------------------------------------------------#
@@ -1133,14 +1178,8 @@ def aggregate_records(
 
     _aggregate_logs(records=records, out_dir=out_dir)
 
-    # say which runs did not complete, by name, so they are never silently dropped
-    for rec in records:
-        if rec.status != "completed":
-            print(f"  run {rec.run_num}: {rec.status} {rec.error}".rstrip())
-
-    print(f"Aggregate multirun: {num_runs} of {len(records)} runs aggregated "
-          f"({status_counts(status_df)}), total training time {time_taken:.1f}s  →  {out_dir.name}/")
-
+    # nothing printed here: the caller prints the closing box (print_multirun_end), which
+    # names every run that did not complete, so none is silently dropped
     return AggregateResult(
         out_dir=out_dir,
         records=records,
@@ -1153,7 +1192,6 @@ def aggregate_records(
 def aggregate_multirun(
     multirun_dir: str | Path,
     *,
-    chosen_scalars: list[str] | None = None,
     chosen_arrays: list[str] | None = None,
     out_dir: Path | None = None,) -> AggregateResult:
     """
@@ -1165,12 +1203,11 @@ def aggregate_multirun(
 
     Returns:
         result - AggregateResult; result.out_dir is the folder written,
-            result.summary is summary.csv, result.status is run_status.csv
+            result.summary is sweep_summary.csv, result.status is sweep_status.csv
 
     Args:
         multirun_dir - the sweep folder, e.g. multirun/2026-06-11/12-30-00
             (any folder with numbered run sub-folders works)
-        chosen_scalars - npz keys for summary.csv columns; default DEFAULT_SCALARS
         chosen_arrays - npz keys to stack into arrays.npz; default DEFAULT_ARRAYS
         out_dir - the aggregate folder to write into (the callback passes the one it made in
             on_multirun_start); None = make one, see aggregate_records
@@ -1188,7 +1225,6 @@ def aggregate_multirun(
     return aggregate_records(
         multirun_dir,
         records,
-        chosen_scalars=chosen_scalars,
         chosen_arrays=chosen_arrays,
         out_dir=out_dir,   # passed through; None = aggregate_records makes the folder
     )
@@ -1282,8 +1318,8 @@ def aggregate_from_cli() -> AggregateResult:
     else:
         result = aggregate_multirun(args.multirun_dir)
 
-    # Print the first 5 rows.
-    print(result.summary.head(5))
+    # the same closing box as at the end of a multirun
+    print_multirun_end(result)
     return result
 
 
