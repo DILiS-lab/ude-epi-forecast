@@ -1430,8 +1430,8 @@ The start of a run is chosen in the config group \texttt{ode\_init}:
 \label{tab:ode_init_options}
 \end{table}
 
-Sampled are the trainable parameters with a \texttt{start\_dist}; the others start at their
-\texttt{value}. A multistart runs one job per row of a table of starts.
+Sampled are the parameters with a \texttt{start\_dist}, trainable or not; the others start at
+their \texttt{value}. A multistart runs one job per row of a table of starts.
 
 \paragraph{How to run a Latin hypercube multistart.}
 \begin{enumerate}
@@ -1467,8 +1467,7 @@ uv run python run_sweep.py presets=lhs_seir_covid ode_init.n_starts=20
 	      \texttt{summary.csv} in the aggregate folder has the column \texttt{ode\_init\_row}, and
 	      \texttt{plots/trajectory\_by\_ode\_init\_row.png} shows one prediction per start.
 \end{enumerate}
-Another hypercube: \texttt{ode\_init.ode\_init\_seed=1}. Keep a parameter at its \texttt{value}:
-\texttt{'ode\_init.hold\_fixed=[gamma]'}. Rerun one start: \texttt{ode\_init.row=2}.
+Another hypercube: \texttt{ode\_init.ode\_init\_seed=1}. Rerun one start: \texttt{ode\_init.row=2}.
 
 \paragraph{Hydra callbacks.} A callback is a class whose methods Hydra calls at fixed moments of a
 run (\url{https://hydra.cc/docs/experimental/callbacks/}). We made one callback,
@@ -1512,65 +1511,66 @@ up and leave parts of $I$ untried. For large $K$ the two methods give similar co
 
 
 
-\subsection{MAP}
-\label{sec:map}
-% dist on kinetic <-> prior
-Once we have chosen a start distribution (e.g.\ log-uniform or uniform) for each kinetic parameter
-(e.g.\ $\beta$) for the Latin hypercube, we already have a distribution that says which values of the kinetic parameter are
-plausible: 
-in essence our belief about the permissible values of the parameter. 
-The same kind of distribution can also act as a prior on the parameter, which adds a penalty term to the loss.
+% --- MAP section commented out (not implemented yet); uncomment to restore ---
+% \subsection{MAP}
+% \label{sec:map}
+% % dist on kinetic <-> prior
+% Once we have chosen a start distribution (e.g.\ log-uniform or uniform) for each kinetic parameter
+% (e.g.\ $\beta$) for the Latin hypercube, we already have a distribution that says which values of the kinetic parameter are
+% plausible: 
+% in essence our belief about the permissible values of the parameter. 
+% The same kind of distribution can also act as a prior on the parameter, which adds a penalty term to the loss.
 
-% bayes -> products of probs
-By Bayes' theorem, the probability of the kinetic parameters $\lambda$ given the data $y$, the posterior, is
-\begin{equation}
-	p(\lambda \mid y) = \frac{p(y \mid \lambda)\, p(\lambda)}{p(y)} \propto p(y \mid \lambda)\, p(\lambda) \, ,
-	\label{eq:bayes}
-\end{equation}
-where 
-\begin{itemize}
-	\item $p(y \mid \lambda)$ is the likelihood, how well $\lambda$ explains the data,
-	\item $p(\lambda)$ is the prior
-	\footnote{Not to be confused with prior in the sense of mechanistic ODE for our UDE.}, what we believe about $\lambda$ before seeing the data, e.g.\ from the
-literature (Section~\ref{kinetic_para_values}),
-	\item $p(y)$ is the evidence, which does not depend on $\lambda$.
-\end{itemize}
+% % bayes -> products of probs
+% By Bayes' theorem, the probability of the kinetic parameters $\lambda$ given the data $y$, the posterior, is
+% \begin{equation}
+% 	p(\lambda \mid y) = \frac{p(y \mid \lambda)\, p(\lambda)}{p(y)} \propto p(y \mid \lambda)\, p(\lambda) \, ,
+% 	\label{eq:bayes}
+% \end{equation}
+% where 
+% \begin{itemize}
+% 	\item $p(y \mid \lambda)$ is the likelihood, how well $\lambda$ explains the data,
+% 	\item $p(\lambda)$ is the prior
+% 	\footnote{Not to be confused with prior in the sense of mechanistic ODE for our UDE.}, what we believe about $\lambda$ before seeing the data, e.g.\ from the
+% literature (Section~\ref{kinetic_para_values}),
+% 	\item $p(y)$ is the evidence, which does not depend on $\lambda$.
+% \end{itemize}
 
 
-% MLE vs MAP
-Training without a prior maximises the likelihood alone (maximum likelihood estimation, MLE).
-The maximum a posteriori (MAP) estimate maximises the posterior instead, i.e.\ by
-Equation~\eqref{eq:bayes} the product of likelihood and prior: the value that both fits the data
-well and is plausible a priori.
-i.e. sufficiently
-\begin{itemize}
-	\item MLE - maximises the likelihood
-	\item MAP - maximises the posterior
-\end{itemize}
+% % MLE vs MAP
+% Training without a prior maximises the likelihood alone (maximum likelihood estimation, MLE).
+% The maximum a posteriori (MAP) estimate maximises the posterior instead, i.e.\ by
+% Equation~\eqref{eq:bayes} the product of likelihood and prior: the value that both fits the data
+% well and is plausible a priori.
+% i.e. sufficiently
+% \begin{itemize}
+% 	\item MLE - maximises the likelihood
+% 	\item MAP - maximises the posterior
+% \end{itemize}
 
-% -log: prod -> sum =  -> loss + penalty
-Taking acting on the product of probabilities with a $-\log$ function, turns the product into a sum, and with the loss as the negative log-likelihood,
-\begin{equation}
-	\mathcal{L} = -\log p(y \mid \lambda) \, .
-\end{equation}
-So we can write
-\begin{equation}
-	\lambda_{\mathrm{MAP}} = \operatorname*{arg\,max}_{\lambda}\, p(\lambda \mid y)
-	= \operatorname*{arg\,min}_{\lambda} \big[ \mathcal{L}(\lambda) - \log p(\lambda) \big] \, .
-	\label{eq:map}
-\end{equation}
+% % -log: prod -> sum =  -> loss + penalty
+% Taking acting on the product of probabilities with a $-\log$ function, turns the product into a sum, and with the loss as the negative log-likelihood,
+% \begin{equation}
+% 	\mathcal{L} = -\log p(y \mid \lambda) \, .
+% \end{equation}
+% So we can write
+% \begin{equation}
+% 	\lambda_{\mathrm{MAP}} = \operatorname*{arg\,max}_{\lambda}\, p(\lambda \mid y)
+% 	= \operatorname*{arg\,min}_{\lambda} \big[ \mathcal{L}(\lambda) - \log p(\lambda) \big] \, .
+% 	\label{eq:map}
+% \end{equation}
 
-% why a penalty ; flat vs peaked
-The second term is small where the prior is high and large where it is low, so implausible values
-are penalised, while the data can still overrule the prior. A flat prior adds nothing beyond the
-bounds, so MAP needs a peaked one, e.g.\ log-normal centred on the literature values. 
-Priors on the mechanistic parameters are also used in~\cite{Philipps2025}.
+% % why a penalty ; flat vs peaked
+% The second term is small where the prior is high and large where it is low, so implausible values
+% are penalised, while the data can still overrule the prior. A flat prior adds nothing beyond the
+% bounds, so MAP needs a peaked one, e.g.\ log-normal centred on the literature values. 
+% Priors on the mechanistic parameters are also used in~\cite{Philipps2025}.
 
-% MAP gives us (UDEs): interpretability
-For UDEs MAP matters because the NN can compensate for implausible kinetic parameters, i.e. we could have a poor value of $\beta$, but we have a NN compensating for this poor value.
-MLE alone cannot tell a wrong $\beta$ with a large NN correction from the right $\beta$ with a small one. 
-The prior keeps the mechanistic part interpretable, and comparing MLE and MAP fits over the same
-Latin hypercube starts shows how much the data alone determine a kinetic parameter $\lambda$.
+% % MAP gives us (UDEs): interpretability
+% For UDEs MAP matters because the NN can compensate for implausible kinetic parameters, i.e. we could have a poor value of $\beta$, but we have a NN compensating for this poor value.
+% MLE alone cannot tell a wrong $\beta$ with a large NN correction from the right $\beta$ with a small one. 
+% The prior keeps the mechanistic part interpretable, and comparing MLE and MAP fits over the same
+% Latin hypercube starts shows how much the data alone determine a kinetic parameter $\lambda$.
 
 
 
@@ -1828,8 +1828,19 @@ ever sees.
 %
 
 
-The architecture config is instantiated as a partial object and then called with
-the four runtime quantities that only exist once the data is prepared:
+The model is built by \texttt{build\_model} (\texttt{src/models/model\_builder.py}), a separate
+module so that a saved run can rebuild the same model when it is loaded. First the run's ODE start
+is read: its row of the multistart table, or \texttt{\{\}} to keep the yaml values
+(Section~\ref{sec:lhs_implementation}).
+
+\begin{lstlisting}
+ode_start = build_ode_init(cfg)
+model = build_model(cfg, exp_data=exp_data, key=key, ode_start=ode_start)
+\end{lstlisting}
+
+\noindent
+Inside, the architecture config is instantiated as a partial object and then called with the
+runtime quantities that only exist once the data is prepared:
 
 \begin{lstlisting}
 model_ctor = instantiate(cfg.architecture.model, _partial_=True)
@@ -1839,6 +1850,7 @@ model = model_ctor(
     t_scale=float(exp_data.t_scale),
     target_scaler=exp_data.target_scaler,
     N_model=float(exp_data.N_scaled),
+    ode_start=ode_start,
 )
 \end{lstlisting}
 
@@ -1846,7 +1858,8 @@ model = model_ctor(
 Construction assembles, in order: the solver and step-size controller; the
 trainable initial state \texttt{z0\_free}, seeded by the configured
 \texttt{init\_strategy}; the prediction map; the mechanistic prior, with its
-kinetic parameters; and one NN per active correction. The final
+kinetic parameters starting from \texttt{ode\_start} where it gives a value and from their yaml
+\texttt{value} otherwise; and one NN per active correction. The final
 layer of each network is multiplied by $10^{-4}$, so training begins from the pure prior.
 
 The result is a single Equinox module. Every trainable quantity; nn
@@ -2169,7 +2182,7 @@ parameter  & \texttt{alpha\_parameter} & kinetic parameter & $\beta, \gamma$    
 pure prior & \texttt{alpha\_zero}      & ---               & ---                  & \texttt{[0, 0]}: no correction \\
 \bottomrule
 \end{tabular}
-\caption{The \texttt{alpha} vectors of a prior yaml (SIR). A 1 switches on an NN correction for that entry, a 0 leaves it to the prior.}
+\caption{The \texttt{alpha} vectors of a prior yaml (SIR), a value of $1$ switches on an NN correction for that entry.}
 \label{tab:alpha_vectors}
 \end{table}
 
@@ -2178,7 +2191,7 @@ for example for a process correcting UDE
 \begin{lstlisting}
 	  alpha: ${priors.alpha_process}   # length = flow_dim
 \end{lstlisting}
-If one wanted to make a pure prior ode ( not a UDE) one can use \texttt{ude.py} but with
+If one wanted to make a pure ODE (not a UDE) one can use \texttt{ude.py} but with
 \begin{lstlisting}
 	  alpha: ${priors.alpha_zero}
 \end{lstlisting}
@@ -2186,11 +2199,10 @@ in the config file, see \texttt{pure\_prior.yaml}.
 
 \paragraph{Base classes}
 We make frequent use of base classes e.g. \texttt{base\_ode}, \texttt{PredictionMap}, \texttt{CompartmentModelBase}.
-All ODEs inherit from \texttt{base\_ode}
-, which handles
+All ODEs inherit from \texttt{base\_ode}, which handles
 numerical integration, scaling, and the solve--prediction map interface.
 
-All models use the following \texttt{\_\_call\_\_} method, which is in \texttt{base\_ode}.
+All ODE models use the following \texttt{\_\_call\_\_} method
 \begin{lstlisting}
     @eqx.filter_jit
     def __call__(self,
@@ -2204,11 +2216,10 @@ All models use the following \texttt{\_\_call\_\_} method, which is in \texttt{b
         return self.prediction(ts, zs, args)
 \end{lstlisting}
 
-These base classes are used to reduce unnecessary repetition.
 
 \paragraph{Prediction maps}
 We train models to predict certain quantities (modalities). We do not observe the latent
-compartments of the ODE (e.g.\ $S$, $E$, $I$), and instead we have maps relating the latent
+compartments of the ODE, and instead we have maps relating the latent
 space to our observed space. All models first solve for a latent trajectory
 \(\,z(t)\,\), and then apply a prediction map $P$ to obtain our prediction $\hat y$ for the observed quantity:
 \[
@@ -2223,17 +2234,15 @@ The first five are deterministic, returning a single series $\hat y(t)$:
 \item \texttt{PredictState(idx)} --- read one compartment straight off the trajectory,
       $\hat y(t) = z_{\texttt{idx}}(t)$.
 \item \texttt{PredictDerivSum(start, end)} --- sum a contiguous block of the vector field,
-      $\hat y(t) = \sum_{i=\texttt{start}}^{\texttt{end}-1} \dot z_{i}(t)$; for SEIR,
-      \texttt{start=2, end=4} gives an approximate formula for new cases.
+      $\hat y(t) = \sum_{i=\texttt{start}}^{\texttt{end}-1} \dot z_{i}(t)$. 
 \item \texttt{PredictReadout(readout\_cfg)} --- a learned map from the whole latent state,
       $\hat y(t) = \mathrm{softplus}\!\left(g_\psi(z(t))\right)$, with the softplus applied
       only when \texttt{positivity} is set.
 \item \texttt{PredictPriorFlow(flow\_index)} --- one flow of the \emph{uncorrected} prior,
-      $\hat y(t) = f^{(i)}(t,z)$; used by \texttt{pure\_prior} and by any
-      non-UDE model.
+      $\hat y(t) = f^{(i)}(t,z)$. 
+	
 \item \texttt{PredictFlow(flow\_index)} --- the same flow after the network has modified it,
-      $\hat y(t) = \tilde f^{(i)}_\theta(t,z)$. This is the usual choice
-      for a UDE, and it requires the model to expose \texttt{modulated\_flows}.
+      $\hat y(t) = \tilde f^{(i)}_\theta(t,z)$. 
 \end{itemize}
 
 \noindent
@@ -2299,7 +2308,7 @@ The choice of prior is made in the preset group  and then this line of code in \
 \end{lstlisting}
 
 
-\subsubsection{kinetic parameter initialisation and parameterisation}
+\subsubsection{Kinetic parameter initialisation and parameterisation}
 \label{sec:kinetic_para_init}
 All kinetic parameters are Equinox modules built from
 \newline \texttt{src/priors/kinetic\_params.py}, whose
@@ -2310,7 +2319,9 @@ There are two initialisation (initial values wrt training) parameterisations for
 	\item \text{Probabilistic} initial value is drawn from a probability distribution in \newline \texttt{src/models/model\_utils/probability\_distributions.py}.
 \end{enumerate}
 In either of these cases the kinetic parameter can be trainable or not via a Boolean flag: \texttt{trainable:} in the config file.
-If the parameter is chosen to be trainable bounds must be supplied e.g. for the probability of developing symptoms in \texttt{sepiar.yaml} (see Section~\ref{sec:prior_sepiar} for details on SEPIAR)
+Every kinetic parameter needs bounds \texttt{lower} $<$ \texttt{upper}, trainable or not: they keep a trained
+value inside (\texttt{lower}, \texttt{upper}), and they are also the range a parameter-level UDE correction stays in
+(Section~\ref{sec:named_constructions}). E.g.\ for the probability of developing symptoms in \texttt{sepiar.yaml} (see Section~\ref{sec:prior_sepiar} for details on SEPIAR)
 \begin{lstlisting}
     prob_symptom:
        _target_: src.priors.kinetic_params.KineticParameter
@@ -2319,7 +2330,15 @@ If the parameter is chosen to be trainable bounds must be supplied e.g. for the 
        upper: 1.0
        trainable: true
 \end{lstlisting}
-
+A trainable parameter $\eta$ is trained through an unbounded number $r$ (\texttt{raw}), mapped into
+its bounds with the logistic sigmoid $\sigma$:
+\[
+ \eta = \eta_{\min} + (\eta_{\max} - \eta_{\min})\,\sigma(r), \qquad
+ r_0 = \operatorname{logit}\!\left(\frac{\eta_0 - \eta_{\min}}{\eta_{\max} - \eta_{\min}}\right),
+\]
+with $(\eta_{\min}, \eta_{\max})$ = (\texttt{lower}, \texttt{upper}) and $\eta_0$ the start. A fixed
+start of a trainable parameter must therefore lie strictly inside the bounds,
+\texttt{lower} $<$ \texttt{value} $<$ \texttt{upper}; on a bound the logit is infinite.
 
 For a probabilistic initialisation of a kinetic parameter, set \texttt{random\_init: true} and supply a \texttt{start\_dist}, which must lie strictly inside the bounds:
 \begin{lstlisting}
@@ -2335,26 +2354,27 @@ For a probabilistic initialisation of a kinetic parameter, set \texttt{random\_i
           min_value: 0.15
           max_value: 0.3
 \end{lstlisting}
-The start is $\eta_0 = C^{-1}(u)$,where $u \sim \mathcal{U}[0,1)$ is sampled with the parameter's key (from the run seed) and $C^{-1}$ is the inverse Cumulative Distribution Function (CDF) of the distribution on $[\texttt{min\_value}, \texttt{max\_value})$ (\texttt{from\_unit}). 
+The start is $\eta_0 = C^{-1}(u)$, where $u \sim \mathcal{U}[0,1)$ is sampled with the parameter's key (from the run seed) and $C^{-1}$ is the inverse Cumulative Distribution Function (CDF) of the distribution on $[\texttt{min\_value}, \texttt{max\_value})$ (\texttt{from\_unit}). 
 Every $u$ maps inside the interval; a different seed gives a different $u$ and so a different start.
+
+In a multistart (Section~\ref{sec:lhs_implementation}) the start comes from the table of starts
+instead and replaces \texttt{value}; it cannot be combined with \texttt{random\_init: true}.
 
 
 \subsubsection{Integration initial condition and initialisation}
 \label{sec:z0_implementation}
-Solving the ODE, Eq.~\eqref{eq:ivp_solution}, requires an initial condition $z_0$. It is not known
-from the data, so it is trainable: initialisation supplies a first guess, and training updates it
-together with the other parameters. Because of mass conservation, $\mathbf{1}^{\top} z_0 = N$, not
-every compartment needs to be specified. For an early epidemic
-we set the initial value of the recovered compartment to $R_0 = 0$.
-For models with a recovered compartment, the initial state is split as
-\[
- z_0 = (S_0,\ \mathfrak{z}_0,\ R_0),
-\]
-where $\mathfrak{z}_0 \in \mathbb{R}^{k}$ are the compartments set at initialisation, listed per prior in
-Table~\ref{tab:z0_compartments}. $R_0$ is set directly to $0$, and $S_0$ is fixed by mass
-conservation, $S_0 = N - \mathbf{1}^{\top}\mathfrak{z}_0 - R_0$. The constructors set all of the
-initial values that are not fixed in this way, e.g.\ $E_0$ and $I_0$ for SEIR, and these are the
-ones that are trained. Two pieces of code build $z_0$:
+Solving the ODE, Eq.~\eqref{eq:ivp_solution}, requires an initial condition $z_0$. Its compartments fall into three groups:
+\begin{enumerate}
+\item \textbf{Trainable}: the compartments $\mathfrak{z}_0 \in \mathbb{R}^{k}$ listed per prior in
+      Table~\ref{tab:z0_compartments}, e.g.\ $E_0$ and $I_0$ for SEIR. Initialisation gives a first
+      guess and training updates them together with the other parameters.
+\item \textbf{Fixed}: set once and not trained, e.g.\ $R_0 = 0$ for an early epidemic in a prior
+      with a recovered compartment.
+\item \textbf{Determined by mass conservation}: since $\mathbf{1}^{\top} z_0 = N$,
+      $S_0 = N - \mathbf{1}^{\top}\mathfrak{z}_0 - R_0$.
+\end{enumerate}
+For a prior with a recovered compartment $z_0 = (S_0,\ \mathfrak{z}_0,\ R_0)$, otherwise
+$z_0 = (S_0,\ \mathfrak{z}_0)$. Two pieces of code build $z_0$:
 \begin{itemize}
 \item \textbf{Initialisation} (\texttt{init\_strategy}, \texttt{src/models/model\_utils/initial\_conditions.py})
       sets the starting values of $\mathfrak{z}_0$, either from the first observation or at random. It runs
@@ -2478,24 +2498,6 @@ Whether the quantity carries physical meaning splits them into four cases:
       epochs, solver tolerances, \texttt{dt0}, scaling of dataset.
 \end{itemize}
 
-\noindent
-
-
-But it is a bit subtle, $\beta$ is a trained physical parameter when its \texttt{KineticParameter}
-is configured with \texttt{trainable: true}, and a configured physical one when \texttt{trainable: false}.
-
-The configured half subdivides further into three tiers:
-\begin{itemize}
-\item \textbf{Structural} --- prior, correction target, $z_0$ constraint.
-      These are epidemiological claims, so they should be selected and justified.
-
-\item \textbf{Optimisation} --- learning rate, epochs, patience, loss, strategy. The only
-      tier where sweeping is uncontroversial.
-
-\item \textbf{Numerical} --- solver tolerances, \texttt{dt0}, \texttt{max\_steps}.
-
-\end{itemize}
-
 \subsubsection{Trainable parameters}
 Every trainable quantity is a leaf of the single Equinox module built in
 Stage~3 (Section~\ref{sec:anatomy}). 
@@ -2512,8 +2514,7 @@ There are three kinds:
 
 
 \subsubsection{Hyperparameters}
-These are set in configuration and held fixed for a run. Defaults below are the
-values in \texttt{configs/training/standard.yaml} and the UDE architecture configs.
+These are set in configuration and held fixed for a run. Defaults below are in \texttt{configs/training/standard.yaml} and the UDE architecture configs.
 
 \begin{table}[H]
 \centering
@@ -2574,25 +2575,9 @@ the top level of \texttt{tsit5.yaml}. Likewise \texttt{y\_scaler} and
 \noindent
 \paragraph{Experiment-specific overrides.}
 Table~\ref{tab:hyperparameters} gives the shipped defaults.
-A preset overrides them, so the table is not always a description of what a particular run used.
 To see what a preset resolved
 to, ask it with \texttt{-{}-cfg job} (Section~\ref{sec:getting_started}).
 
-The shipped defaults are shared across every experiment and are retuned from time to
-time. An experiment that inherits a value picks up the new one, so its published numbers can
-stop reproducing without anything in its own configuration having changed. This happened to
-the N-conservation experiment: it inherited the learning rate and the epoch count, both were
-later retuned, and all of its UDE arms collapsed to the predict-zero solution. To avoid
-this, pin every quantity a reported result depends on inside the preset instead of
-inheriting it. \texttt{configs/presets/nconservation.yaml} shows what that involves.
-
-\noindent
-Results from that experiment are therefore not directly comparable with a
-\texttt{basic\_run} baseline without accounting for changes.
-
-One value is not a configuration field but matters as much as any of them: the final layer of
-every correction network is multiplied by $10^{-4}$ at construction, so training begins from
-the pure prior rather than from a random perturbation of it.
 
 \subsubsection{What each knob can be}
 Several hyperparameters select from a registry, so the available options are fixed in code
@@ -2623,45 +2608,18 @@ rather than open-ended:
 \end{itemize}
 
 \subsubsection{Choices made, and why}
+
+\paragraph{Repo proof of concept.}
+Hyperparameter tuning on selected data sets, to check that the pipeline fits and to choose the
+settings used afterwards.
+
+\paragraph{Benchmarking choices.}
 The table below records the configuration actually used for the reported experiments,
 together with the reason where one was given. It records what was done in these
 experiments, and other settings may suit other data.
 
-\begin{table}[H]
-\centering
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{@{} l l p{7.4cm} @{}}
-\toprule
-\textbf{Choice} & \textbf{Value} & \textbf{Reason} \\
-\midrule
-Correction target & kinetic parameter
-  & The network corrects $\beta(t)$ rather than a flow or the assembled derivative. \\
-Target scaling & \texttt{max}
-  & maybe better fitting . \\
-Latent transform & none
-  & With \texttt{y\_scaler: max} the latent state already lives in the scaled observation
-    space, so a separate log transform was not seen as adding anything on top. \\
-Loss & \texttt{mse}
-  & Best in practice so far. \texttt{nll} is parked for a later uncertainty-focused run,
-    not rejected. \\
-Training strategy & \texttt{standard}
-  & \texttt{curriculum} is held as a stability rescue if \texttt{standard} diverges, not
-    used as a first choice. \\
-Network depth & \texttt{2}
-  & The shipped default in the UDE architecture configs; \texttt{mlp.yaml} uses \texttt{3}.
-    Needs another sweep. \\
-$\beta$ parameterisation & \texttt{KineticParameter(trainable: true)}
-  & Bounded through a sigmoid transform. \\
-Split mode & \texttt{forecast}
-  & Fixed training window and fixed horizon, rather than a fractional holdout. \\
-\bottomrule
-\end{tabular}
-\caption{Configuration choices and their stated reasons.}
-\label{tab:config_choices}
-\end{table}
-
-
-
+% TODO: fill in the table just before the benchmarking runs
+% (columns: Choice, Value, Reason; label tab:config_choices).
 
 \subsection{Running experiments}
 \label{sec:running_experiments}
