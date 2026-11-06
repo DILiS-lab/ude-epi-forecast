@@ -118,20 +118,21 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 ### 2. Install dependencies
 
-From the project root, run one of the below. This creates a virtual environment (`.venv/`) and installs all dependencies. `uv` will automatically download the right Python version if needed. Choose the variant that matches your hardware:
+From the project root, run the below. This creates a virtual environment (`.venv/`) and installs all dependencies at the versions pinned in `uv.lock`. `uv` will automatically download the right Python version if needed.
 
 ```bash
-uv sync                  # CPU / Apple Silicon (default)
-uv sync --extra cuda12   # NVIDIA GPU with CUDA 12
-uv sync --extra tpu      # Google Cloud TPU
+uv sync
 ```
 
-We also provide Conda environment file.
+If you prefer conda, `environment.yml` takes Python from conda and installs the packages listed in `pyproject.toml`. Versions are not pinned as in `uv.lock`, so results can differ slightly from runs made with uv.
 
 ```bash
-conda env create -f node_20_3.yml
-conda activate <env-name>
+conda env create -f environment.yml
+conda activate ude-epi
+pip install --group dev   # pytest, jupyter, pre-commit
 ```
+
+With conda, leave out the `uv run` prefix in the commands below.
 
 ### 3. Run an experiment
 

@@ -1,0 +1,16 @@
+# Conda environment for this repo, for people who prefer conda over uv.
+# Python comes from conda; every package comes from pyproject.toml (`pip install -e .`),
+# so this file never needs updating when a dependency is added.
+# Versions are not pinned the way uv.lock pins them (that is what the cluster and CI use).
+#
+#   conda env create -f environment.yml
+#   conda activate ude-epi
+#   pip install --group dev     # pytest, jupyter, pre-commit (needs pip >= 25.1)
+name: ude-epi
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip>=25.1
+  - pip:
+      - -e .
