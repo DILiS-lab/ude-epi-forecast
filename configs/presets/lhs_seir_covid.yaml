@@ -1,0 +1,44 @@
+# @package _global_
+# Latin hypercube multistart of basic_run: SEIR on the covid data, with beta, gamma and sigma
+# all drawn by the hypercube. One job per start; the table of starts, ode_init_seir.csv,
+# is written into the sweep folder before the jobs.
+#
+# Run with:
+#   uv run python run_sweep.py presets=lhs_seir_covid --trajectory ode_init_row
+#   more starts:        ode_init.n_starts=20
+#   another hypercube:  ode_init.ode_init_seed=1
+#   in parallel:        launchers=local_parallel
+preset_name: lhs_seir_covid
+
+defaults:
+  - /presets/basic_run
+  - override /ode_init: multistart_latin_hyper_cube
+  - _self_
+
+# covid_like start ranges (documents/parameter_ranges/kinetic_parameter_ranges.md, as in
+# seir_random_init.yaml), each strictly inside seir.yaml's bounds
+priors:
+  prior:
+    beta:
+      start_dist:               # bounds (0.05, 2.0)
+        dist_type: log_uniform
+        min_value: 0.06
+        max_value: 1.5
+    gamma:
+      start_dist:               # bounds (0.05, 0.8)
+        dist_type: log_uniform
+        min_value: 0.06
+        max_value: 0.7
+    sigma:
+      start_dist:               # bounds (0.02, 1.0)
+        dist_type: log_uniform
+        min_value: 0.03
+        max_value: 0.8
+
+ode_init:
+  n_starts: 20
+
+experiments:
+  plotting:
+    master_panel: false   # basic_run opens plot windows; off for a sweep
+    show: false

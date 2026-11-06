@@ -15,6 +15,7 @@ from hydra.experimental.callback import Callback
 # local imports
 from src.models.model_utils.initialisation_samplers import (
     KINETIC_PARAMETER_TARGET,
+    latin_hyper_cube_init,
     multi_rand_indep_init,
     sampled_parameters,
 )
@@ -56,7 +57,7 @@ class WriteOdeInitTable(Callback):
 
         Write the table of ODE starts for this multistart into the sweep folder before any job.
 
-        Builds the u table with the random sampler, turns each
+        Builds the u table with the method's sampler, turns each
         sampled column into values with its start_dist, and repeats every other kinetic
         parameter's value in every row.
 
@@ -113,7 +114,15 @@ class WriteOdeInitTable(Callback):
         n_starts = config.ode_init.n_starts
         n_params = len(sampled_params)
 
-        u_table = multi_rand_indep_init(key, n_starts=n_starts, n_params=n_params)
+        init_method = config.ode_init.method
+        if init_method == "multistart_latin_hyper_cube":
+            u_table = latin_hyper_cube_init(key, n_starts=n_starts, n_params=n_params)
+
+        elif init_method == "multistart_random":
+            u_table = multi_rand_indep_init(key, n_starts=n_starts, n_params=n_params)
+
+        else:
+            raise ValueError(f"Unknown ode_init_method recieved, got {init_method}")
 
         #---------------------------------#
         # 4.  values from dist

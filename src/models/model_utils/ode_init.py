@@ -2,8 +2,9 @@
 ODE initialisation: what a run's ODE starts from, and the record of it.
 
 Options, configs/ode_init/, chosen by ode_init.method:
-    fixed_initial_value  - one run; every kinetic parameter starts at its value (default)
-    multistart_random    - n_starts runs; independent draws, one row per run
+    fixed_initial_value          - one run; every kinetic parameter starts at its value (default)
+    multistart_random            - n_starts runs; independent draws, one row per run
+    multistart_latin_hyper_cube  - n_starts runs; Latin hypercube, one row per run
 
 The table of starts, written for every multistart:
     ode_init_<prior>.csv  - row, then every kinetic parameter in yaml order (numbers only)
@@ -36,7 +37,7 @@ def build_ode_init(cfg: DictConfig) -> dict[str, float]:
     """
     This run's ODE start, to pass to build_model as ode_start.
 
-    multistart_random    - the job's row (ode_init.row) of the table the callback wrote into the
+    multistart_*         - the job's row (ode_init.row) of the table the callback wrote into the
                            sweep folder, as {parameter: start}, every kinetic parameter
     fixed_initial_value  - {}: nothing to override, the model keeps the yaml values
 
@@ -49,7 +50,7 @@ def build_ode_init(cfg: DictConfig) -> dict[str, float]:
     method = cfg.ode_init.method
     if method == "fixed_initial_value":
         return {}
-    if method != "multistart_random":
+    if method not in ("multistart_random", "multistart_latin_hyper_cube"):
         raise ValueError(f"Unknown ode_init.method {method}")
 
     # the table the callback wrote before the jobs: sweep folder / ode_init_<prior>.csv

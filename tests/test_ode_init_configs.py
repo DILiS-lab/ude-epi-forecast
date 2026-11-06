@@ -25,7 +25,7 @@ import run_forecast  # noqa: F401
 CONFIG_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "configs"))
 
 SINGLE_RUN_OPTIONS = ["fixed_initial_value"]
-MULTISTART_OPTIONS = ["multistart_random"]
+MULTISTART_OPTIONS = ["multistart_random", "multistart_latin_hyper_cube"]
 
 
 def _compose(overrides=()):
