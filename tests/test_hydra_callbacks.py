@@ -8,8 +8,10 @@ pytest's tmp_path.
 Tests:
     test_writes_one_column_per_kinetic_parameter - csv: every kinetic parameter, sampled or not
     test_same_ode_init_seed_same_table           - same seed same table, another seed another one
+    test_no_samplable_parameter_raises           - a multistart with nothing to sample stops
 """
 import pandas as pd
+import pytest
 from omegaconf import OmegaConf
 
 # local
@@ -57,7 +59,7 @@ def _config(sweep_dir, *, method="multistart_random", ode_init_seed=0, prior=Non
                   "runtime": {"choices": {"priors": PRIOR_NAME}}},
         "priors": {"prior": _prior() if prior is None else prior},
         "ode_init": {"method": method, "n_starts": N_STARTS, "ode_init_seed": ode_init_seed,
-                     "row": 0},
+                     "row": 0, "hold_fixed": []},
     })
 
 
@@ -98,3 +100,15 @@ def test_same_ode_init_seed_same_table(tmp_path):
 
     pd.testing.assert_frame_equal(_read_csv(first), _read_csv(again))
     assert not _read_csv(first).equals(_read_csv(other))
+
+
+def test_no_samplable_parameter_raises(tmp_path):
+    """
+    A multistart with no samplable parameter would run the same start n_starts times;
+    it stops before any job. Hydra only warns about a callback's exceptions, so the callback
+    turns the error into SystemExit, which stops the multirun.
+    """
+    # only the two parameters that can't be sampled
+    prior = {name: block for name, block in _prior().items() if name not in ("beta", "gamma")}
+    with pytest.raises(SystemExit, match="samplable"):
+        WriteOdeInitTable().on_multirun_start(_config(tmp_path, prior=prior))

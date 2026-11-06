@@ -28,6 +28,8 @@ from typing import Any
 import pandas as pd
 from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig
+# local
+from src.models.model_utils.initialisation_samplers import KINETIC_PARAMETER_TARGET
 
 
 def build_ode_init(cfg: DictConfig) -> dict[str, float]:
@@ -54,6 +56,15 @@ def build_ode_init(cfg: DictConfig) -> dict[str, float]:
     prior_name = HydraConfig.get().runtime.choices.priors
     table_path = Path(HydraConfig.get().sweep.dir) / f"ode_init_{prior_name}.csv"
     table = pd.read_csv(table_path, index_col="row")
+
+    # the table must be for this run's prior: one column per kinetic parameter, yaml order
+    kinetic_names = [name for name, block in cfg.priors.prior.items()
+                     if isinstance(block, Mapping) and block.get("_target_") == KINETIC_PARAMETER_TARGET]
+    if list(table.columns) != kinetic_names:
+        raise ValueError(
+            f"{table_path} has columns {list(table.columns)}, "
+            f"but this run's kinetic parameters are {kinetic_names}"
+        )
 
     # this job's row; float() so the values are plain numbers
     row = cfg.ode_init.row
