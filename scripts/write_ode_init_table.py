@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 # 3rd party
 from hydra import compose, initialize_config_dir
+from omegaconf import open_dict
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -39,7 +40,8 @@ def main() -> None:
     """
     parser = argparse.ArgumentParser(description="Write a multistart's table of starts.")
     parser.add_argument("overrides", nargs="*", help="Hydra overrides, e.g. presets=lhs_sir_synthetic")
-    parser.add_argument("--out", default="outputs/ode_init_table",
+    # default anchored at the repo root, so the table lands in the repo's outputs/ from any folder
+    parser.add_argument("--out", default=str(ROOT / "outputs" / "ode_init_table"),
                         help="folder for ode_init_<prior>.csv/.json (default: %(default)s)")
     args = parser.parse_args()
     out = Path(args.out).resolve()
@@ -51,8 +53,13 @@ def main() -> None:
     # and hydra.sweep.dir (where the table goes), as in a real multirun
     with initialize_config_dir(config_dir=str(ROOT / "configs"), version_base=None):
         cfg = compose(config_name="config",
-                      overrides=[*args.overrides, f"hydra.sweep.dir={out}"],
+                      overrides=list(args.overrides),
                       return_hydra_config=True)
+
+    # set here, not as an override: Hydra's override grammar rejects paths containing '~'
+    # (e.g. iCloud Drive's .../com~apple~CloudDocs/...)
+    with open_dict(cfg):
+        cfg.hydra.sweep.dir = str(out)
 
     method = cfg.ode_init.method
     if not method.startswith("multistart"):
