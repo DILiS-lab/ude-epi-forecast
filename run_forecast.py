@@ -109,7 +109,7 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     # Build the neural differential equation
     #--------------------------------------------------#
 
-    # this run's ODE start: {} for the yaml values (configs/ode_init/)
+    # this run's ODE start: its row of the multistart table, or {} for the yaml values
     ode_start = build_ode_init(cfg)
     model = build_model(cfg, exp_data=exp_data, key=key, ode_start=ode_start)
 

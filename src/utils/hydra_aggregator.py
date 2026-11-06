@@ -551,8 +551,12 @@ def extract_scalar_row(
         "training": str(_select(cfg, "training.name")),
         "seed": int(_select(cfg, "experiments.seed", default=-1)),
 
-        # ODE initialisation (configs/ode_init/): the method; "none" for runs from before ode_init
+        # ODE initialisation (configs/ode_init/): the method, which table (ode_init_seed) and
+        # which row of it this run started from (multistarts; table in the sweep folder,
+        # ode_init_<prior>.csv). -1 where the method has none, "none" for runs from before ode_init.
         "ode_init_method": str(_select(cfg, "ode_init.method")),
+        "ode_init_seed": int(_select(cfg, "ode_init.ode_init_seed", default=-1)),
+        "ode_init_row": int(_select(cfg, "ode_init.row", default=-1)),
 
         **_construction_columns(cfg),
         "interp_lambda": float(_select(cfg, "architecture.model.interp_lambda", default=0.0)),
