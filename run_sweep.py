@@ -3,7 +3,7 @@ Thin wrapper to incorporate auto aggegration after a hydra multirun (which works
 
 
 
-1. Run a Hydra preset as a multirun.     ( sweep using run_forecast.py)
+1. Run a Hydra preset as a multirun.     ( sweep using main.py)
     - generates a new directory at root/multirun/<date>/<time>
     - each individual run generates a new numbered sub-directory
 
@@ -129,7 +129,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "overrides",
         nargs="*",
-        help="Hydra overrides passed to run_forecast.py, e.g. presets=prior_scan",
+        help="Hydra overrides passed to main.py, e.g. presets=prior_scan",
     )
 
     parser.add_argument(
@@ -154,13 +154,13 @@ def parse_args() -> argparse.Namespace:
 
 def run_forecast(overrides: list[str]) -> None:
     """
-    Launchs:  `python run_forecast.py <overrides>` as a subprocess
+    Launchs:  `python main.py <overrides>` as a subprocess
     """
-    cmd = [sys.executable, "run_forecast.py", *overrides]
+    cmd = [sys.executable, "main.py", *overrides]
 
     n_jobs = _count_sweep_jobs(overrides)
     jobs_str = f"  ({n_jobs} jobs)" if n_jobs is not None else ""
-    display = "python run_forecast.py " + " ".join(overrides)
+    display = "python main.py " + " ".join(overrides)
     print(f"\nRunning: {display}{jobs_str}")
     print("-" * min(len(display) + len(jobs_str) + 9, 80))
 
