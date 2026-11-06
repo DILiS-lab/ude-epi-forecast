@@ -159,7 +159,15 @@ def print_initial_diags(cfg: DictConfig,
                         exp_data: ExpData,
                         )->None:
     """
-    Basic testing and reporting to temrinal
+    Basic testing and reporting to terminal before training: run header, initial
+    condition, initial kinetic parameters (value, trainable, how the start was set:
+    drawn from start_dist or fixed from the config), trainable parameter counts and a
+    first solve.
+    Args:
+        cfg         - full run config
+        model       - the built model
+        model_input - training data passed to the first solve
+        exp_data    - experiment data (windows, scalings) for the header
     """
 
 
@@ -261,12 +269,16 @@ def print_initial_diags(cfg: DictConfig,
         # Kinetic parameters are used directly (per-day rates) in base_flows; t_scale only
         # rescales the solver's time axis, not parameter meaning -- there is no separate
         # "scaled" value to report.
-        header = f"{'Parameter':<12} {'Value (/day)':>{col_w}}"
+        header = f"{'Parameter':<12} {'Value (/day)':>{col_w}}  {'Trainable':<9}  Start"
         print(header)
         print("-" * len(header))
         for name, value in params.items():
             v = float(value)
-            print(f"{name:<12} {v:{col_w}.5f}")
+            kp = getattr(model.prior, name, None)
+            trainable = "yes" if getattr(kp, "trainable", False) else "no"
+            # how the start was set: drawn from start_dist, or the config value
+            start = repr(kp.start_dist) if getattr(kp, "random_init", False) else "fixed"
+            print(f"{name:<12} {v:{col_w}.5f}  {trainable:<9}  {start}")
         if "beta" in params and "gamma" in params and float(params["gamma"]) > 0:
             r0 = float(params["beta"]) / float(params["gamma"])
             print(f"{'R0':<12} {r0:{col_w}.3f}   (dimensionless)")

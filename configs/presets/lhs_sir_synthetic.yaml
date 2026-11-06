@@ -1,0 +1,48 @@
+# @package _global_
+# Latin hypercube multistart: the pure SIR ODE on the synthetic SIR data
+# (simbaML, true beta 0.2, gamma 0.1). One job per start; the table of starts,
+# ode_init_sir.csv/.json, is written into the sweep folder before the jobs.
+#
+# Run with:
+#   uv run python run_sweep.py presets=lhs_sir_synthetic
+#   more starts:        ode_init.n_starts=20
+#   another hypercube:  ode_init.ode_init_seed=1
+#   in parallel:        launchers=local_parallel
+preset_name: lhs_sir_synthetic
+
+defaults:
+  - /architecture: pure_prior_state
+  - /priors: sir
+  - /data: sir_synthetic
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - override /ode_init: multistart_latin_hyper_cube
+  - _self_
+
+# start ranges: inside sir.yaml's bounds (beta [0.05, 2.0], gamma [0.05, 0.8]),
+# about a decade wide, with the truth (0.2, 0.1) well inside
+priors:
+  prior:
+    beta:
+      start_dist:
+        dist_type: log_uniform
+        min_value: 0.051
+        max_value: 1.9
+    gamma:
+      start_dist:
+        dist_type: log_uniform
+        min_value: 0.051
+        max_value: 0.79
+
+
+
+experiments:
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  plotting:
+    master_panel: false   # no per-run plot windows during the sweep
+    show: false

@@ -4,8 +4,24 @@ name: tests    # name on PR
 
 on: ## when?
   pull_request:   # any PR, including ones stacked on other branches
+    types: [opened, synchronize, reopened, edited]   # edited = base branch changed (also title/description edits)
+    paths-ignore:   # skip if the PR only changes docs
+      - 'documents/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '**/*.md'
+      - '**/*.tex'
   push:
     branches: [main]   # after landing on main
+    paths-ignore:   # skip if the push only changes docs
+      - 'documents/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '**/*.md'
+      - '**/*.tex'
+
+
+concurrency:   # one run per PR; a newer run cancels the older one
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 
 jobs:
@@ -14,6 +30,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4   # 1 clone repo at the PR commit
       - uses: astral-sh/setup-uv@v5   # install UV
+        with:
+          enable-cache: true   # reuse downloaded packages between CI runs (keyed on uv.lock)
       - run: uv sync   # sync libraries
-      - run: uv run pytest tests/ --ignore=tests/test_full_pipeline.py
+      # -n auto: run tests in parallel on all of the runner's cores (pytest-xdist).
+      # --with installs pytest-xdist for this command only; it is not a project dependency.
+      - run: uv run --with pytest-xdist pytest -n auto tests/ --ignore=tests/test_full_pipeline.py
       ## run test suite except full_pipeline.py

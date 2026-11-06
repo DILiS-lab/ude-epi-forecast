@@ -115,7 +115,9 @@ class UDE(BaseODE):
         nn_input_mode: str = "full_state",
         periods: Optional[tuple] = None,
         autonomous: bool = False,
-        transform_cfg: Optional[DictConfig] = None,):
+        transform_cfg: Optional[DictConfig] = None,
+        # ODE start: kinetic parameter name -> start value (build_ode_init); None keeps the yaml values
+        ode_start: Optional[dict[str, float]] = None,):
         key_model, key_z0, key_pred = jax.random.split(key, 3)
         key_nn, key_prior = jax.random.split(key_model, 2)
 
@@ -142,9 +144,13 @@ class UDE(BaseODE):
         #--------------------------------------------#
         # Compartment prior
         #--------------------------------------------#
+        # each start overrides that parameter's value, e.g. beta={"value": 0.598};
+        # instantiate merges these into its own copy, so prior_cfg (the run's config) is unchanged
+        start_overrides = {name: {"value": value} for name, value in (ode_start or {}).items()}
         self.prior = hydra.utils.instantiate(prior_cfg,
                                              N=self.N,   # scaled
                                              key=key_prior,
+                                             **start_overrides,
                                              )
 
 
