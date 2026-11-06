@@ -13,7 +13,7 @@
 # Expect each prior's max and none runs to match. Only seir is the true model.
 #
 # 12 runs. Run with:
-#   uv run python run_sweep.py presets=prior_sweep_incidence
+#   uv run python main.py presets=prior_sweep_incidence
 preset_name: prior_sweep_incidence
 
 defaults:

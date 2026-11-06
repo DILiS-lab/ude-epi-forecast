@@ -300,11 +300,7 @@ def horizon_aggregator(multirun_dir: str | Path,
     }
     horizon_df["train_end"] = horizon_df["run_num"].map(train_end_by_run)
 
-    # train/loss is saved as an array (n_epochs,) per run
-    # aggregate_records stacks these into arrays.npz as train_loss shape (n_runs, n_epochs)
-    # [:, -1] takes the last epoch value for each run -> one scalar per run
-    if "train_loss" in result.arrays:
-        horizon_df["train_loss_final"] = result.arrays["train_loss"][:, -1]
+    # (train_loss_final is already a column: extract_scalar_row adds it for every run)
 
     # overwrite sweep_summary.csv now that we have the extra columns
     horizon_df.to_csv(agg_dir / "sweep_summary.csv", index=False)
@@ -807,26 +803,55 @@ def extract_scalar_row(
         "overrides": " ".join(overrides),
     }
 
-    # MLP-NODE hyperparameters.
+    # Network size. "nn" is the capacity group chosen (small / standard / large, configs/nn/);
+    # width_size and depth are what the network actually got, read from architecture.mlp
+    # (every architecture with a network keeps it there; mlp.yaml sets its own size inline,
+    # so for pure MLP-NODE runs these can differ from the nn group). pure_prior has no network.
+    row["nn"] = str((choices or {}).get("nn", "none"))
     if _select(cfg, "architecture.mlp") not in (None, "none"):
         row["width_size"] = int(cfg.architecture.mlp.width_size)
         row["depth"] = int(cfg.architecture.mlp.depth)
-
-    if _select(cfg, "architecture.model.alpha_nn") not in (None, "none"):
-        row["alpha_nn"] = float(cfg.architecture.model.alpha_nn)
-
-    # Which alpha vector the model actually used (resolves alpha_process or alpha_derivs
-    # depending on architecture, so it's unambiguous when comparing across sweep arms).
-    row["alpha_active"] = str(_select(cfg, "architecture.model.alpha", default="none"))
 
     # Scalar result metrics from the .npz file.
     for key in chosen_scalars:
         clean = key.replace("/", "_")
         row[clean] = scalar_or_nan(arrays, key)
 
+    # final value of the training loss curve (train/loss is saved per epoch)
+    row["train_loss_final"] = float(arrays["train/loss"][-1])
+
+    # kinetic parameters the model started from (run_info["start"], written by main.py):
+    # one start_<name> column each, e.g. start_beta. None for an MLP-NODE (no prior) and for
+    # runs saved before run_info had "start".
+    for name, value in _run_info(rec.run_dir).get("start", {}).items():
+        row[f"start_{name}"] = float(value)
+
     row["train_time_s"] = _parse_training_time(rec.run_dir)
 
+    # every override this run was started with gets its own column, named by its key
+    # (e.g. training.optimizer.learning_rate.init_value), so any swept setting is a column,
+    # not only the ones named above. Existing columns keep their names; Hydra's own settings
+    # (hydra.*) are left out.
+    for override in overrides:
+        key, _, value = override.lstrip("+~").partition("=")
+        if key and key not in row and not key.startswith("hydra."):
+            row[key] = _number_or_text(value)
+
     return row
+
+
+def _number_or_text(value: str) -> Any:
+    """
+    Returns:
+        value - as a float if it is a number (e.g. "0.01"), otherwise the text unchanged
+
+    Args:
+        value - one override's value, as written on the command line
+    """
+    try:
+        return float(value)
+    except ValueError:
+        return value
 
 
 def summary_table(records: list[RunRecord],

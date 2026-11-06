@@ -28,6 +28,7 @@ from src.utils.hydra_aggregator import  (aggregate_name_from_config,
 from src.utils.printing_reporting import (printing_multirun_header,
                                           print_multirun_end,
                                           sweep_values)
+from src.utils.plotting_aggregate import plot_comparisons_by_sweep
 
 
 class WriteOdeInitTable(Callback):
@@ -185,7 +186,7 @@ class AutomatedMultirunAggregator(Callback):
     def __init__(self):
         """
         Hydra builds this from hydra.callbacks.aggregate, also for single runs (keep it light).
-        No settings: the aggregator follows from what is swept.
+        No settings: the aggregator and the trajectory plots follow from what is swept.
         """
     # don't need on_job_start or on_job_end  .
     # behavioir we want automatically occurs
@@ -246,6 +247,12 @@ class AutomatedMultirunAggregator(Callback):
                 aggregate_result = horizon_aggregator(multirun_dir, out_dir=self.out_dir)
             else:
                 aggregate_result = aggregate_multirun(multirun_dir, out_dir=self.out_dir)
+            # comparison plots per swept key (trajectories, data-range trajectories, training);
+            # a plot that fails is skipped, the aggregation still counts
+            try:
+                plot_comparisons_by_sweep(aggregate_result, list(sweep_values(config)))
+            except Exception as e:  # pylint: disable=broad-except
+                print(f"comparison plots skipped: {type(e).__name__}: {e}")
             # closing box, matching the header: runs, failures, training time, results folder
             print_multirun_end(aggregate_result, self.t_start)
         except Exception as e:  # pylint: disable=broad-except

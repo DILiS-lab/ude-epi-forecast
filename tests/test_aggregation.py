@@ -82,3 +82,30 @@ def test_sweep_values_reads_preset_and_command_line_sweeps():
 
     cfg.hydra.overrides.task.append("priors=sir,seir")
     assert sweep_values(cfg)["priors"] == ["sir", "seir"]
+
+
+def test_comparison_plots_made_per_swept_axis(tmp_path):
+    """Each swept key with a summary column gets its three comparison plots, named after the
+    column; a swept key with no column gets none."""
+    from types import SimpleNamespace
+    import pandas as pd
+    from src.utils.plotting_aggregate import plot_comparisons_by_sweep
+
+    n_runs, n_t, n_epochs = 4, 10, 5
+    result = SimpleNamespace(
+        out_dir=tmp_path,
+        summary=pd.DataFrame({"prior": ["sir", "sir", "seir", "seir"], "seed": [0, 1, 0, 1],
+                              "forecast_rel_rmse": [0.1, 0.2, 0.3, 0.4]}),
+        arrays={"ts_raw": np.arange(n_t, dtype=float), "y_raw": np.ones(n_t),
+                "preds_raw": np.ones((n_runs, n_t)), "train_loss": np.ones((n_runs, n_epochs))},
+    )
+    saved = plot_comparisons_by_sweep(result, ["priors", "experiments.seed", "not.a.column"])
+
+    names = sorted(path.name for path in saved)
+    assert names == sorted([
+        "trajectory_comparison_prior.png", "trajectory_comparison_data_range_prior.png",
+        "training_curve_comparison_prior.png",
+        "trajectory_comparison_seed.png", "trajectory_comparison_data_range_seed.png",
+        "training_curve_comparison_seed.png",
+    ])
+    assert all(path.exists() for path in saved)
