@@ -257,3 +257,28 @@ def test_kinetic_tuple_order_matches_base_flows(name, make_prior):
         np.asarray(jnp.asarray(prior.base_flows(t, z))),
         rtol=1e-6,
     )
+
+
+
+
+# state order: state_names matches the z order used in base_flows / rhs
+@pytest.mark.parametrize("name, make_prior", PRIOR_CASES)
+def test_state_names_order_matches_S_I(name, make_prior):
+    """
+    z built by name through state_names gives the dynamics to the correct latent states.
+    1) everyone in "S", nobody infected: nothing happens (disease-free state).
+    2) mostly "S", a few in "I": "S" goes down (infection takes from S).
+    If state_names put S or I at the wrong index, z0 values placed by name
+    would land in the wrong compartments; one of (a), (b) fails.
+    """
+    prior, _ = make_prior()
+    names = prior.state_names
+    # indices corresponding to the state names S and I
+    s_idx, i_idx = names.index("S"), names.index("I")
+    t = jnp.array(0.0)
+
+    z_disease_free = jnp.zeros(len(names)).at[s_idx].set(1.0)
+    np.testing.assert_allclose(np.asarray(prior.derivs(t, z_disease_free)), 0.0, atol=1e-7)
+
+    z_outbreak = jnp.zeros(len(names)).at[s_idx].set(0.9).at[i_idx].set(0.1)
+    assert prior.derivs(t, z_outbreak)[s_idx] < 0

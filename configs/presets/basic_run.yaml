@@ -3,7 +3,7 @@ preset_name : basic_run
 
 defaults:
   - /architecture: process_perturbative
-  - /priors: seir
+  - /priors: seir_z0_covid_de_wave1   # new z0 path; priors=seir for the old one
   - /data: early_covid_no_scaling
   - /experiments: frac_holdout
   - /solvers: tsit5
