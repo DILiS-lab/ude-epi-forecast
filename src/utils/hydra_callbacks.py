@@ -19,7 +19,7 @@ from src.models.model_utils.initialisation_samplers import (
     multi_rand_indep_init,
     sampled_parameters,
 )
-from src.models.model_utils.ode_init import write_ode_init_record
+from src.models.model_utils.ode_init import ode_init_info, write_ode_init_record
 
 
 class WriteOdeInitTable(Callback):
@@ -38,7 +38,7 @@ class WriteOdeInitTable(Callback):
         a job don't pass through here; the multirun carries on after those.
 
         Returns:
-            None - writes ode_init_<prior>.csv into the sweep folder
+            None - writes ode_init_<prior>.csv and .json into the sweep folder
 
         Args:
             config - the multirun's config, composed once before the sweep
@@ -64,6 +64,8 @@ class WriteOdeInitTable(Callback):
         Returns:
             None - writes into the sweep folder (config.hydra.sweep.dir):
                    ode_init_<prior>.csv  - row, then one column per kinetic parameter in yaml order
+                   ode_init_<prior>.json - how the table was made (method, seed, per parameter
+                                           why it starts where it does, the u table)
 
         Args:
             config - the multirun's config, composed once before the sweep
@@ -150,8 +152,17 @@ class WriteOdeInitTable(Callback):
                 columns[name] = np.full(n_starts, float(block.value))
 
         #---------------------------------#
-        # 5. write the table: ode_init_<prior>.csv (src/models/model_utils/ode_init.py)
+        # 5. write the record: ode_init_<prior>.csv + .json (src/models/model_utils/ode_init.py)
         #---------------------------------#
 
         prior_name = config.hydra.runtime.choices.priors
-        write_ode_init_record(save_dir, prior_name, columns)
+        info = ode_init_info(prior_cfg=prior_cfg,
+                             prior_name=prior_name,
+                             method=init_method,
+                             ode_init_seed=ode_init_seed,
+                             n_starts=n_starts,
+                             hold_fixed=hold_fixed,
+                             sampled_params=sampled_params,
+                             u_table=u_table)
+
+        write_ode_init_record(save_dir, prior_name, columns, info)

@@ -1,6 +1,6 @@
 # @package _global_
 # Latin hypercube multistart of basic_run: SEIR on the covid data, with beta, gamma and sigma
-# all drawn by the hypercube. One job per start; the table of starts, ode_init_seir.csv,
+# all drawn by the hypercube. One job per start; the table of starts, ode_init_seir.csv/.json,
 # is written into the sweep folder before the jobs.
 #
 # Run with:
