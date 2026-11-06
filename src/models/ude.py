@@ -64,6 +64,7 @@ from src.priors.base_compartment_model import CompartmentModelBase
 from src.models.model_utils.nn_utils import make_nn_input, scale_final_layer_weights
 from src.models.model_utils.ude_consistency import LINKS, construction_factory, parameter_links
 from src.models.model_utils.ude_consistency import check_kinetic_params_not_corrected_and_trainable
+from src.models.model_utils.initial_integration_condition import check_z0_mass_conservation
 
 
 class UDE(BaseODE):
@@ -99,9 +100,9 @@ class UDE(BaseODE):
         prior_cfg: DictConfig,
         prediction: DictConfig,
         integration: DictConfig,
-        # for z0
-        init_strategy: str,
-        z0_constraint: str,
+        # for z0: either init_strategy + z0_constraint (old path) or z0_cfg (new path)
+        init_strategy: Optional[DictConfig],
+        z0_constraint: Optional[str],
         model_input: SeriesData,
         key: jax.Array,
         target_scaler: DataScaler,
@@ -112,9 +113,26 @@ class UDE(BaseODE):
         construction: str,
         nn_input_mode: str = "full_state",
         autonomous: bool = False,
-        transform_cfg: Optional[DictConfig] = None,):
+        transform_cfg: Optional[DictConfig] = None,
+        # ODE start: kinetic parameter name -> start value (build_ode_init); None keeps the yaml values
+        ode_start: Optional[dict[str, float]] = None,
+        # per-compartment z0 config block (new z0 path), None for the old path
+        z0_cfg: Optional[DictConfig] = None,):
         key_model, key_z0, key_pred = jax.random.split(key, 3)
         key_nn, key_prior = jax.random.split(key_model, 2)
+
+        #--------------------------------------------#
+        # Compartment prior
+        #--------------------------------------------#
+        # built before BaseODE, which needs prior.state_names for the z0 config block
+        # each start overrides that parameter's value, e.g. beta={"value": 0.598};
+        # instantiate merges these into its own copy, so prior_cfg (the run's config) is unchanged
+        start_overrides = {name: {"value": value} for name, value in (ode_start or {}).items()}
+        prior = hydra.utils.instantiate(prior_cfg,
+                                        N=float(N_model),   # scaled
+                                        key=key_prior,
+                                        **start_overrides,
+                                        )
 
         super().__init__(
             integration=integration,
@@ -129,20 +147,15 @@ class UDE(BaseODE):
             model_input=model_input,
             init_strategy=init_strategy,
             z0_constraint=z0_constraint,
+            z0_cfg=z0_cfg,
+            state_names=prior.state_names,
         )
+        self.prior = prior
 
         self.construction = str(construction).lower()
         self.interaction_level, self.interaction_type = construction_factory(self.construction)
-
-
-
-        #--------------------------------------------#
-        # Compartment prior
-        #--------------------------------------------#
-        self.prior = hydra.utils.instantiate(prior_cfg,
-                                             N=self.N,   # scaled
-                                             key=key_prior,
-                                             )
+        # either z0 path: unless the NN corrects the derivatives, the run keeps sum(z) = N
+        check_z0_mass_conservation(self.z0_phys, self.N, self.interaction_level)
 
 
         #--------------------------------------------#

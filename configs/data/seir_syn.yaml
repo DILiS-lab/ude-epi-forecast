@@ -2,6 +2,10 @@
 #  Dataset
 name: seir_syn
 path: data/simbaml_synthetic/SEIR_0.csv
+# kinetic parameters in the dataset (constant):
+#   beta  = 0.2
+#   sigma = 0.05
+#   gamma = 0.01
 # may want to eventually make a data folder
 col: "Infected"
 location : null

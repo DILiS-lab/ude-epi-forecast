@@ -1,15 +1,34 @@
 """
 Unit tests for src/priors/kinetic_params.py
 
-Classes are instantiated directly
+Classes are instantiated.
 Each kinetic parameter class is tested for:
 shape, dtype,finiteness, gradient flow.
+
+
+parameterisation;
+    (  lower  <  min_value  <  max_value  <  upper    )
+
+
+Kinetic_Parameter initialisation
+def __init__(self,
+                *,
+                key: jax.Array,
+                value: float,
+                lower: float,
+                upper: float,
+                trainable: bool = False,
+                random_init: bool = False,
+                start_dist: Mapping | None = None,
+                ):
 """
 import jax
 import jax.numpy as jnp
 import equinox as eqx
 import numpy as np
 import pytest
+from src.models.model_utils.probability_distributions import probability_distribution_factory
+
 
 from src.priors.kinetic_params import (
     KineticParameter)
@@ -25,17 +44,26 @@ lower = 0.05
 upper = 1.0
 value = 0.5
 
+# start_dist config blocks (what Hydra passes from the yaml), strictly inside (lower, upper)
+start_dist = {"dist_type": "uniform", "min_value": 0.1, "max_value": 0.9}
+
+START_DISTS = [
+    {"dist_type": "uniform",     "min_value": 0.1, "max_value": 0.9},
+    {"dist_type": "log_uniform", "min_value": 0.1, "max_value": 0.9},
+    {"dist_type": "log_normal",  "min_value": 0.1, "max_value": 0.9, "median": 0.3, "log_std": 0.5},
+]
+
+
 def make_fixed():
-    return KineticParameter(lower = lower, value=value,  upper = upper,  key=key)
+    return KineticParameter(lower=lower, value=value, upper=upper, key=key)
 
 def make_trainable_random_init():
-    return KineticParameter(lower = lower, value=value,  upper = upper,
-                            trainable=True, random_init=True, key=key)
+    return KineticParameter(lower=lower, upper=upper,
+                            trainable=True, random_init=True, key=key, start_dist=start_dist)
 
 def make_trainable_fixed_init():
-    return KineticParameter(lower = lower, value=value,  upper = upper,
-                            trainable=True,  key=key)
-
+    return KineticParameter(lower=lower, value=value, upper=upper,
+                            trainable=True, key=key)
 
 
 def _has_nonzero_grad(model):
@@ -150,9 +178,9 @@ def test_random_init_is_key_dependent():
     key_a = jax.random.PRNGKey(1)
     key_b = jax.random.PRNGKey(2)
     model_a = KineticParameter(lower=lower, value=value, upper=upper,
-                                trainable=True, random_init=True, key=key_a)
+                                trainable=True, random_init=True, key=key_a, start_dist=start_dist)
     model_b = KineticParameter(lower=lower, value=value, upper=upper,
-                                trainable=True, random_init=True, key=key_b)
+                                trainable=True, random_init=True, key=key_b, start_dist=start_dist)
     assert float(model_a()) != float(model_b())
 
 
@@ -165,3 +193,65 @@ def test_fixed_init_is_key_independent():
     model_b = KineticParameter(lower=lower, value=value, upper=upper,
                                 trainable=True, random_init=False, key=key_b)
     np.testing.assert_allclose(float(model_a()), float(model_b()), atol=1e-6)
+
+# dist_cfg -  the name pytest fills in
+# so this basically fills in each p-dist
+# the lambda function works like
+# def get_dist_type(d):
+#    return d["dist_type"]
+# np.testing.assr
+@pytest.mark.parametrize("dist_cfg", START_DISTS, ids=lambda d: d["dist_type"])
+def test_random_init_starts_at_sample(dist_cfg):
+    """
+      With random_init, the start is the sample from start_dist for this key (not value),
+    for every distribution.
+    we can test this eactly because jax is fully determinded from the key
+    """
+    # we know exactly what value jax should make
+    expected = float(probability_distribution_factory(dist_cfg).sample(key))
+
+    #  build the value using our model
+    param = KineticParameter(lower=lower, value=value, upper=upper, trainable=True,
+                             random_init=True, start_dist=dist_cfg, key=key)
+    np.testing.assert_allclose(float(param()), expected, rtol=1e-5)
+
+
+# the values must be well ordered
+BAD_ORDERINGS = [
+    ("min_below_lower", {"dist_type": "uniform", "min_value": 0.01, "max_value": 0.9}),  # min_value < lower
+    ("max_above_upper", {"dist_type": "uniform", "min_value": 0.1,  "max_value": 1.5}),  # max_value > upper
+    ("min_above_max",   {"dist_type": "uniform", "min_value": 0.9,  "max_value": 0.1}),  # min_value > max_value
+]
+
+@pytest.mark.parametrize("name, bad_cfg", BAD_ORDERINGS, ids=[n for n, _ in BAD_ORDERINGS])
+def test_wrong_ordering_raises(name, bad_cfg):
+    """
+    Just tests that the kinetic para class the bounds in the wrong order
+    """
+    with pytest.raises(ValueError):
+        KineticParameter(lower=lower, value=value, upper=upper, trainable=True,
+                         random_init=True, start_dist=bad_cfg, key=key)
+
+def test_random_init_without_start_dist_raises():
+    """random_init=True needs a start_dist to sample from."""
+    with pytest.raises(ValueError):
+        KineticParameter(lower=lower, upper=upper, trainable=True,
+                         random_init=True, key=key)
+
+
+# on a bound or outside it (lower = 0.05, upper = 1.0); each would give an inf or NaN raw
+@pytest.mark.parametrize("bad_value", [1.5, 1.0, 0.05, 0.01])
+def test_trainable_value_outside_bounds_raises(bad_value):
+    """A trainable fixed start must lie strictly inside (lower, upper)."""
+    with pytest.raises(ValueError):
+        KineticParameter(lower=lower, value=bad_value, upper=upper, trainable=True, key=key)
+
+
+
+def test_fixed_init_without_value_raises():
+    """
+    random_init = False -> deterministic start
+    must have value
+    """
+    with pytest.raises(ValueError):
+        KineticParameter(lower=lower, upper=upper, key=key)
