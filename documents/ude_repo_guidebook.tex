@@ -2237,9 +2237,13 @@ Every multirun is aggregated after its last job, with no extra command. For exam
 \begin{lstlisting}
 uv run python main.py presets=smoke_ude_interactions
 \end{lstlisting}
-runs five jobs and then writes
-\texttt{multirun/<date>/<time>/aggregate\_smoke\_ude\_interactions\_covid\_counts\_max\_<DD\_MM\_YYYY>/}:
-\begin{enumerate}
+runs five jobs and then writes the aggregate folder
+\begin{lstlisting}
+multirun/<date>/<time>/aggregate_<preset>_<data>_<DD_MM_YYYY>/
+\end{lstlisting}
+(here \texttt{<preset>} is \texttt{smoke\_ude\_interactions} and \texttt{<data>} is
+\texttt{covid\_counts\_max}), containing
+\begin{enumerate}[nosep]
   \item \texttt{sweep\_summary.csv} --- one row per completed run: its settings, metrics,
         start values and final training loss
   \item \texttt{sweep\_status.csv} --- every launched run with its status (completed, failed,
@@ -2251,7 +2255,9 @@ runs five jobs and then writes
 A sweep over \texttt{experiments.train\_end} (rolling origin) also writes
 \texttt{rolling\_origin\_summary.csv} and \texttt{predictions\_grid.csv}.
 After a Slurm timeout the automatic step does not run; aggregate by hand with
-\texttt{uv run python -m src.utils.hydra\_aggregator <multirun folder>}.
+\begin{lstlisting}
+uv run python -m src.utils.hydra_aggregator <multirun folder>
+\end{lstlisting}
 
 \paragraph{Weights \& Biases sweeps.}
 For hyperparameter sweeps, \href{https://wandb.ai/}{W\&B} sweeps can be used.
