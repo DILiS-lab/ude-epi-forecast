@@ -9,11 +9,10 @@ mlp:
   _target_: equinox.nn.MLP
   in_size: 2          # (t, z) non-autonomous scalar state
   out_size: 1         # latent dim — dynamics dz/dt
-  width_size: 64
-  depth: 3
-  activation:
-    _target_: hydra.utils.get_method
-    path: jax.nn.tanh
+  use_final_bias: ${nn.use_final_bias}
+  width_size: ${nn.width_size}
+  depth: ${nn.depth}
+  activation: ${nn.activation}
 
 
 model:
