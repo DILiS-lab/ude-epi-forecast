@@ -2,7 +2,8 @@
 
 > Audit of the `ude-epidemiology` repository, first written 2026-07-01. Updated 2026-10-13 for
 > model saving/loading, `run_info.json`, the config-resolver move, new tests, GitHub templates and
-> the single `run.log`.
+> the single `run.log`. Updated 2026-11-06 for automatic multirun aggregation (#91: run status,
+> resource tracking, the aggregation callback, run and sweep summaries, comparison plots).
 
 ---
 
@@ -12,11 +13,12 @@
 
 ```
 ude-epidemiology/
-├── main.py                    ← Primary entry point (Hydra @main); writes run.log, run_info.json,
-│                                model.eqx, checkpoint.eqx│
+├── main.py                    ← Primary entry point (Hydra @main) for single runs and multiruns;
+│                                writes run.log, run_info.json (status, resources), run_summary.csv,
+│                                model.eqx, checkpoint.eqx; fail_traceback.log if the run failed
 ├── configs/                   ← Hydra configuration tree
 │   ├── config.yaml            ← Root: delegates to preset
-│   ├── presets/               ← 17 end-to-end preset files
+│   ├── presets/               ← 25 end-to-end preset files
 │   ├── architecture/          ← Model architectures (7 variants + 2 transforms)
 │   ├── priors/                ← Compartment model configs (14 priors)
 │   ├── training/              ← Optimizer / strategy configs
@@ -67,13 +69,18 @@ ude-epidemiology/
 │       ├── run_logging.py          ← W&B + MLflow init, epoch callbacks
 │       ├── post_run_analysis.py    ← build_run_analysis (metrics + diagnostics)
 │       ├── plotting.py             ← plot_master_panel
-│       ├── printing_reporting.py   ← Console diagnostics, parameter counts
-│       ├── save_run.py             ← save_run (.npz), get_run_info (run_info.json contents)
+│       ├── printing_reporting.py   ← Console diagnostics, parameter counts; sweep_values,
+│       │                              multirun header and end box
+│       ├── save_run.py             ← save_run (.npz), get_run_info, update_run_info (run_info.json)
+│       ├── track_resources.py      ← resource_snapshot, calc_resources (wall/CPU time, peak memory)
 │       ├── load_run.py             ← load_model(run_dir), load_hydra_run, load_aggregated,
 │       │                              list_multirun_trajectory_counts
 │       ├── config_resolvers.py     ← register_config_resolvers() (OmegaConf resolvers)
-│       ├── hydra_aggregator.py     ← aggregate_multirun, horizon_aggregator
-│       └── plotting_aggregate.py   ← Ensemble plots across sweep runs
+│       ├── hydra_callbacks.py      ← AutomatedMultirunAggregator (aggregates every multirun),
+│       │                              WriteOdeInitTable (multistart start table)
+│       ├── hydra_aggregator.py     ← aggregate_multirun, horizon_aggregator, write_run_summary;
+│       │                              writes sweep_summary.csv, sweep_status.csv, sweep.log
+│       └── plotting_aggregate.py   ← Ensemble plots; comparison plots per swept axis
 │
 ├── tests/
 │   ├── test_full_pipeline.py       ← Integration smoke tests (subprocess)
@@ -86,7 +93,8 @@ ude-epidemiology/
 │   ├── test_prior_common.py        ← Unit: prior derivs interface (SIR)
 │   ├── test_sir.py                 ← Unit: SIR prior
 │   ├── test_scalers.py             ← Unit: scaler roundtrip
-│   ├── test_aggregation.py         ← Unit: aggregator helpers
+│   ├── test_aggregation.py         ← Unit: aggregator helpers, sweep_values, comparison plots,
+│   │                                   update_run_info, horizon_aggregator (fake run folders)
 │   ├── test_rhs_finiteness.py      ← Unit: prior rhs finiteness (SIR, SEIR)
 │   ├── test_ude_parameter_level.py ← Unit: UDE "parameter" level (round-trip, hand-computed
 │   │                                   corrections, gradient flow, both parameter constructions)
@@ -127,7 +135,7 @@ MLflow + SQLite deadlocks under concurrent writes; disabling it at the launcher 
 
 | File                | Role                                                                              |
 | ------------------- | --------------------------------------------------------------------------------- |
-| `main.py`           | Single or multi-run experiments via`@hydra.main`                                  |
+| `main.py`           | Single or multi-run experiments via `@hydra.main`; every multirun aggregated by a callback |
 
 ### Major Modules
 
@@ -265,8 +273,17 @@ Key Hydra instantiation points:
 main()  [hydra.main]
   │
   ├── Tee(stdout → run.log, line-buffered; the only log file, Hydra's job_logging is disabled in config.yaml)
-  ├── run_info.json  (get_run_info: environment info not in the config)
-  └── run_experiment(cfg)
+  ├── run_info.json  (get_run_info: environment info not in the config; status "running")
+  ├── run_experiment(cfg)   (steps 1-6 below)
+  ├── write_run_summary → run_summary.csv; run_info.json status "completed"
+  ├── on an exception: status "failed" + error, fail_traceback.log (never re-raised)
+  └── always: run_info.json resources (wall/CPU time, peak memory)
+
+After the last job of a multirun: AutomatedMultirunAggregator.on_multirun_end
+  → aggregate_multirun (or horizon_aggregator if experiments.train_end is swept)
+  → aggregate_<preset>_<data>_<date>/ (sweep_summary.csv, sweep_status.csv, arrays.npz, plots/, sweep.log)
+
+      run_experiment(cfg)
         │
         ├── 1. LOGGING INIT
         │      log.init_wandb(cfg) → wandb.run
@@ -405,7 +422,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
 
 ### Missing Tests
 
-**Total test suite: 218 tests across 14 files** (`tests/*.py`, collected 2026-10-13) — `test_aggregation.py` (5), `test_curriculum.py` (15), `test_full_pipeline.py` (3, integration/subprocess), `test_kinetic_params.py` (20), `test_load_model.py` (1, integration/subprocess), `test_prediction_map_units.py` (6), `test_prior_common.py` (50), `test_rhs_finiteness.py` (45), `test_scalers.py` (3), `test_sir.py` (4), `test_training.py` (2), `test_ude_consistency.py` (5), `test_ude_parameter_level.py` (10), `test_z0_initialisation.py` (49). CI (`.github/workflows/tests.yaml`) runs everything except `test_full_pipeline.py`.
+**Total test suite: 493 tests across 27 files** (`tests/*.py`, collected 2026-11-07) — `test_aggregation.py` (13), `test_curriculum.py` (15), `test_full_pipeline.py` (4, integration/subprocess), `test_hydra_callbacks.py` (6), `test_initial_integration_condition.py` (49), `test_kinetic_params.py` (32), `test_latin_init_full_pipeline.py` (2, integration/subprocess), `test_load_model.py` (1, integration/subprocess), `test_loss_functions.py` (34), `test_multistart_samplers.py` (21), `test_ode_init.py` (1), `test_ode_init_configs.py` (9), `test_ode_start.py` (1), `test_prediction_map_units.py` (15), `test_preprocess.py` (3), `test_prior_common.py` (60), `test_probability_distributions.py` (9), `test_rhs_finiteness.py` (45), `test_run_info.py` (4), `test_scalers.py` (3), `test_seed_reproducibility.py` (3), `test_sir.py` (4), `test_ude_consistency.py` (4), `test_ude_constructions.py` (74), `test_ude_correction_storage.py` (24), `test_ude_parameter_level.py` (8), `test_z0_initialisation.py` (49). CI (`.github/workflows/tests.yaml`) runs the whole suite, integration tests included.
 
 | Area                                                       | Status                                                                                                        |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |

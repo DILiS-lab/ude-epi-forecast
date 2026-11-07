@@ -1199,7 +1199,7 @@ We utilise several libraries;
   %     -> (model, history) -> analysis -> .npz, figures
 
 This section follows a single experiment from the command line to the saved
-results. Everything is driven by \texttt{run\_forecast.py}, which executes six
+results. Everything is driven by \texttt{main.py}, which executes six
 stages in order;
 
 \begin{table}[H]
@@ -1381,6 +1381,9 @@ uncorrected (\texttt{correction\_traj}), along the solution; their sum is the co
  The master diagnostic panel to
 \texttt{plots/}, the metrics and arrays to a \texttt{.npz} file via
 \texttt{save\_run}, and, if enabled, the same summaries to W\&B and MLflow.
+Each run also writes \texttt{run\_summary.csv} (its one-row summary) and records in
+\texttt{run\_info.json} whether it completed or failed; a failed run keeps its traceback in
+\texttt{fail\_traceback.log}.
 Single runs are written to \texttt{outputs/}, sweeps to \texttt{multirun/};
 neither is tracked by Git.
 %
@@ -1603,6 +1606,9 @@ forecasting path depends on either.
 \item \texttt{run\_logging} --- W\&B and MLflow logging
 \item \texttt{save\_run}, \texttt{load\_run} --- writing and reading the \texttt{.npz} results
 \item \texttt{hydra\_aggregator} --- aggregation across a local Hydra multirun
+\item \texttt{hydra\_callbacks} --- aggregates every multirun when it ends; writes the multistart
+      start table
+\item \texttt{track\_resources} --- wall time, CPU time and peak memory of a run
 \item \texttt{printing\_reporting} --- terminal reporting
 \end{itemize}
 
@@ -1611,7 +1617,7 @@ Run the suite with
 \begin{lstlisting}
 uv run pytest tests/ -q
 \end{lstlisting}
-The integration test is marked, so \texttt{-m "not integration"} skips the slow one. What each
+The integration tests are marked, so \texttt{-m "not integration"} skips the slow ones. What each
 file covers:
 \begin{itemize}
 \item \texttt{test\_prior\_common} --- properties every compartment model must satisfy,
@@ -1639,9 +1645,10 @@ file covers:
       still ends on the full dataset, how \texttt{num\_epochs} is split between stages,
       that standard training builds no stages, that bad fractions or too few epochs raise,
       and how \texttt{patience} cuts a stage short
-\item \texttt{test\_aggregation} --- multirun aggregation helpers
-\item \texttt{test\_full\_pipeline} --- end-to-end, invoking \texttt{run\_forecast.py} as a
-      subprocess
+\item \texttt{test\_aggregation} --- multirun aggregation on fake run folders: run status,
+      summary and status tables, rolling-origin grid, comparison plots
+\item \texttt{test\_full\_pipeline} --- end-to-end, invoking \texttt{main.py} as a
+      subprocess, including a multirun with a failing job
 \end{itemize}
 
 \noindent
@@ -2150,7 +2157,7 @@ There are additional features such as uncertainty quantification.
 
 
 \paragraph{Running experiments.}
-The top-level entry point \texttt{run\_forecast.py} executes the full pipeline:
+The top-level entry point \texttt{main.py} executes the full pipeline:
 (configuration, data preprocessing, model construction, training, and analysis ).
 
 Running without specifying a preset will use the default preset \texttt{configs/presets/basic\_run}:
@@ -2204,7 +2211,7 @@ python main.py -m experiments.seed=0,1,2 architecture.mlp.width_size=32,64,128
 \end{lstlisting}
 This launches $3 \times 3 = 9$ runs, one per combination.
 Each run is saved to a separate subdirectory under \texttt{multirun/}.
-Results can then be aggregated using \texttt{src/utils/hydra\_aggregator.py}.
+Every multirun is aggregated automatically after its last job (see Aggregation below).
 There are also prepared multiruns, which carry their own sweeper block so that no \texttt{-m}
 flag or command-line sweep is needed. For example \texttt{smoke\_ude\_interactions.yaml} sweeps the
 architecture as a config group, one run per named construction, each with its
@@ -2224,6 +2231,27 @@ Hydra multirun can also be parallelised
 \begin{lstlisting}
 	OMP_NUM_THREADS=4 uv run python main.py presets=rolling_origin hydra/launcher=joblib hydra.launcher.n_jobs=3
 \end{lstlisting}
+
+\paragraph{Aggregation.}
+Every multirun is aggregated after its last job, with no extra command. For example
+\begin{lstlisting}
+uv run python main.py presets=smoke_ude_interactions
+\end{lstlisting}
+runs five jobs and then writes
+\texttt{multirun/<date>/<time>/aggregate\_smoke\_ude\_interactions\_covid\_counts\_max\_<DD\_MM\_YYYY>/}:
+\begin{enumerate}
+  \item \texttt{sweep\_summary.csv} --- one row per completed run: its settings, metrics,
+        start values and final training loss
+  \item \texttt{sweep\_status.csv} --- every launched run with its status (completed, failed,
+        killed) and error
+  \item \texttt{arrays.npz} --- predictions and training curves, one row per completed run
+  \item \texttt{plots/} --- each run's plots, and comparison plots for each swept setting
+  \item \texttt{sweep.log} --- every run's \texttt{run.log}
+\end{enumerate}
+A sweep over \texttt{experiments.train\_end} (rolling origin) also writes
+\texttt{rolling\_origin\_summary.csv} and \texttt{predictions\_grid.csv}.
+After a Slurm timeout the automatic step does not run; aggregate by hand with
+\texttt{uv run python -m src.utils.hydra\_aggregator <multirun folder>}.
 
 \paragraph{Weights \& Biases sweeps.}
 For hyperparameter sweeps, \href{https://wandb.ai/}{W\&B} sweeps can be used.

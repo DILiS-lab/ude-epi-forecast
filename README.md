@@ -171,6 +171,23 @@ defaults:
 
 Results are saved under `outputs/` (single runs) or `multirun/` (sweeps).
 
+### Multiruns
+
+A preset with a sweeper block runs several jobs, e.g. one per UDE construction:
+
+```bash
+uv run python main.py presets=smoke_ude_interactions
+```
+
+When the last job finishes, the sweep is aggregated automatically into
+`multirun/<date>/<time>/aggregate_<preset>_<data>_<date>/`: `sweep_summary.csv` (one row per
+completed run), `sweep_status.csv` (every run, failed ones included), `arrays.npz`, comparison
+plots and `sweep.log`. To aggregate again by hand (e.g. after a Slurm timeout):
+
+```bash
+uv run python -m src.utils.hydra_aggregator multirun/<date>/<time>
+```
+
 > Note: The `outputs/` directory is not tracked by Git and is intended for local experiment results only.
 
 ## Experiment tracking with Weights & Biases and MLflow
