@@ -337,7 +337,7 @@ def build(overrides: list[str], seed: int = SEED):
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         cfg = compose("config", overrides=overrides)
     exp_data = build_exp_data(cfg, load_preprocess(cfg.data))
-    model = build_model(cfg, exp_data=exp_data, key=jax.random.PRNGKey(seed), ode_start={})
+    model = build_model(cfg, exp_data=exp_data, key=jax.random.PRNGKey(seed), kinetic_start={}, z0_start={})
     return model, exp_data
 
 

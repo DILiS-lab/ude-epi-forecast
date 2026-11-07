@@ -179,6 +179,7 @@ class WriteOdeInitTable(Callback):
 
         prior_name = config.hydra.runtime.choices.priors
         info = ode_init_info(prior_cfg=prior_cfg,
+                             z0_cfg = z0_cfg,
                              prior_name=prior_name,
                              method=init_method,
                              ode_init_seed=ode_init_seed,

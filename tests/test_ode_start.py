@@ -16,7 +16,7 @@ from hydra import compose, initialize_config_dir
 import run_forecast  # noqa: F401
 from src.data import load_preprocess, build_exp_data
 from src.models.model_builder import build_model
-from src.models.model_utils.ode_init import model_kinetic_start
+from src.models.model_utils.ode_init import model_ode_start
 
 CONFIG_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "configs"))
 KEY = jax.random.PRNGKey(0)
@@ -34,8 +34,8 @@ def test_ode_start_reaches_model_config_unchanged():
         ])
     exp_data = build_exp_data(cfg, load_preprocess(cfg.data))
 
-    model = build_model(cfg, exp_data=exp_data, key=KEY, ode_start={"beta": 0.6})
-    start = model_kinetic_start(model)
+    model = build_model(cfg, exp_data=exp_data, key=KEY, kinetic_start={"beta": 0.6})
+    start = model_ode_start(model)
 
     # rtol: the model stores float32
     np.testing.assert_allclose(start["beta"], 0.6, rtol=1e-6)
