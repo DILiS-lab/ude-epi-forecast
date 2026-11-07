@@ -709,4 +709,8 @@ def sweep_values(cfg: DictConfig) -> dict[str, list[str]]:
     for override in OverridesParser.create().parse_overrides(params + task):
         if override.is_sweep_override():
             swept[override.key_or_group] = list(override.sweep_string_iterator())
+        else:
+            # a single value given later replaces an earlier sweep of the same key, as in
+            # Hydra's basic sweeper (e.g. a preset sweeps priors, the command line says priors=sir)
+            swept.pop(override.key_or_group, None)
     return swept
