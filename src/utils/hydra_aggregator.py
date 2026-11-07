@@ -518,11 +518,10 @@ def load_sweep(sweep_dir: str | Path) -> list[RunRecord]:
         if status == "completed":
             try:
                 run = load_hydra_run(run_dir)
-                if not (run_dir / "run_summary.csv").exists():
-                    raise FileNotFoundError("run_summary.csv")
+                # no run_summary.csv check here: runs from before it existed are still
+                # completed, summary_table builds their row
             except FileNotFoundError:
-                # run_info.json says completed, but the results npz, config or
-                # run_summary.csv is gone
+                # run_info.json says completed, but the results npz or config is gone
                 run = None
                 status = "no_results"
 
@@ -835,7 +834,8 @@ def summary_table(records: list[RunRecord],
     """
     sweep_summary.csv: one row per **completed** run, in run_num order. No files are written.
     Each row is the run's own run_summary.csv (written by main.py when the run finished),
-    with run_num and run_dir set for this sweep.
+    with run_num and run_dir set for this sweep. Runs from before run_summary.csv existed
+    get the same row built now (extract_scalar_row), so old sweeps can still be aggregated.
 
     Rows line up with the rows of the stacked arrays (stack_arrays), which the
     plots in plotting_aggregate.py rely on. Runs that did not complete are not
@@ -852,7 +852,12 @@ def summary_table(records: list[RunRecord],
     for rec in records:
         if rec.status != "completed":
             continue
-        row = pd.read_csv(rec.run_dir / "run_summary.csv").iloc[0].to_dict()
+        summary_path = rec.run_dir / "run_summary.csv"
+        if summary_path.exists():
+            row = pd.read_csv(summary_path).iloc[0].to_dict()
+        else:
+            # a run from before run_summary.csv existed: build its row now
+            row = extract_scalar_row(rec, CORE_SCALARS, sweep_dir)
         # these depend on where the run sits in this sweep, not on the run itself
         row["run_num"] = rec.run_num
         row["run_dir"] = str(rec.run_dir.relative_to(sweep_dir))
