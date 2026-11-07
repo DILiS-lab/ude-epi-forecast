@@ -709,7 +709,7 @@ def plot_multistart_trajectories(runs: list[dict[str, Any]],
 def _latest_multirun(root: str | Path = "multirun") -> Path:
     """
     Returns:
-        sweep_dir - the most recently changed multirun/<date>/<time> folder that has job folders
+        sweep_dir - the newest multirun/<date>/<time> folder that has job folders
 
     Args:
         root - the multirun root folder
@@ -718,7 +718,9 @@ def _latest_multirun(root: str | Path = "multirun") -> Path:
                   and any(c.is_dir() and c.name.isdigit() for c in d.iterdir())]
     if not candidates:
         raise FileNotFoundError(f"no multirun folders with job folders under {root}/")
-    return max(candidates, key=lambda d: d.stat().st_mtime)
+    # by name, not modification time: <date>/<time> (YYYY-MM-DD/HH-MM-SS) sorts in time order,
+    # while writing into an old folder (e.g. aggregating it again) would change its mtime
+    return max(candidates, key=lambda d: (d.parent.name, d.name))
 
 
 if __name__ == "__main__":
