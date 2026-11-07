@@ -1,0 +1,65 @@
+# @package _global_
+# Optuna search over the starting learning rate and the starting compartments E0, I0 together:
+# SEIR UDE on the covid data (basic_run's setup: process_perturbative, seir_z0_covid_de_wave1).
+# One study, three dimensions: Optuna (TPE) can find combinations that work together (e.g. a
+# learning rate that suits particular E0, I0), and puts more trials where the final training loss
+# looked good. Good for finding one good fit with few runs; not for mapping where good starts lie
+# (the trials cluster; an even Latin hypercube multistart is the tool for that).
+#
+# Optuna minimises what main() returns, the final training loss: fine for the learning rate and
+# the starts; not for settings that make the model more flexible (depth, nn size, trainable flags),
+# which need a validation loss.
+#
+# Each trial is an ordinary single run (single-start z0 path, ode_init=fixed_initial_value):
+# E and I start at the value Optuna suggests (random_init off, so they don't draw their own);
+# the kinetic parameters start at their yaml values in every trial.
+#
+# Run with:
+#   OMP_NUM_THREADS=2 uv run python run_sweep.py presets=optuna_lr_z0_seir_covid   (+ the aggregate)
+#   more trials:         hydra.sweeper.n_trials=100
+#   one trial at a time: hydra.sweeper.n_jobs=1 launchers=local
+# Result: <sweep folder>/optimization_results.yaml (best learning rate, E0, I0 and their loss).
+preset_name: optuna_lr_z0_seir_covid
+
+defaults:
+  - /presets/basic_run
+  - override /hydra/sweeper: optuna
+  - override /launchers: local_parallel   # joblib: each batch of n_jobs trials runs in parallel
+  - _self_
+
+priors:
+  z0:
+    E:
+      random_init: false       # start at value (set by Optuna), not a draw of its own
+    I:
+      random_init: false
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    direction: minimize
+    study_name: optuna_lr_z0_seir_covid
+    storage: null              # in memory; sqlite:///optuna_lr_z0_seir_covid.db would allow resuming
+    n_trials: 50               # 3 dimensions: more trials than for one
+    n_jobs: 4                  # trials per batch; Optuna suggests the next batch from the results so far
+    sampler:
+      seed: 0                  # same suggestions every time
+    params:
+      training.optimizer.learning_rate.init_value: tag(log, interval(1e-4, 1e-1))
+      # the same ranges as the prior's start_dist (log-uniform, 1/2 to 2 x the first observation)
+      priors.z0.E.value: tag(log, interval(16.5, 66))
+      priors.z0.I.value: tag(log, interval(16.5, 66))
+
+training:
+  num_epochs: 2500
+
+experiments:
+  wandb:
+    enabled: false             # no experiment tracking for a search
+  mlflow:
+    enabled: false             # (local_parallel turns it off too: SQLite and parallel jobs)
+  print:
+    enabled: false             # no per-epoch table: trials run in parallel
+  plotting:
+    master_panel: false        # basic_run opens plot windows; off for a sweep
+    show: false
