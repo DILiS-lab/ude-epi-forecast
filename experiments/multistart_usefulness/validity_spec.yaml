@@ -1,0 +1,47 @@
+# Validity score V and its evaluation (documents/umur_scratchpad/framing.md, sections 5b-5d).
+# Fixed 2026-11-09, before any V was computed or compared with forecast errors.
+#
+# V = mean over the scored quantities q of [ aggregate over the training window of d_q(t) ]
+#     d_q(t) = max(0, log(q(t) / high), log(low / q(t)))   (0 inside the range, +1 per factor e outside)
+# Everything uses the training window only (days 0..train_end); nothing from the forecast window.
+
+quantities:
+  gamma:       {low: 0.07, high: 0.85, source: "kinetic_parameter_ranges.md 4.2, broad"}
+  sigma:       {low: 0.08, high: 2.5,  source: "kinetic_parameter_ranges.md 4.1, broad"}
+  beta_eff:    {low: 0.03, high: 15.0, source: "kinetic_parameter_ranges.md 4.7, broad; beta_eff(t) = corrected beta"}
+  R_t:         {low: 0.5,  high: 6.5,
+                source: "high: COVID R0 range (4.7); low: judgement (allows lockdown-level suppression)",
+                definition: "beta_eff(t) * S(t)/N / gamma"}
+  S_frac:      {low: 0.95, high: 1.0,
+                source: "judgement: reported cases ~0.1% of N, < 5% infected even with ~20x under-reporting",
+                definition: "S(t)/N"}
+  EI_ratio:    {tolerance: 2.0,
+                source: "SEIR exponential phase: E/I = (r + gamma)/sigma; tolerance factor is a choice",
+                definition: "E(t)/I(t) relative to (r + gamma)/sigma, scored on the growth window only",
+                growth_window: "days 0..min(train_end, 20); r = slope of log(observed) on that window"}
+not_scored:
+  R: "cumulative incidence, determined by the fit itself; no independent information"
+admissibility:
+  nonnegative_compartments: "hard check (tolerance -1e-3 people); failing fits are excluded and counted, not scored"
+
+aggregate_over_time: mean        # main; variant: max
+epsilon: [0.1, 0.5]              # equally-good set: final training loss <= (1 + epsilon) x best at that origin
+horizons: [7, 14, 28, to99]      # forecast error = RMSE / mean(observed) over the window (repo rel_rmse)
+
+variants:                        # robustness, all reported, none chosen afterwards
+  width_half:   "every two-sided range 0.5x as wide in log space (same geometric centre); S_frac deficit 0.025; EI tolerance sqrt(2)"
+  width_double: "every two-sided range 2x as wide in log space; S_frac deficit 0.10; EI tolerance 4"
+  max_over_t:   "maximum instead of mean over the training window"
+  no_R_t:       "V without the R_t term"
+
+competitors:                     # selection criteria compared with V
+  train_loss:   "final training loss (lower = selected)"
+  nn_size:      "mean over the training window of |log(beta_eff(t) / beta_base)|"
+  agreement:    "mean |log1p(pred) - log1p(median pred of the equally-good set)| over the forecast window (uses forecasts, not truth)"
+  random:       "expected error of a random member of the set"
+selection:
+  ties: "a criterion's selection is the set of fits tied at its minimum; its error is their mean"
+  regret: "log10(selected error / best error in the set)"
+ensembles:
+  plain: "median forecast of the whole equally-good set"
+  validity_restricted: "median forecast of the fits with V in the lowest 20% of the set (at least 5 fits)"

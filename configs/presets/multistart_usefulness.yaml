@@ -21,7 +21,7 @@ defaults:
 
 experiments:
   train_end: 30        # train on days 0-30 (peak is day 25)
-  horizon: 69          # forecast days 31-99
+  horizon: ${sub:99,${experiments.train_end}}  # forecast up to day 99 (69 days for train_end 30)
   seed: ${ode_init.row}  # each start its own seed: E0/I0 draw and network weights differ per start
   wandb:
     enabled: false
