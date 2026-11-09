@@ -1,0 +1,54 @@
+# @package _global_
+# Multistart usefulness experiment (experiments/multistart_usefulness/README.md):
+# does a Latin hypercube multistart reliably reach a good optimum where a single start often doesn't?
+#
+# Parameter-correcting UDE (beta corrected) on COVID Germany wave 1: train days 0-30, forecast 31-99.
+# One job per start; each start differs in beta/gamma/sigma (table row), E0/I0 and the network's
+# initial weights (seed = row).
+#
+# On allegro:  bash experiments/multistart_usefulness/run.sh
+# Locally, a few starts:  uv run python run_forecast.py presets=multistart_usefulness ode_init.n_starts=4
+preset_name: multistart_usefulness
+
+defaults:
+  - /presets/basic_run
+  - override /architecture: parameter_additive          # corrects beta (priors.alpha_parameter [1, 0, 0])
+  - override /priors: seir_literature_z0                 # literature ranges + z0 block (E0/I0 drawn)
+  - override /data: covid_counts_max                     # max scaling, fitted on the training window
+  - override /experiments: forecast
+  - override /ode_init: multistart_latin_hyper_cube
+  - _self_
+
+experiments:
+  train_end: 30        # train on days 0-30 (peak is day 25)
+  horizon: 69          # forecast days 31-99
+  seed: ${ode_init.row}  # each start its own seed: E0/I0 draw and network weights differ per start
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+architecture:
+  model:
+    nn_input_mode: time  # the network sees t only: beta(t) is a function of time (mlp in_size -> 1)
+
+ode_init:
+  n_starts: 1000
+  ode_init_seed: 0
+
+training:
+  num_epochs: 5000
+  patience: 5000       # no early stopping: every start gets the same budget
+  optimizer:
+    learning_rate:
+      init_value: 1e-3 # 2e-2 collapsed every start in the lr check, 5e-3 collapsed 1 of 3
+
+hydra:
+  sweep:
+    dir: multirun/multistart_usefulness/${now:%Y-%m-%d_%H-%M-%S}
