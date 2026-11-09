@@ -1648,7 +1648,7 @@ init_dist: loguniform
 range_covid_like: [0.15, 1.5]
 range_broad: [0.03, 15.0]
 hard_bounds: [0.005, 50.0]
-construction: beta = R0 * gamma   (SIR: R0 = beta / gamma), plausible R0 x plausible gamma
+construction: "beta = R0 * gamma (SIR: R0 = beta / gamma), plausible R0 x plausible gamma"
 possible_refinement:
   # not implemented: a per-dataset start from the observed early growth rate r
   method: early-exponential-growth
