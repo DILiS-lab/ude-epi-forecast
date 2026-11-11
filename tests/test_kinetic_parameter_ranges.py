@@ -8,7 +8,7 @@ seir_literature.yaml uses them for SEIR.
 Tests:
     test_ranges_match_doc                         - every number equals the doc's section 4 block
     test_broad_range_inside_hard_bounds           - start ranges lie strictly inside the bounds
-    test_every_parameter_file_has_a_range         - one yaml per parameter in the ranges file
+    test_every_parameter_file_has_a_range         - every parameter yaml has an entry in the ranges file
     test_parameter_file_builds_kinetic_parameter  - each parameter yaml resolves and instantiates
     test_seir_literature_takes_the_ranges         - composed prior: bounds and start_dist from the file
     test_seir_literature_override_wins            - a command-line override beats the file
@@ -43,6 +43,8 @@ DOC_DIST_TYPE = {"loguniform": "log_uniform", "uniform": "uniform"}
 
 RANGES = yaml.safe_load(RANGES_FILE.read_text())
 PARAMETERS = list(RANGES)
+# the per-parameter yamls next to the ranges file (beta.yaml, ...)
+PARAMETER_FILES = {p.stem for p in KP_DIR.glob("*.yaml")} - {RANGES_FILE.stem}
 
 
 def _doc_blocks() -> dict[str, dict]:
@@ -92,17 +94,17 @@ def test_broad_range_inside_hard_bounds(name):
 
 def test_every_parameter_file_has_a_range():
     """
-    One parameter yaml per entry of the ranges file, and nothing else in the folder.
+    Every parameter yaml has an entry in the ranges file (not every entry needs a yaml: one is
+    added with the first prior that uses the parameter).
     """
-    files = {p.stem for p in KP_DIR.glob("*.yaml")} - {RANGES_FILE.stem}
-    assert files == set(PARAMETERS)
+    assert PARAMETER_FILES <= set(PARAMETERS)
 
 
-@pytest.mark.parametrize("name", PARAMETERS)
+@pytest.mark.parametrize("name", sorted(PARAMETER_FILES))
 def test_parameter_file_builds_kinetic_parameter(name):
     """
     Each parameter yaml, placed where a prior puts it, resolves to the file's numbers and
-    instantiates (also covers the parameters no prior uses yet: kappa, omega, prob_sym).
+    instantiates.
     """
     cfg = OmegaConf.create({
         "priors": {
