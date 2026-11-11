@@ -101,7 +101,7 @@ CONSTRUCTIONS = {
 # construction name -> (link, link_inv). link_inv is only used by additive
 # constructions; perturbative applies the link to u, replacement discards x.
 LINKS = {
-    "process_perturbative":   (jnp.expm1,       identity),
+    "process_perturbative":   (jnp.expm1,       None),
     "process_replacement":    (jax.nn.softplus, None),
     "derivative_additive":    (identity,        identity),
     "none":                   (identity,        None),
