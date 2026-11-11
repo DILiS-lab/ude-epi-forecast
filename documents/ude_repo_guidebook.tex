@@ -60,6 +60,7 @@
 \usepackage{graphicx}
 \graphicspath{{figures/}}
 \usepackage{hyperref}
+\usepackage{csquotes}
 % \everymath{\displaystyle}
 
 \newcommand\nn{\nonumber}
@@ -2256,7 +2257,8 @@ In the following we assume the repository is already cloned and the base forecas
 \subsubsection{Adding your own data}
 
 The datasets live in \texttt{data/} and are expected to be in long-format with a header line.
-There should be a measurement column. Here we added Inflenza A wastewater data for Fulton county, which contains somewhat daily concentration values in genome copies/g dry sludge. The sampling took place on monday, tuesday and wednesday. The wastewater treatment plant serves roughly 98 percent of the population of Fulton, so we used population census data of Fulton to estimate N.
+There should be a measurement column. Here we added Inflenza A wastewater data for Fulton county 2022/23\footnote{retrieved from \href{https://data.cdc.gov/Public-Health-Surveillance/CDC-Wastewater-Data-for-Influenza-A/ymmh-divb/about_data}{Data.CDC.gov}}, which contains somewhat daily concentration values in genome copies/g dry sludge. The sampling took place on monday, tuesday and wednesday. The wastewater treatment plant serves roughly 98 percent of the population of Fulton, so we used population census data of Fulton to estimate N.
+More information about this and other datasets can be found at \texttt{data/README.md}.
 
 Originally the data was given with dates, but the date column is expected to be in date differences so a third column was added. The first six lines (including the header) are given in Table \ref{tab:wastewater-head}.
 
@@ -2280,9 +2282,9 @@ Originally the data was given with dates, but the date column is expected to be 
 
 
 \subsubsection{Adding or Choosing configs}
-For building and running a model with the newly added data we have to make different choices. The choices are set in configs. We can either select one of those if they fit our purposes or define new ones.
+For building and running a model with the newly added data we have to make different choices. The choices are set in configs. We can either select one of those if they fit our purposes or define new ones. (See Section~\eqref{sec:configuration} for more information on the config setup.)
 
-For the wastewater dataset we defined four configs:
+For the wastewater dataset we defined four new configs:
 \begin{itemize}
     \item \texttt{configs/data/ww\_infA.yaml}
     \item \texttt{configs/priors/seirs\_ww\_infA.yaml}
@@ -2290,43 +2292,43 @@ For the wastewater dataset we defined four configs:
     \item \texttt{configs/presets/ww\_infA.yaml}
 \end{itemize}
 
-With those configs we defined a preset for the wastewater Influenza A (Fulton) dataset. We chose an SEIRS prior with fixed sigma, gamma and omega. The beta(t) is trainable and gets corrected via process pertubation on incidence flow. Because we deal with wastewater data and not case counts we had to define a new prediction map. The concentration is observed through shedding and we made the following assumption:
-$conc = \rho \cdot (E+I)$,
+With those configs we have defined a full experiment setup for the wastewater Influenza A (Fulton) dataset. We chose an SEIRS prior with fixed $\sigma$, $\gamma$ and $\omega$. (See \eqref{sec:prior_seirs} for more details on SEIRS.) The $\beta(t)$ is trainable and gets corrected via process pertubation on incidence flow. The wastewater data is measured in genome copy concentrations, to model that data modality effectively we define a new prediction map between the observations and the model state. Genome copies enter the wastewater through a process called \enquote{Shedding} and we made the following assumption to model that:
+$$conc = \rho \cdot (E+I)$$,
 where $\rho$ is the shedding rate for one person.
 The preset can be run with:
 \begin{lstlisting}
     uv run python run_forecast.py presets=ww_infA
 \end{lstlisting}
 
-In the following we will look more closely into the different config files and related choices.
+In the following we will look more closely into the different config files, related choices and how they assemble to produce a complete preset experiment.
 
 \subsubsection{Data config}
-This config describes how the dataset should be preprocessed and defines additional metadata.
+This config describes how the dataset should be preprocessed and defines metadata.
 We defined the dataset path, measurement column (conc), time column (date\_diff), population (190 000), observation\_space (counts) and y\_scaler (identity).
 The population is later needed for initial guesses of the compartments for the mechanistic model.
 
 \subsubsection{Prior config}
-In this config we provide the necessary information regarding the prior. We define the latent dimensions (compartments), kinetic parameters (flows between compartments), their initialization as well as the prediction map and what to correct through the NN part. How the prior is corrected is set in the architecture config.
-For this dataset we decided on an SEIRS prior\ref{sec:prior_seirs}, which seems fitting since influenza is a seasonal disease and immunity is waining after about a year. 
+In this config we provide the necessary information regarding the prior. We define the number of compartments, kinetic parameters (transition rates between compartments), their initialization as well as the prediction map and what to correct through the NN part. How the prior is corrected is set in the architecture config.
+For this dataset we decided on an SEIRS prior, which seems fitting since influenza is a seasonal disease and immunity is waining after about a year. 
 
-The initial values for the compartments ($z_0$) are determined through the init strategy and the z0 constraint. We chose $E_0$, $I_0$ and $R_0$ to be free parameters, which means that they are trainable. They are initialized as a low fraction of N. To maintain mass conservation $S_0$ is set through the \texttt{mass\_conservation\_on\_S0} constraint. 
+The initial values for the compartments ($z_0$) are determined through the init strategy and the z0 constraint (Section~\eqref{sec:z0_implementation}). We chose $E_0$, $I_0$ and $R_0$ to be free parameters, which means that they are trainable. They are initialized as a small fraction of N. To maintain mass conservation $S_0$ is set through the \texttt{mass\_conservation\_on\_S0} constraint. 
 
-The values for all kinetic parameters were chosen according to influenza infection dynamics in literature. $\sigma, \gamma, \omega$ are fixed, but $\beta$ is set to be trainable.
-(Making $\beta$ trainable and correct for it at the same time looses identifiability, but our main goal with this experiment was to see how we can use wastewater data in this framework.)
+Following Schmid et al.\cite{Schmid2026} we chose $\beta$ to be a trainable kinetic parameter, whereas $\sigma, \gamma$ and $\omega$ are fixed to values corresponding to influenza infection dynamics in literature\cite{Carrat2008kineticParametersInfA}.
+(Making $\beta$ trainable and correct for it at the same time looses identifiability, but our main goal with this experiment was to see how we can use wastewater data in this framework. The trainable $\rho$, explained later, also adds to that.)
 
 The prediction map defines how the output of the UDE model is mapped to the measured observations in the given dataset.
 One could map to flows (e.g. incidence) or to latent states, such as I (number of infected people).
 Since wastewater data is a proxy for the number of infected persons, we decided on mapping to the shedding compartments ($E$ and $I$) and scaling that by a trainable shedding rate $\rho$. Summing the predicted states of $E$ and $I$ gave an estimate for the amount of people that can shed viral RNA into wastewater. Since wastewater was a new data modality the new prediction map \texttt{PredictShedding} was implemented in \texttt{src/models/model-utils/prediction\_maps.py}. 
 
-The shedding compartments and an intial guess for $\rho$ are given in the config. A quick literature search revealed shedding rates of $10^3$ to $10^6$ for influenza. It seems reasonable to initialize $\rho$ based on the first observations in connection with the initial guesses of the shedding compartments.
+The shedding compartments and an intial guess for $\rho$ are given in the config. It seems reasonable to initialize $\rho$ based on the first observations in connection with the initial guesses of the shedding compartments.
 
 \subsubsection{Architecture config}
 The prior configs defines necessary information for the ODE part of the UDE. In the architecture config the UDE model is defined. We have to decide how the ODE is corrected (construction), depending on that the corresponging entry in the prior config is read (e.g. process\_perturbative $\rightarrow$ alpha\_process). Similarly the prediction map that should be used is stated here.
 
 \subsubsection{Preset config}
-To bring all the different configs together and define one consistent run for the wastewater influenza dataset and the model choices we made along the way, we assembled a preset config. Apart from the data, priors, and architecture configs we have to decide about the experiment setup (frac\_holdout), solvers (tsit5), training (standard) and launchers (local).
+To bring all the different configs together and define one consistent run for the wastewater influenza dataset and the model choices we made along the way, we assembled a preset config. Apart from the choice of data config, prior config and architecture config, a complete specification is determined also by the choice of training config (standard), experiment config (frac\_holdout), ode solver (tsit5) and launcher (local), as is described in Section~\eqref{sec:configuration}.
 
-It is also possible to override config parameters. For example: We chose the standard training config but overwritten the loss function (log\_mse) and learning rate (5e-3) parameter.
+It is also possible to override config parameters. For example: We chose the standard training config but overwritten the loss function (from mse to log\_mse) and learning rate (from 2e-2 to 5e-3) parameter.
 
 \clearpage
 \bibliography{node.bib}
