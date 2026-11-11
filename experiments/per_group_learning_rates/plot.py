@@ -9,7 +9,7 @@ Writes (to <out>, default this folder):
     results_single.csv, results_grouped.csv   one row per start: starts, fitted values, losses, group
     figures/fig1_final_loss.png       final training loss histogram per arm, by group
     figures/fig4_start_vs_fitted.png  starting vs fitted beta / gamma / sigma / E0 / I0, one row per arm
-    figures/fig5_fits.png             data with predicted curves, the same starts in both arms
+    figures/fig5_fits.png             data with the predicted curves of all starts, per arm
 
 Groups (from the final training loss, same thresholds as experiments/multistart_usefulness):
     good    final loss < GOOD_MAX
@@ -41,8 +41,7 @@ PARAMS = ("beta", "gamma", "sigma")
 STARTS = PARAMS + ("E0", "I0")   # everything a start varies (E0, I0 in people)
 COLORS = {"good": "#2a9d8f", "fail": "#e9c46a", "blowup": "#e76f51"}
 ORDER = ("good", "fail", "blowup")
-N_PER_GROUP = 15     # fig5: sample size per group (groups of the single arm)
-SEED = 0
+LINE_ALPHA = {"good": 0.05, "fail": 0.05, "blowup": 0.5}  # fig5: blow-ups are few, so drawn opaquer
 
 
 def latest_stamp() -> Path:
@@ -78,6 +77,8 @@ def load_runs(sweep: Path) -> tuple[pd.DataFrame, dict[int, dict[str, np.ndarray
         rec = {"row": row, "final_loss": loss[-1], "best_loss": loss.min(),
                "train_rel_rmse": float(z["train/rel_rmse"]),
                "forecast_rel_rmse": float(z["forecast/rel_rmse"]),
+               # forecast MSE in the training loss's units: raw MSE / y_scale^2 (max scaling)
+               "forecast_mse": float(z["forecast/mse"]) / y_scale ** 2,
                "pred_max": float(np.max(z["preds_raw"]))}
         for p in PARAMS:
             rec[p] = z[f"model/{p}"][-1]
@@ -154,18 +155,9 @@ def fig4_start_vs_fitted(dfs: dict[str, pd.DataFrame], fig_dir: Path) -> None:
 
 def fig5_fits(dfs: dict[str, pd.DataFrame], arrays: dict[str, dict], fig_dir: Path) -> None:
     """
-    Data with predicted curves, the same starts in both arms, each coloured by its group in that arm.
-    Starts drawn: up to N_PER_GROUP per group of the single arm, plus every blow-up of the grouped arm.
+    Data with the predicted curves of all starts, each coloured by its group in that arm.
     """
-    rng = np.random.default_rng(SEED)
-    common = dfs["single"].index.intersection(dfs["grouped"].index)
-    ref = dfs["single"].loc[common]
-    rows = []
-    for g in ORDER:
-        pool = ref.index[ref.group == g]
-        rows += list(rng.choice(pool, min(N_PER_GROUP, len(pool)), replace=False))
-    g2 = dfs["grouped"].loc[common]
-    rows += [r for r in g2.index[g2.group == "blowup"] if r not in rows]
+    rows = list(dfs["single"].index.intersection(dfs["grouped"].index))
 
     fig, axes = plt.subplots(2, 2, figsize=(13, 8.5), sharex=True, sharey="col")
     for i, arm in enumerate(ARMS):
@@ -177,9 +169,8 @@ def fig5_fits(dfs: dict[str, pd.DataFrame], arrays: dict[str, dict], fig_dir: Pa
         for ax, scale in zip(axes[i], ("linear", "log")):
             for g in ("fail", "blowup", "good"):
                 for r in drawn.index[drawn == g]:
-                    ax.plot(t, np.clip(arr[r]["pred"], 1e-1, None), color=COLORS[g], lw=0.7, alpha=0.5)
-                ax.plot([], [], color=COLORS[g], label=f"{g} ({(drawn == g).sum()} drawn, "
-                                                        f"{(df.group == g).sum()} of {len(df)})")
+                    ax.plot(t, np.clip(arr[r]["pred"], 1e-1, None), color=COLORS[g], lw=0.5, alpha=LINE_ALPHA[g])
+                ax.plot([], [], color=COLORS[g], label=f"{g} ({(drawn == g).sum()} of {len(drawn)})")
             ax.plot(t, a0["pred"], color="k", lw=1.8, label=f"best run (start {best})")
             ax.plot(t, y, "o", ms=2.5, color="#264653", label="data")
             ax.axvline(split, color="k", ls=":", lw=1, label="end of training")
@@ -194,8 +185,7 @@ def fig5_fits(dfs: dict[str, pd.DataFrame], arrays: dict[str, dict], fig_dir: Pa
             if i == 1:
                 ax.set_xlabel("day")
         axes[i, 0].legend(fontsize=8, loc="upper right")
-    fig.suptitle(f"Fits and forecasts of the same {len(rows)} starts in both arms "
-                 f"(colour = group in that arm)")
+    fig.suptitle(f"Fits and forecasts of all {len(rows)} starts in both arms (colour = group in that arm)")
     fig.tight_layout()
     fig.savefig(fig_dir / "fig5_fits.png", dpi=150)
     plt.close(fig)
