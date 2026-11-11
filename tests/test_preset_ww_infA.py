@@ -39,9 +39,11 @@ def build_ww_model():
 def test_ww_preset_uses_shedding_on_E_and_I():
     """The ww_infA preset builds a model whose observation map is PredictShedding on E and I."""
     model, _ = build_ww_model()
+    names = [model.prior.state_names[i] for i in model.predictor.idx]
 
     assert isinstance(model.predictor, PredictShedding)
     assert model.predictor.idx == (1, 2)   # E, I in (S, E, I, R)
+    assert names == ["E", "I"]
 
 
 def test_ww_prediction_is_rho_times_shedding_compartments():
