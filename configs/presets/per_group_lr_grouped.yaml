@@ -1,0 +1,26 @@
+# @package _global_
+# Per-group learning rates experiment (experiments/per_group_learning_rates/README.md), arm "grouped":
+# identical to per_group_lr_single.yaml except for the param_groups block below. The network keeps
+# lr 1e-3; the kinetic parameters (beta, gamma, sigma) and the initial values (E0, I0) get 5e-2.
+# Each group keeps the same Adam and decay schedule (0.9995 per epoch); only the initial lr differs.
+#
+# On allegro:  bash experiments/per_group_learning_rates/run.sh
+# Locally, a few starts:  uv run python run_forecast.py presets=per_group_lr_grouped ode_init.n_starts=4
+preset_name: per_group_lr_grouped
+
+defaults:
+  - /presets/per_group_lr_single
+  - _self_
+
+training:
+  param_groups:        # src/training/optimizers.py; merged over training.optimizer
+    kinetic:
+      learning_rate:
+        init_value: 5e-2
+    initial_values:
+      learning_rate:
+        init_value: 5e-2
+
+hydra:
+  sweep:
+    dir: multirun/per_group_learning_rates/grouped/${now:%Y-%m-%d_%H-%M-%S}

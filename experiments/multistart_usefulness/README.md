@@ -58,6 +58,12 @@ A few starts locally: `uv run python run_forecast.py presets=multistart_usefulne
   ~5,000 cases/day like the data). The third (`beta` start 2.45) fails: its best loss is at epoch
   38, then it degrades (train relative RMSE 1.27, forecast exploding). Hence `nn_input_mode: time`.
 
+## Per-group learning rates
+
+The comparison of one learning rate vs per-group learning rates for the kinetic parameters and
+initial values (issue #84; earlier in this folder as `kp5e-2_iv5e-2/`) is now its own experiment:
+`experiments/per_group_learning_rates/`.
+
 ## Known issue
 
 With time as the network's input, `beta(t)` after day 30 is extrapolation: training only covers
