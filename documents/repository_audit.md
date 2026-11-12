@@ -400,8 +400,9 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
           PredictFlow                     → modulated_processes[:, flow_index]
                                             (NN-corrected flow)
           HeteroscedasticReadout          → (learned mean, learned log_var) tuple
-          HeteroscedasticPriorFlow        → (uncorrected prior flow mean, log_var) tuple
-          HeteroscedasticFlow             → (modulated flow mean, log_var) tuple
+          HeteroscedasticNoise(map)       → (map's mean, log_var) tuple
+          NegBinNoise(map)                → (map's mean, log_r) tuple
+          LogNormalNoise(map)             → (map's mean, log_sigma) tuple
 ```
 
 ---
