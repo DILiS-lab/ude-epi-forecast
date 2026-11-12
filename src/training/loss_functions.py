@@ -8,8 +8,11 @@ Responsibilities:
 from __future__ import annotations
 from typing import Optional, Any
 from collections.abc import Callable
+import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
+from jax.scipy.special import gammaln
+import equinox as eqx
 #local
 from src.data.data_structures import SeriesData
 
@@ -134,12 +137,44 @@ def poisson_nll_loss(model: Any,
     Poisson negative log-likelihood
     pred is clipped to avoid log(0).
     """
-    eps = 1e-8
+    eps = 1e-10
     obs   = model_input.y
     preds = model(model_input=model_input, args=args)
     pred_safe   = jnp.maximum(preds, eps)
     nll         = jnp.mean(pred_safe - obs * jnp.log(pred_safe))
     return nll
+
+
+def negative_binomial_loss(model: Any,
+                     model_input: SeriesData,
+                     args: Any | None = None,
+                     ) -> Float[Array, ""]:
+    """
+    Variance  = preds + preds**2/r
+    log_r comes from prediction map, trainable, log_scale
+
+    Args:
+        model: model whose prediction map returns (preds, log_r), e.g. NegBinFlow.
+            preds must be > 0 and in raw count units (y_scaler: none).
+        model_input: SeriesData; model_input.y holds the observed counts.
+        args: optional extra arguments passed through to the model.
+
+    Returns:
+        neg_binom_likeli: negative log-likelihood of the observed counts under
+            a negative binomial with mean preds and dispersion r = exp(log_r).
+    """
+    eps = 1e-10
+    obs   = model_input.y
+    preds,log_r = model(model_input=model_input, args=args)
+    pred_safe   = jnp.maximum(preds, eps)
+    disp_para = jnp.exp(log_r)
+    first  =  gammaln(obs + disp_para)
+    second =  gammaln(disp_para)
+    third  =  gammaln(obs + 1.0)
+    fourth =  disp_para * jnp.log(disp_para / (disp_para +  pred_safe ))
+    fifth  =  obs * jnp.log( pred_safe  / (disp_para +  pred_safe ))
+    neg_binom_likeli = -(first - second - third + fourth + fifth)
+    return jnp.mean(neg_binom_likeli)
 
 
 
@@ -175,6 +210,93 @@ def compartment_simplex_reg(
     return jnp.mean(residuals ** 2.0)
 
 
+
+# --------------------------------
+# Regularisers
+# ---------------------------------------
+
+
+
+
+def _find_linear_weights(model):
+    """
+    For regularisation we need to target the weights of the NN
+
+    Args:
+        model: equinox model; its predictor (prediction map) is excluded.
+
+    Returns:
+        weights: list of weight matrices of every eqx.nn.Linear layer in the
+            dynamics networks (biases not included).
+    """
+    # only want to find NN of correction network not prediction maps e.g. readout
+    dynamics = eqx.tree_at(lambda m: m.predictor, model, None)   # drop the prediction map
+    is_linear = lambda x: isinstance(x, eqx.nn.Linear)
+    layers = [x for x in jax.tree_util.tree_leaves(dynamics, is_leaf=is_linear)
+              if is_linear(x)]
+    return [layer.weight for layer in layers]
+
+def l2_weigths_reg(model: Any,
+                   model_input: SeriesData,
+                   args: Any | None = None, ) -> Float[Array, ""]:
+    """
+    L2 regularisation ; punish big weights
+    Ridge
+
+    Args:
+        model: equinox model
+        model_input: SeriesData
+        args: optional extra arguments passed through to the model.
+
+    Returns:
+        penalty: sum of w**2 over all dynamics-network weights
+            (predictor excluded).
+    """
+    return sum(jnp.sum(w **2) for w in _find_linear_weights(model))
+
+def l1_weights_reg(model: Any,
+                model_input: SeriesData,
+                args: Any | None  = None, ) -> Float[Array, ""]:
+    """
+    L1 regularisation; punish number of connections
+    Lasso
+
+    Args:
+        model: equinox model
+        model_input: SeriesData
+        args: optional extra arguments passed through to the model.
+
+    Returns:
+        penalty: sum of |w| over all dynamics-network weights
+            (predictor excluded).
+    """
+    return sum(jnp.sum(jnp.abs(w)) for w in _find_linear_weights(model))
+
+def deriv_nn_reg(model: Any,
+                model_input: SeriesData,
+                args: Any | None  = None, ) -> Float[Array, ""]:
+    """
+    mean of derivative of nn output
+    sum used in WW
+     Args:
+        model: equinox model
+        model_input: SeriesData
+        args: optional extra arguments passed through to the model.
+    Returns:
+        penalty: mean over time points and corrections of the squared
+            finite-difference slope of the NN output along the solved
+            trajectory. UDE only (needs model.evaluate_nn_output).
+    """
+    if not hasattr(model, "evaluate_nn_output"):
+        raise AttributeError(
+            f"deriv_nn_reg needs a UDE; {type(model).__name__} has no evaluate_nn_output")
+    sol = model.solve(model_input=model_input, args=args)
+    out = model.evaluate_nn_output(sol.ts, sol.ys)
+    # finite difference
+    slope = jnp.diff(out, axis=0) / jnp.diff(sol.ts)[:,None]
+    return jnp.mean(slope**2)
+
+
 LOSS_REGISTRY: dict[str, LossFn] = {
     "mse":                  mse_loss,
     "mae":                  mae_loss,
@@ -184,7 +306,12 @@ LOSS_REGISTRY: dict[str, LossFn] = {
     "mape":                 mape_loss,
     "poisson_nll":          poisson_nll_loss,
     "log_mse":              log_mse_loss,
+    "neg_binom" : negative_binomial_loss,
+    # regulariser
     "compartment_simplex":  compartment_simplex_reg,
+    "l1_reg" : l1_weights_reg,
+    "l2_reg" : l2_weigths_reg,
+    "deriv_nn_reg" : deriv_nn_reg,
 }
 
 
