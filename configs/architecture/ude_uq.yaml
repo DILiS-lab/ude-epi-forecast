@@ -1,5 +1,5 @@
 # Flow UDE with probabilistic prediction for uncertainty quantification.
-# Prediction map: HeteroscedasticFlow — modulated flow mean,
+# Prediction map: HeteroscedasticNoise around PredictFlow — modulated flow mean,
 # log_var from a small MLP conditioned on full latent state (heteroscedastic).
 # Use with: loss=nll.
 
@@ -27,10 +27,12 @@ model:
   construction: process_perturbative
 
   prediction:
-    #_target_: src.models.model_utils.prediction_maps.HeteroscedasticPriorFlow
-    _target_: src.models.model_utils.prediction_maps.HeteroscedasticFlow
-    flow_index: ${priors.pred_flow_index}
+    _target_: src.models.model_utils.prediction_maps.HeteroscedasticNoise
     latent_dim: ${priors.latent_dim}
+    mean_map:
+      # PredictPriorFlow here for the uncorrected prior flow
+      _target_: src.models.model_utils.prediction_maps.PredictFlow
+      flow_index: ${priors.pred_flow_index}
 
   _recursive_: false
 
