@@ -76,9 +76,12 @@ def rmse_loss(model: Any,
               ) -> Float[Array,""]:
     """
     Root Mean Squared Error
+    For maps that return (mean, noise) only the mean is used.
     """
     obs = model_input.y
     preds = model(model_input=model_input,args=args)
+    if isinstance(preds, tuple):
+        preds = preds[0]
     _check_shapes(preds, obs)
     rmse = jnp.sqrt(jnp.mean((preds - obs)**2))
     return rmse
@@ -154,7 +157,7 @@ def negative_binomial_loss(model: Any,
     log_r comes from prediction map, trainable, log_scale
 
     Args:
-        model: model whose prediction map returns (preds, log_r), e.g. NegBinFlow.
+        model: model whose prediction map returns (preds, log_r), e.g. WithNoiseParam.
             preds must be > 0 and in raw count units (y_scaler: none).
         model_input: SeriesData; model_input.y holds the observed counts.
         args: optional extra arguments passed through to the model.
@@ -192,6 +195,39 @@ def log_mse_loss(model: Any,
     _check_shapes(preds, obs)
     log_mse =jnp.mean((jnp.log(preds + eps) - jnp.log(obs + eps)) ** 2.0)
     return log_mse
+
+
+def lognormal_nll_loss(model: Any,
+                       model_input: SeriesData,
+                       args: Optional[Any] = None,
+                       ) -> Float[Array, ""]:
+    """
+    Log-normal negative log-likelihood with one learned noise scale:
+    log(obs) ~ Normal(log(preds), sigma**2), sigma = exp(log_sigma).
+    preds is the median of obs (not the mean).
+    Same as log_mse plus a learned sigma; used for wastewater concentration
+    in Schmid et al. 2026.
+
+    Args:
+        model: model whose prediction map returns (preds, log_sigma), e.g. a
+            shedding map with one trainable log_sigma. preds must be > 0.
+        model_input: SeriesData; model_input.y holds the observed values (> 0).
+        args: optional extra arguments passed through to the model.
+
+    Returns:
+        lognormal_nll: mean over time points of the negative log-likelihood,
+            constants included.
+    """
+    eps   = 1e-10
+    obs   = model_input.y
+    preds, log_sigma = model(model_input=model_input, args=args)
+    _check_shapes(preds, obs)
+    log_obs  = jnp.log(jnp.maximum(obs, eps))
+    log_pred = jnp.log(jnp.maximum(preds, eps))
+    resid    = (log_obs - log_pred) * jnp.exp(-log_sigma)
+    lognormal_nll = (log_obs + log_sigma + 0.5 * jnp.log(2.0 * jnp.pi)
+                     + 0.5 * resid ** 2)
+    return jnp.mean(lognormal_nll)
 
 
 def compartment_simplex_reg(
@@ -236,7 +272,7 @@ def _find_linear_weights(model):
               if is_linear(x)]
     return [layer.weight for layer in layers]
 
-def l2_weigths_reg(model: Any,
+def l2_weights_reg(model: Any,
                    model_input: SeriesData,
                    args: Any | None = None, ) -> Float[Array, ""]:
     """
@@ -307,10 +343,11 @@ LOSS_REGISTRY: dict[str, LossFn] = {
     "poisson_nll":          poisson_nll_loss,
     "log_mse":              log_mse_loss,
     "neg_binom" : negative_binomial_loss,
+    "lognormal_nll":        lognormal_nll_loss,
     # regulariser
     "compartment_simplex":  compartment_simplex_reg,
     "l1_reg" : l1_weights_reg,
-    "l2_reg" : l2_weigths_reg,
+    "l2_reg" : l2_weights_reg,
     "deriv_nn_reg" : deriv_nn_reg,
 }
 
