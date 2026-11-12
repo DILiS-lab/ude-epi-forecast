@@ -6,6 +6,7 @@ pytests for loss functions
 3. shape testing
 """
 import pytest
+import jax
 import jax.numpy as jnp
 import equinox as eqx
 # local
@@ -291,3 +292,89 @@ def test_compartment_simplex_known_value_when_violated():
     loss = compartment_simplex_reg(model=model, model_input=BlankInput(y=jnp.zeros(2)))
     assert float(loss) > 0.0
     assert float(loss) == pytest.approx(0.01)
+
+
+# ---------------------------------------------------------------------------
+# L1 / L2 weight regularisers
+# They penalise the dynamics networks only: every eqx.nn.Linear weight outside
+# model.predictor. The prediction map's networks (e.g. log_var_net) and noise
+# parameters (log_r, log_sigma) must not be shrunk towards 0.
+# ---------------------------------------------------------------------------
+
+class RegModel(eqx.Module):
+    """Local double: one dynamics network (nn) and a predictor that has its own network."""
+    nn: eqx.nn.MLP
+    predictor: eqx.nn.MLP
+
+
+def _reg_model(predictor_seed: int) -> RegModel:
+    return RegModel(
+        nn=eqx.nn.MLP(in_size=3, out_size=1, width_size=4, depth=1,
+                      key=jax.random.PRNGKey(0)),
+        predictor=eqx.nn.MLP(in_size=3, out_size=1, width_size=4, depth=1,
+                             key=jax.random.PRNGKey(predictor_seed)),
+    )
+
+
+@pytest.mark.parametrize("reg, per_weight", [
+    (l1_weights_reg, jnp.abs),
+    (l2_weights_reg, lambda w: w ** 2),
+], ids=["l1", "l2"])
+def test_weight_reg_is_scalar_sum_over_dynamics_weights(reg, per_weight):
+    """The penalty is one number: the sum over the dynamics network's weights (biases
+    excluded), with nothing from the predictor's network."""
+    model = _reg_model(predictor_seed=1)
+
+    penalty = reg(model, None)
+
+    expected = sum(jnp.sum(per_weight(layer.weight)) for layer in model.nn.layers)
+    assert jnp.shape(penalty) == ()
+    assert jnp.allclose(penalty, expected)
+
+
+@pytest.mark.parametrize("reg", [l1_weights_reg, l2_weights_reg], ids=["l1", "l2"])
+def test_weight_reg_ignores_predictor(reg):
+    """Changing only the predictor's weights leaves the penalty unchanged."""
+    assert jnp.allclose(reg(_reg_model(predictor_seed=1), None),
+                        reg(_reg_model(predictor_seed=2), None))
+
+
+# ---------------------------------------------------------------------------
+# Count / positive likelihoods, checked against scipy (an independent
+# implementation; scipy can't be used in the loss itself, it has no gradients)
+# ---------------------------------------------------------------------------
+
+class NoiseModel(eqx.Module):
+    """Local double: returns fixed (preds, log noise parameter), like a noise wrapper."""
+    preds: jnp.ndarray
+    log_param: jnp.ndarray
+    def __call__(self, model_input, args=None):
+        return self.preds, self.log_param
+
+
+def test_neg_binom_matches_scipy():
+    """neg_binom is the mean negative binomial NLL with mean preds and dispersion r."""
+    import numpy as np
+    import scipy.stats as st
+    obs, mu, r = np.array([0., 3., 40., 900.]), np.array([1., 5., 30., 1000.]), 5.0
+    model = NoiseModel(jnp.asarray(mu), jnp.log(r))
+
+    expected = -np.mean(st.nbinom.logpmf(obs, r, r / (r + mu)))
+
+    # rtol 1e-3: float32 gammaln of large counts (~900) loses ~4 digits to cancellation,
+    # the same for jax's nbinom and the handwritten formula; float64 scipy is the reference
+    assert jnp.allclose(negative_binomial_loss(model, BlankInput(jnp.asarray(obs))),
+                        expected, rtol=1e-3)
+
+
+def test_lognormal_nll_matches_scipy():
+    """lognormal_nll is the mean log-normal NLL with median preds and noise scale sigma."""
+    import numpy as np
+    import scipy.stats as st
+    obs, mu, sigma = np.array([1., 5., 20.]), np.array([2., 4., 30.]), 0.5
+    model = NoiseModel(jnp.asarray(mu), jnp.log(sigma))
+
+    expected = -np.mean(st.lognorm.logpdf(obs, sigma, scale=mu))
+
+    assert jnp.allclose(lognormal_nll_loss(model, BlankInput(jnp.asarray(obs))),
+                        expected, rtol=1e-5)
