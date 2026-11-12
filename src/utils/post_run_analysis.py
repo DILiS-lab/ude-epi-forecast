@@ -21,6 +21,7 @@ import numpy as np
 from src.utils.printing_reporting import count_parameters
 from src.data.data_structures import ExpData
 from src.data.preprocess import _to_observations_units
+from src.models.model_utils.prediction_maps import NegBinNoise, LogNormalNoise
 
 
 def build_run_analysis(cfg: DictConfig,
@@ -45,17 +46,20 @@ def build_run_analysis(cfg: DictConfig,
     sol = model.solve(model_input=full_input)
     raw_pred = model.prediction(sol.ts, sol.ys)
 
-    # UQ branch: ProbabilisticReadout returns (mean, log_var)
+    # UQ branch: noise maps return (mean, noise parameter); each noise model has its
+    # own spread formula, so branch on the map, not on "it is a tuple"
     if isinstance(raw_pred, tuple):
-        mean_pred, log_var = raw_pred
-        preds_raw = _to_observations_units(
-            target_scaler.inverse_transform(np.asarray(mean_pred)), cfg.data
-        )
-        preds_std_raw = _to_observations_units(
-            np.sqrt(np.exp(np.asarray(log_var)))
-            * float(getattr(target_scaler, "max_val", 1.0)),
-            cfg.data,
-        )
+        mean_pred, noise = raw_pred
+        mean_model = target_scaler.inverse_transform(np.asarray(mean_pred))
+        preds_raw = _to_observations_units(mean_model, cfg.data)
+        if isinstance(model.predictor, (NegBinNoise, LogNormalNoise)):
+            # std from the noise model's formula, in the same units as the mean
+            std_model = model.predictor.std(np.asarray(mean_model))
+        else:
+            # HeteroscedasticNoise / HeteroscedasticReadout: noise is log_var in scaled units
+            std_model = (np.sqrt(np.exp(np.asarray(noise)))
+                         * float(getattr(target_scaler, "max_val", 1.0)))
+        preds_std_raw = _to_observations_units(std_model, cfg.data)
     else:
         preds_raw = _to_observations_units(
             target_scaler.inverse_transform(np.asarray(raw_pred)), cfg.data
