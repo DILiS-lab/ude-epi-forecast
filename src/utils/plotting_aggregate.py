@@ -719,8 +719,8 @@ def plot_rolling_origin_trajectories_uq(
     band over each run's forecast window, read from preds_std_raw.
 
     preds_std_raw is only saved when the model's prediction map is
-    heteroscedastic (e.g. HeteroscedasticFlow) -- build_run_analysis only
-    populates it when model.prediction() returns (mean, log_var). Runs
+    a noise map (e.g. HeteroscedasticNoise, NegBinNoise) -- build_run_analysis only
+    populates it when model.prediction() returns (mean, noise parameter). Runs
     without it are skipped with a printed note, not silently dropped.
 
     The band is drawn only over the forecast window (not the full train+
