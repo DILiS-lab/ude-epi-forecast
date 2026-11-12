@@ -11,7 +11,7 @@ from collections.abc import Callable
 import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
-from jax.scipy.special import gammaln
+from jax.scipy.stats import nbinom, norm
 import equinox as eqx
 #local
 from src.data.data_structures import SeriesData
@@ -157,7 +157,7 @@ def negative_binomial_loss(model: Any,
     log_r comes from prediction map, trainable, log_scale
 
     Args:
-        model: model whose prediction map returns (preds, log_r), e.g. WithNoiseParam.
+        model: model whose prediction map returns (preds, log_r), i.e. NegBinNoise.
             preds must be > 0 and in raw count units (y_scaler: none).
         model_input: SeriesData; model_input.y holds the observed counts.
         args: optional extra arguments passed through to the model.
@@ -171,12 +171,8 @@ def negative_binomial_loss(model: Any,
     preds,log_r = model(model_input=model_input, args=args)
     pred_safe   = jnp.maximum(preds, eps)
     disp_para = jnp.exp(log_r)
-    first  =  gammaln(obs + disp_para)
-    second =  gammaln(disp_para)
-    third  =  gammaln(obs + 1.0)
-    fourth =  disp_para * jnp.log(disp_para / (disp_para +  pred_safe ))
-    fifth  =  obs * jnp.log( pred_safe  / (disp_para +  pred_safe ))
-    neg_binom_likeli = -(first - second - third + fourth + fifth)
+    # jax's nbinom uses (n, p); mean mu and dispersion r give n = r, p = r / (r + mu)
+    neg_binom_likeli = -nbinom.logpmf(obs, disp_para, disp_para / (disp_para + pred_safe))
     return jnp.mean(neg_binom_likeli)
 
 
@@ -209,8 +205,8 @@ def lognormal_nll_loss(model: Any,
     in Schmid et al. 2026.
 
     Args:
-        model: model whose prediction map returns (preds, log_sigma), e.g. a
-            shedding map with one trainable log_sigma. preds must be > 0.
+        model: model whose prediction map returns (preds, log_sigma), i.e.
+            LogNormalNoise (e.g. around PredictShedding). preds must be > 0.
         model_input: SeriesData; model_input.y holds the observed values (> 0).
         args: optional extra arguments passed through to the model.
 
@@ -224,9 +220,8 @@ def lognormal_nll_loss(model: Any,
     _check_shapes(preds, obs)
     log_obs  = jnp.log(jnp.maximum(obs, eps))
     log_pred = jnp.log(jnp.maximum(preds, eps))
-    resid    = (log_obs - log_pred) * jnp.exp(-log_sigma)
-    lognormal_nll = (log_obs + log_sigma + 0.5 * jnp.log(2.0 * jnp.pi)
-                     + 0.5 * resid ** 2)
+    # log-normal density = normal density of log(y), divided by y (hence - log_obs)
+    lognormal_nll = -(norm.logpdf(log_obs, log_pred, jnp.exp(log_sigma)) - log_obs)
     return jnp.mean(lognormal_nll)
 
 
