@@ -21,6 +21,7 @@ import equinox as eqx
 # local imports
 from src.training.train_runner import training_runner
 from src.training.loss_functions import loss_factory
+from src.utils.printing_reporting import loss_label
 from src.data.data_structures import SeriesData
 
 
@@ -65,7 +66,7 @@ def train_orchestrator(
     print(f"Training finished in {tot_time:.2f}s  [{cfg.training.name}]")
     loss_history = history.get("train/loss", []) if history is not None else []
     if loss_history:
-        loss_name = str(cfg.training.loss) if isinstance(cfg.training.loss, str) else type(loss_fn).__name__
+        loss_name = loss_label(cfg.training.loss)
         print(f"Final training loss: {float(loss_history[-1]):.5f} ({loss_name})")
 
     print()
