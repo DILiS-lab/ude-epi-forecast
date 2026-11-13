@@ -2,7 +2,7 @@
 Unit tests for src/models/model_utils/ode_init.py
 
 Tests:
-    test_start_labels_multistart - sampled / no_start_dist / hold_fixed / not_trainable
+    test_start_labels_multistart - the method (drawn) / fixed_initial_value (no start_dist)
 
 (write_ode_init_record is exercised by tests/test_hydra_callbacks.py.)
 """
@@ -41,15 +41,16 @@ def _prior():
 
 def test_start_labels_multistart():
     """
-    The json says why each parameter starts where it does. With gamma held: beta sampled,
-    rho no start_dist, gamma hold_fixed, sigma not trainable; only beta has u values.
+    The json says why each parameter starts where it does. beta, gamma and sigma have a
+    start_dist, so they are drawn and labelled with the method (sigma too, though it doesn't
+    train); rho has none and starts at its value. Only the drawn ones have u values.
     """
     info = ode_init_info(prior_cfg=_prior(), prior_name="toy", method="multistart_latin_hyper_cube",
-                         ode_init_seed=0, n_starts=3, hold_fixed=["gamma"],
-                         sampled_params=["beta"], u_table=np.array([[0.1], [0.5], [0.9]]))
+                         ode_init_seed=0, n_starts=3,
+                         sampled_params=["beta", "gamma", "sigma"],
+                         u_table=np.array([[0.1, 0.2, 0.3], [0.5, 0.6, 0.7], [0.9, 0.8, 0.4]]))
 
     starts = {name: p["start"] for name, p in info["parameters"].items()}
-    assert starts == {"beta": "sampled", "rho": "no_start_dist",
-                      "gamma": "hold_fixed", "sigma": "not_trainable"}
-    assert info["u"] == {"beta": [0.1, 0.5, 0.9]}
-
+    assert starts == {"beta": "multistart_latin_hyper_cube", "rho": "fixed_initial_value",
+                      "gamma": "multistart_latin_hyper_cube", "sigma": "multistart_latin_hyper_cube"}
+    assert info["u"] == {"beta": [0.1, 0.5, 0.9], "gamma": [0.2, 0.6, 0.8], "sigma": [0.3, 0.7, 0.4]}

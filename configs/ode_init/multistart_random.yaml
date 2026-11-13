@@ -8,7 +8,6 @@ ode_init:
   n_starts: 4         # number of starts = number of runs (jobs)
   ode_init_seed: 0      # which table; change it for other random starts
   row: 0              # set per job by the sweep below
-  hold_fixed: []      # samplable parameters to keep at their value
 
 hydra:
   mode: MULTIRUN
