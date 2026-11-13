@@ -306,6 +306,10 @@ def print_initial_diags(cfg: DictConfig,
         if "beta" in params and "gamma" in params and float(params["gamma"]) > 0:
             r0 = float(params["beta"]) / float(params["gamma"])
             print(f"{'R0':<12} {r0:{col_w}.3f}   (dimensionless)")
+        # observation-side trainables, e.g. PredictShedding's shedding rate
+        predictor = getattr(model, "predictor", None)
+        if predictor is not None and hasattr(predictor, "rho"):
+            print(f"{'rho':<12} {float(predictor.rho):{col_w}.5f}   (data units per person)")
         print(f"t_scale = {t_scale:.1f} days")
 
     if hasattr(model, "N"):
@@ -453,6 +457,10 @@ def print_final_diags(model: Any,
         if "beta" in params and "gamma" in params and float(params["gamma"]) > 0:
             r0 = float(params["beta"]) / float(params["gamma"])
             print(f"{'R0':<12} {r0:{col_w}.3f}   (dimensionless)")
+        # observation-side trainables, e.g. PredictShedding's shedding rate
+        predictor = getattr(model, "predictor", None)
+        if predictor is not None and hasattr(predictor, "rho"):
+            print(f"{'rho':<12} {float(predictor.rho):{col_w}.5f}   (data units per person)")
         print(f"t_scale = {t_scale:.1f} days")
 
     print()
