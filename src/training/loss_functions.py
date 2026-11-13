@@ -110,6 +110,25 @@ def nll_loss(model: Any,
     return nll
 
 
+def obs_nll_loss(model: Any,
+                 model_input: SeriesData,
+                 args: Optional[Any] = None,
+                 ) -> Float[Array, ""]:
+    """
+    Mean negative log-likelihood of the observations under the model's observation model
+    (model.noise, configs/noise/): the prediction is the mean of p(y | prediction).
+    Units depend on the observation model (negative binomial: counts; the others: scaled units).
+    """
+    noise = getattr(model, "noise", None)
+    if noise is None:
+        raise ValueError("loss obs_nll needs an observation model: select one from the noise "
+                         "config group, e.g. noise=negative_binomial")
+    obs = model_input.y
+    preds = model(model_input=model_input, args=args)
+    _check_shapes(preds, obs)
+    return jnp.mean(noise.nll(preds, obs, model.target_scaler))
+
+
 def mape_loss(model: Any,
               model_input: SeriesData,
               args: Optional[Any] = None,
@@ -181,6 +200,7 @@ LOSS_REGISTRY: dict[str, LossFn] = {
     "rmse":                 rmse_loss,
     "rel_rmse":             rel_rmse_loss,
     "nll":                  nll_loss,
+    "obs_nll":              obs_nll_loss,
     "mape":                 mape_loss,
     "poisson_nll":          poisson_nll_loss,
     "log_mse":              log_mse_loss,

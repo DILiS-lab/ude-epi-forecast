@@ -1,0 +1,17 @@
+# @package _global_
+# Deep ensembles experiment (experiments/deep_ensembles/README.md), arm "mse": the deterministic
+# reference. Identical to per_group_lr_grouped (parameter-correcting SEIR UDE, COVID Germany wave 1,
+# train days 0-30, forecast 31-99, 1000 Latin hypercube starts, network lr 1e-3, kinetic parameters
+# and initial values 5e-2, MSE loss). Its ensemble has epistemic variance only.
+# The noise-model arms are deep_ensembles_{gaussian,gaussian_hetero,negative_binomial,log_normal}.yaml.
+#
+# On allegro:  bash experiments/deep_ensembles/run.sh
+preset_name: deep_ensembles_mse
+
+defaults:
+  - /presets/per_group_lr_grouped
+  - _self_
+
+hydra:
+  sweep:
+    dir: multirun/deep_ensembles/mse/${now:%Y-%m-%d_%H-%M-%S}

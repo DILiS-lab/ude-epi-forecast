@@ -49,6 +49,7 @@ class MlpNode(BaseODE):
                 autonomous: bool = False,
                 transform_cfg: Optional[DictConfig]= None,
                 ode_start: Optional[dict[str, float]] = None,
+                noise: Optional[eqx.Module] = None,
     ):
         """
         Build a Neural ODE: the base class (solver, z0, predictor), then the MLP
@@ -94,6 +95,7 @@ class MlpNode(BaseODE):
             model_input=model_input,
             init_strategy=init_strategy,
             z0_constraint=z0_constraint,
+            noise=noise,
         )
         # dynamics scale
         self.alpha_nn = float(alpha_nn)

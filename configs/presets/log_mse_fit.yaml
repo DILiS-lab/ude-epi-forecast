@@ -1,0 +1,22 @@
+# @package _global_
+# log_mse experiment (experiments/log_mse/README.md): does fitting on the log scale alone explain the
+# log-normal arm's high success rate in deep_ensembles?
+#
+# Identical to deep_ensembles_mse (= per_group_lr_grouped: parameter-correcting SEIR UDE, COVID Germany
+# wave 1, train days 0-30, forecast 31-99, 1000 Latin hypercube starts, network lr 1e-3, kinetic
+# parameters and initial values 5e-2, 5000 epochs) except for the loss: squared error on log y
+# (log_mse in src/training/loss_functions.py), no noise model.
+#
+# On allegro:  bash experiments/log_mse/run.sh
+preset_name: log_mse_fit
+
+defaults:
+  - /presets/deep_ensembles_mse
+  - _self_
+
+training:
+  loss: log_mse
+
+hydra:
+  sweep:
+    dir: multirun/log_mse/${now:%Y-%m-%d_%H-%M-%S}

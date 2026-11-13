@@ -1,0 +1,4 @@
+gaussian,blowup,fail,good
+blowup,1,1,10
+fail,0,12,391
+good,0,5,580

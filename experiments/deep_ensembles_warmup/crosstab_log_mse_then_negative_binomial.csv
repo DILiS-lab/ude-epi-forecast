@@ -1,0 +1,4 @@
+negative_binomial,crash,fail,good
+blowup,13,0,59
+fail,68,1,302
+good,1,0,556

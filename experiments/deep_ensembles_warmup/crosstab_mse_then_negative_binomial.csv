@@ -1,0 +1,4 @@
+negative_binomial,blowup,fail,good
+blowup,0,12,60
+fail,1,17,353
+good,0,18,539

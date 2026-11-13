@@ -6,6 +6,7 @@ Configurations are divided into the following core responsibilities
 - data
 - experiments
 - launchers
+- noise (observation model p(y | prediction) for the `obs_nll` loss; default `null`)
 - presets
 - priors
 - nn

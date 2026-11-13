@@ -1,0 +1,4 @@
+gaussian_hetero,crash,fail,good
+blowup,24,1,7
+fail,18,104,313
+good,40,53,440

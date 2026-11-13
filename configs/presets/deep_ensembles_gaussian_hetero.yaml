@@ -1,0 +1,24 @@
+# @package _global_
+# Deep ensembles experiment (experiments/deep_ensembles/README.md), arm "gaussian_hetero":
+# deep_ensembles_mse (= per_group_lr_grouped) with the gaussian_hetero observation model (configs/noise/gaussian_hetero.yaml)
+# and its negative log-likelihood as the training loss. The noise parameters get their own
+# learning-rate group (1e-2, same Adam and decay as the other groups).
+#
+# On allegro:  bash experiments/deep_ensembles/run.sh
+preset_name: deep_ensembles_gaussian_hetero
+
+defaults:
+  - /presets/deep_ensembles_mse
+  - override /noise: gaussian_hetero
+  - _self_
+
+training:
+  loss: obs_nll
+  param_groups:
+    noise:
+      learning_rate:
+        init_value: 1e-2
+
+hydra:
+  sweep:
+    dir: multirun/deep_ensembles/gaussian_hetero/${now:%Y-%m-%d_%H-%M-%S}

@@ -1,0 +1,4 @@
+gaussian_hetero,blowup,fail,good
+blowup,1,7,24
+fail,0,377,58
+good,0,29,504

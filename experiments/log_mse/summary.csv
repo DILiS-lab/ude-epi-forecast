@@ -1,0 +1,4 @@
+arm,starts,good,fail,blowup,crash,success,median_s_beta_good,median_s_beta_fail,forecast_rel_rmse_good_p10,forecast_rel_rmse_good_median,forecast_rel_rmse_good_p90,second_wave_share_good
+mse,1000,587,412,1,0,0.587,0.186,4.119,0.726,0.849,0.948,0.019
+log_mse,1000,896,22,0,82,0.896,0.641,8.063,0.29,0.515,0.97,0.022
+log_normal,1000,953,43,4,0,0.953,0.59,6.999,0.332,0.557,1.205,0.051

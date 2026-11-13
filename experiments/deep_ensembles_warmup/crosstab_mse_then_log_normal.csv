@@ -1,0 +1,4 @@
+log_normal,blowup,fail,good
+blowup,0,0,4
+fail,1,0,42
+good,0,2,951
