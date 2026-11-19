@@ -61,10 +61,11 @@ def compute_metrics(epoch: int,
                     ) -> Dict[str,float]:
     """
     computes elementary progress metrics
+    (no train/rmse here: sqrt(loss) is only an RMSE for mse; the real training RMSE is
+    computed on print epochs in train_runner and saved by post_run_analysis)
     """
     metrics : Dict[str, float] =  {
             "train/loss" : float(train_loss),
-            "train/rmse" : float(jnp.sqrt(train_loss)) if float(train_loss) >= 0 else float("nan"),
             "train/epoch": int(epoch)
         }
     # initial condition
