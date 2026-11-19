@@ -1970,12 +1970,13 @@ configuration group:
 \texttt{launchers}   & local vs.\ Slurm execution                          & \texttt{local} \\
 \texttt{nn}   & size of NN                     & \texttt{standard} \\
 \texttt{ode\_init}   & ODE start, fixed or multistart                          & \texttt{fixed\_initial\_value} \\
+\texttt{noise}       & observation noise model and its likelihood                & \texttt{none} \\
 \bottomrule
 \end{tabular}
 \caption{Hydra configuration groups selected by a preset.}
 \label{tab:preset_groups}
 \end{table}
-The configuration group \texttt{nn} is specified in the defaults in \texttt{config.yaml} .
+The configuration groups \texttt{nn} and \texttt{noise} are specified in the defaults in \texttt{config.yaml} .
 
 Each preset must include a global identifier and a preset\_name:
 \begin{lstlisting}
@@ -2134,7 +2135,7 @@ forecasting path depends on either.
 \item \texttt{train\_step} --- single JIT-compiled optimisation step
 \item \texttt{training\_utils} --- checkpointing, diagnostics, parameter norms
 \item \texttt{loss\_functions} --- the loss registry: MSE, MAE, RMSE, relative RMSE, NLL,
-      MAPE, Poisson NLL, log MSE, and the compartment-simplex regulariser, together with \texttt{CombinedLoss} for
+      MAPE, Poisson NLL, negative binomial NLL, log-normal NLL, log MSE, and the compartment-simplex regulariser, together with \texttt{CombinedLoss} for
       weighted sums of them
 \end{itemize}
 
@@ -2587,7 +2588,8 @@ rather than open-ended:
 \begin{itemize}
 \item \textbf{Loss} (\texttt{src/training/loss\_functions.py}) --- \texttt{mse},
       \texttt{mae}, \texttt{rmse}, \texttt{rel\_rmse}, \texttt{nll}, \texttt{mape},
-      \texttt{poisson\_nll}, \texttt{log\_mse}, \texttt{compartment\_simplex}.
+      \texttt{poisson\_nll}, \texttt{neg\_binom}, \texttt{lognormal\_nll}, \texttt{log\_mse},
+      \texttt{compartment\_simplex}.
 \item \textbf{Training mode} (\texttt{src/training/train\_runner.py}) --- standard, or
       curriculum when the training config carries a \texttt{curriculum} block.
 \item \textbf{Target scaler} (\texttt{src/data/data\_scalings.py}) --- \texttt{max},
