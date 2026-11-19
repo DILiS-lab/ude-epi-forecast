@@ -378,3 +378,42 @@ def test_lognormal_nll_matches_scipy():
 
     assert jnp.allclose(lognormal_nll_loss(model, BlankInput(jnp.asarray(obs))),
                         expected, rtol=1e-5)
+
+
+# ---------------------------------------------------------------------------
+# deriv_nn_reg: smoothness of the NN output along the solved trajectory
+# (Schmid et al. 2026, eq. 12, with a mean instead of a sum)
+# ---------------------------------------------------------------------------
+
+class TimedSolution(eqx.Module):
+    """Stands in for the diffrax solution: deriv_nn_reg reads .ts and .ys."""
+    ts: jnp.ndarray
+    ys: jnp.ndarray
+
+
+class NNOutputModel(eqx.Module):
+    """Local double of a UDE: solve() gives fixed time points, evaluate_nn_output gives
+    two corrections, 3*t and t**2."""
+    def solve(self, model_input, args=None):
+        ts = jnp.array([0.0, 1.0, 3.0])          # uneven spacing on purpose
+        return TimedSolution(ts=ts, ys=jnp.zeros((3, 4)))
+
+    def evaluate_nn_output(self, ts, zs):
+        return jnp.stack([3.0 * ts, ts ** 2], axis=-1)    # (T, n_active)
+
+
+def test_deriv_nn_reg_known_value():
+    """Finite-difference slopes divided by the actual time steps, squared, averaged over
+    time and corrections: 3*t has slopes [3, 3]; t**2 at t = 0, 1, 3 has slopes
+    [1/1, 8/2] = [1, 4]; mean of [9, 9, 1, 16] = 8.75."""
+    penalty = deriv_nn_reg(NNOutputModel(), None)
+
+    assert jnp.shape(penalty) == ()
+    assert jnp.allclose(penalty, 8.75)
+
+
+def test_deriv_nn_reg_needs_a_ude():
+    """A model without evaluate_nn_output (e.g. MlpNode) gets a clear error, not an
+    AttributeError from deep inside the call."""
+    with pytest.raises(AttributeError, match="deriv_nn_reg needs a UDE"):
+        deriv_nn_reg(BlankModel(), None)
