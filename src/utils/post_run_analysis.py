@@ -24,6 +24,32 @@ from src.data.preprocess import _to_observations_units
 from src.models.model_utils.prediction_maps import NegBinNoise, LogNormalNoise
 
 
+def _predictive_std(predictor: Any,
+                    mean_model: np.ndarray,
+                    noise: Any,
+                    target_scaler: Any,
+                    ) -> np.ndarray:
+    """
+    Standard deviation of the observations per time point, from the noise model.
+    Each noise model has its own formula, so this branches on the predictor, not on
+    "the prediction is a tuple" (that read log_r / log_sigma as log_var before).
+
+    Returns:
+        std_model - std per time point, in the same units as mean_model
+
+    Args:
+        predictor     - the model's prediction map (model.predictor)
+        mean_model    - predicted mean, de-scaled to model units
+        noise         - second output of the predictor: log_r, log_sigma or log_var
+        target_scaler - scaler of the observations; max_val de-scales log_var (A5: only
+                        right for MaxScaler / identity)
+    """
+    if isinstance(predictor, (NegBinNoise, LogNormalNoise)):
+        return predictor.std(np.asarray(mean_model))
+    # HeteroscedasticNoise / HeteroscedasticReadout: noise is log_var in scaled units
+    return np.sqrt(np.exp(np.asarray(noise))) * float(getattr(target_scaler, "max_val", 1.0))
+
+
 def build_run_analysis(cfg: DictConfig,
                        exp_data: ExpData,
                        model: Any,
@@ -52,13 +78,7 @@ def build_run_analysis(cfg: DictConfig,
         mean_pred, noise = raw_pred
         mean_model = target_scaler.inverse_transform(np.asarray(mean_pred))
         preds_raw = _to_observations_units(mean_model, cfg.data)
-        if isinstance(model.predictor, (NegBinNoise, LogNormalNoise)):
-            # std from the noise model's formula, in the same units as the mean
-            std_model = model.predictor.std(np.asarray(mean_model))
-        else:
-            # HeteroscedasticNoise / HeteroscedasticReadout: noise is log_var in scaled units
-            std_model = (np.sqrt(np.exp(np.asarray(noise)))
-                         * float(getattr(target_scaler, "max_val", 1.0)))
+        std_model = _predictive_std(model.predictor, mean_model, noise, target_scaler)
         preds_std_raw = _to_observations_units(std_model, cfg.data)
     else:
         preds_raw = _to_observations_units(
