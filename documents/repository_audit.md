@@ -65,7 +65,8 @@ ude-epidemiology/
 │   │   ├── train_orchestrator.py   ← Builds components, calls runner
 │   │   ├── train_runner.py         ← Stage/epoch loop
 │   │   ├── train_step.py           ← @eqx.filter_jit gradient step
-│   │   ├── loss_functions.py       ← 9 loss fns + CombinedLoss
+│   │   ├── loss_functions.py       ← 9 loss fns, regularisers (l1, l2, deriv_nn), CombinedLoss,
+│   │   │                              startup check (count losses need counts)
 │   │   └── training_utils.py       ← Diagnostics, save_model, save_checkpoint (safe write), helpers
 │   │
 │   ├── data/
@@ -334,6 +335,7 @@ main()  [hydra.main]
         ├── 4. TRAINING
         │      train_orchestrator(cfg, model_input, model, log_callback)
         │        ├── loss_fn  = loss_factory("mse") or instantiate(CombinedLoss)
+        │        ├── check_counts_for_count_loss (startup)
         │        ├── optimizer = instantiate(cfg.training.optimizer)
         │        ├── opt_state = optimizer.init(filter(model, is_array))
         │        └── training_runner(…)
@@ -348,6 +350,7 @@ main()  [hydra.main]
         │              │           │  apply_updates                      │
         │              │           └─────────────────────────────────────┘
         │              │           compute_metrics(epoch, loss, model)
+        │              │           [print epochs: rmse_loss → RMSE column]
         │              │           append_to_store(metrics, history)
         │              │           [log_callback(metrics, step=epoch)]
         │              │           [early stopping check]

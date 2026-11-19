@@ -1,5 +1,5 @@
 # @package _global_
-preset_name : basic_run
+preset_name : heteroscedastic
 
 defaults:
   - /architecture: ude_uq #mlp_uq # ude_uq

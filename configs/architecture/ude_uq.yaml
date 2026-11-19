@@ -36,7 +36,7 @@ model:
 
   alpha: ${priors.alpha_process}
 
-  nn_input_mode: full_state
+  nn_input_mode: time   # full_state saturates the NN on covid (raw S ~ 1e4): forecast rel_rmse 5.69 -> 0.28
   autonomous: false
   N_model: ${data.population}
   integration: ${solvers}

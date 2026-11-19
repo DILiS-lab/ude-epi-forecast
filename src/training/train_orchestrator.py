@@ -20,7 +20,8 @@ import hydra
 import equinox as eqx
 # local imports
 from src.training.train_runner import training_runner
-from src.training.loss_functions import loss_factory
+from src.training.loss_functions import loss_factory, check_counts_for_count_loss
+from src.utils.printing_reporting import loss_label
 from src.data.data_structures import SeriesData
 
 
@@ -42,6 +43,8 @@ def train_orchestrator(
         loss_fn = loss_factory(loss_cfg)
     else:
         loss_fn = hydra.utils.instantiate(loss_cfg)
+    # count likelihoods (poisson_nll) on fractions of N run but mean nothing: fail at startup
+    check_counts_for_count_loss(loss_cfg, cfg.data)
     optimizer = hydra.utils.instantiate(cfg.training.optimizer)
     opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
 
@@ -65,7 +68,7 @@ def train_orchestrator(
     print(f"Training finished in {tot_time:.2f}s  [{cfg.training.name}]")
     loss_history = history.get("train/loss", []) if history is not None else []
     if loss_history:
-        loss_name = str(cfg.training.loss) if isinstance(cfg.training.loss, str) else type(loss_fn).__name__
+        loss_name = loss_label(cfg.training.loss)
         print(f"Final training loss: {float(loss_history[-1]):.5f} ({loss_name})")
 
     print()
