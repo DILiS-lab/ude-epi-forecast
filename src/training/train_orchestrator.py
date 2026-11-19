@@ -20,7 +20,9 @@ import hydra
 import equinox as eqx
 # local imports
 from src.training.train_runner import training_runner
-from src.training.loss_functions import loss_factory
+from src.training.loss_functions import (
+    loss_factory, check_counts_for_count_loss, check_loss_matches_predictor,
+)
 from src.utils.printing_reporting import loss_label
 from src.data.data_structures import SeriesData
 
@@ -43,6 +45,10 @@ def train_orchestrator(
         loss_fn = loss_factory(loss_cfg)
     else:
         loss_fn = hydra.utils.instantiate(loss_cfg)
+    # count likelihoods on scaled data run but mean nothing: fail at startup
+    check_counts_for_count_loss(loss_cfg, cfg.data)
+    # noise likelihood and prediction map must match (configs/noise/ pairs them by default)
+    check_loss_matches_predictor(loss_cfg, model.predictor)
     optimizer = hydra.utils.instantiate(cfg.training.optimizer)
     opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
 

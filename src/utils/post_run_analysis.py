@@ -21,7 +21,9 @@ import numpy as np
 from src.utils.printing_reporting import count_parameters
 from src.data.data_structures import ExpData
 from src.data.preprocess import _to_observations_units
-from src.models.model_utils.prediction_maps import NegBinNoise, LogNormalNoise
+from src.models.model_utils.prediction_maps import (
+    NegBinNoise, LogNormalNoise, HeteroscedasticNoise, HeteroscedasticReadout,
+)
 
 
 def _noise_std(predictor: Any,
@@ -43,13 +45,19 @@ def _noise_std(predictor: Any,
         predictor     - the model's prediction map (model.predictor)
         mean_model    - predicted mean, de-scaled to model units
         noise         - second output of the predictor: log_r, log_sigma or log_var
+                        (raises TypeError for a predictor with no formula here)
         target_scaler - scaler of the observations; max_val de-scales log_var (A5: only
                         right for MaxScaler / identity)
     """
     if isinstance(predictor, (NegBinNoise, LogNormalNoise)):
         return predictor.std(np.asarray(mean_model))
-    # HeteroscedasticNoise / HeteroscedasticReadout: noise is log_var in scaled units
-    return np.sqrt(np.exp(np.asarray(noise))) * float(getattr(target_scaler, "max_val", 1.0))
+    if isinstance(predictor, (HeteroscedasticNoise, HeteroscedasticReadout)):
+        # noise is log_var in scaled units
+        return (np.sqrt(np.exp(np.asarray(noise)))
+                * float(getattr(target_scaler, "max_val", 1.0)))
+    # strict on purpose: reading an unknown noise parameter as log_var gave wrong bands
+    raise TypeError(
+        f"no band formula for {type(predictor).__name__}; add it to _noise_std")
 
 
 def build_run_analysis(cfg: DictConfig,

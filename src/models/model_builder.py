@@ -7,7 +7,7 @@ when we later incorporate non-equinox models, this can be generalised into a fac
 from typing import Optional
 import jax
 import equinox as eqx
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 from hydra.utils import instantiate
 from src.data.data_structures import ExpData
 
@@ -40,6 +40,9 @@ def build_model(cfg:DictConfig , exp_data: ExpData, key: jax.Array,
             target_scaler=exp_data.target_scaler,
             N_model=float(exp_data.N_scaled),
             ode_start=ode_start,
+            # noise model from configs/noise/; None if the run has no noise group
+            # (old saved runs, hand-made configs) or noise: none
+            noise_cfg=OmegaConf.select(cfg, "noise.wrapper"),
         )
 
     return model

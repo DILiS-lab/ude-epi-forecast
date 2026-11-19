@@ -35,6 +35,7 @@
 defaults:
   - nn: standard
   - ode_init: fixed_initial_value
+  - noise: none           # observation noise model (configs/noise/); presets override it
   - presets: basic_run
   - override hydra/job_logging: disabled  # run.log (written by run_forecast.py) is the only log file
   - _self_

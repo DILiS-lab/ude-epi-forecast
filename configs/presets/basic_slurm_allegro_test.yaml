@@ -15,7 +15,7 @@ defaults:
 
 
 # model options;
-# derivative_additive, process_perturbative, mlp_uq, ude_uq, mlp, flow_prod,  pure_prior
+# derivative_additive, process_perturbative, mlp_uq, mlp, flow_prod,  pure_prior
 
 
 

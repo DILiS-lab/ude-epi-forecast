@@ -1,0 +1,6 @@
+# Gaussian with a learned variance per time point: log_var = MLP(z / N).
+# Not for HeteroscedasticReadout architectures (mlp_uq), which carry their own variance.
+wrapper:
+  _target_: src.models.model_utils.prediction_maps.HeteroscedasticNoise
+  latent_dim: ${priors.latent_dim}
+likelihood: nll

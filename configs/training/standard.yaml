@@ -8,12 +8,14 @@ patience : 1000
 early_stop_tol : 1e-7
 checkpoint_every: 500
 
-loss: mse
+# likelihood of the noise model (configs/noise/, default none -> mse); a preset can
+# still set a point loss here (log_mse, mae, ...)
+loss: ${noise.likelihood}
 
 # loss:
 #   _target_: src.training.loss_functions.CombinedLoss
 #   terms:
-#     - {fn: mse,                 weight: 1.0}
+#     - {fn: "${noise.likelihood}", weight: 1.0}
 #     - {fn: compartment_simplex, weight: 0.00}/
 
 # optimizer:

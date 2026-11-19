@@ -1,0 +1,6 @@
+# Negative binomial counts: variance = mean + mean**2 / r, one learned dispersion r.
+# For reported cases. Counts only (observation_space: counts); any y_scaler works.
+wrapper:
+  _target_: src.models.model_utils.prediction_maps.NegBinNoise
+  log_r_init: 1.6094      # log(5), r = 5
+likelihood: neg_binom

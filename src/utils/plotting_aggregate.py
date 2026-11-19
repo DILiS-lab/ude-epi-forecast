@@ -757,7 +757,7 @@ def plot_rolling_origin_trajectories_uq(
     if not runs:
         raise RuntimeError(
             f"No runs with preds_std_raw found in {multirun_dir} "
-            "(need a heteroscedastic prediction map, e.g. architecture=ude_uq)"
+            "(need a noise model, e.g. noise=heteroscedastic or noise=negbin)"
         )
 
     runs.sort(key=lambda r: r["origin"])

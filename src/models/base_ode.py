@@ -85,7 +85,7 @@ class BaseODE(eqx.Module):
                 autonomous: bool = False,
                 transform_cfg: Optional[DictConfig] = None,
                 key_pred: Optional[jax.Array] = None,
-
+                noise_cfg: Optional[DictConfig] = None,
                  ):
         """
             Builds the parts every model shares: solver, predictor, scalings, z0.
@@ -109,11 +109,21 @@ class BaseODE(eqx.Module):
             key_pred      - JAX random key for the predictor, None if it has no parameters
             z0_cfg        - per-compartment z0 config block (new z0 path), None for the old path
             state_names   - compartment order of the prior, needed with z0_cfg
+            noise_cfg     - noise wrapper config (cfg.noise.wrapper, e.g. NegBinNoise) put
+                            around the prediction map; None keeps the map as it is
         """
         self.autonomous = bool(autonomous)
         self.default_args = None
-        self.predictor = hydra.utils.instantiate(prediction, key=key_pred)
+        predictor = hydra.utils.instantiate(prediction, key=key_pred)
         # key_pred has default of None
+        if noise_cfg is not None:
+            # noise model (configs/noise/) wraps the mean map. Two steps: hydra would turn a
+            # built object passed straight to instantiate into a DictConfig.
+            # fold_in keeps key_pred, and so the mean map's init, the same as without noise
+            noise_key = None if key_pred is None else jax.random.fold_in(key_pred, 1)
+            wrap = hydra.utils.instantiate(noise_cfg, _partial_=True)
+            predictor = wrap(mean_map=predictor, key=noise_key)
+        self.predictor = predictor
 
         self.t_scale = float(t_scale)
         self.target_scaler = target_scaler

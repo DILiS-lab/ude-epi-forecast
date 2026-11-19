@@ -20,13 +20,15 @@ ude-epidemiology/
 ├── run_sweep.py               ← Multirun + auto-aggregate wrapper
 │
 ├── configs/                   ← Hydra configuration tree
-│   ├── config.yaml            ← Root: defaults nn, ode_init, preset
+│   ├── config.yaml            ← Root: defaults nn, ode_init, noise, preset
 │   ├── nn/                    ← correction-network size (small, standard, large)
 │   ├── presets/               ← 20 end-to-end preset files (lhs_sir_synthetic, lhs_seir_covid: multistarts)
 │   ├── architecture/          ← Model architectures (10 variants + 2 transforms)
 │   ├── priors/                ← Compartment model configs (15 priors)
 │   ├── ode_init/              ← ODE start: fixed_initial_value (default), multistart_random,
 │   │                            multistart_latin_hyper_cube (one job per row; registers the callback)
+│   ├── noise/                 ← observation noise model: wrapper + likelihood (none, poisson,
+│   │                            negbin, lognormal, heteroscedastic); loss: ${noise.likelihood}
 │   ├── training/              ← Optimizer / strategy configs
 │   ├── data/                  ← Dataset configs
 │   ├── experiments/           ← Experiment-mode configs (forecast, frac_holdout)
@@ -65,7 +67,8 @@ ude-epidemiology/
 │   │   ├── train_orchestrator.py   ← Builds components, calls runner
 │   │   ├── train_runner.py         ← Stage/epoch loop
 │   │   ├── train_step.py           ← @eqx.filter_jit gradient step
-│   │   ├── loss_functions.py       ← 9 loss fns + CombinedLoss
+│   │   ├── loss_functions.py       ← 11 losses (incl. neg_binom, lognormal_nll), regularisers
+│   │   │                              (l1, l2, deriv_nn), CombinedLoss, startup checks
 │   │   └── training_utils.py       ← Diagnostics, save_model, save_checkpoint (safe write), helpers
 │   │
 │   ├── data/
@@ -93,6 +96,9 @@ ude-epidemiology/
 │   ├── test_full_pipeline.py       ← Integration smoke tests (subprocess)
 │   ├── test_load_model.py          ← Integration: train, save, load_model, same predictions
 │   ├── test_prediction_map_units.py ← Unit: prediction maps with t_scale > 1
+│   ├── test_prediction_noise_wrappers.py ← Unit: NegBin/LogNormal/HeteroscedasticNoise wrappers
+│   ├── test_noise_config_group.py  ← Unit: configs/noise/ sets wrapper + loss; loss/map check
+│   ├── test_post_run_noise_std.py  ← Unit: UQ band std per noise model
 │   ├── test_z0_initialisation.py   ← Unit: z0 initialisation strategies
 │   ├── test_ude_consistency.py     ← Unit: identifiability guard
 │   ├── test_kinetic_params.py      ← Unit: kinetic parameter classes
@@ -284,7 +290,8 @@ Key Hydra instantiation points:
 | Location                  | What is instantiated                                                               |
 | ------------------------- | ---------------------------------------------------------------------------------- |
 | `model_builder.py` (`build_model`) | `cfg.architecture.model` → model class (partial, then called with runtime args and `ode_start`) |
-| `train_orchestrator.py` | `cfg.training.loss` → loss function or `CombinedLoss`                         |
+| `train_orchestrator.py` | `cfg.training.loss` → loss function or `CombinedLoss` (default `${noise.likelihood}`) |
+| `base_ode.py`           | `cfg.noise.wrapper` (via `build_model`) → noise wrapper around the prediction map (partial, then called with the built map) |
 | `train_orchestrator.py` | `cfg.training.optimizer` → `optax.adam(...)`                                  |
 | `ude.py`                | `prior_cfg` → `PriorSeir` or other compartment model; each `ode_start` value passed as an override (config unchanged) |
 | Hydra (multistart options) | `hydra.callbacks.ode_init_table` → `WriteOdeInitTable`, once before the jobs |
@@ -323,7 +330,7 @@ main()  [hydra.main]
         │        instantiate(cfg.architecture.model, _partial_=True)(
         │            key, model_input, t_scale, target_scaler, N_model, ode_start)
         │        → UDE.__init__
-        │            ├── BaseODE.__init__ (solver, z0, predictor, transform)
+        │            ├── BaseODE.__init__ (solver, z0, predictor [+ noise wrapper], transform)
         │            ├── hydra.instantiate(prior_cfg) → PriorSeir
         │            │     └── instantiate_kinetic for each β, γ, σ
         │            ├── nn_raw = tuple(MLP instances)
@@ -334,6 +341,7 @@ main()  [hydra.main]
         ├── 4. TRAINING
         │      train_orchestrator(cfg, model_input, model, log_callback)
         │        ├── loss_fn  = loss_factory("mse") or instantiate(CombinedLoss)
+        │        ├── check_counts_for_count_loss, check_loss_matches_predictor (startup)
         │        ├── optimizer = instantiate(cfg.training.optimizer)
         │        ├── opt_state = optimizer.init(filter(model, is_array))
         │        └── training_runner(…)
@@ -348,6 +356,7 @@ main()  [hydra.main]
         │              │           │  apply_updates                      │
         │              │           └─────────────────────────────────────┘
         │              │           compute_metrics(epoch, loss, model)
+        │              │           [print epochs: rmse_loss → RMSE column]
         │              │           append_to_store(metrics, history)
         │              │           [log_callback(metrics, step=epoch)]
         │              │           [early stopping check]
@@ -358,6 +367,7 @@ main()  [hydra.main]
         │      build_run_analysis(cfg, exp_data, model)
         │        ├── model.solve(full_window) → sol
         │        ├── model.prediction(sol.ts, sol.ys) → preds (inv-scaled)
+        │        ├── _noise_std → preds_std_raw [noise maps only]
         │        ├── scaler_performance (MSE/MAE/RMSE train + forecast)
         │        ├── peak_detection (timing and magnitude)
         │        └── model diagnostics (vector field norms, simplex violations)
@@ -448,7 +458,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
 
 | Area                                                       | Status                                                                                                        |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Prediction maps                                            | Partly resolved —`test_prediction_map_units.py` covers t_scale handling; the other maps are still untested |
+| Prediction maps                                            | Partly resolved —`test_prediction_map_units.py` covers t_scale handling; noise wrappers and their bands covered (uq-improve); the other maps are still untested |
 | Data pipeline (`load_preprocess`, `build_exp_data`)    | Open                                                                                                          |
 | `z0_constraints` / `initial_conditions`                | Partly resolved —`test_z0_initialisation.py` (49 tests)                                                    |
 

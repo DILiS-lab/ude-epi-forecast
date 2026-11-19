@@ -1,14 +1,15 @@
 # @package _global_
-preset_name : basic_run
+preset_name : heteroscedastic
 
 defaults:
-  - /architecture: ude_uq #mlp_uq # ude_uq
+  - /architecture: process_perturbative   # or mlp_uq (then noise: none, it has its own variance)
   - /priors: seir
   - /data: covid_counts_max
   - /experiments: frac_holdout #forecast
   - /solvers: tsit5
   - /training: standard_uncertainty
   - /launchers: local
+  - override /noise: heteroscedastic   # wraps the architecture's PredictFlow; use none with mlp_uq
 
 
 
@@ -16,7 +17,7 @@ defaults:
 
 ### model options;
 # derivative_additive, process_perturbative,  mlp, pure_prior
-# mlp_uq, ude_uq,  (require training=[standard_uncertainty] for  nll)
+# mlp_uq (with noise: none), or any UDE + noise=heteroscedastic  (training=standard_uncertainty for nll)
 
 
 

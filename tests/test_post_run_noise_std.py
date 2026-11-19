@@ -57,3 +57,11 @@ def test_heteroscedastic_band_uses_log_var_times_scale():
     std = _noise_std(predictor, MEAN, np.zeros(3), SCALER)
 
     np.testing.assert_allclose(std, 10.0)
+
+
+def test_unknown_noise_model_raises():
+    """A predictor with no band formula fails loudly instead of having its noise
+    parameter read as log_var (the bug the noise wrappers fixed)."""
+    import pytest
+    with pytest.raises(TypeError, match="no band formula"):
+        _noise_std(_inner(), MEAN, np.zeros(3), SCALER)

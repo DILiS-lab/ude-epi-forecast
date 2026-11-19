@@ -23,7 +23,7 @@ experiments:
 
 ### model options;
 # derivative_additive, process_perturbative,  parameter_additive, mlp,  pure_prior
-# mlp_uq, ude_uq,  (( require UQ training for loss function ))
+# mlp_uq  (( require UQ training for loss function )); for a UDE use noise=<name> (configs/noise/)
 
 
 

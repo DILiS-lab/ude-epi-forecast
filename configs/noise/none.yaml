@@ -1,0 +1,5 @@
+# Observation noise model: none (point prediction, mean only).
+# The training config reads `likelihood` via loss: ${noise.likelihood};
+# presets may still set a different point loss (log_mse, mae, ...).
+wrapper: null
+likelihood: mse

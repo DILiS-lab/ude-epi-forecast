@@ -49,6 +49,7 @@ class MlpNode(BaseODE):
                 autonomous: bool = False,
                 transform_cfg: Optional[DictConfig]= None,
                 ode_start: Optional[dict[str, float]] = None,
+                noise_cfg: Optional[DictConfig] = None,
     ):
         """
         Build a Neural ODE: the base class (solver, z0, predictor), then the MLP
@@ -71,6 +72,8 @@ class MlpNode(BaseODE):
             autonomous    - true: MLP sees z only; false: MLP sees (t, z)
             transform_cfg - optional latent-space transform (not data transformation)
             ode_start     - unused, build_model passes it to every model
+            noise_cfg     - noise wrapper around the prediction map (cfg.noise.wrapper);
+                            None keeps the map as it is
         """
 
         del ode_start
@@ -94,6 +97,7 @@ class MlpNode(BaseODE):
             model_input=model_input,
             init_strategy=init_strategy,
             z0_constraint=z0_constraint,
+            noise_cfg=noise_cfg,
         )
         # dynamics scale
         self.alpha_nn = float(alpha_nn)

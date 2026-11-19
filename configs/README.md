@@ -6,6 +6,7 @@ Configurations are divided into the following core responsibilities
 - data
 - experiments
 - launchers
+- noise
 - presets
 - priors
 - nn
@@ -41,8 +42,7 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 │   ├── parameter_additive.yaml
 │   ├── parameter_perturbative.yaml
 │   ├── process_perturbative.yaml
-│   ├── process_replacement.yaml
-│   └── ude_uq.yaml
+│   └── process_replacement.yaml
 ├── data
 │   ├── covid_counts_max.yaml
 │   ├── early_covid_no_scaling.yaml
@@ -57,6 +57,12 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 │   ├── local.yaml
 │   ├── local_parallel.yaml
 │   └── slurm.yaml
+├── noise              # observation noise model: wrapper + likelihood, e.g. noise=negbin
+│   ├── heteroscedastic.yaml
+│   ├── lognormal.yaml
+│   ├── negbin.yaml
+│   ├── none.yaml
+│   └── poisson.yaml
 ├── presets
 │   ├── basic_run.yaml
 │   ├── basic_slurm_allegro_test.yaml

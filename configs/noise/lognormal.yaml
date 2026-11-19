@@ -1,0 +1,6 @@
+# Log-normal: log(y) ~ Normal(log(mean), sigma**2), one learned sigma; mean is the median.
+# For positive data such as wastewater concentration; any y_scaler works.
+wrapper:
+  _target_: src.models.model_utils.prediction_maps.LogNormalNoise
+  log_sigma_init: -0.6931  # log(0.5), sigma = 0.5
+likelihood: lognormal_nll

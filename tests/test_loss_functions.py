@@ -6,6 +6,7 @@ pytests for loss functions
 3. shape testing
 """
 import pytest
+from typing import Any
 import jax
 import jax.numpy as jnp
 import equinox as eqx
@@ -419,13 +420,79 @@ def test_deriv_nn_reg_needs_a_ude():
         deriv_nn_reg(BlankModel(), None)
 
 
-def test_rmse_uses_mean_of_noise_map_output():
-    """Noise maps return (mean, noise parameter); rmse_loss (used for the RMSE column in
-    the training printout) scores the mean only, so it equals the RMSE of the mean."""
+@pytest.mark.parametrize("metric", POINT_METRICS + [poisson_nll_loss],
+                         ids=lambda f: f.__name__)
+def test_point_metrics_use_mean_of_noise_map_output(metric):
+    """Noise maps return (mean, noise parameter); every point metric scores the mean only
+    (_point_prediction), so it equals the metric on the mean. Needed for the RMSE column
+    in the training printout and for an mse warm-up stage on a wrapped model."""
     obs  = jnp.array([1.0, 2.0, 4.0])
     mean = jnp.array([2.0, 2.0, 1.0])
 
-    wrapped = rmse_loss(NoiseModel(mean, jnp.log(5.0)), BlankInput(obs))
-    plain   = rmse_loss(FixedModel(mean), BlankInput(obs))
+    wrapped = metric(NoiseModel(mean, jnp.log(5.0)), BlankInput(obs))
+    plain   = metric(FixedModel(mean), BlankInput(obs))
 
     assert jnp.allclose(wrapped, plain)
+
+
+# ---------------------------------------------------------------------------
+# Count likelihoods need raw counts (check at startup in train_orchestrator)
+# ---------------------------------------------------------------------------
+
+def _data_cfg(y_scaler: str, observation_space: str = "counts"):
+    from omegaconf import OmegaConf
+    return OmegaConf.create({"modelling_space": {"y_scaler": y_scaler,
+                                                 "observation_space": observation_space}})
+
+
+def _combined(*fns):
+    from omegaconf import OmegaConf
+    return OmegaConf.create({"_target_": "src.training.loss_functions.CombinedLoss",
+                             "terms": [{"fn": f, "weight": 1.0} for f in fns]})
+
+
+@pytest.mark.parametrize("loss_cfg", [
+    "neg_binom",
+    "poisson_nll",
+    _combined("neg_binom", "l2_reg"),
+], ids=["negbin", "poisson", "combined-negbin"])
+def test_count_loss_on_fractions_raises(loss_cfg):
+    """neg_binom / poisson_nll on cases / population fail at startup, also inside a
+    CombinedLoss (the losses undo the y_scaler, not the population division)."""
+    with pytest.raises(ValueError, match="needs event counts"):
+        check_counts_for_count_loss(loss_cfg, _data_cfg("identity", "fractions"))
+
+
+@pytest.mark.parametrize("loss_cfg, data_cfg", [
+    ("neg_binom", _data_cfg("max")),
+    (_combined("poisson_nll", "l1_reg"), _data_cfg("identity")),
+    ("mse", _data_cfg("max", "fractions")),
+], ids=["negbin-max", "combined-poisson-identity", "mse-fractions"])
+def test_count_check_passes_on_counts_or_other_losses(loss_cfg, data_cfg):
+    """Counts under any y_scaler, or a loss that is not a count likelihood, pass."""
+    check_counts_for_count_loss(loss_cfg, data_cfg)
+
+
+class ScaledNoiseModel(eqx.Module):
+    """Local double: like NoiseModel, plus the target_scaler a BaseODE carries."""
+    preds: jnp.ndarray
+    log_param: jnp.ndarray
+    target_scaler: Any
+    def __call__(self, model_input, args=None):
+        return self.preds, self.log_param
+
+
+@pytest.mark.parametrize("loss", [negative_binomial_loss, poisson_nll_loss],
+                         ids=["negbin", "poisson"])
+def test_count_loss_same_under_max_scaling(loss):
+    """With y_scaler max the count losses de-scale to event counts first, so they give
+    the same value as on raw counts."""
+    from src.data.data_scalings import MaxScaler, IdentityScaler
+    obs, mu = jnp.array([0., 3., 40., 900.]), jnp.array([1., 5., 30., 1000.])
+    scaler = MaxScaler.fit(obs)
+
+    raw    = loss(ScaledNoiseModel(mu, jnp.log(5.0), IdentityScaler()), BlankInput(obs))
+    scaled = loss(ScaledNoiseModel(scaler.transform(mu), jnp.log(5.0), scaler),
+                  BlankInput(scaler.transform(obs)))
+
+    assert jnp.allclose(raw, scaled, rtol=1e-5)

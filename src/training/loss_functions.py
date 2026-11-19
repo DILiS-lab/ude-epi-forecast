@@ -41,6 +41,30 @@ def _check_shapes(preds: Array, obs: Array) -> None:
         )
 
 
+def _point_prediction(model: Any,
+                      model_input: SeriesData,
+                      args: Optional[Any] = None,
+                      ) -> Array:
+    """
+    Model prediction for the point metrics (mse, mae, rmse, ...).
+    Noise maps (NegBinNoise, LogNormalNoise, HeteroscedasticNoise, ...) return
+    (mean, noise parameter); the point metrics score the mean only, so they work on
+    any model, e.g. an mse warm-up stage before a likelihood stage.
+
+    Returns:
+        preds - predicted mean, one value per time point
+
+    Args:
+        model:       model to evaluate.
+        model_input: SeriesData window passed to the model.
+        args:        optional extra arguments passed through to the model.
+    """
+    preds = model(model_input=model_input, args=args)
+    if isinstance(preds, tuple):
+        preds = preds[0]
+    return preds
+
+
 def mse_loss(model: Any,
             model_input : SeriesData,
             args: Optional[Any] = None,
@@ -49,7 +73,7 @@ def mse_loss(model: Any,
     Mean Squared Error
     """
     obs = model_input.y
-    preds = model(model_input=model_input, args=args)
+    preds = _point_prediction(model, model_input, args)
     _check_shapes(preds, obs)
     mse = jnp.mean((preds - obs)**2)
     return mse
@@ -63,7 +87,7 @@ def mae_loss(model: Any,
     Mean Absolute Error
     """
     obs = model_input.y
-    preds = model(model_input=model_input,args=args)
+    preds = _point_prediction(model, model_input, args)
     _check_shapes(preds, obs)
     mae = jnp.mean(jnp.abs(preds - obs))
     return mae
@@ -79,9 +103,7 @@ def rmse_loss(model: Any,
     For maps that return (mean, noise) only the mean is used.
     """
     obs = model_input.y
-    preds = model(model_input=model_input,args=args)
-    if isinstance(preds, tuple):
-        preds = preds[0]
+    preds = _point_prediction(model, model_input, args)
     _check_shapes(preds, obs)
     rmse = jnp.sqrt(jnp.mean((preds - obs)**2))
     return rmse
@@ -95,7 +117,7 @@ def rel_rmse_loss(model: Any,
     """
     obs = model_input.y
     obs_mean = jnp.mean(obs)
-    preds = model(model_input=model_input,args=args)
+    preds = _point_prediction(model, model_input, args)
     _check_shapes(preds, obs)
     rmse = jnp.sqrt(jnp.mean((preds - obs)**2))
     eps = 1e-10
@@ -126,10 +148,31 @@ def mape_loss(model: Any,
     """
     eps = 1e-10
     obs = model_input.y
-    preds = model(model_input=model_input, args=args)
+    preds = _point_prediction(model, model_input, args)
     _check_shapes(preds, obs)
     mape =jnp.mean(jnp.abs((obs - preds) / (jnp.abs(obs) + eps))) * 100
     return mape
+
+
+def _to_data_units(model: Any, values: Array) -> Array:
+    """
+    Undo the target scaling: back to the units of the data (cases, gc/L, ...).
+    Used by the count likelihoods (Poisson / negative binomial), which tie the noise to
+    the size of the value and so are only meaningful in event units. Uses the model's
+    target_scaler.inverse_transform, which works for every scaler (identity, max, minmax,
+    standard, log_std) and inside jit.
+
+    Returns:
+        values_data - values in data units; unchanged if the model has no target_scaler
+
+    Args:
+        model:  model with a target_scaler field (BaseODE); test doubles may lack it
+        values: observations or predictions in scaled model units
+    """
+    scaler = getattr(model, "target_scaler", None)
+    if scaler is None:
+        return values
+    return scaler.inverse_transform(values)
 
 
 def poisson_nll_loss(model: Any,
@@ -139,10 +182,11 @@ def poisson_nll_loss(model: Any,
     """
     Poisson negative log-likelihood
     pred is clipped to avoid log(0).
+    Computed on event counts: obs and preds are de-scaled first (_to_data_units).
     """
     eps = 1e-10
-    obs   = model_input.y
-    preds = model(model_input=model_input, args=args)
+    obs   = _to_data_units(model, model_input.y)
+    preds = _to_data_units(model, _point_prediction(model, model_input, args))
     pred_safe   = jnp.maximum(preds, eps)
     nll         = jnp.mean(pred_safe - obs * jnp.log(pred_safe))
     return nll
@@ -158,7 +202,7 @@ def negative_binomial_loss(model: Any,
 
     Args:
         model: model whose prediction map returns (preds, log_r), i.e. NegBinNoise.
-            preds must be > 0 and in raw count units (y_scaler: none).
+            preds must be > 0; any y_scaler works (de-scaled to counts here).
         model_input: SeriesData; model_input.y holds the observed counts.
         args: optional extra arguments passed through to the model.
 
@@ -167,9 +211,10 @@ def negative_binomial_loss(model: Any,
             a negative binomial with mean preds and dispersion r = exp(log_r).
     """
     eps = 1e-10
-    obs   = model_input.y
     preds,log_r = model(model_input=model_input, args=args)
-    pred_safe   = jnp.maximum(preds, eps)
+    # on event counts, whatever the y_scaler (see _to_data_units)
+    obs   = _to_data_units(model, model_input.y)
+    pred_safe   = jnp.maximum(_to_data_units(model, preds), eps)
     disp_para = jnp.exp(log_r)
     # jax's nbinom uses (n, p); mean mu and dispersion r give n = r, p = r / (r + mu)
     neg_binom_likeli = -nbinom.logpmf(obs, disp_para, disp_para / (disp_para + pred_safe))
@@ -187,7 +232,7 @@ def log_mse_loss(model: Any,
     """
     eps   = 1e-8
     obs   = model_input.y
-    preds = model(model_input=model_input, args=args)
+    preds = _point_prediction(model, model_input, args)
     _check_shapes(preds, obs)
     log_mse =jnp.mean((jnp.log(preds + eps) - jnp.log(obs + eps)) ** 2.0)
     return log_mse
@@ -358,6 +403,105 @@ def loss_factory(loss_choice: str = "mse") -> LossFn:
     return LOSS_REGISTRY[key]
 
 
+
+
+# losses that read the observations as event counts (0, 1, 2, ...)
+COUNT_LOSSES: frozenset[str] = frozenset({"neg_binom", "poisson_nll"})
+
+
+def loss_names(loss_cfg: Any) -> set[str]:
+    """
+    Registry keys used by a loss config.
+
+    Returns:
+        names - {"mse"} for a plain loss, every term's fn for a CombinedLoss,
+                empty for any other _target_
+
+    Args:
+        loss_cfg: cfg.training.loss, a string or a config with _target_ (and terms)
+    """
+    if isinstance(loss_cfg, str):
+        return {loss_cfg.lower()}
+    if hasattr(loss_cfg, "terms"):
+        return {str(t["fn"]).lower() for t in loss_cfg.terms}
+    return set()
+
+
+def check_counts_for_count_loss(loss_cfg: Any, data_cfg: Any) -> None:
+    """
+    Count likelihoods (neg_binom, poisson_nll) need the observations in event units.
+    Any y_scaler is fine (the losses de-scale with the model's target_scaler), but
+    observation_space: fractions (cases / population) is not undone there: Poisson would
+    read 0.003 as 0.003 events and neg_binom would fit r on the wrong scale, so the fit and
+    the UQ bands would be meaningless. Raise at startup instead.
+
+    Returns:
+        None. Raises ValueError if a count loss is used on fractions.
+
+    Args:
+        loss_cfg: cfg.training.loss
+        data_cfg: cfg.data (reads modelling_space.observation_space)
+    """
+    used = loss_names(loss_cfg) & COUNT_LOSSES
+    if not used:
+        return
+    obs_space = str(getattr(data_cfg.modelling_space, "observation_space", "counts")).lower()
+    if obs_space != "counts":
+        raise ValueError(
+            f"{sorted(used)} needs event counts: set "
+            f"data.modelling_space.observation_space: counts (got {obs_space})"
+        )
+
+def _likelihood_predictors() -> dict[str, tuple]:
+    """
+    Which prediction maps each noise likelihood needs (it unpacks their second output).
+
+    Returns:
+        table - loss registry key -> tuple of predictor classes it works with
+
+    Imported here, not at module level, so loss_functions does not depend on the models.
+    """
+    from src.models.model_utils.prediction_maps import (
+        HeteroscedasticNoise, HeteroscedasticReadout, LogNormalNoise, NegBinNoise,
+    )
+    return {
+        "neg_binom":     (NegBinNoise,),
+        "lognormal_nll": (LogNormalNoise,),
+        "nll":           (HeteroscedasticNoise, HeteroscedasticReadout),
+    }
+
+
+def check_loss_matches_predictor(loss_cfg: Any, predictor: Any) -> None:
+    """
+    Noise likelihoods read the predictor's noise parameter (log_r, log_sigma, log_var), so
+    a wrong pairing runs silently with nonsense. Check once at startup:
+      - a likelihood without its predictor            -> ValueError
+      - a noise predictor without its likelihood       -> printed warning only: valid for a
+        point-loss stage (e.g. an mse warm-up), but its noise parameter is not trained
+    Takes a loss *config*, so a staged schedule can call it once per stage.
+
+    Returns:
+        None. Raises ValueError on a likelihood/predictor mismatch.
+
+    Args:
+        loss_cfg:  cfg.training.loss (string or CombinedLoss config)
+        predictor: model.predictor
+    """
+    table = _likelihood_predictors()
+    used = loss_names(loss_cfg)
+    pred_name = type(predictor).__name__
+    for name in used & set(table):
+        if not isinstance(predictor, table[name]):
+            needs = " or ".join(c.__name__ for c in table[name])
+            raise ValueError(
+                f"loss {name} needs prediction map {needs}, got {pred_name}; "
+                f"choose the matching noise model, e.g. noise=... in configs/noise/"
+            )
+    own = [name for name, classes in table.items() if isinstance(predictor, classes)]
+    if own and not used & set(own):
+        print(f"Warning: prediction map {pred_name} has a noise parameter that loss "
+              f"{sorted(used)} does not train (expected {own[0]}); "
+              f"fine for a point-loss warm-up stage")
 
 
 class CombinedLoss:
