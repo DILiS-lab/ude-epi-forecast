@@ -1,5 +1,5 @@
 """
-UQ bands in post_run_analysis (_predictive_std).
+UQ bands in post_run_analysis (_noise_std).
 
 The band is mean ± k * std, with std from the noise model. Before the noise wrappers,
 every (mean, noise) tuple was read as (mean, log_var), so a NegBinNoise run with r = 5
@@ -16,7 +16,7 @@ import scipy.stats as st
 from src.models.model_utils.prediction_maps import (
     HeteroscedasticNoise, LogNormalNoise, NegBinNoise, PredictShedding,
 )
-from src.utils.post_run_analysis import _predictive_std
+from src.utils.post_run_analysis import _noise_std
 
 MEAN = np.array([10.0, 100.0, 1000.0])
 SCALER = SimpleNamespace(max_val=10.0)   # stands in for MaxScaler
@@ -32,7 +32,7 @@ def test_negbin_band_uses_dispersion_not_log_var():
     r = 5.0
     predictor = NegBinNoise(mean_map=_inner(), log_r_init=np.log(r))
 
-    std = _predictive_std(predictor, MEAN, np.log(r), SCALER)
+    std = _noise_std(predictor, MEAN, np.log(r), SCALER)
 
     np.testing.assert_allclose(std, np.sqrt(MEAN + MEAN ** 2 / r), rtol=1e-5)
     assert std[-1] > 400.0
@@ -43,7 +43,7 @@ def test_lognormal_band_uses_lognormal_std():
     sigma = 0.5
     predictor = LogNormalNoise(mean_map=_inner(), log_sigma_init=np.log(sigma))
 
-    std = _predictive_std(predictor, MEAN, np.log(sigma), SCALER)
+    std = _noise_std(predictor, MEAN, np.log(sigma), SCALER)
 
     np.testing.assert_allclose(std, st.lognorm.std(sigma, scale=MEAN), rtol=1e-5)
 
@@ -54,6 +54,6 @@ def test_heteroscedastic_band_uses_log_var_times_scale():
     predictor = HeteroscedasticNoise(mean_map=_inner(), latent_dim=4,
                                      key=jax.random.PRNGKey(0))
 
-    std = _predictive_std(predictor, MEAN, np.zeros(3), SCALER)
+    std = _noise_std(predictor, MEAN, np.zeros(3), SCALER)
 
     np.testing.assert_allclose(std, 10.0)

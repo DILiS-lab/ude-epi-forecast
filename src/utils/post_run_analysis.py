@@ -24,13 +24,15 @@ from src.data.preprocess import _to_observations_units
 from src.models.model_utils.prediction_maps import NegBinNoise, LogNormalNoise
 
 
-def _predictive_std(predictor: Any,
+def _noise_std(predictor: Any,
                     mean_model: np.ndarray,
                     noise: Any,
                     target_scaler: Any,
                     ) -> np.ndarray:
     """
-    Standard deviation of the observations per time point, from the noise model.
+    Standard deviation of the observations per time point, from the noise model of this
+    one run (the scatter of the data around the mean). Not the full predictive std of a
+    seed ensemble, which also adds the spread of the member means.
     Each noise model has its own formula, so this branches on the predictor, not on
     "the prediction is a tuple" (that read log_r / log_sigma as log_var before).
 
@@ -58,6 +60,18 @@ def build_run_analysis(cfg: DictConfig,
     Builds and calculates analysis on the trained model
     ExpData.full_window defines the train+forecast window
     full window is in general smaller than the dataset
+
+    Returns:
+        analysis    - local results for plotting and saving: metrics, ts_raw, y_raw,
+                      preds_raw, preds_std_raw (noise models only), compartments_raw,
+                      corrections (UDE only), plus col, ts_forecast_raw and sol
+        wandb_store - the same metrics and arrays plus parameter counts
+                      (model/trainable, model/prior_trainable, model/nn_trainable)
+
+    Args:
+        cfg      - full run config (data block for units, column name)
+        exp_data - data container: full_window, masks, raw data, target_scaler
+        model    - trained model; its predictor decides whether preds_std_raw exists
     """
     #------------------------------------------------------#
     # Solve trained model
@@ -78,7 +92,7 @@ def build_run_analysis(cfg: DictConfig,
         mean_pred, noise = raw_pred
         mean_model = target_scaler.inverse_transform(np.asarray(mean_pred))
         preds_raw = _to_observations_units(mean_model, cfg.data)
-        std_model = _predictive_std(model.predictor, mean_model, noise, target_scaler)
+        std_model = _noise_std(model.predictor, mean_model, noise, target_scaler)
         preds_std_raw = _to_observations_units(std_model, cfg.data)
     else:
         preds_raw = _to_observations_units(

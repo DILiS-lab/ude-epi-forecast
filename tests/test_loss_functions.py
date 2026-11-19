@@ -417,3 +417,15 @@ def test_deriv_nn_reg_needs_a_ude():
     AttributeError from deep inside the call."""
     with pytest.raises(AttributeError, match="deriv_nn_reg needs a UDE"):
         deriv_nn_reg(BlankModel(), None)
+
+
+def test_rmse_uses_mean_of_noise_map_output():
+    """Noise maps return (mean, noise parameter); rmse_loss (used for the RMSE column in
+    the training printout) scores the mean only, so it equals the RMSE of the mean."""
+    obs  = jnp.array([1.0, 2.0, 4.0])
+    mean = jnp.array([2.0, 2.0, 1.0])
+
+    wrapped = rmse_loss(NoiseModel(mean, jnp.log(5.0)), BlankInput(obs))
+    plain   = rmse_loss(FixedModel(mean), BlankInput(obs))
+
+    assert jnp.allclose(wrapped, plain)
