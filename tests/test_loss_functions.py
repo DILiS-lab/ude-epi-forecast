@@ -13,7 +13,6 @@ from omegaconf import OmegaConf
 from src.training.loss_functions import *
 
 
-
 class BlankInput(eqx.Module):
     y: jnp.ndarray
 
@@ -47,7 +46,6 @@ def test_loss_factory_rejects_unknown_key():
         loss_factory("not_a_loss")
 
 
-
 @pytest.mark.parametrize("loss_fn",POINT_METRICS )
 def test_point_metric_loss_zero(loss_fn):
     """
@@ -62,7 +60,6 @@ def test_point_metric_loss_zero(loss_fn):
     assert float(loss) == 0.0
 
 
-
 @pytest.mark.parametrize("loss_fn",POINT_METRICS )
 def test_point_metric_rejects_shape_mismatch(loss_fn):
     """
@@ -74,10 +71,6 @@ def test_point_metric_rejects_shape_mismatch(loss_fn):
         )
     with pytest.raises(ValueError, match="shape mismatch"):
         loss = loss_fn(model=model, model_input=model_input)
-
-
-
-
 
 
 @pytest.mark.parametrize("loss_fn",POINT_METRICS )
@@ -107,7 +100,6 @@ def test_point_metric_symmetric(loss_fn):
     assert float(forward) == pytest.approx(float(backward))
 
 
-
 ## tests for specific loss functions
 
 def test_mse_zero():
@@ -130,55 +122,6 @@ def test_mse_nonzero():
 
     expected = jnp.mean(jnp.array([1.0, 4.0, 9.0]))
     assert float(loss) == pytest.approx(float(expected))
-
-
-
-def test_gaussian_nll_zero():
-    """
-    Gaussian NLL has a image of zero at mean=input and log_var = 0
-
-    """
-    y = jnp.asarray([1.0, 2.0, 3.0])
-    # take in tuple ( y, 0's)  , second entry is log_var
-    model = FixedModel(preds=(y, jnp.zeros_like(y)))
-    model_input = BlankInput(y=y) # seriesdata of y
-    # log_var = [0,0,0]
-    # meaan = y ,
-    # l = 0.5 * mean (0 + 0^2 * exp(0)) = 0
-    loss = nll_loss(model=model, model_input=model_input)
-    assert float(loss) == 0.0
-
-
-def test_gaussian_nll_known_value():
-    """
-    mean off by 1 everywhere, log_var = 0
-    l = 0.5 * mean(0 + 1^2 * exp(0)) = 0.5
-    """
-    y = jnp.asarray([1.0, 2.0, 3.0])
-    model = FixedModel(preds=(y + 1.0, jnp.zeros_like(y)))
-    model_input = BlankInput(y=y)
-    loss = nll_loss(model=model, model_input=model_input)
-    assert float(loss) == pytest.approx(0.5)
-
-
-def test_gaussian_nll_minimised_at_true_variance():
-    """
-    the loss is lowest at log_var = log(err^2):
-    predicted variance equal to the squared error.
-    nudging log_var either way must raise the loss.
-    """
-    r = 2.0
-    y = jnp.asarray([1.0, 2.0, 3.0])
-    mean = y + r
-    model_input = BlankInput(y=y)
-
-    def loss_at(log_var):
-        model = FixedModel(preds=(mean, jnp.full_like(y, log_var)))
-        return float(nll_loss(model=model, model_input=model_input))
-
-    best = jnp.log(r**2)
-    assert loss_at(best) < loss_at(best - 0.1)
-    assert loss_at(best) < loss_at(best + 0.1)
 
 
 def test_poisson_nll_minimised_at_truth():

@@ -3,7 +3,6 @@ This module generates a neural ode;
     dy/dt = f_v    where the vector field on the rhs is given by f_v() =  MLP().
 
 NN choices (width, depth, archoitecture, ...) in configs/architecture/mlp.yaml
-Can also use a probablistic prediction map (mlp_uq)
 
 NOTE this module is designed to work MLPs not CNNs
 """

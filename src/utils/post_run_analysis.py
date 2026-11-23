@@ -45,24 +45,13 @@ def build_run_analysis(cfg: DictConfig,
     sol = model.solve(model_input=full_input)
     raw_pred = model.prediction(sol.ts, sol.ys)
 
-    # UQ branch: ProbabilisticReadout returns (mean, log_var)
-    if isinstance(raw_pred, tuple):
-        mean_pred, log_var = raw_pred
-        preds_raw = _to_observations_units(
-            target_scaler.inverse_transform(np.asarray(mean_pred)), cfg.data
-        )
-        preds_std_raw = _to_observations_units(
-            np.sqrt(np.exp(np.asarray(log_var)))
-            * float(getattr(target_scaler, "max_val", 1.0)),
-            cfg.data,
-        )
-    else:
-        preds_raw = _to_observations_units(
-            target_scaler.inverse_transform(np.asarray(raw_pred)), cfg.data
-        )
-        preds_std_raw = None
+    preds_raw = _to_observations_units(
+        target_scaler.inverse_transform(np.asarray(raw_pred)), cfg.data
+    )
 
-    # observation model (configs/noise/): predictive std from p(y | prediction), raw units
+    # observation model (configs/noise/): predictive std from p(y | prediction), raw units;
+    # None without one (point prediction)
+    preds_std_raw = None
     noise = getattr(model, "noise", None)
     noise_family = "none" if noise is None else noise.family
     if noise is not None:

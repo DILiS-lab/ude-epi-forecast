@@ -33,7 +33,6 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 ├── config.yaml
 ├── architecture
 │   ├── mlp.yaml
-│   ├── mlp_uq.yaml
 │   ├── pure_prior.yaml
 │   ├── transforms
 │   │   ├── log.yaml
@@ -42,8 +41,7 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 │   ├── parameter_additive.yaml
 │   ├── parameter_perturbative.yaml
 │   ├── process_perturbative.yaml
-│   ├── process_replacement.yaml
-│   └── ude_uq.yaml
+│   └── process_replacement.yaml
 ├── data
 │   ├── covid_counts_max.yaml
 │   ├── early_covid_no_scaling.yaml
@@ -61,7 +59,6 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 ├── presets
 │   ├── basic_run.yaml
 │   ├── basic_slurm_allegro_test.yaml
-│   ├── heteroscedastic.yaml
 │   ├── nconservation.yaml
 │   ├── nconservation_repair.yaml
 │   ├── rolling_origin.yaml
@@ -86,6 +83,5 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 └── training
     ├── curriculum.yaml
     ├── minimal_debug.yaml
-    ├── standard.yaml
-    └── standard_uncertainty.yaml
+    └── standard.yaml
 ```

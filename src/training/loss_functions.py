@@ -97,19 +97,6 @@ def rel_rmse_loss(model: Any,
     return rel_rmse
 
 
-def nll_loss(model: Any,
-             model_input: SeriesData,
-             args: Optional[Any] = None,
-             ) -> Float[Array, ""]:
-    """
-    Gaussian negative log-likelihood for models that output (mean, log_var).
-    """
-    obs = model_input.y
-    mean, log_var = model(model_input=model_input, args=args)
-    nll = 0.5 * jnp.mean(log_var + (obs - mean) ** 2 * jnp.exp(-log_var))
-    return nll
-
-
 def obs_nll_loss(model: Any,
                  model_input: SeriesData,
                  args: Optional[Any] = None,
@@ -199,7 +186,6 @@ LOSS_REGISTRY: dict[str, LossFn] = {
     "mae":                  mae_loss,
     "rmse":                 rmse_loss,
     "rel_rmse":             rel_rmse_loss,
-    "nll":                  nll_loss,
     "obs_nll":              obs_nll_loss,
     "mape":                 mape_loss,
     "poisson_nll":          poisson_nll_loss,

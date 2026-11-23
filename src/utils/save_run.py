@@ -198,7 +198,7 @@ def save_run(*,
         "ts_raw",
         "y_raw",
         "ts_forecast_raw",
-        "preds_std_raw",   # UQ: predictive std (heteroscedastic readout, or an observation model)
+        "preds_std_raw",   # UQ: predictive std from the observation model (noise=...)
         "noise_family",    # observation model family ("none" without one), see observation_models.py
         "correction_traj",         # applied correction (corrected - base) at each active index;
                                    #   base_values_traj + correction_traj == the corrected object

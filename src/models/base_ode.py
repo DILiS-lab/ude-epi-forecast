@@ -308,10 +308,7 @@ class BaseODE(eqx.Module):
             zs_phys = zs
         else:
             zs_phys = jax.vmap(self.transform.decode)(zs)
-        preds = self.predictor(ts, zs_phys, self, args)
-        if isinstance(preds, tuple):
-            return preds   # UQ: preserve (mean, log_var) — don't collapse to array
-        return preds
+        return self.predictor(ts, zs_phys, self, args)
 
     @eqx.filter_jit
     def __call__(self,
@@ -327,8 +324,7 @@ class BaseODE(eqx.Module):
             args - optional extra inputs for vector_field and the predictor
 
         Return:
-            prediction - predicted observations at the times of model_input, shape (T,),
-                         or (mean, log_var) for the heteroscedastic (UQ) predictor
+            prediction - predicted observations at the times of model_input, shape (T,)
         """
         sol = self.solve(model_input=model_input, args=args)
         ts = cast(Float[Array, "T"], sol.ts)
