@@ -185,20 +185,28 @@ class GaussianNoise(ObservationModel):
     Homoscedastic Gaussian: y ~ N(mu, sigma^2), one learned sigma in scaled units.
     """
     family: ClassVar[str] = "gaussian"
-    sigma_raw: Float[Array, ""]
+    sigma_raw: Float[Array, ""]          # sigma / data_scale, before softplus
+    data_scale: float = eqx.field(static=True)
 
-    def __init__(self, sigma_init: float, key: Optional[jax.Array] = None):
+    def __init__(self,
+                 sigma_init: float,
+                 data_scale: float = 1.0,
+                 key: Optional[jax.Array] = None):
         """
         Args:
-            sigma_init - starting sigma, scaled units (for max scaling: a fraction of the training max)
+            sigma_init - starting sigma as a fraction of data_scale, e.g. 0.1 = 10 % of the
+                         training maximum, whatever the y scaling
+            data_scale - size of the training data in model units (build_observation_model passes
+                         the training maximum: ~1 with max scaling, the largest count without)
             key        - unused, accepted so every observation model is built the same way
         """
         del key
+        self.data_scale = float(data_scale)
         self.sigma_raw = jnp.asarray(inverse_softplus(sigma_init), dtype=jnp.float32)
 
     def sigma(self) -> Float[Array, ""]:
-        """Returns: sigma in scaled units."""
-        return jax.nn.softplus(self.sigma_raw) + SIGMA_FLOOR
+        """Returns: sigma in scaled (model) units."""
+        return self.data_scale * (jax.nn.softplus(self.sigma_raw) + SIGMA_FLOOR)
 
     def nll(self, mean, obs, scaler):
         sigma = self.sigma()
@@ -222,24 +230,30 @@ class GaussianNoise(ObservationModel):
 class HeteroscedasticGaussianNoise(ObservationModel):
     """
     Heteroscedastic Gaussian: y ~ N(mu, sigma(mu)^2), sigma = softplus(MLP(mu)).
-    The network sees the predicted mean only (scaled units), so it learns a mean-variance relation.
+    The network sees the predicted mean only, so it learns a mean-variance relation. Input and
+    output are divided by data_scale, so the network works on numbers of order 1 whatever the
+    y scaling (no tanh saturation on raw counts).
     """
     family: ClassVar[str] = "gaussian_hetero"
     net: eqx.nn.MLP
+    data_scale: float = eqx.field(static=True)
 
     def __init__(self,
                  sigma_init: float,
                  width_size: int,
                  depth: int,
-                 key: jax.Array):
+                 key: jax.Array,
+                 data_scale: float = 1.0):
         """
         Args:
-            sigma_init - starting sigma, scaled units: the final bias is set to give it,
-                         and the final weights are made small, so sigma(mu) starts ~constant
+            sigma_init - starting sigma as a fraction of data_scale: the final bias is set to give
+                         it, and the final weights are made small, so sigma(mu) starts ~constant
             width_size - hidden width of the variance network
             depth      - number of hidden layers
             key        - JAX random key for the network weights
+            data_scale - size of the training data in model units (see GaussianNoise)
         """
+        self.data_scale = float(data_scale)
         net = eqx.nn.MLP(in_size="scalar", out_size="scalar",
                          width_size=width_size, depth=depth,
                          activation=jax.nn.tanh, key=key)
@@ -250,8 +264,9 @@ class HeteroscedasticGaussianNoise(ObservationModel):
         self.net = net
 
     def sigma(self, mean: Float[Array, "T"]) -> Float[Array, "T"]:
-        """Returns: sigma(mu) in scaled units, shape (T,)."""
-        return jax.nn.softplus(jax.vmap(self.net)(mean)) + SIGMA_FLOOR
+        """Returns: sigma(mu) in scaled (model) units, shape (T,)."""
+        rel = jax.nn.softplus(jax.vmap(self.net)(mean / self.data_scale)) + SIGMA_FLOOR
+        return self.data_scale * rel
 
     def nll(self, mean, obs, scaler):
         sigma = self.sigma(mean)
@@ -278,14 +293,15 @@ class NegativeBinomialNoise(ObservationModel):
     requires_counts: ClassVar[bool] = True
     phi_raw: Float[Array, ""]
 
-    def __init__(self, phi_init: float, key: Optional[jax.Array] = None):
+    def __init__(self, phi_init: float, data_scale: float = 1.0, key: Optional[jax.Array] = None):
         """
         Args:
             phi_init - starting dispersion phi (> 0); e.g. 10 gives a coefficient of variation
                        of about 0.3 at high counts
-            key      - unused
+            data_scale - unused (phi has no units)
+            key        - unused
         """
-        del key
+        del data_scale, key
         self.phi_raw = jnp.asarray(inverse_softplus(phi_init), dtype=jnp.float32)
 
     def phi(self) -> Float[Array, ""]:
@@ -331,13 +347,14 @@ class LogNormalNoise(ObservationModel):
     family: ClassVar[str] = "log_normal"
     s_raw: Float[Array, ""]
 
-    def __init__(self, s_init: float, key: Optional[jax.Array] = None):
+    def __init__(self, s_init: float, data_scale: float = 1.0, key: Optional[jax.Array] = None):
         """
         Args:
             s_init - starting standard deviation of log y (0.3 is about +-30 %)
-            key    - unused
+            data_scale - unused (s has no units)
+            key        - unused
         """
-        del key
+        del data_scale, key
         self.s_raw = jnp.asarray(inverse_softplus(s_init), dtype=jnp.float32)
 
     def s(self) -> Float[Array, ""]:
@@ -375,12 +392,13 @@ class PoissonNoise(ObservationModel):
     family: ClassVar[str] = "poisson"
     requires_counts: ClassVar[bool] = True
 
-    def __init__(self, key: Optional[jax.Array] = None):
+    def __init__(self, data_scale: float = 1.0, key: Optional[jax.Array] = None):
         """
         Args:
-            key - unused, accepted so every observation model is built the same way
+            data_scale - unused (no parameter)
+            key        - unused, accepted so every observation model is built the same way
         """
-        del key
+        del data_scale, key
 
     def nll(self, mean, obs, scaler):
         mu = jnp.maximum(scaler.inverse_transform(mean), EPS)   # counts

@@ -9,6 +9,8 @@ Tests:
     test_sample_matches_mean_and_std          - sample()'s draws have the prediction as mean and std() as std
     test_quantile_matches_samples             - quantile() agrees with the empirical quantiles of sample()
     test_hetero_starts_at_sigma_init          - the variance network starts at ~sigma_init everywhere
+    test_sigma_init_same_band_any_scaling     - sigma_init is a fraction of the training max: the same
+                                                band in counts with identity and with max scaling
     test_noise_param_group                    - model.noise -> optimizer group "noise"
     test_nb_needs_counts                      - negative binomial on fraction data raises
 """
@@ -120,6 +122,21 @@ def test_hetero_starts_at_sigma_init():
     h = HeteroscedasticGaussianNoise(sigma_init=0.1, width_size=16, depth=2, key=KEY)
     sig = h.sigma(jnp.linspace(0.0, 1.5, 20))
     np.testing.assert_allclose(sig, 0.1, rtol=0.05)
+
+
+@pytest.mark.parametrize("make", [
+    lambda scale: GaussianNoise(sigma_init=0.1, data_scale=scale),
+    lambda scale: HeteroscedasticGaussianNoise(sigma_init=0.1, width_size=8, depth=1, key=KEY,
+                                               data_scale=scale),
+])
+def test_sigma_init_same_band_any_scaling(make):
+    # training max 5000 counts: unscaled, data_scale = 5000; max-scaled, data_scale = 1
+    max_scaler = MaxScaler.fit(np.array([5000.0]))
+    mean_counts = jnp.array([100.0, 2500.0, 5000.0])
+    std_identity = make(5000.0).std(mean_counts, IdentityScaler())
+    std_max = make(1.0).std(max_scaler.transform(mean_counts), max_scaler)
+    np.testing.assert_allclose(std_identity, 500.0, rtol=0.02)     # 10 % of 5000
+    np.testing.assert_allclose(std_identity, std_max, rtol=1e-4)
 
 
 def test_noise_param_group():
