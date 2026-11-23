@@ -1718,9 +1718,7 @@ P : \mathcal{Z} \to \mathcal{Y} \, , \qquad \hat y(t) = P\big(z(t)\big) \, .
 \]
 For example, for the new cases modality we can use the incidence, $P(z) = \beta S I / N$ or  
 $\sigma E$~\cite{Chowell2004Ebola}.
-In our implementation, each prediction map is a subclass of \texttt{PredictionMap} and can be found in \\ \texttt{src/models/model\_utils/prediction\_maps}. Eight are implemented, in two families.
-
-The first five are deterministic, returning a single series $\hat y(t)$:
+In our implementation, each prediction map is a subclass of \texttt{PredictionMap} and can be found in \\ \texttt{src/models/model\_utils/prediction\_maps}. Five are implemented, each returning a single series $\hat y(t)$:
 \begin{itemize}
 \item \texttt{PredictState(idx)} --- read one compartment straight off the trajectory,
       $\hat y(t) = z_{\texttt{idx}}(t)$.
@@ -1746,22 +1744,6 @@ prediction is the flow itself, in the same units as daily observations, with no 
 $t_{\mathrm{scale}}$. \texttt{PredictDerivSum} reads the vector field the solver integrates,
 $dz/d\tau$, so it divides by $t_{\mathrm{scale}}$ to return $\dot z = dz/dt$ per day.
 
-The remaining three are heteroscedastic and are used for uncertainity quantification, each returns a pair $(\mu(t), \log \sigma^2(t))$ and
-must be used with the \texttt{nll} loss. 
-They differ only in where the mean comes from, the log-variance always being a small MLP evaluated on the population-normalised state $z/N$:
-\begin{itemize}
-\item \texttt{HeteroscedasticReadout} --- both channels learned, a two-output readout giving
-      $\mu$ (softplus) and $\log\sigma^{2}$ (unconstrained).
-\item \texttt{HeteroscedasticPriorFlow(flow\_index)} --- mean from the uncorrected prior flow,
-      variance learned.
-\item \texttt{HeteroscedasticFlow(flow\_index)} --- mean from the modulated flow, variance
-      learned; this is what \texttt{ude\_uq.yaml} selects.
-\end{itemize}
-
-\noindent
-Conditioning the variance on $z$ rather than on $t$ means two time points with the same flow
-magnitude but different compartment compositions --- the same incidence on the way up and on
-the way down --- can be given different uncertainties.
 The prediction maps are hydra instantiated in the model config, e.g.
 
 \begin{lstlisting}
@@ -2065,8 +2047,11 @@ rather than open-ended:
 
 \begin{itemize}
 \item \textbf{Loss} (\texttt{src/training/loss\_functions.py}) --- \texttt{mse},
-      \texttt{mae}, \texttt{rmse}, \texttt{rel\_rmse}, \texttt{nll}, \texttt{mape},
+      \texttt{mae}, \texttt{rmse}, \texttt{rel\_rmse}, \texttt{obs\_nll}, \texttt{mape},
       \texttt{poisson\_nll}, \texttt{log\_mse}, \texttt{compartment\_simplex}.
+\item \textbf{Observation model} (\texttt{configs/noise/}) --- \texttt{null} (default),
+      \texttt{gaussian}, \texttt{gaussian\_hetero}, \texttt{negative\_binomial},
+      \texttt{log\_normal}, \texttt{poisson}; needs \texttt{obs\_nll} in the loss.
 \item \textbf{Training mode} (\texttt{src/training/train\_runner.py}) --- standard, or
       curriculum when the training config carries a \texttt{curriculum} block.
 \item \textbf{Target scaler} (\texttt{src/data/data\_scalings.py}) --- \texttt{max},
