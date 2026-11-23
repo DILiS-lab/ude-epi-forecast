@@ -2,6 +2,7 @@
 Plotting script for aggregated data
 """
 from __future__ import annotations
+import json
 from pathlib import Path
 from typing import Optional
 import numpy as np
@@ -311,7 +312,8 @@ def plot_comparisons_by_sweep(result, swept_keys: list[str]) -> list[Path]:
         trajectory_comparison_data_range_<axis>.png  the same, y-axis fixed to the data
                                                       (a blown-up run can't squash the rest)
         training_curve_comparison_<axis>.png         training loss against epoch
-    where <axis> is the swept axis's summary column, e.g. prior, seed.
+    where <axis> is the swept axis's summary column, e.g. prior, seed. A multistart
+    (ode_init.row swept) also gets multistart_parcoords.html (plot_multistart_parcoords).
     Made automatically at the end of a multirun. Trajectories are skipped when the runs'
     predictions have different lengths (preds_raw not stacked, e.g. rolling origin), training
     curves when the runs trained for different numbers of epochs.
@@ -346,7 +348,79 @@ def plot_comparisons_by_sweep(result, swept_keys: list[str]) -> list[Path]:
             plot_training_curve_comparison(result.summary, result.arrays, group_col=column,
                                            show=False, save_path=path)
             saved.append(path)
+
+    # a multistart (ode_init.row swept): every start's values against its forecast error
+    if "ode_init.row" in swept_keys:
+        path = plot_multistart_parcoords(result.summary, result.out_dir.parent,
+                                         save_path=plots_dir / "multistart_parcoords.html")
+        if path is not None:
+            saved.append(path)
     return saved
+
+
+def plot_multistart_parcoords(summary_df: pd.DataFrame,
+                              sweep_dir: str | Path,
+                              *,
+                              color_col: str = "forecast_rel_rmse",
+                              color_max: float = 2.0,
+                              save_path: str | Path | None = None,
+                              show: bool = False) -> Path | None:
+    """
+    Parallel coordinates of a multistart: one line per start, crossing its drawn starting values
+    (the columns of the table of starts that vary) and ending at its forecast error, coloured by
+    that error. Interactive (plotly): dragging along an axis keeps only the starts in that range,
+    e.g. select low errors to see where the good starts came from (the basin; the starts, not the
+    trained values). Log-distributed entries and the error are on log10 axes.
+
+    Returns:
+        save_path - the html written; None if the sweep folder has no table of starts
+
+    Args:
+        summary_df - sweep_summary.csv (needs ode_init_row and color_col), one row per completed run
+        sweep_dir  - the multirun folder holding ode_init_<prior>.csv / .json
+        color_col  - summary column for the last axis and the colour
+        color_max  - top of the colour scale (blow-ups don't squash it; the axis keeps their value)
+        save_path  - where to write the html; None = don't save
+        show       - open it in the browser
+    """
+    import plotly.graph_objects as go   # pylint: disable=import-outside-toplevel
+
+    sweep_dir = Path(sweep_dir)
+    tables = sorted(sweep_dir.glob("ode_init_*.csv"))
+    if not tables:
+        return None
+    table = pd.read_csv(tables[0], index_col="row")
+    with open(tables[0].with_suffix(".json"), encoding="utf-8") as f:
+        parameters = json.load(f)["parameters"]
+
+    # only the columns that vary (drawn); fixed ones are the same line for every start
+    drawn = [c for c in table.columns if parameters[c]["start"] != "fixed_initial_value"]
+    runs = summary_df.set_index("ode_init_row")[[color_col]]
+    starts = table[drawn].join(runs, how="inner")       # completed runs only
+
+    dimensions = []
+    for col in drawn:
+        dist_type = (parameters[col]["start_dist"] or {}).get("dist_type", "")
+        log = dist_type.startswith("log")
+        values = np.log10(starts[col]) if log else starts[col]
+        dimensions.append(dict(label=f"log10 {col}" if log else col, values=values))
+    error = np.log10(starts[color_col])
+    dimensions.append(dict(label=f"log10 {color_col}", values=error))
+
+    fig = go.Figure(go.Parcoords(
+        line=dict(color=error.clip(upper=np.log10(color_max)), colorscale="Viridis_r",
+                  showscale=True, colorbar=dict(title=f"log10 {color_col}")),
+        dimensions=dimensions,
+    ))
+    fig.update_layout(title=f"Multistart: {len(starts)} starts vs {color_col} "
+                            f"(drag on an axis to select)")
+
+    if save_path is not None:
+        save_path = Path(save_path)
+        fig.write_html(str(save_path))
+    if show:
+        fig.show()
+    return save_path
 
 
 def plot_metric_by_group(
