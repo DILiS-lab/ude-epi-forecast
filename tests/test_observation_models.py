@@ -9,22 +9,45 @@ Tests:
     test_sample_matches_mean_and_std          - sample()'s draws have the prediction as mean and std() as std
     test_quantile_matches_samples             - quantile() agrees with the empirical quantiles of sample()
     test_hetero_starts_at_sigma_init          - the variance network starts at ~sigma_init everywhere
+    test_noise_param_group                    - model.noise -> optimizer group "noise"
+    test_nb_needs_counts                      - negative binomial on fraction data raises
 """
+from pathlib import Path
+
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
 from scipy import stats
+from hydra import compose, initialize_config_dir
 
+# importing run_forecast registers the ${...} resolvers the configs use
+import run_forecast  # noqa: F401
+from src.data import build_exp_data, load_preprocess
 from src.data.data_scalings import IdentityScaler, MaxScaler
+from src.models.model_builder import build_model
 from src.models.model_utils.observation_models import (
     GaussianNoise, HeteroscedasticGaussianNoise, LogNormalNoise, NegativeBinomialNoise,
     PoissonNoise)
+from src.training.optimizers import param_group_labels
 
+CONFIG_DIR = str(Path(__file__).resolve().parents[1] / "configs")
 KEY = jax.random.PRNGKey(0)
 
 MU = jnp.array([20.0, 300.0, 4000.0])     # counts
 Y = jnp.array([33.0, 250.0, 5100.0])
+
+
+def _build(overrides):
+    """
+    Returns:
+        model - built from configs/config.yaml with the given overrides
+    """
+    with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
+        cfg = compose(config_name="config", overrides=list(overrides))
+    exp_data = build_exp_data(cfg, load_preprocess(cfg.data))
+    return build_model(cfg, exp_data=exp_data, key=KEY)
 
 
 def test_nll_matches_scipy():
@@ -97,3 +120,18 @@ def test_hetero_starts_at_sigma_init():
     h = HeteroscedasticGaussianNoise(sigma_init=0.1, width_size=16, depth=2, key=KEY)
     sig = h.sigma(jnp.linspace(0.0, 1.5, 20))
     np.testing.assert_allclose(sig, 0.1, rtol=0.05)
+
+
+def test_noise_param_group():
+    # gaussian_hetero: a variance network, so several arrays under model.noise
+    model = _build(["presets=basic_run", "noise=gaussian_hetero", "training.loss=obs_nll"])
+    labels = param_group_labels(eqx.filter(model, eqx.is_array))
+    paths = {jax.tree_util.keystr(p): l for p, l in jax.tree_util.tree_leaves_with_path(labels)}
+    noise_paths = [p for p in paths if p.startswith(".noise")]
+    assert noise_paths and all(paths[p] == "noise" for p in noise_paths)
+
+
+def test_nb_needs_counts():
+    with pytest.raises(ValueError, match="only defined on counts"):
+        _build(["presets=basic_run", "noise=negative_binomial", "training.loss=obs_nll",
+                "data.modelling_space.observation_space=fractions"])
