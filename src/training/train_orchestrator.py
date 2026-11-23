@@ -21,7 +21,7 @@ import equinox as eqx
 # local imports
 from src.training.optimizers import build_optimizer, describe_optimizer
 from src.training.train_runner import training_runner
-from src.training.loss_functions import loss_factory
+from src.training.loss_functions import loss_factory, uses_obs_nll
 from src.data.data_structures import SeriesData
 
 
@@ -45,9 +45,9 @@ def train_orchestrator(
         loss_fn = hydra.utils.instantiate(loss_cfg)
     # an observation model only trains through obs_nll; with any other loss its parameters
     # would get no gradient and silently stay at their starting values
-    if getattr(model, "noise", None) is not None and loss_cfg != "obs_nll":
-        raise ValueError(f"an observation model (noise={model.noise.family}) needs "
-                         f"training.loss=obs_nll, got {loss_cfg}")
+    if getattr(model, "noise", None) is not None and not uses_obs_nll(loss_cfg):
+        raise ValueError(f"an observation model (noise={model.noise.family}) needs obs_nll "
+                         f"in training.loss (alone or as a CombinedLoss term), got {loss_cfg}")
     # one optimizer, or one per parameter group with training.param_groups (src/training/optimizers.py)
     optimizer = build_optimizer(cfg.training)
     opt_state = optimizer.init(eqx.filter(model, eqx.is_array))

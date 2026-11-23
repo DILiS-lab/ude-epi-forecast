@@ -9,6 +9,7 @@ import pytest
 import jax.numpy as jnp
 import equinox as eqx
 # local
+from omegaconf import OmegaConf
 from src.training.loss_functions import *
 
 
@@ -252,6 +253,21 @@ def test_combined_loss_is_weighted_sum():
     single = mse_loss(model=model, model_input=model_input)
 
     assert float(total) == pytest.approx(3.0 * float(single))
+
+
+@pytest.mark.parametrize("loss_cfg, expected", [
+    ("obs_nll", True),
+    ("mse", False),
+    (OmegaConf.create({"terms": [{"fn": "obs_nll", "weight": 1.0},
+                                 {"fn": "compartment_simplex", "weight": 0.01}]}), True),
+    (OmegaConf.create({"terms": [{"fn": "mse", "weight": 1.0},
+                                 {"fn": "compartment_simplex", "weight": 0.01}]}), False),
+])
+def test_uses_obs_nll(loss_cfg, expected):
+    """
+    the noise-model guard finds obs_nll as the loss or as a CombinedLoss term
+    """
+    assert uses_obs_nll(loss_cfg) is expected
 
 
 ## compartment simplex regulariser

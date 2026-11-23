@@ -256,3 +256,19 @@ class CombinedLoss:
     def __repr__(self) -> str:
         parts = [f"{w}×{fn.__name__}" for w, fn in self._terms]
         return f"CombinedLoss({' + '.join(parts)})"
+
+
+def uses_obs_nll(loss_cfg: Any) -> bool:
+    """
+    Whether a training.loss config trains an observation model, i.e. contains obs_nll.
+
+    Returns:
+        uses - True if the loss is obs_nll, or a CombinedLoss with an obs_nll term
+
+    Args:
+        loss_cfg - training.loss: a registry name (str), or a CombinedLoss config block
+                   with `terms`
+    """
+    if isinstance(loss_cfg, str):
+        return loss_cfg.lower() == "obs_nll"
+    return any(str(t["fn"]).lower() == "obs_nll" for t in loss_cfg.get("terms", []))
