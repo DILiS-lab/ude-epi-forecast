@@ -340,6 +340,27 @@ def test_weight_reg_ignores_predictor(reg):
                         reg(_reg_model(predictor_seed=2), None))
 
 
+class RegNoiseModel(eqx.Module):
+    """Local double: a dynamics network (nn), a predictor and an observation model (noise)
+    that has its own network, like the heteroscedastic Gaussian noise model."""
+    nn: eqx.nn.MLP
+    predictor: eqx.nn.MLP
+    noise: eqx.nn.MLP
+
+
+def _reg_noise_model(noise_seed: int) -> RegNoiseModel:
+    mlp = lambda seed: eqx.nn.MLP(in_size=3, out_size=1, width_size=4, depth=1,
+                                  key=jax.random.PRNGKey(seed))
+    return RegNoiseModel(nn=mlp(0), predictor=mlp(1), noise=mlp(noise_seed))
+
+
+@pytest.mark.parametrize("reg", [l1_weights_reg, l2_weights_reg], ids=["l1", "l2"])
+def test_weight_reg_ignores_noise(reg):
+    """Changing only the observation model's weights leaves the penalty unchanged."""
+    assert jnp.allclose(reg(_reg_noise_model(noise_seed=2), None),
+                        reg(_reg_noise_model(noise_seed=3), None))
+
+
 # ---------------------------------------------------------------------------
 # Models that return (mean, second output), like the heteroscedastic maps
 # ---------------------------------------------------------------------------

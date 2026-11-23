@@ -234,7 +234,8 @@ def _find_linear_weights(model):
     For regularisation we need to target the weights of the NN
 
     Args:
-        model: equinox model; its predictor (prediction map) is excluded.
+        model: equinox model; its predictor (prediction map) and noise (observation
+            model, if any) are excluded.
 
     Returns:
         weights: list of weight matrices of every eqx.nn.Linear layer in the
@@ -242,6 +243,10 @@ def _find_linear_weights(model):
     """
     # only want to find NN of correction network not prediction maps e.g. readout
     dynamics = eqx.tree_at(lambda m: m.predictor, model, None)   # drop the prediction map
+    # drop the observation model (model.noise, added in the noise PR): e.g. the
+    # heteroscedastic variance network. tree_at can't replace a field that is already None
+    if getattr(model, "noise", None) is not None:
+        dynamics = eqx.tree_at(lambda m: m.noise, dynamics, None)
     is_linear = lambda x: isinstance(x, eqx.nn.Linear)
     layers = [x for x in jax.tree_util.tree_leaves(dynamics, is_leaf=is_linear)
               if is_linear(x)]
