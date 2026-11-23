@@ -62,9 +62,7 @@ def build_run_analysis(cfg: DictConfig,
         )
         preds_std_raw = None
 
-    # observation model (configs/noise/): predictive std from p(y | prediction), raw units.
-    # With its family, this fixes the run's predictive distribution at every time point
-    # (observation_models.sample_from_moments)
+    # observation model (configs/noise/): predictive std from p(y | prediction), raw units
     noise = getattr(model, "noise", None)
     noise_family = "none" if noise is None else noise.family
     if noise is not None:

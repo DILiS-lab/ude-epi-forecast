@@ -6,8 +6,8 @@ Tests:
     test_nll_matches_scipy                    - each family's NLL equals scipy's -logpdf / -logpmf
     test_nll_invariant_to_max_scaling_nb      - NB NLL is in counts: same value for raw and max-scaled data
     test_poisson_nll_matches_scipy_on_counts  - Poisson NLL equals scipy's -logpmf, on raw and max-scaled data
-    test_std_matches_samples                  - std() agrees with sample_from_moments' sample std,
-                                                and the samples' mean is the prediction
+    test_sample_matches_mean_and_std          - sample()'s draws have the prediction as mean and std() as std
+    test_quantile_matches_samples             - quantile() agrees with the empirical quantiles of sample()
     test_hetero_starts_at_sigma_init          - the variance network starts at ~sigma_init everywhere
 """
 import jax
@@ -19,7 +19,7 @@ from scipy import stats
 from src.data.data_scalings import IdentityScaler, MaxScaler
 from src.models.model_utils.observation_models import (
     GaussianNoise, HeteroscedasticGaussianNoise, LogNormalNoise, NegativeBinomialNoise,
-    PoissonNoise, sample_from_moments)
+    PoissonNoise)
 
 KEY = jax.random.PRNGKey(0)
 
@@ -64,19 +64,33 @@ def test_poisson_nll_matches_scipy_on_counts():
     np.testing.assert_allclose(p.nll(scaler.transform(MU), scaler.transform(Y), scaler), ref, rtol=1e-4)
 
 
-@pytest.mark.parametrize("noise", [
+NOISES = [
     GaussianNoise(sigma_init=150.0),
     HeteroscedasticGaussianNoise(sigma_init=150.0, width_size=8, depth=1, key=KEY),
     NegativeBinomialNoise(phi_init=7.0),
     LogNormalNoise(s_init=0.4),
     PoissonNoise(),
-])
-def test_std_matches_samples(noise):
+]
+
+
+@pytest.mark.parametrize("noise", NOISES)
+def test_sample_matches_mean_and_std(noise):
     scaler = IdentityScaler()
-    std = np.asarray(noise.std(MU, scaler))
-    samples = sample_from_moments(noise.family, np.random.default_rng(0), np.asarray(MU), std, 200_000)
-    np.testing.assert_allclose(samples.std(axis=0), std, rtol=0.03)
+    samples = noise.sample(np.random.default_rng(0), MU, scaler, 200_000)
+    assert samples.shape == (200_000, MU.size)
     np.testing.assert_allclose(samples.mean(axis=0), MU, rtol=0.03)
+    np.testing.assert_allclose(samples.std(axis=0), noise.std(MU, scaler), rtol=0.03)
+
+
+@pytest.mark.parametrize("noise", NOISES)
+def test_quantile_matches_samples(noise):
+    # inverted_cdf: the empirical quantile is an observed value, like ppf for the count families
+    scaler = IdentityScaler()
+    samples = noise.sample(np.random.default_rng(1), MU, scaler, 200_000)
+    for q in (0.05, 0.5, 0.95):
+        np.testing.assert_allclose(noise.quantile(MU, scaler, q),
+                                   np.quantile(samples, q, axis=0, method="inverted_cdf"),
+                                   rtol=0.03)
 
 
 def test_hetero_starts_at_sigma_init():

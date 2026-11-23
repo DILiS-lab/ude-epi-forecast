@@ -1,6 +1,6 @@
 """
 Observation (noise) models: the distribution p(y_t | mu_t) that links the model's prediction
-mu_t to the observed data y_t (issue #82). Trained with the `obs_nll` loss (src/training/loss_functions.py).
+mu_t to the observed data y_t. Trained with the `obs_nll` loss (src/training/loss_functions.py).
 
 The model's prediction map stays a point prediction; it is the MEAN (expected value) of every
 observation model below, so "prediction" means the same thing in every noise model and the
@@ -20,14 +20,35 @@ through the target scaler first, so they work with both raw (y_scaler: identity)
 Only scalers without an offset (identity, max) are supported: converting a standard deviation
 between scaled and raw units is then a single multiplication.
 
-Every family here has at most two parameters, so its distribution at one time point is fixed by
-its mean and standard deviation. sample_from_moments() uses that to sample any saved run from
-preds_raw and preds_std_raw alone (used by experiments/deep_ensembles/analyze.py).
+What each method is for:
+
+    used in training (JAX, differentiated):
+        nll(mean, obs, scaler)        negative log-likelihood per time point; the obs_nll loss
+                                      averages it. The only method training needs.
+
+    used after training, per run (src/utils/post_run_analysis.py, src/utils/run_logging.py):
+        std(mean, scaler)             predictive standard deviation, raw units; saved as
+                                      preds_std_raw and drawn as the error band
+        scalar_params()               sigma / phi / s, logged as model/noise_<name>
+
+    used after training, for evaluation (numpy / scipy, never differentiated; raw units):
+        quantile(mean, scaler, q)     the q-quantile of p(y | mean) at each time point. Interval
+                                      ends for the weighted interval score (WIS) and coverage,
+                                      e.g. q = 0.05 and 0.95 for the 90 % interval. Exact, and
+                                      asymmetric where the distribution is (log-normal, negative
+                                      binomial), unlike mean +- k * std.
+        sample(rng, mean, scaler, n)  n draws of p(y | mean) at each time point. For combining
+                                      several seed runs into one ensemble distribution (issue #40):
+                                      pool every run's draws, then read off the quantiles.
+
+    Nothing in src/ calls quantile() or sample() yet; the evaluation step (WIS + coverage per run,
+    then the seed ensemble) is built on them.
 """
 from __future__ import annotations
 from abc import abstractmethod
 from typing import ClassVar, Optional
 import numpy as np
+from scipy import stats
 import jax
 import jax.numpy as jnp
 import equinox as eqx
@@ -65,11 +86,19 @@ def linear_scale(scaler: DataScaler) -> float:
     return float(scaler.inverse_transform(1.0))
 
 
+def _raw_mean(mean: Float[Array, "T"], scaler: DataScaler) -> np.ndarray:
+    """
+    Returns:
+        mu - the prediction in raw units as float64 numpy, floored at EPS, shape (T,)
+    """
+    return np.maximum(np.asarray(scaler.inverse_transform(mean), dtype=np.float64), EPS)
+
+
 class ObservationModel(eqx.Module):
     """
     Base class: p(y | mu) with mu the model's (scaled) prediction.
     """
-    # name saved with the run, read back by sample_from_moments()
+    # name saved with the run (noise_family)
     family: ClassVar[str] = ""
     # True: only defined on counts (data.modelling_space.observation_space: counts)
     requires_counts: ClassVar[bool] = False
@@ -102,6 +131,44 @@ class ObservationModel(eqx.Module):
         Args:
             mean   - model prediction, scaled units
             scaler - the target scaler
+        """
+
+    @abstractmethod
+    def sample(self,
+               rng: np.random.Generator,
+               mean: Float[Array, "T"],
+               scaler: DataScaler,
+               n: int,
+               ) -> np.ndarray:
+        """
+        Draws from p(y | mean) at each time point, in RAW (observation) units.
+
+        Returns:
+            samples - shape (n, T)
+
+        Args:
+            rng    - numpy random generator
+            mean   - model prediction, scaled units
+            scaler - the target scaler
+            n      - number of draws per time point
+        """
+
+    @abstractmethod
+    def quantile(self,
+                 mean: Float[Array, "T"],
+                 scaler: DataScaler,
+                 q: float,
+                 ) -> np.ndarray:
+        """
+        The q-quantile of p(y | mean) at each time point, in RAW (observation) units.
+
+        Returns:
+            quantile - shape (T,)
+
+        Args:
+            mean   - model prediction, scaled units
+            scaler - the target scaler
+            q      - probability level in (0, 1), e.g. 0.05 and 0.95 for a 90 % interval
         """
 
     def scalar_params(self) -> dict[str, Float[Array, ""]]:
@@ -142,6 +209,14 @@ class GaussianNoise(ObservationModel):
 
     def scalar_params(self):
         return {"sigma": self.sigma()}
+
+    def sample(self, rng, mean, scaler, n):
+        mu = np.asarray(scaler.inverse_transform(mean), dtype=np.float64)
+        return rng.normal(mu, np.asarray(self.std(mean, scaler)), size=(n, mu.size))
+
+    def quantile(self, mean, scaler, q):
+        mu = np.asarray(scaler.inverse_transform(mean), dtype=np.float64)
+        return stats.norm.ppf(q, mu, np.asarray(self.std(mean, scaler)))
 
 
 class HeteroscedasticGaussianNoise(ObservationModel):
@@ -185,6 +260,14 @@ class HeteroscedasticGaussianNoise(ObservationModel):
     def std(self, mean, scaler):
         return self.sigma(mean) * linear_scale(scaler)
 
+    def sample(self, rng, mean, scaler, n):
+        mu = np.asarray(scaler.inverse_transform(mean), dtype=np.float64)
+        return rng.normal(mu, np.asarray(self.std(mean, scaler)), size=(n, mu.size))
+
+    def quantile(self, mean, scaler, q):
+        mu = np.asarray(scaler.inverse_transform(mean), dtype=np.float64)
+        return stats.norm.ppf(q, mu, np.asarray(self.std(mean, scaler)))
+
 
 class NegativeBinomialNoise(ObservationModel):
     """
@@ -227,6 +310,17 @@ class NegativeBinomialNoise(ObservationModel):
     def scalar_params(self):
         return {"phi": self.phi()}
 
+    def sample(self, rng, mean, scaler, n):
+        # gamma-Poisson mixture: rate ~ Gamma(shape phi, mean mu), y ~ Poisson(rate)
+        mu, phi = _raw_mean(mean, scaler), float(self.phi())
+        rate = rng.gamma(shape=phi, scale=mu / phi, size=(n, mu.size))
+        return rng.poisson(rate).astype(np.float64)
+
+    def quantile(self, mean, scaler, q):
+        # scipy: n = phi, p = phi / (phi + mu)
+        mu, phi = _raw_mean(mean, scaler), float(self.phi())
+        return stats.nbinom.ppf(q, phi, phi / (phi + mu))
+
 
 class LogNormalNoise(ObservationModel):
     """
@@ -263,6 +357,14 @@ class LogNormalNoise(ObservationModel):
     def scalar_params(self):
         return {"s": self.s()}
 
+    def sample(self, rng, mean, scaler, n):
+        mu, s = _raw_mean(mean, scaler), float(self.s())
+        return rng.lognormal(np.log(mu) - 0.5 * s ** 2, s, size=(n, mu.size))
+
+    def quantile(self, mean, scaler, q):
+        mu, s = _raw_mean(mean, scaler), float(self.s())
+        return np.exp(np.log(mu) - 0.5 * s ** 2 + s * stats.norm.ppf(q))
+
 
 class PoissonNoise(ObservationModel):
     """
@@ -288,44 +390,9 @@ class PoissonNoise(ObservationModel):
     def std(self, mean, scaler):
         return jnp.sqrt(jnp.maximum(scaler.inverse_transform(mean), EPS))
 
-
-def sample_from_moments(family: str,
-                        rng: np.random.Generator,
-                        mean: np.ndarray,
-                        std: np.ndarray,
-                        n: int,
-                        ) -> np.ndarray:
-    """
-    Draw from an observation model given its mean and standard deviation at each time point
-    (raw units). Exact for every family here, since each has two parameters.
-
-    Returns:
-        samples - shape (n, T)
-
-    Args:
-        family - ObservationModel.family of the run, or "none" (point mass at the mean)
-        rng    - numpy random generator
-        mean   - predictive mean, shape (T,)
-        std    - predictive standard deviation, shape (T,)
-        n      - number of samples
-    """
-    mean = np.asarray(mean, dtype=np.float64)
-    std = np.asarray(std, dtype=np.float64)
-    if family == "none":
-        return np.broadcast_to(mean, (n, mean.size)).copy()
-    if family in ("gaussian", "gaussian_hetero"):
-        return rng.normal(mean, std, size=(n, mean.size))
-    mu = np.maximum(mean, EPS)
-    if family == "log_normal":
-        s2 = np.log1p((std / mu) ** 2)
-        return rng.lognormal(np.log(mu) - 0.5 * s2, np.sqrt(s2), size=(n, mu.size))
-    if family == "negative_binomial":
-        # variance = mu + mu^2 / phi  ->  phi = mu^2 / (variance - mu); gamma-Poisson mixture
-        excess = np.maximum(std ** 2 - mu, EPS)
-        phi = mu ** 2 / excess
-        rate = rng.gamma(shape=phi, scale=mu / phi, size=(n, mu.size))
-        return rng.poisson(rate).astype(np.float64)
-    if family == "poisson":
-        # one parameter: the mean fixes the distribution, std is not needed
+    def sample(self, rng, mean, scaler, n):
+        mu = _raw_mean(mean, scaler)
         return rng.poisson(mu, size=(n, mu.size)).astype(np.float64)
-    raise ValueError(f"unknown observation family '{family}'")
+
+    def quantile(self, mean, scaler, q):
+        return stats.poisson.ppf(q, _raw_mean(mean, scaler))
