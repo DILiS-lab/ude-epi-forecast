@@ -43,6 +43,11 @@ def train_orchestrator(
         loss_fn = loss_factory(loss_cfg)
     else:
         loss_fn = hydra.utils.instantiate(loss_cfg)
+    # an observation model only trains through obs_nll; with any other loss its parameters
+    # would get no gradient and silently stay at their starting values
+    if getattr(model, "noise", None) is not None and loss_cfg != "obs_nll":
+        raise ValueError(f"an observation model (noise={model.noise.family}) needs "
+                         f"training.loss=obs_nll, got {loss_cfg}")
     # one optimizer, or one per parameter group with training.param_groups (src/training/optimizers.py)
     optimizer = build_optimizer(cfg.training)
     opt_state = optimizer.init(eqx.filter(model, eqx.is_array))

@@ -1,0 +1,7 @@
+# Heteroscedastic Gaussian observation model: y ~ N(prediction, sigma(prediction)^2),
+# sigma = softplus(MLP(prediction)): a learned mean-variance relation.
+# src/models/model_utils/observation_models.py. Needs training.loss: obs_nll.
+_target_: src.models.model_utils.observation_models.HeteroscedasticGaussianNoise
+sigma_init: 0.1   # scaled units; the network starts as (almost) this constant
+width_size: 16
+depth: 2

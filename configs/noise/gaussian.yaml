@@ -1,0 +1,4 @@
+# Homoscedastic Gaussian observation model: y ~ N(prediction, sigma^2), one learned sigma.
+# src/models/model_utils/observation_models.py. Needs training.loss: obs_nll.
+_target_: src.models.model_utils.observation_models.GaussianNoise
+sigma_init: 0.1   # scaled units: with max scaling, 10 % of the training-window maximum

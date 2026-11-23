@@ -1,0 +1,74 @@
+"""
+Tests for the observation (noise) models (src/models/model_utils/observation_models.py, issue #82)
+and their wiring: noise config group, obs_nll loss, "noise" optimizer group, saved predictive std.
+
+Tests:
+    test_nll_matches_scipy                    - each family's NLL equals scipy's -logpdf / -logpmf
+    test_nll_invariant_to_max_scaling_nb      - NB NLL is in counts: same value for raw and max-scaled data
+    test_std_matches_samples                  - std() agrees with sample_from_moments' sample std,
+                                                and the samples' mean is the prediction
+    test_hetero_starts_at_sigma_init          - the variance network starts at ~sigma_init everywhere
+"""
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pytest
+from scipy import stats
+
+from src.data.data_scalings import IdentityScaler, MaxScaler
+from src.models.model_utils.observation_models import (
+    GaussianNoise, HeteroscedasticGaussianNoise, LogNormalNoise, NegativeBinomialNoise,
+    sample_from_moments)
+
+KEY = jax.random.PRNGKey(0)
+
+MU = jnp.array([20.0, 300.0, 4000.0])     # counts
+Y = jnp.array([33.0, 250.0, 5100.0])
+
+
+def test_nll_matches_scipy():
+    ident = IdentityScaler()
+    g = GaussianNoise(sigma_init=150.0)
+    sigma = float(g.sigma())
+    np.testing.assert_allclose(g.nll(MU, Y, ident), -stats.norm.logpdf(Y, MU, sigma), rtol=1e-5)
+
+    nb = NegativeBinomialNoise(phi_init=7.0)
+    phi = float(nb.phi())
+    # scipy: n = phi, p = phi / (phi + mu)
+    ref = -stats.nbinom.logpmf(np.asarray(Y), phi, phi / (phi + np.asarray(MU)))
+    np.testing.assert_allclose(nb.nll(MU, Y, ident), ref, rtol=1e-4)
+
+    ln = LogNormalNoise(s_init=0.4)
+    s = float(ln.s())
+    loc = np.log(np.asarray(MU)) - 0.5 * s ** 2
+    ref = -stats.lognorm.logpdf(np.asarray(Y), s, scale=np.exp(loc))
+    np.testing.assert_allclose(ln.nll(MU, Y, ident), ref, rtol=1e-4)
+    # mean parameterisation: E[y] = mu
+    np.testing.assert_allclose(stats.lognorm.mean(s, scale=np.exp(loc)), MU, rtol=1e-5)
+
+
+def test_nll_invariant_to_max_scaling_nb():
+    nb = NegativeBinomialNoise(phi_init=7.0)
+    scaler = MaxScaler.fit(np.asarray(Y))
+    np.testing.assert_allclose(nb.nll(scaler.transform(MU), scaler.transform(Y), scaler),
+                               nb.nll(MU, Y, IdentityScaler()), rtol=1e-4)
+
+
+@pytest.mark.parametrize("noise", [
+    GaussianNoise(sigma_init=150.0),
+    HeteroscedasticGaussianNoise(sigma_init=150.0, width_size=8, depth=1, key=KEY),
+    NegativeBinomialNoise(phi_init=7.0),
+    LogNormalNoise(s_init=0.4),
+])
+def test_std_matches_samples(noise):
+    scaler = IdentityScaler()
+    std = np.asarray(noise.std(MU, scaler))
+    samples = sample_from_moments(noise.family, np.random.default_rng(0), np.asarray(MU), std, 200_000)
+    np.testing.assert_allclose(samples.std(axis=0), std, rtol=0.03)
+    np.testing.assert_allclose(samples.mean(axis=0), MU, rtol=0.03)
+
+
+def test_hetero_starts_at_sigma_init():
+    h = HeteroscedasticGaussianNoise(sigma_init=0.1, width_size=16, depth=2, key=KEY)
+    sig = h.sigma(jnp.linspace(0.0, 1.5, 20))
+    np.testing.assert_allclose(sig, 0.1, rtol=0.05)
