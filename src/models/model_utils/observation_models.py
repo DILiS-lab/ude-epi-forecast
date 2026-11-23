@@ -11,16 +11,17 @@ ensemble mean of issue #40 averages like with like.
     gaussian_hetero      N(mu, sigma(mu)^2), sigma = MLP(mu)    sigma(mu)^2               scaled (model) units
     negative_binomial    NB2(mean mu, dispersion phi)           mu + mu^2 / phi           counts
     log_normal           log y ~ N(log mu - s^2/2, s^2)         (exp(s^2) - 1) mu^2       scaled (model) units
+    poisson              Poisson(mu)                            mu                        counts
 
 Positive parameters (sigma, phi, s) are stored raw and passed through softplus at point of use.
-The negative binomial is only defined on counts: its NLL maps mu and y back through the target
-scaler first, so it works with both raw (y_scaler: identity) and max-scaled data.
+The negative binomial and Poisson are only defined on counts: their NLL maps mu and y back
+through the target scaler first, so they work with both raw (y_scaler: identity) and max-scaled data.
 
 Only scalers without an offset (identity, max) are supported: converting a standard deviation
 between scaled and raw units is then a single multiplication.
 
-Every family here has two parameters, so its distribution at one time point is fixed by its
-mean and standard deviation. sample_from_moments() uses that to sample any saved run from
+Every family here has at most two parameters, so its distribution at one time point is fixed by
+its mean and standard deviation. sample_from_moments() uses that to sample any saved run from
 preds_raw and preds_std_raw alone (used by experiments/deep_ensembles/analyze.py).
 """
 from __future__ import annotations
@@ -263,6 +264,31 @@ class LogNormalNoise(ObservationModel):
         return {"s": self.s()}
 
 
+class PoissonNoise(ObservationModel):
+    """
+    Poisson on counts: mean mu, variance mu, no learned parameter (the negative binomial's
+    phi -> infinity limit). Like the negative binomial, its NLL maps mu and y back through the
+    target scaler first, so it works with both raw and max-scaled data.
+    """
+    family: ClassVar[str] = "poisson"
+    requires_counts: ClassVar[bool] = True
+
+    def __init__(self, key: Optional[jax.Array] = None):
+        """
+        Args:
+            key - unused, accepted so every observation model is built the same way
+        """
+        del key
+
+    def nll(self, mean, obs, scaler):
+        mu = jnp.maximum(scaler.inverse_transform(mean), EPS)   # counts
+        y = scaler.inverse_transform(obs)                       # counts
+        return mu - y * jnp.log(mu) + jax.scipy.special.gammaln(y + 1.0)
+
+    def std(self, mean, scaler):
+        return jnp.sqrt(jnp.maximum(scaler.inverse_transform(mean), EPS))
+
+
 def sample_from_moments(family: str,
                         rng: np.random.Generator,
                         mean: np.ndarray,
@@ -299,4 +325,7 @@ def sample_from_moments(family: str,
         phi = mu ** 2 / excess
         rate = rng.gamma(shape=phi, scale=mu / phi, size=(n, mu.size))
         return rng.poisson(rate).astype(np.float64)
+    if family == "poisson":
+        # one parameter: the mean fixes the distribution, std is not needed
+        return rng.poisson(mu, size=(n, mu.size)).astype(np.float64)
     raise ValueError(f"unknown observation family '{family}'")

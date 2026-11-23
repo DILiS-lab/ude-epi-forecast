@@ -5,6 +5,7 @@ and their wiring: noise config group, obs_nll loss, "noise" optimizer group, sav
 Tests:
     test_nll_matches_scipy                    - each family's NLL equals scipy's -logpdf / -logpmf
     test_nll_invariant_to_max_scaling_nb      - NB NLL is in counts: same value for raw and max-scaled data
+    test_poisson_nll_matches_scipy_on_counts  - Poisson NLL equals scipy's -logpmf, on raw and max-scaled data
     test_std_matches_samples                  - std() agrees with sample_from_moments' sample std,
                                                 and the samples' mean is the prediction
     test_hetero_starts_at_sigma_init          - the variance network starts at ~sigma_init everywhere
@@ -18,7 +19,7 @@ from scipy import stats
 from src.data.data_scalings import IdentityScaler, MaxScaler
 from src.models.model_utils.observation_models import (
     GaussianNoise, HeteroscedasticGaussianNoise, LogNormalNoise, NegativeBinomialNoise,
-    sample_from_moments)
+    PoissonNoise, sample_from_moments)
 
 KEY = jax.random.PRNGKey(0)
 
@@ -54,11 +55,21 @@ def test_nll_invariant_to_max_scaling_nb():
                                nb.nll(MU, Y, IdentityScaler()), rtol=1e-4)
 
 
+def test_poisson_nll_matches_scipy_on_counts():
+    # NLL equals scipy's -logpmf, and is in counts: the same for raw and max-scaled data
+    p = PoissonNoise()
+    ref = -stats.poisson.logpmf(np.asarray(Y), np.asarray(MU))
+    np.testing.assert_allclose(p.nll(MU, Y, IdentityScaler()), ref, rtol=1e-4)
+    scaler = MaxScaler.fit(np.asarray(Y))
+    np.testing.assert_allclose(p.nll(scaler.transform(MU), scaler.transform(Y), scaler), ref, rtol=1e-4)
+
+
 @pytest.mark.parametrize("noise", [
     GaussianNoise(sigma_init=150.0),
     HeteroscedasticGaussianNoise(sigma_init=150.0, width_size=8, depth=1, key=KEY),
     NegativeBinomialNoise(phi_init=7.0),
     LogNormalNoise(s_init=0.4),
+    PoissonNoise(),
 ])
 def test_std_matches_samples(noise):
     scaler = IdentityScaler()
