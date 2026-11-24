@@ -62,6 +62,7 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 │   ├── nconservation.yaml
 │   ├── nconservation_repair.yaml
 │   ├── rolling_origin.yaml
+│   ├── sir_synthetic.yaml
 │   ├── smoke_ude_interactions.yaml
 │   ├── testing.yaml
 │   └── type_scan.yaml
@@ -74,6 +75,7 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 │   ├── siar.yaml
 │   ├── sir.yaml
 │   ├── sir_quad.yaml
+│   ├── sir_synthetic.yaml
 │   ├── sirs.yaml
 │   └── sis.yaml
 ├── scripts
