@@ -24,7 +24,12 @@ What each method is for:
 
     used in training (JAX, differentiated):
         nll(mean, obs, scaler)        negative log-likelihood per time point; the obs_nll loss
-                                      averages it. The only method training needs.
+                                      averages it.
+        init_from_residuals(mean, obs, scaler)
+                                      only with training.warmup: at the end of the mean-only
+                                      warm-up, set the noise parameters from the residuals of
+                                      that fit, so the obs_nll phase starts with a matching
+                                      noise level (src/training/train_orchestrator.py)
 
     used after training, per run (src/utils/post_run_analysis.py, src/utils/run_logging.py):
         std(mean, scaler)             predictive standard deviation, raw units; saved as
@@ -58,6 +63,9 @@ from src.data.data_scalings import DataScaler, IdentityScaler, MaxScaler
 
 EPS = 1e-8           # floor for means and observations inside logs
 SIGMA_FLOOR = 1e-6   # floor added to every learned scale, keeps the NLL finite
+RESIDUAL_FLOOR = 1e-4  # smallest sigma / s set from residuals (a perfect fit would give 0);
+                       # for sigma, a fraction of data_scale
+PHI_MIN, PHI_MAX = 1e-2, 1e6   # range of phi set from residuals (PHI_MAX: ~Poisson)
 
 
 def inverse_softplus(x: float) -> float:
@@ -116,6 +124,26 @@ class ObservationModel(eqx.Module):
         Args:
             mean   - model prediction (mean of the distribution), scaled units
             obs    - observations, scaled units
+            scaler - the target scaler (scaled <-> raw)
+        """
+
+    @abstractmethod
+    def init_from_residuals(self,
+                            mean: Float[Array, "T"],
+                            obs: Float[Array, "T"],
+                            scaler: DataScaler,
+                            ) -> "ObservationModel":
+        """
+        The noise parameters that fit the residuals of a given mean prediction best (maximum
+        likelihood, or moments where that has no closed form). Used at the end of a mean-only
+        warm-up (training.warmup), so the NLL phase starts with a noise level that matches the fit.
+
+        Returns:
+            noise - a copy of this observation model with the new parameters
+
+        Args:
+            mean   - the model's prediction on the training data, scaled units
+            obs    - the training observations, scaled units
             scaler - the target scaler (scaled <-> raw)
         """
 
@@ -218,6 +246,14 @@ class GaussianNoise(ObservationModel):
     def scalar_params(self):
         return {"sigma": self.sigma()}
 
+    def init_from_residuals(self, mean, obs, scaler):
+        # maximum likelihood: sigma = root mean square residual (model units). sigma_raw stores
+        # sigma / data_scale, so divide before inverting the softplus
+        sigma = float(jnp.sqrt(jnp.mean((obs - mean) ** 2))) / self.data_scale
+        return eqx.tree_at(lambda n: n.sigma_raw, self,
+                           jnp.asarray(inverse_softplus(max(sigma, RESIDUAL_FLOOR)),
+                                       dtype=jnp.float32))
+
     def sample(self, rng, mean, scaler, n):
         mu = np.asarray(scaler.inverse_transform(mean), dtype=np.float64)
         return rng.normal(mu, np.asarray(self.std(mean, scaler)), size=(n, mu.size))
@@ -275,6 +311,16 @@ class HeteroscedasticGaussianNoise(ObservationModel):
     def std(self, mean, scaler):
         return self.sigma(mean) * linear_scale(scaler)
 
+    def init_from_residuals(self, mean, obs, scaler):
+        # the network's output is ~ its final bias (the final weights start small and get no
+        # gradient during a mean-only warm-up): set the bias to the root mean square residual,
+        # so sigma(mu) starts ~constant at the homoscedastic maximum likelihood value. The
+        # network outputs sigma / data_scale, so divide before inverting the softplus
+        sigma = float(jnp.sqrt(jnp.mean((obs - mean) ** 2))) / self.data_scale
+        bias = self.net.layers[-1].bias
+        return eqx.tree_at(lambda n: n.net.layers[-1].bias, self,
+                           jnp.full_like(bias, inverse_softplus(max(sigma, RESIDUAL_FLOOR))))
+
     def sample(self, rng, mean, scaler, n):
         mu = np.asarray(scaler.inverse_transform(mean), dtype=np.float64)
         return rng.normal(mu, np.asarray(self.std(mean, scaler)), size=(n, mu.size))
@@ -326,6 +372,17 @@ class NegativeBinomialNoise(ObservationModel):
     def scalar_params(self):
         return {"phi": self.phi()}
 
+    def init_from_residuals(self, mean, obs, scaler):
+        # moments on counts: sum (y - mu)^2 = sum mu + sum mu^2 / phi, solved for phi.
+        # Residuals no larger than Poisson (denominator <= 0) give the largest phi allowed
+        mu = jnp.maximum(scaler.inverse_transform(mean), EPS)
+        y = scaler.inverse_transform(obs)
+        excess = float(jnp.sum((y - mu) ** 2 - mu))
+        phi = float(jnp.sum(mu ** 2)) / excess if excess > 0 else PHI_MAX
+        phi = min(max(phi, PHI_MIN), PHI_MAX)
+        return eqx.tree_at(lambda n: n.phi_raw, self,
+                           jnp.asarray(inverse_softplus(phi), dtype=jnp.float32))
+
     def sample(self, rng, mean, scaler, n):
         # gamma-Poisson mixture: rate ~ Gamma(shape phi, mean mu), y ~ Poisson(rate)
         mu, phi = _raw_mean(mean, scaler), float(self.phi())
@@ -374,6 +431,16 @@ class LogNormalNoise(ObservationModel):
     def scalar_params(self):
         return {"s": self.s()}
 
+    def init_from_residuals(self, mean, obs, scaler):
+        # maximum likelihood with loc = log mu - s^2/2: with r = log y - log mu, minimising
+        # log s + mean((r + s^2/2)^2) / (2 s^2) over s gives  s^4/4 + s^2 = mean(r^2),
+        # i.e. s^2 = 2 (sqrt(1 + mean(r^2)) - 1)
+        r = jnp.log(jnp.maximum(obs, EPS)) - jnp.log(jnp.maximum(mean, EPS))
+        m2 = float(jnp.mean(r ** 2))
+        s = float(np.sqrt(2.0 * (np.sqrt(1.0 + m2) - 1.0)))
+        return eqx.tree_at(lambda n: n.s_raw, self,
+                           jnp.asarray(inverse_softplus(max(s, RESIDUAL_FLOOR)), dtype=jnp.float32))
+
     def sample(self, rng, mean, scaler, n):
         mu, s = _raw_mean(mean, scaler), float(self.s())
         return rng.lognormal(np.log(mu) - 0.5 * s ** 2, s, size=(n, mu.size))
@@ -407,6 +474,11 @@ class PoissonNoise(ObservationModel):
 
     def std(self, mean, scaler):
         return jnp.sqrt(jnp.maximum(scaler.inverse_transform(mean), EPS))
+
+    def init_from_residuals(self, mean, obs, scaler):
+        # no parameter to set: the variance is the mean
+        del mean, obs, scaler
+        return self
 
     def sample(self, rng, mean, scaler, n):
         mu = _raw_mean(mean, scaler)

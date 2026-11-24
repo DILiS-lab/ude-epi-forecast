@@ -1984,6 +1984,7 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 \texttt{early\_stop\_tol}   & \texttt{training}          & \texttt{1e-7} \\
 \texttt{loss}               & \texttt{training}          & \texttt{mse} \\
 \texttt{curriculum}         & \texttt{training}          & absent (standard training) \\
+\texttt{warmup}             & \texttt{training}          & absent (no warm-up); set in \texttt{presets/warmup\_*} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Solver}} \\
 \texttt{rtol}, \texttt{atol} & \texttt{solvers}          & \texttt{1e-3}, \texttt{1e-6} \\
@@ -2054,6 +2055,13 @@ rather than open-ended:
       \texttt{log\_normal}, \texttt{poisson}; needs \texttt{obs\_nll} in the loss.
 \item \textbf{Training mode} (\texttt{src/training/train\_runner.py}) --- standard, or
       curriculum when the training config carries a \texttt{curriculum} block.
+\item \textbf{Warm-up} (\texttt{src/training/train\_orchestrator.py}) --- only with an
+      observation model: a \texttt{training.warmup} block (\texttt{epochs}, \texttt{loss},
+      \texttt{noise\_init}) first fits the mean alone with a point loss (e.g.\ \texttt{mse}),
+      then sets the noise parameters from the residuals (\texttt{noise\_init: residuals}) or
+      keeps their config values (\texttt{config}), and trains the rest of
+      \texttt{num\_epochs} with \texttt{obs\_nll}. Presets \texttt{warmup\_covid} and
+      \texttt{warmup\_ww\_infA}.
 \item \textbf{Target scaler} (\texttt{src/data/data\_scalings.py}) --- \texttt{max},
       \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}.
 \item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---
