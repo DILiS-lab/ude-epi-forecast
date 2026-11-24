@@ -1,0 +1,35 @@
+# @package _global_
+# Must-work case: SIR prior with the exact generating values of the SIR synthetic dataset.
+#
+#   prior: configs/priors/sir_synthetic.yaml   (beta = 0.2, gamma = 0.1, z0 = (1000, 10, 0))
+#   data:  configs/data/sir_synthetic.yaml     (data/simbaml_synthetic/SIR_full_0.csv, column Infected)
+#
+# The data observes the I state, so the architecture must predict a state. pure_prior_state
+# does (PredictState, idx = priors.pred_state_index). For a UDE, swap its prediction map on
+# the command line (a yaml override would keep flow_index, which PredictState rejects):
+#
+#   uv run python run_forecast.py presets=sir_synthetic architecture=process_perturbative \
+#     architecture.model.prediction._target_=src.models.model_utils.prediction_maps.PredictState \
+#     '~architecture.model.prediction.flow_index' \
+#     +architecture.model.prediction.idx=1
+#
+# With lr 0 the prior alone gives RMSE ~0.1 people (solver tolerance) against a peak of 160.
+# Tested in tests/test_sir_synthetic_data_fit.py.
+preset_name : sir_synthetic
+
+defaults:
+  - /architecture: pure_prior_state
+  - /priors: sir_synthetic
+  - /data: sir_synthetic
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+
+
+experiments:
+  wandb:
+    enabled: false
+  plotting:
+    master_panel: true
+    show: true

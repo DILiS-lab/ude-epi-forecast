@@ -48,6 +48,9 @@ mlruns/
 .venv/
 venv/
 env/
+.devcontainer/
+
+
 
 # LaTeX build artifacts
 *.aux
