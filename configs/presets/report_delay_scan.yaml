@@ -1,0 +1,32 @@
+# @package _global_
+# basic_run twice: without and with a reporting delay in the prediction map
+# (process_perturbative vs process_perturbative_report_delay; everything else as basic_run).
+#
+# 2 runs. Run with (aggregates automatically):
+#   uv run python run_sweep.py presets=report_delay_scan
+# More seeds per arm:
+#   uv run python run_sweep.py presets=report_delay_scan 'experiments.seed=0,1,2,3,4'
+preset_name: report_delay_scan
+
+defaults:
+  - /architecture: process_perturbative
+  - /priors: seir_z0_covid_de_wave1
+  - /data: early_covid_no_scaling
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+
+
+experiments:
+  wandb:
+    enabled: false
+  plotting:
+    master_panel: true
+    show: false        # a sweep must not stop at every plot window
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      architecture: process_perturbative,process_perturbative_report_delay

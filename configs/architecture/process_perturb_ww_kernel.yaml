@@ -1,0 +1,64 @@
+# As process_perturb_ww.yaml, but the shedding observation is weighted over past days:
+#   conc(day g) = 0.5 * rho (E+I)(g) + 0.3 * rho (E+I)(g-1) + 0.2 * rho (E+I)(g-2)
+# The model is saved on a daily grid, so a Monday sample also uses Saturday and Sunday.
+# Weights are per day and fixed (data.time.grid_step must be 1).
+# Run: uv run python run_forecast.py presets=ww_infA architecture=process_perturb_ww_kernel
+
+name: process_perturb_ww_kernel
+family: ude
+
+mlp:
+  _target_: equinox.nn.MLP
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
+  out_size: 1
+
+  # capacity comes from the `nn` config group (configs/nn/), so it is identical
+  # across architectures and sweepable with `-m nn=small,standard,large`
+  use_final_bias: ${nn.use_final_bias}
+  width_size: ${nn.width_size}
+  depth: ${nn.depth}
+  activation: ${nn.activation}
+
+  # no final_activation: the output range is set by the construction's link,
+  # applied in UDE.interaction (src/models/model_utils/ude_consistency.py)
+
+
+
+
+model:
+  _target_: src.models.ude.UDE
+  nn_cfg: ${architecture.mlp}
+  prior_cfg: ${priors.prior}
+
+
+
+  construction: process_perturbative
+
+
+
+
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictKernel
+    weights: [0.5, 0.3, 0.2]     # same day, 1 day before, 2 days before
+    base:
+      _target_: src.models.model_utils.prediction_maps.PredictShedding
+      idx: ${priors.pred_shedding_indices}
+      rho_init: ${priors.rho_init}
+
+  _recursive_: false
+
+
+  ## set up this way to have the architecture prior agnostic
+  alpha: ${priors.alpha_process}   # length = flow_dim
+
+
+
+
+
+  nn_input_mode: time # full_state # time #full_state # time #normalized_state #full_state
+  autonomous: false #true #false
+  N_model: ${data.population}
+  integration: ${solvers}
+  init_strategy: ${priors.init_strategy}
+  z0_constraint: ${priors.z0_constraint}

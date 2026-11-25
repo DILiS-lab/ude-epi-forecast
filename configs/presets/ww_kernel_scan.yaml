@@ -1,0 +1,37 @@
+# @package _global_
+# ww_infA twice: shedding rate alone vs shedding kernel
+#   process_perturb_ww:         conc(g) = rho (E+I)(g)
+#   process_perturb_ww_kernel:  conc(g) = rho [0.5 (E+I)(g) + 0.3 (E+I)(g-1) + 0.2 (E+I)(g-2)]
+# Everything else as ww_infA (SEIRS, log_mse, lr 5e-3).
+#
+# 2 runs. Run with (aggregates automatically, plus the obs-vs-pred plot per architecture):
+#   uv run python run_sweep.py presets=ww_kernel_scan 'experiments.seed=0,1,2,3,4' --trajectory model
+preset_name: ww_kernel_scan
+
+defaults:
+  - /architecture: process_perturb_ww
+  - /priors: seirs_ww_infA
+  - /data: ww_infA
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+
+experiments:
+  wandb:
+    enabled: false
+  plotting:
+    master_panel: true
+    show: false        # a sweep must not stop at every plot window
+
+training:
+  loss: log_mse
+  optimizer:
+    learning_rate:
+      init_value: 5e-3
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      architecture: process_perturb_ww,process_perturb_ww_kernel
