@@ -22,8 +22,10 @@ ude-epidemiology/
 ├── configs/                   ← Hydra configuration tree
 │   ├── config.yaml            ← Root: defaults nn, ode_init, preset
 │   ├── nn/                    ← correction-network size (small, standard, large)
-│   ├── presets/               ← 20 end-to-end preset files (lhs_sir_synthetic, lhs_seir_covid: multistarts)
-│   ├── architecture/          ← Model architectures (10 variants + 2 transforms)
+│   ├── presets/               ← 29 end-to-end preset files (lhs_sir_synthetic, lhs_seir_covid: multistarts;
+│   │                            report_delay_scan, ww_kernel_scan: with vs without a PredictKernel)
+│   ├── architecture/          ← Model architectures (12 variants + 2 transforms; process_perturb_ww_kernel and
+│   │                            process_perturbative_report_delay wrap the prediction in a PredictKernel)
 │   ├── priors/                ← Compartment model configs (15 priors)
 │   ├── ode_init/              ← ODE start: fixed_initial_value (default), multistart_random,
 │   │                            multistart_latin_hyper_cube (one job per row; registers the callback)
@@ -39,10 +41,11 @@ ude-epidemiology/
 │   │   ├── base_ode.py        ← BaseODE(eqx.Module) — shared ODE infrastructure
 │   │   ├── ude.py             ← UDE — flow/deriv UDE with prior + NN correction
 │   │   ├── mlp.py             ← MlpNode — pure-MLP NODE baseline
-│   │   ├── model_builder.py   ← build_model(cfg, exp_data, key); used by run_forecast and load_model
+│   │   ├── model_builder.py   ← build_model(cfg, exp_data, key); used by run_forecast and load_model;
+│   │   │                        refuses a PredictKernel when data.time.grid_step is not 1
 │   │   └── model_utils/
 │   │       ├── nn_utils.py            ← make_nn_input, scale_final_layer_weights
-│   │       ├── prediction_maps.py     ← PredictionMap subclasses
+│   │       ├── prediction_maps.py     ← PredictionMap subclasses (incl. PredictKernel: past days weighted)
 │   │       ├── initial_conditions.py  ← z0 initialisers
 │   │       ├── z0_constraints.py      ← z0 constraint factories
 │   │       ├── ude_consistency.py     ← named constructions (CONSTRUCTIONS), links (LINKS,
@@ -93,6 +96,7 @@ ude-epidemiology/
 │   ├── test_full_pipeline.py       ← Integration smoke tests (subprocess)
 │   ├── test_load_model.py          ← Integration: train, save, load_model, same predictions
 │   ├── test_prediction_map_units.py ← Unit: prediction maps with t_scale > 1
+│   ├── test_prediction_kernel.py   ← Unit: PredictKernel by hand; ww_infA Monday uses Sat and Sun
 │   ├── test_z0_initialisation.py   ← Unit: z0 initialisation strategies
 │   ├── test_ude_consistency.py     ← Unit: identifiability guard
 │   ├── test_kinetic_params.py      ← Unit: kinetic parameter classes
@@ -437,6 +441,10 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
                                             (uncorrected prior flow)
           PredictFlow                     → modulated_processes[:, flow_index]
                                             (NN-corrected flow)
+          PredictShedding                 → rho * sum(zs[:, idx])   (wastewater, rho trained)
+          PredictKernel                   → sum_k weights[k] * base[g - k] over grid days g
+                                            (base = another map; weights per day, fixed;
+                                            days before the grid take base[0])
           HeteroscedasticReadout          → (learned mean, learned log_var) tuple
           HeteroscedasticPriorFlow        → (uncorrected prior flow mean, log_var) tuple
           HeteroscedasticFlow             → (modulated flow mean, log_var) tuple
