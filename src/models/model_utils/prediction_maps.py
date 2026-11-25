@@ -9,6 +9,8 @@ Deterministic
     PredictReadout        — fully learned MLP readout from latent state
     PredictPriorFlow      — prior base flow by index
     PredictFlow           — modulated flow by index (UDE flow-level only)
+    PredictKernel         — another map's per-day output weighted over past days
+                            (reporting delay, shedding profile, 7-day sum)
 
 Heteroscedastic  (return (mean, log_var); use with nll loss)
     HeteroscedasticReadout    — fully learned mean + log_var from latent state
@@ -91,6 +93,48 @@ class PredictState(PredictionMap):
         return zs[:, self.idx]
     def plot_label(self, _model: Any) -> str:
         return f"latent state z[{self.idx}]"
+
+
+
+class PredictKernel(PredictionMap):
+    """
+    Another map's output weighted over the current and past grid days:
+
+        out[g] = weights[0] * base[g] + weights[1] * base[g-1] + ... + weights[K-1] * base[g-K+1]
+
+    The model is saved on a daily grid (SeriesData.grid_ts), so base[g-1] is the day before,
+    also when that day has no observation (e.g. Monday's WW sample uses Saturday and Sunday).
+    Rate in, rate out; level in, level out: the kernel doesn't change what the base returns.
+
+    weights are per grid day and fixed (not trained); build_model refuses a grid_step other
+    than 1. Days before the grid start are filled with the first day's value; dropping those
+    observations instead (burn-in through the split masks) comes with the observation windows.
+
+    Examples:
+        weights = [0.2, 0.5, 0.3]  reporting delay: 20 % same day, 50 % next day, 30 % day after
+        weights = [0, 0, 1]        a 2-day delay
+        weights = [1] * 7          7-day sum of a per-day rate
+    """
+    base: PredictionMap
+    weights: tuple[float, ...] = eqx.field(static=True)
+
+    def __init__(self,
+                 base: PredictionMap,
+                 weights: Sequence[float],
+                 key: Optional[jax.Array] = None):
+        del key
+        self.base = base                                   # built by hydra (nested config)
+        self.weights = tuple(float(w) for w in weights)    # hydra passes a ListConfig
+
+    def __call__(self, ts, zs, model, args=None) -> Float[Array, "T"]:
+        daily = self.base(ts, zs, model, args)                          # (G,), one per grid day
+        n_past = len(self.weights) - 1
+        padded = jnp.concatenate([jnp.full(n_past, daily[0]), daily])  # history before the grid
+        # 'valid' convolution: out[g] = sum_k weights[k] * daily[g - k]
+        return jnp.convolve(padded, jnp.asarray(self.weights), mode="valid")
+
+    def plot_label(self, model: Any) -> str:
+        return f"kernel {list(self.weights)} * {self.base.plot_label(model)}"
 
 
 
