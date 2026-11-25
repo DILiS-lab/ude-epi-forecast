@@ -7,7 +7,7 @@
 > the parts that had drifted (config tree, `basic_run` defaults, where the model is built, the
 > constructions module, the test list). Updated 2026-11-25: test list and count (512 tests, 31
 > files), individual master-panel plots always saved (no `save_individual` flag), wandb / mlflow
-> imported only when enabled, `ude_analysis.ipynb` removed, P4 closed (not an issue).
+> imported only when enabled, P4 closed (not an issue).
 
 ---
 
@@ -138,7 +138,8 @@ ude-epidemiology/
 │
 ├── notebooks/
 │   ├── data_analysis.ipynb
-│   └── saving_loading.ipynb
+│   ├── saving_loading.ipynb
+│   └── ude_analysis.ipynb
 │
 └── data/
     ├── covid/                      ← COVID-19 case data
