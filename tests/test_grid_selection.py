@@ -14,14 +14,19 @@ Tests:
                                                      predictions as saving at the observation times
     test_grid_starts_at_first_training_observation - z0 stays at the first observation when
                                                      train_start is earlier
+    test_rates_are_per_day                         - ww_infA solve on every grid day equals SEIRS
+                                                     integrated with the rates per day (none, max)
 """
 import os
 
 import diffrax as dfx
+import equinox as eqx
 import jax
+import jax.numpy as jnp
 import numpy as np
 import pytest
 from hydra import compose, initialize_config_dir
+from scipy.integrate import solve_ivp
 
 import run_forecast  # noqa: F401  # registers the OmegaConf resolvers a real run uses
 from src.data import load_preprocess, build_exp_data
@@ -121,3 +126,51 @@ def test_grid_starts_at_first_training_observation():
     assert first_obs_day == pytest.approx(7.0)
     for window in (exp_data.training, exp_data.forecast, exp_data.full_window):
         assert float(window.grid_ts[0]) * t_scale == pytest.approx(first_obs_day)
+
+
+def seirs_per_day(_t, z, beta, sigma, gamma, omega, N):
+    """SEIRS right-hand side with every rate per day (same flows as src/priors/seirs.py)."""
+    S, E, I, R = z
+    incidence, progression = beta / N * S * I, sigma * E
+    waning, recovery = omega * R, gamma * I
+    return [-incidence + waning, incidence - progression,
+            progression - recovery, recovery - waning]
+
+
+@pytest.mark.parametrize("time_scaling", ["none", "max"])
+def test_rates_are_per_day(time_scaling):
+    """The kinetic parameters are per day of the data's time axis, whatever the sampling
+    and the time scaling. ww_infA is sampled Mon/Tue/Wed (time_col date_diff, in days):
+    the model's solve on every grid day (Thu-Sun included) must equal SEIRS integrated
+    independently in days with the configured rates. If the rates were per sample step
+    or per week, the two would differ by orders of magnitude.
+
+    With time_scaling max the solver runs in model time days / t_scale and the vector
+    field is multiplied by t_scale (ude.py), so the result in days must be the same."""
+    # float64: in float32 rounding alone drifts ~0.5 % over 150 days, which would hide a
+    # small scaling error; the context keeps x64 local to this test
+    with jax.enable_x64(True):
+        model, exp_data = build(["presets=ww_infA",
+                                 f"data.time.time_scaling={time_scaling}",
+                                 # tight tolerances, so the two solves differ only by rounding
+                                 "solvers.stepsize_controller.rtol=1e-10",
+                                 "solvers.stepsize_controller.atol=1e-10"])
+
+        # switch the NN correction off: last layer weight 0 -> u = 0 -> the flows are the prior's
+        for i, nn in enumerate(model.nn_raw):
+            model = eqx.tree_at(lambda m, i=i: m.nn_raw[i].layers[-1].weight, model,
+                                jnp.zeros_like(nn.layers[-1].weight))
+
+        window = exp_data.full_window
+        days = np.asarray(window.grid_ts) * exp_data.t_scale          # 0, 1, ..., 149
+        zs_model = np.asarray(model.solve(model_input=window).ys)
+
+        rates = {k: float(v) for k, v in model.prior.kinetic_parameters.items()}
+        reference = solve_ivp(
+            seirs_per_day, (days[0], days[-1]), np.asarray(model.z0), t_eval=days,
+            rtol=1e-10, atol=1e-10,
+            args=(rates["beta"], rates["sigma"], rates["gamma"], rates["omega"],
+                  float(model.prior.N)),
+        )
+
+        np.testing.assert_allclose(zs_model, reference.y.T, rtol=1e-4)
