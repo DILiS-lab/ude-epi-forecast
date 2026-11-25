@@ -1,0 +1,63 @@
+name: guidebook    # name on PR
+
+# Compiles documents/ude_repo_guidebook.tex.
+# - On a PR: checks it builds and attaches the PDF to the run
+#   (Actions tab -> this run -> Artifacts -> guidebook-pdf). Nothing is committed.
+# - On main: also commits the new documents/ude_repo_guidebook.pdf to main,
+#   so PRs don't need to include the PDF.
+
+on:
+  pull_request:
+    paths:   # only when the guidebook or what it includes changes
+      - 'documents/ude_repo_guidebook.tex'
+      - 'documents/node.bib'
+      - 'documents/figures/**'
+      - '.github/workflows/guidebook.yaml'
+  push:
+    branches: [main]
+    paths:
+      - 'documents/ude_repo_guidebook.tex'
+      - 'documents/node.bib'
+      - 'documents/figures/**'
+      - '.github/workflows/guidebook.yaml'
+  workflow_dispatch:   # "Run workflow" button in the Actions tab
+
+
+concurrency:   # one run per PR; a newer run cancels the older one
+  group: guidebook-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # to commit the PDF on main (the org default is read-only)
+    steps:
+      - uses: actions/checkout@v6   # clone repo
+
+      # latexmk: pdflatex + bibtex (node.bib) + reruns until references settle
+      - uses: xu-cheng/latex-action@v4
+        with:
+          working_directory: documents   # so \graphicspath{figures/} and node.bib resolve
+          root_file: ude_repo_guidebook.tex
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: guidebook-pdf
+          path: documents/ude_repo_guidebook.pdf
+
+      # main only (push or the Run workflow button), never on PRs.
+      # The PDF is not in the `paths` above, so this commit doesn't start the workflow again.
+      - name: Commit the PDF to main
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add documents/ude_repo_guidebook.pdf
+          if git diff --cached --quiet; then
+            echo "PDF unchanged, nothing to commit"
+            exit 0
+          fi
+          git commit -m "Rebuild guidebook PDF"
+          git push origin HEAD:main
