@@ -4,6 +4,7 @@ These map the latent state trajectory z(t) to an observable (e.g. incidence).
 
 Deterministic
     PredictState          — latent state by index
+    PredictShedding       — shedding rate applied to latent states
     PredictDerivSum       — sum of dz/dt components
     PredictReadout        — fully learned MLP readout from latent state
     PredictPriorFlow      — prior base flow by index
@@ -34,7 +35,7 @@ pure_prior (alpha=0):
 Note: model typed as Any to avoid pylint warnings.
 """
 from __future__ import annotations
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
@@ -90,6 +91,40 @@ class PredictState(PredictionMap):
         return zs[:, self.idx]
     def plot_label(self, _model: Any) -> str:
         return f"latent state z[{self.idx}]"
+
+
+
+class PredictShedding(PredictionMap):
+    """
+    Wastewater observation: the shedding compartments (e.g. E and I) times one
+    learnable shedding rate, y = rho * sum(z[idx]).
+    rho is positive and trained in log space, so a step changes it by the same
+    percentage whatever its size; it also converts people to the data units
+    (e.g. gc/L).
+    """
+    idx: tuple[int, ...] = eqx.field(static=True)
+    log_rho: Float[Array, ""]
+
+    def __init__(self,
+                 idx: Sequence[int],
+                 rho_init: float = 1.0,
+                 key: Optional[jax.Array] = None):
+        del key
+        self.idx = tuple(int(i) for i in idx) # hydra passes a ListConfig
+        self.log_rho = jnp.log(jnp.asarray(rho_init, dtype=jnp.float32))
+
+    @property
+    def rho(self) -> Float[Array, ""]:
+        return jnp.exp(self.log_rho)
+
+    def __call__(self, ts, zs, model, args=None) -> Float[Array, "T"]:
+        del ts, model, args
+        # sums shedding compartments and multiplies by shedding rate
+        return self.rho * jnp.sum(zs[:,jnp.array(self.idx)], axis=-1)
+
+    def plot_label(self, _model: Any) -> str:
+        return f"shedding rate * sum(z[{list(self.idx)}])"
+
 
 
 class PredictDerivSum(PredictionMap):

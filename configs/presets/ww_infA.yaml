@@ -1,0 +1,33 @@
+# @package _global_
+
+# preset for Wastewater Influenza A (Fulton) dataset
+# SEIRS prior with fixed sigma, gamma, omega
+# beta(t) = beta * exp(nn(t)) via process_perturbativ on incidence flow
+# observed through shedding: conc = rho * (E+I), rho learnable
+
+# Run with:
+# uv run python main.py presets=ww_infA
+
+preset_name: ww_infA
+
+defaults:
+  - /architecture: process_perturb_ww
+  - /priors: seirs_ww_infA
+  - /data: ww_infA
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+
+experiments:
+  wandb:
+    enabled: false
+  plotting:
+    master_panel: true
+    show: true
+  
+training:
+  loss: log_mse
+  optimizer:
+    learning_rate:
+      init_value: 5e-3
