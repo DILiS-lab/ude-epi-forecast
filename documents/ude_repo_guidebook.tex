@@ -1873,6 +1873,65 @@ values, shown in the plots, but no data and no place in the loss.}
 \label{tab:grid_example}
 \end{table}
 
+\paragraph{Prediction maps that use past days.}
+Because the map sees every grid day, a prediction can combine the current day with the
+days before it. \texttt{PredictKernel} (\texttt{src/models/model\_utils/prediction\_maps.py})
+wraps another map, the base, and weights its values over the last $K$ grid days:
+\begin{equation}
+  \text{out}(g) = \sum_{k=0}^{K-1} w_k \, \text{base}(g-k) .
+\end{equation}
+\begin{enumerate}
+\item The weights are per grid day and fixed (not trained); \texttt{build\_model} refuses a
+      kernel when \texttt{data.time.grid\_step} is not $1$.
+\item The kernel does not change what the base returns: a rate stays a rate, a level stays a level.
+\item Days before the grid start take the first day's value, $\text{base}(-k) = \text{base}(0)$.
+\end{enumerate}
+In the example of Table~\ref{tab:grid_example}, with weights $(0.5, 0.3, 0.2)$ on
+$\rho\,(E+I)$, the Monday sample on day 7 is predicted from Monday, Sunday and Saturday
+(Figure~\ref{fig:kernel_example}); the weekend has no data but has model values on the grid.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1.15cm, y=1cm]
+  \draw[-{Latex}] (-0.5,0) -- (9.6,0) node[right] {\small day};
+  \foreach \d/\w in {0/Mon,1/Tue,2/Wed,3/Thu,4/Fri,5/Sat,6/Sun,7/Mon,8/Tue,9/Wed} {
+    \draw (\d,0.08) -- (\d,-0.08);
+    \node[below] at (\d,-0.08) {\small \d};
+    \node[below] at (\d,-0.48) {\scriptsize \w};
+  }
+  \node[left] at (-0.5,0.45) {\small data};
+  \foreach \d in {0,1,2,7,8,9} \fill (\d,0.45) circle (3pt);
+  \foreach \d in {3,4,5,6} \draw (\d,0.45) circle (3pt);
+  \node[left] at (-0.5,1.1) {\small $\rho\,(E+I)$};
+  \foreach \d/\v in {0/10,1/12,2/14.5,3/17.5,4/21,5/25,6/30,7/36,8/43,9/51.5}
+    \node at (\d,1.1) {\small \v};
+  \node[draw, rounded corners, inner sep=4pt] (pred) at (5.6,2.7)
+    {\small prediction, day 7: $0.5\cdot 36 + 0.3\cdot 30 + 0.2\cdot 25 = 32$};
+  \draw[-{Latex}] (5,1.35) -- node[left]  {\small $0.2$} ($(pred.south)+(-0.9,0)$);
+  \draw[-{Latex}] (6,1.35) -- node[left]  {\small $0.3$} ($(pred.south)+(0.2,0)$);
+  \draw[-{Latex}] (7,1.35) -- node[right] {\small $0.5$} ($(pred.south)+(1.3,0)$);
+\end{tikzpicture}
+\caption{A kernel on the grid of Table~\ref{tab:grid_example}. Filled dots: days with a
+wastewater sample; open dots: days without. The prediction for the Monday sample (day 7)
+weights $\rho\,(E+I)$ on Monday, Sunday and Saturday.}
+\label{fig:kernel_example}
+\end{figure}
+
+Two example architecture configs use it:
+\begin{itemize}
+\item \texttt{process\_perturb\_ww\_kernel} (wastewater, SEIRS):
+      \[ \text{conc}(g) = \rho\,\big[0.5\,(E+I)(g) + 0.3\,(E+I)(g-1) + 0.2\,(E+I)(g-2)\big] . \]
+\item \texttt{process\_perturbative\_report\_delay} (covid, SEIR), with $\text{onset}$ the
+      NN-corrected $E \to I$ flow:
+      \[ \text{reported}(g) = 0.4\,\text{onset}(g) + 0.3\,\text{onset}(g-1) + 0.2\,\text{onset}(g-2)
+         + 0.1\,\text{onset}(g-3) . \]
+      The weights sum to $1$, so every onset is reported once.
+\end{itemize}
+Both sets of weights are placeholders. A real reporting delay comes from the onset-to-report
+distribution in the data (the RKI case data record both dates); a real shedding kernel weights new
+infections (the $S \to E$ flow) by a shedding profile over two to three weeks, which also needs
+the first weeks' observations dropped instead of filled with the first day's value.
+
 
 \subsubsection{Stage 3: model construction}
 %
