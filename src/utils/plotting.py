@@ -55,8 +55,7 @@ def plot_master_panel(*,
                             cfg,
                             model,
                             analysis)
-    if cfg.experiments.plotting.save_individual:
-        _save_panel(plots_dir / "fit.png",  plot_observed_predicted, cfg, model, analysis)
+    _save_panel(plots_dir, "fit.png", plot_observed_predicted, cfg, model, analysis)
 
 
 
@@ -67,8 +66,7 @@ def plot_master_panel(*,
     plot_training_loss(ax_loss,
                        cfg,
                        history)
-    if cfg.experiments.plotting.save_individual:
-        _save_panel(plots_dir / "loss.png",        plot_training_loss, cfg, history)
+    _save_panel(plots_dir, "loss.png", plot_training_loss, cfg, history)
 
 
     #----------------------------------------#
@@ -80,8 +78,7 @@ def plot_master_panel(*,
         #plot_compartments_normalised(ax_state, cfg,model,analysis)
         #plot_compartments(ax_state, cfg, model, analysis)
         plot_compartments_renorm(ax_three, cfg, model, analysis)
-        if cfg.experiments.plotting.save_individual:
-            _save_panel(plots_dir / "three.png", plot_compartments_renorm, cfg, model, analysis)
+        _save_panel(plots_dir, "three.png", plot_compartments_renorm, cfg, model, analysis)
 
 
 
@@ -94,9 +91,8 @@ def plot_master_panel(*,
     else:
         perturbative = getattr(model, "interaction_type", None) == "perturbative"
         plot_correction_components(ax_four, analysis, column=0, perturbative=perturbative)
-        if cfg.experiments.plotting.save_individual:
-            _save_panel(plots_dir / "four.png", plot_correction_components, analysis,
-                        column=0, perturbative=perturbative)
+        _save_panel(plots_dir, "four.png", plot_correction_components, analysis,
+                    column=0, perturbative=perturbative)
 
 
 
@@ -113,8 +109,7 @@ def plot_master_panel(*,
         )
     else:
         plot_residual(ax_five, analysis)
-        if cfg.experiments.plotting.save_individual:
-            _save_panel(plots_dir / "five.png", plot_residual, analysis)
+        _save_panel(plots_dir, "five.png", plot_residual, analysis)
 
 
 
@@ -587,12 +582,20 @@ def get_solution_arrays(analysis: dict[str, Any]) -> tuple[np.ndarray, np.ndarra
 
 
 
-def _save_panel(path, plot_fn, *args, **kwargs)-> None:
+def _save_panel(plots_dir: Path | None, name: str, plot_fn, *args, **kwargs) -> None:
     """
-    Want to save each panel
+    Saves one master-panel plot on its own, as plots_dir / name. Called for every panel
+    whenever the master panel is drawn (no flag); does nothing without a plots_dir.
+
+    Args:
+        plots_dir - the run's plots folder; None: nothing is saved
+        name      - file name, e.g. "fit.png"
+        plot_fn   - the panel's plotting function, called as plot_fn(ax, *args, **kwargs)
     """
+    if plots_dir is None:
+        return
     fig, ax = plt.subplots(figsize=(7, 5))
     plot_fn(ax, *args, **kwargs)
     fig.tight_layout()
-    fig.savefig(path, dpi=200, bbox_inches="tight")
+    fig.savefig(Path(plots_dir) / name, dpi=200, bbox_inches="tight")
     plt.close(fig)
