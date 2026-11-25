@@ -5,7 +5,7 @@
 > the single `run.log`. Updated 2026-10-23 for the multistart initialisation (`ode_init` config
 > group, samplers, `WriteOdeInitTable` callback, `build_ode_init` / `ode_start`), with a review of
 > the parts that had drifted (config tree, `basic_run` defaults, where the model is built, the
-> constructions module, the test list). Updated 2026-11-25: test list and count (512 tests, 31
+> constructions module, the test list). Updated 2026-11-25: test list and count (511 tests, 30
 > files), individual master-panel plots always saved (no `save_individual` flag), wandb / mlflow
 > imported only when enabled, P4 closed (not an issue).
 
@@ -123,7 +123,6 @@ ude-epidemiology/
 │   ├── test_prediction_shedding.py ← Unit: PredictShedding (wastewater)
 │   ├── test_preset_ww_infA.py      ← Unit + integration: ww_infA preset builds and runs
 │   ├── test_run_info.py            ← Unit: uncommitted.diff and run_info.json contents
-│   ├── test_run_logging.py         ← Unit: wandb / mlflow not imported unless tracking is on
 │   └── test_sir_synthetic_data_fit.py ← Integration: exact SIR prior reproduces sir_synthetic
 │
 ├── scripts/
@@ -457,7 +456,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
 
 ### Missing Tests
 
-**Total test suite: 512 tests across 31 files** (`tests/*.py`, collected 2026-11-25 on main + `audit-update-save-individual`; was 382 across 23 on 2026-10-23). Added since: `test_loss_functions.py` (34), `test_initial_integration_condition.py` (49), `test_prediction_shedding.py` (11), `test_sir_synthetic_data_fit.py` (5), `test_run_info.py` (4), `test_preprocess.py` (3), `test_preset_ww_infA.py` (3), `test_ode_start.py` (1), `test_run_logging.py` (1). Earlier, 2026-10-23: New for the multistart: `test_multistart_samplers.py` (25), `test_ode_init_configs.py` (9), `test_hydra_callbacks.py` (6), `test_ode_init.py` (2), `test_latin_init_full_pipeline.py` (1, integration/subprocess, about 15 s); from PR #70: `test_probability_distributions.py` (9). CI (`.github/workflows/tests.yaml`) runs everything except `test_full_pipeline.py`, so it does run `test_latin_init_full_pipeline.py`.
+**Total test suite: 511 tests across 30 files** (`tests/*.py`, collected 2026-11-25 on main + `audit-update-save-individual`; was 382 across 23 on 2026-10-23). Added since: `test_loss_functions.py` (34), `test_initial_integration_condition.py` (49), `test_prediction_shedding.py` (11), `test_sir_synthetic_data_fit.py` (5), `test_run_info.py` (4), `test_preprocess.py` (3), `test_preset_ww_infA.py` (3), `test_ode_start.py` (1). Earlier, 2026-10-23: New for the multistart: `test_multistart_samplers.py` (25), `test_ode_init_configs.py` (9), `test_hydra_callbacks.py` (6), `test_ode_init.py` (2), `test_latin_init_full_pipeline.py` (1, integration/subprocess, about 15 s); from PR #70: `test_probability_distributions.py` (9). CI (`.github/workflows/tests.yaml`) runs everything except `test_full_pipeline.py`, so it does run `test_latin_init_full_pipeline.py`.
 
 | Area                                                       | Status                                                                                                        |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
