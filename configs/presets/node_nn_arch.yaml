@@ -4,8 +4,8 @@
 #
 #   width          30, 60, 90, 120
 #   depth          1, 2, 3, 4
-#   learning rate  1e-3, 2e-2   (on covid, seed 0: 1e-3 fitted, 2e-2 failed with the
-#                                same network, so it is swept rather than fixed)
+#   learning rate  1e-3, 2e-2   network weights only (on covid, seed 0: 1e-3 fitted, 2e-2
+#                                failed with the same network, so it is swept rather than fixed)
 #   seed           0-4          (the NN initialisation; every earlier NODE run used seed 0)
 #
 # 4 x 4 x 2 x 5 = 160 runs.
@@ -29,6 +29,15 @@ defaults:
   - /launchers: local
   - override /nn: standard
 
+
+# Separate learning rates (#103, src/training/optimizers.py): the NODE's initial value z0
+# gets 5e-2 as in per_group_lr_grouped.yaml; training.optimizer's learning rate (swept below)
+# then applies only to the network weights. A NODE has no kinetic parameters.
+training:
+  param_groups:
+    initial_values:
+      learning_rate:
+        init_value: 5e-2
 
 experiments:
   wandb:
