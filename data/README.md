@@ -2,6 +2,18 @@
 
 ## covid
 
+
+### small_covid_data.csv
+
+- source: Robert Koch-Institut case data (same source as rki_covid below), given to us by Umur;
+  older download, exact version unknown
+- grouped by `Refdatum`: symptom onset date where known, else reporting date
+  (checked 26.11.2026: a fresh RKI download grouped by `Refdatum` matches day by day,
+  correlation 1.000, ~3 cases apart on average from later RKI corrections)
+- time window: 2020-02-20 to 2020-05-29 (100 days); `day_idx` holds the date
+- the `Refdatum` curve peaks about a week before the `Meldedatum` one (16 Mar vs early Apr);
+  for counts by reporting date use rki_covid/rki_germany_daily_cases.csv
+
 ## rki_covid
 
 ### rki_germany_daily_cases.csv
@@ -27,6 +39,10 @@
 - configs: `covid_de_rki_wave1_daily` (window 2020-02-20 to 2020-05-29)
 
 ## simbaml_synthetic
+
+made with SimbaML
+
+https://github.com/DILiS-lab/SimbaML
 
 ## wastewater
 
