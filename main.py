@@ -210,7 +210,7 @@ def run_experiment(cfg:DictConfig, run_dir: Path)->tuple[dict,dict]:
 
 
 @hydra.main(config_path = "configs", config_name = "config", version_base=None)
-def main(cfg: DictConfig)->None:
+def main(cfg: DictConfig)->float:
     """
     run experiment
 
@@ -281,6 +281,9 @@ def main(cfg: DictConfig)->None:
             f"\n✓ Run finished in {elapsed:.1f}s  |  {cfg.architecture.name} | "
             f"{cfg.data.name} | preset={preset_name}\n\n"
         )
+        # what a tuning sweeper (Optuna) minimises: the final training loss
+        # (not a forecast metric, which would tune on the test window)
+        return float(history["train/loss"][-1])
     except Exception as e:  # pylint: disable=broad-except
         # a failed run doesn't exit: needed so a multirun carries on
 
@@ -305,6 +308,10 @@ def main(cfg: DictConfig)->None:
         # stop copying output to run.log and close it
         sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
         log_file.close()
+
+    # only reached when the run failed (the try returns on success):
+    # Optuna marks a nan trial as failed rather than ranking it
+    return float("nan")
 
 if __name__ == "__main__":
     main()          # pylint: disable=no-value-for-parameter
