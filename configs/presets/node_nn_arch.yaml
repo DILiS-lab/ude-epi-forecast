@@ -1,0 +1,47 @@
+# @package _global_
+# NODE architecture scan on covid: does the pure NODE fit, and is a failure down to
+# the network shape, the learning rate or the seed?
+#
+#   width          30, 60, 90, 120
+#   depth          1, 2, 3, 4
+#   learning rate  1e-3, 2e-2   (on covid, seed 0: 1e-3 fitted, 2e-2 failed with the
+#                                same network, so it is swept rather than fixed)
+#   seed           0-4          (the NN initialisation; every earlier NODE run used seed 0)
+#
+# 4 x 4 x 2 x 5 = 160 runs.
+#
+# Needs #99 (node-nn-config-group): mlp.yaml reads its size from the `nn` group.
+# On a branch without it, mlp.yaml hard-codes 64 x 3 and the width/depth sweep
+# changes nothing.
+#
+# Run with:
+#   uv run python main.py presets=node_nn_arch
+# Then, per run, forecast MAE against persistence and a linear trend:
+#   uv run python scripts/forecast_baselines.py multirun/<date>/<time>/*
+preset_name: node_nn_arch
+
+defaults:
+  - /architecture: mlp
+  - /data: covid_counts_max
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - override /nn: standard
+
+
+experiments:
+  wandb:
+    enabled: false
+  plotting:
+    master_panel: true
+    show: false        # a sweep must not stop at every plot window
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      nn.width_size: 30,60,90,120
+      nn.depth: 1,2,3,4
+      training.optimizer.learning_rate.init_value: 1e-3,2e-2
+      experiments.seed: 0,1,2,3,4
