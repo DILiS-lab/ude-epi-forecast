@@ -114,8 +114,12 @@ class UDE(BaseODE):
         nn_input_mode: str = "full_state",
         autonomous: bool = False,
         transform_cfg: Optional[DictConfig] = None,
-        # ODE start: kinetic parameter name -> start value (build_ode_init); None keeps the yaml values
-        ode_start: Optional[dict[str, float]] = None,
+        # ODE start (build_ode_init): kinetic parameter name -> start value, for the prior;
+        # None keeps the yaml values
+        kinetic_start: dict[str, float] | None = None,
+        # compartment name -> start value (people), e.g. {"E": 21.3}, for the z0 entries (BaseODE);
+        # None keeps the yaml values
+        z0_start: dict[str, float] | None = None,      # None for the old path
         # per-compartment z0 config block (new z0 path), None for the old path
         z0_cfg: Optional[DictConfig] = None,
         # observation model p(y | prediction), built by build_model from cfg.noise; None without one
@@ -129,7 +133,7 @@ class UDE(BaseODE):
         # built before BaseODE, which needs prior.state_names for the z0 config block
         # each start overrides that parameter's value, e.g. beta={"value": 0.598};
         # instantiate merges these into its own copy, so prior_cfg (the run's config) is unchanged
-        start_overrides = {name: {"value": value} for name, value in (ode_start or {}).items()}
+        start_overrides = {name: {"value": value} for name, value in (kinetic_start or {}).items()}
         prior = hydra.utils.instantiate(prior_cfg,
                                         N=float(N_model),   # scaled
                                         key=key_prior,
@@ -150,6 +154,7 @@ class UDE(BaseODE):
             init_strategy=init_strategy,
             z0_constraint=z0_constraint,
             z0_cfg=z0_cfg,
+            z0_start=z0_start,
             state_names=prior.state_names,
             noise=noise,
         )

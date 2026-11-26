@@ -17,8 +17,12 @@ from src.models.model_utils.observation_models import ObservationModel
 NOISE_KEY_SALT = 82
 
 
-def build_model(cfg:DictConfig , exp_data: ExpData, key: jax.Array,
-                ode_start: Optional[dict[str, float]] = None)-> eqx.Module:
+def build_model(cfg:DictConfig,
+                exp_data: ExpData,
+                key: jax.Array,
+                z0_start: dict[str, float] | None = None,
+                kinetic_start: dict[str, float] = None,
+                )-> eqx.Module:
     """
     Build an (untrained) Equinox model of this framework (UDE, pure prior, NODE, NN)
 
@@ -26,8 +30,10 @@ def build_model(cfg:DictConfig , exp_data: ExpData, key: jax.Array,
     cfg: full config
     exp_data : training data, forecast data, N, t_scale
     key: for z0 & kinetic parameters RNG initialisation
-    ode_start: kinetic parameter name -> start value, from build_ode_init
-               (src/models/model_utils/ode_init.py); None or {} keeps the yaml values
+    kinetic_start: kinetic parameter name -> start value, from build_ode_init
+               (src/models/model_utils/ode_init.py)
+    z0_start: kinetic parameter name -> start value, from build_ode_init
+                   (src/models/model_utils/ode_init.py); None or {} keeps the yaml values
 
     Returns:
     model : assembled equinox model
@@ -45,7 +51,8 @@ def build_model(cfg:DictConfig , exp_data: ExpData, key: jax.Array,
             t_scale=float(exp_data.t_scale),
             target_scaler=exp_data.target_scaler,
             N_model=float(exp_data.N_scaled),
-            ode_start=ode_start,
+            kinetic_start=kinetic_start,
+            z0_start=z0_start,
             noise=noise,
         )
 

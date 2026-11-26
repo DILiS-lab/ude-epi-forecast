@@ -15,6 +15,7 @@ from hydra.experimental.callback import Callback
 # local imports
 from src.models.model_utils.initialisation_samplers import (
     KINETIC_PARAMETER_TARGET,
+    INITIAL_CONDITION_TARGET,
     latin_hyper_cube_init,
     multi_rand_indep_init,
     sampled_parameters,
@@ -59,6 +60,8 @@ class WriteOdeInitTable(Callback):
                 f"\nWriteOdeInitTable: no table of starts written, no jobs launched.\n"
                 f"  {type(e).__name__}: {e}"
             ) from e
+
+
 
     def _write_table(self, config):
         """
@@ -105,12 +108,16 @@ class WriteOdeInitTable(Callback):
 
         prior_cfg = config.priors.prior
 
+        # None on the old z0 path (init_strategy + z0_constraint): those priors have no z0 key
+        z0_cfg = config.priors.get("z0")
+
+
         # list["kinetics paras", ...] ,  list[ probdist (min = , max = ,...), ...   ]
-        sampled_params, prob_dists = sampled_parameters(prior_cfg)
+        sampled_params, prob_dists = sampled_parameters(prior_cfg, z0_cfg)
 
         if not sampled_params:
             raise ValueError(
-                f"ode_init={config.ode_init.method} but no kinetic parameter is samplable "
+                f"ode_init={config.ode_init.method} but no parameter is samplable "
                 f"(none has a start_dist)"
         )
 
@@ -158,18 +165,36 @@ class WriteOdeInitTable(Callback):
                 # not sampled: its value, the same in every run
                 columns[name] = np.full(n_starts, float(block.value))
 
+        # z0 entries, after the kinetic ones (None on the old z0 path: no z0 columns)
+        if z0_cfg is not None:
+            for z0_name, z0_block in z0_cfg.items():
+                # only IntegrationInitialCondition entries; MassConservation (S) gets no column
+                if not (isinstance(z0_block, Mapping) and z0_block.get("_target_") == INITIAL_CONDITION_TARGET):
+                    continue
+                column = f"z0.{z0_name}"
+                if column in table_values:
+                    # sampled: the drawn values from step 4
+                    columns[column] = np.asarray(table_values[column])
+                else:
+                    # not sampled: its value, the same in every run (e.g. z0.R = 0)
+                    columns[column] = np.full(n_starts, float(z0_block.value))
+
+
+
+
         #---------------------------------#
         # 5. write the record: ode_init_<prior>.csv + .json (src/models/model_utils/ode_init.py)
         #---------------------------------#
 
         prior_name = config.hydra.runtime.choices.priors
         info = ode_init_info(prior_cfg=prior_cfg,
-                            prior_name=prior_name,
-                            method=init_method,
-                            ode_init_seed=ode_init_seed,
-                            n_starts=n_starts,
-                            sampled_params=sampled_params,
-                            u_table=u_table)
+                             z0_cfg = z0_cfg,
+                             prior_name=prior_name,
+                             method=init_method,
+                             ode_init_seed=ode_init_seed,
+                             n_starts=n_starts,
+                             sampled_params=sampled_params,
+                             u_table=u_table)
 
         write_ode_init_record(save_dir, prior_name, columns, info)
 

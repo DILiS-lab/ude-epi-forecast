@@ -5,6 +5,13 @@
 # E, I start from a draw like the old seir_random_uniform: 1/2 to 2 x the first observation
 # (33 on early_covid -> [16.5, 66]); change min_value / max_value for other data.
 # e.g. fixed start: priors.z0.E.random_init=false priors.z0.E.value=50
+
+
+# this overrides of part of seir prior config
+#  we turn off the old initialisation via null
+# we manually set  S0 to come from mass conservation
+# we manually set R0 to 0
+# we have E,I trainable , randomly initalised ((within bounds)) from a log_uniform dist
 defaults:
   - seir
   - _self_
@@ -18,18 +25,20 @@ z0:
     _target_: src.models.model_utils.initial_integration_condition.MassConservation
   E:
     _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
-    value: 33                                   # used if random_init: false
+    trainable: true
     lower: 1
     upper: ${multi:${data.population},0.1}
-    trainable: true
+    # the start: value, or a draw from start_dist
+    value: 33                                   # used if random_init: false
     random_init: true
     start_dist: {dist_type: log_uniform, min_value: 16.5, max_value: 66}
   I:
     _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
-    value: 33                                   # used if random_init: false
+    trainable: true
     lower: 1
     upper: ${multi:${data.population},0.1}
-    trainable: true
+    # the start: value, or a draw from start_dist
+    value: 33                                   # used if random_init: false
     random_init: true
     start_dist: {dist_type: log_uniform, min_value: 16.5, max_value: 66}
   R:

@@ -35,6 +35,12 @@ priors:
         min_value: 0.03
         max_value: 0.8
 
+  z0:
+      E:
+        random_init: false
+      I:
+        random_init: false
+
 ode_init:
   n_starts: 20
 

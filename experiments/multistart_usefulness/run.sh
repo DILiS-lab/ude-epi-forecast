@@ -17,7 +17,7 @@ REPO="$(pwd)"
 # small partition: no per-node CPU limit, so up to 256 starts run at once (submitit's
 # array_parallelism). micro allows only 1 CPU per node (~24 jobs at once on allegro).
 # Full runs (5000 epochs): 50-90 s each; peak memory 0.75-1.25 GB.
-uv run python run_forecast.py presets=multistart_usefulness \
+uv run python main.py presets=multistart_usefulness \
   launchers=slurm \
   hydra.launcher.partition=small \
   hydra.launcher.timeout_min=20 \

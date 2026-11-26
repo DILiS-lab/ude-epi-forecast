@@ -45,7 +45,7 @@ import src.utils.printing_reporting as pr
 import src.utils.run_logging as log
 from src.models.model_builder import build_model
 from src.models.model_utils.ude_consistency import link_name
-from src.models.model_utils.ode_init import build_ode_init, model_kinetic_start
+from src.models.model_utils.ode_init import build_ode_init, model_ode_start
 from src.training.train_orchestrator import train_orchestrator
 from src.training.training_utils import save_model, save_checkpoint
 from src.utils.run_logging import Tee
@@ -116,11 +116,12 @@ def run_experiment(cfg:DictConfig, run_dir: Path)->tuple[dict,dict]:
     #--------------------------------------------------#
 
     # this run's ODE start: its row of the multistart table, or {} for the yaml values
-    ode_start = build_ode_init(cfg)
-    model = build_model(cfg, exp_data=exp_data, key=key, ode_start=ode_start)
+    kinetic_start, z0_start = build_ode_init(cfg)
+    model = build_model(cfg, exp_data=exp_data, key=key, z0_start=z0_start,
+                        kinetic_start=kinetic_start)
 
-    # record the kinetic parameters the model actually starts from
-    update_run_info(run_dir, start=model_kinetic_start(model))
+    # record the kinetic parameters and z0 entries the model actually starts from
+    update_run_info(run_dir, start=model_ode_start(model))
 
 
     #-------------------------------------------------#

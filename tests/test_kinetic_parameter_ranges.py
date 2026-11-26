@@ -27,8 +27,8 @@ import yaml
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
-# importing run_forecast registers the ${...} resolvers the configs use
-import run_forecast  # noqa: F401
+# importing main registers the ${...} resolvers the configs use
+import main  # noqa: F401
 from src.models.model_utils.initialisation_samplers import sampled_parameters
 from src.priors.kinetic_params import KineticParameter
 
@@ -65,7 +65,7 @@ def _doc_blocks() -> dict[str, dict]:
 def _compose_seir_literature(overrides=()):
     """
     Returns:
-        cfg - the full config with priors=seir_literature, as run_forecast.py sees it
+        cfg - the full config with priors=seir_literature, as main.py sees it
     """
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         return compose(config_name="config", overrides=["priors=seir_literature", *overrides])
@@ -175,7 +175,7 @@ def test_seir_literature_pipeline(tmp_path):
     """
     run_dir = tmp_path / "SEIR_LITERATURE"
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=basic_run",
         "priors=seir_literature",
         "hydra.mode=RUN",
