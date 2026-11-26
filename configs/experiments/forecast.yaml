@@ -38,8 +38,7 @@ mlflow:
                                           # override this directly (e.g. experiments.mlflow.experiment_name: rolling_origin)
   tracking_uri: sqlite:///mlflow.db   # local SQLite store (mlflow.db written to the run's working dir)
 
-print:
-  enabled: true   # per-epoch console table during training — set false for sweeps to avoid log spam
+print_to_terminal: true   # false = a run's output goes only to its run.log (e.g. a sweep, to keep the terminal clean)
 
 plotting:
   master_panel: true   # combined multi-panel summary figure

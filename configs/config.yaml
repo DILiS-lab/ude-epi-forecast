@@ -8,8 +8,8 @@
 
 # Can swap the entire setup from the command line:
 #
-# python run_forecast.py                          # uses presets/basic_run.yaml
-# python run_forecast.py presets=rolling_origin_test  # swaps in that preset
+# python main.py                          # uses presets/basic_run.yaml
+# python main.py presets=rolling_origin_test  # swaps in that preset
 #
 # How the composition works:
 #
@@ -36,10 +36,14 @@ defaults:
   - nn: standard
   - ode_init: fixed_initial_value
   - presets: basic_run
-  - override hydra/job_logging: disabled  # run.log (written by run_forecast.py) is the only log file
+  - override hydra/job_logging: disabled  # run.log (written by main.py) is the only log file
   - _self_
 
 hydra:
   output_subdir: hydra_config
   run:
     dir: outputs/${now:%Y-%m-%d}/${preset_name}_${now:%H-%M-%S}
+
+  callbacks:
+    aggregate:
+      _target_: src.utils.hydra_callbacks.AutomatedMultirunAggregator

@@ -161,10 +161,10 @@ def training_runner(
     global_epoch = 0
 
     # print only if any epoch rows will ever print
-    print_enabled = bool(OmegaConf.select(cfg, "experiments.print.enabled", default=True))
+    # (always printed when print_every is set; experiments.print_to_terminal decides whether
+    # it also reaches the terminal or only run.log)
     should_print = (
-        print_enabled
-        and bool(train_cfg.print_every)
+        bool(train_cfg.print_every)
         and int(train_cfg.print_every) < num_epochs
     )
     if should_print:

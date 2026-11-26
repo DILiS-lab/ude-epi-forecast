@@ -48,8 +48,7 @@ experiments:
   plotting:
     master_panel: false
     show: false
-  print:
-    enabled: false
+  print_to_terminal: false   # sweep: output only in each run's run.log
 
 
 

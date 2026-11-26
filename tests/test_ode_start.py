@@ -7,13 +7,12 @@ Tests:
                                                     yaml value, and the config keeps the yaml value
 """
 import os
-
 import jax
 import numpy as np
 from hydra import compose, initialize_config_dir
 
-# importing run_forecast registers the ${...} resolvers the configs use
-import run_forecast  # noqa: F401
+# importing main registers the ${...} resolvers the configs use
+import main  # noqa: F401
 from src.data import load_preprocess, build_exp_data
 from src.models.model_builder import build_model
 from src.models.model_utils.ode_init import model_kinetic_start
