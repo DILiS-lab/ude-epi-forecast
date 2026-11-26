@@ -1,0 +1,25 @@
+# @package _global_
+# RKI wave 1 (Meldedatum): instant vs reporting-delay kernel, with the multistart and
+# smaller learning rates.
+#
+# Same 20 Latin hypercube starts as rki_multistart_lr (same ode_init_seed, same start ranges),
+# so each start is compared with itself across arms and learning rates. lr 5e-3 + instant
+# repeats rki_multistart_lr's best setting (reproducibility check).
+# 20 starts x 3 learning rates x 2 arms = 120 jobs, on allegro (Slurm).
+#
+# Why: rki_multistart_lr (26.11.2026) fit 16/60; 5e-3 was best (9/20) and lower wasn't tried;
+# 41/60 collapsed to predicting zero (E, I driven to 0, an absorbing state).
+#
+# Run from the laptop with:
+#   allegro_run presets=rki_multistart_kernel
+preset_name: rki_multistart_kernel
+
+defaults:
+  - /presets/rki_multistart_lr
+  - _self_
+
+hydra:
+  sweeper:
+    params:
+      training.optimizer.learning_rate.init_value: 1e-3,2e-3,5e-3
+      architecture: process_perturbative,process_perturbative_report_delay
