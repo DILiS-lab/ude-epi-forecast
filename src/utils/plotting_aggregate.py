@@ -959,10 +959,10 @@ def plot_rolling_origin_trajectories_uq(
     Like plot_rolling_origin_trajectories, plus a shaded +/- n_std predictive
     band over each run's forecast window, read from preds_std_raw.
 
-    preds_std_raw is only saved when the model's prediction map is
-    heteroscedastic (e.g. HeteroscedasticFlow) -- build_run_analysis only
-    populates it when model.prediction() returns (mean, log_var). Runs
-    without it are skipped with a printed note, not silently dropped.
+    preds_std_raw is only saved when the run has an observation model
+    (noise=..., configs/noise/) -- build_run_analysis fills it from
+    model.noise.std. Runs without it are skipped with a printed note, not
+    silently dropped.
 
     The band is drawn only over the forecast window (not the full train+
     forecast span): with 7 overlapping origins, full-length bands would be
@@ -984,7 +984,7 @@ def plot_rolling_origin_trajectories_uq(
         if "ts_raw" not in arrays or "preds_raw" not in arrays:
             continue
         if "preds_std_raw" not in arrays:
-            print(f"skipping {run_dir.name} — no preds_std_raw (not a heteroscedastic run)")
+            print(f"skipping {run_dir.name} — no preds_std_raw (no observation model, noise=null)")
             continue
         runs.append({
             "ts":       np.asarray(arrays["ts_raw"]),
@@ -998,7 +998,7 @@ def plot_rolling_origin_trajectories_uq(
     if not runs:
         raise RuntimeError(
             f"No runs with preds_std_raw found in {multirun_dir} "
-            "(need a heteroscedastic prediction map, e.g. architecture=ude_uq)"
+            "(need an observation model, e.g. noise=gaussian_hetero training.loss=obs_nll)"
         )
 
     runs.sort(key=lambda r: r["origin"])

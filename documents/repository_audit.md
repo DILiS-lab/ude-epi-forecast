@@ -413,9 +413,8 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
                                             (uncorrected prior flow)
           PredictFlow                     → modulated_processes[:, flow_index]
                                             (NN-corrected flow)
-          HeteroscedasticReadout          → (learned mean, learned log_var) tuple
-          HeteroscedasticPriorFlow        → (uncorrected prior flow mean, log_var) tuple
-          HeteroscedasticFlow             → (modulated flow mean, log_var) tuple
+        noise (optional, configs/noise/, observation_models.py) →
+          p(y | prediction) around that mean: nll for obs_nll, std / quantile / sample after training
 ```
 
 ---

@@ -99,6 +99,12 @@ def compute_metrics(epoch: int,
             if getattr(model.prior, name).trainable:
                 metrics[f"model/{name}"] = float(value)
 
+    # observation model's scalar parameters (sigma, phi, s), e.g. model/noise_phi
+    noise = getattr(model, "noise", None)
+    if noise is not None:
+        for name, value in noise.scalar_params().items():
+            metrics[f"model/noise_{name}"] = float(value)
+
     return metrics
 
 

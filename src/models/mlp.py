@@ -3,7 +3,6 @@ This module generates a neural ode;
     dy/dt = f_v    where the vector field on the rhs is given by f_v() =  MLP().
 
 NN choices (width, depth, archoitecture, ...) in configs/architecture/mlp.yaml
-Can also use a probablistic prediction map (mlp_uq)
 
 NOTE this module is designed to work MLPs not CNNs
 """
@@ -49,6 +48,7 @@ class MlpNode(BaseODE):
                 autonomous: bool = False,
                 transform_cfg: Optional[DictConfig]= None,
                 ode_start: Optional[dict[str, float]] = None,
+                noise: Optional[eqx.Module] = None,
     ):
         """
         Build a Neural ODE: the base class (solver, z0, predictor), then the MLP
@@ -94,6 +94,7 @@ class MlpNode(BaseODE):
             model_input=model_input,
             init_strategy=init_strategy,
             z0_constraint=z0_constraint,
+            noise=noise,
         )
         # dynamics scale
         self.alpha_nn = float(alpha_nn)

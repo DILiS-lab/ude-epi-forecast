@@ -344,15 +344,24 @@ def print_initial_diags(cfg: DictConfig,
         _hcfg      = HydraConfig.get()
         prior_name   = _hcfg.runtime.choices.get("priors", "")
         launcher_name = _hcfg.runtime.choices.get("launchers", "local")
+        nn_name       = _hcfg.runtime.choices.get("nn", "")
     except Exception:  # pylint: disable=broad-except
         prior_name    = ""
         launcher_name = "local"
+        nn_name       = ""
+    # observation model (configs/noise/): the built object knows its family, also without Hydra
+    noise = getattr(model, "noise", None)
+    noise_name = noise.family if noise is not None else "none (point prediction)"
     wandb_on  = bool(getattr(getattr(cfg.experiments, "wandb",  None), "enabled", False))
     mlflow_on = bool(getattr(getattr(cfg.experiments, "mlflow", None), "enabled", False))
     from datetime import date
     rows = [
         ("model",    model_name),
-        ("prior",    prior_name),
+        ("nn",       nn_name),
+        ("noise",    noise_name),
+        # only models with a mechanistic prior (UDE, pure prior); a preset still selects a
+        # prior group for the pure NN models (mlp), which never use it
+        *([("prior", prior_name)] if getattr(model, "prior", None) is not None else []),
         ("data",     data_name),
         ("training", training_name),
         ("launcher", launcher_name),

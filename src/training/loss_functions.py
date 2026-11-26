@@ -97,17 +97,23 @@ def rel_rmse_loss(model: Any,
     return rel_rmse
 
 
-def nll_loss(model: Any,
-             model_input: SeriesData,
-             args: Optional[Any] = None,
-             ) -> Float[Array, ""]:
+def obs_nll_loss(model: Any,
+                 model_input: SeriesData,
+                 args: Optional[Any] = None,
+                 ) -> Float[Array, ""]:
     """
-    Gaussian negative log-likelihood for models that output (mean, log_var).
+    Mean negative log-likelihood of the observations under the model's observation model
+    (model.noise, configs/noise/): the prediction is the mean of p(y | prediction).
+    Units depend on the observation model (negative binomial: counts; the others: scaled units).
     """
+    noise = getattr(model, "noise", None)
+    if noise is None:
+        raise ValueError("loss obs_nll needs an observation model: select one from the noise "
+                         "config group, e.g. noise=negative_binomial")
     obs = model_input.y
-    mean, log_var = model(model_input=model_input, args=args)
-    nll = 0.5 * jnp.mean(log_var + (obs - mean) ** 2 * jnp.exp(-log_var))
-    return nll
+    preds = model(model_input=model_input, args=args)
+    _check_shapes(preds, obs)
+    return jnp.mean(noise.nll(preds, obs, model.target_scaler))
 
 
 def mape_loss(model: Any,
@@ -180,7 +186,7 @@ LOSS_REGISTRY: dict[str, LossFn] = {
     "mae":                  mae_loss,
     "rmse":                 rmse_loss,
     "rel_rmse":             rel_rmse_loss,
-    "nll":                  nll_loss,
+    "obs_nll":              obs_nll_loss,
     "mape":                 mape_loss,
     "poisson_nll":          poisson_nll_loss,
     "log_mse":              log_mse_loss,
@@ -236,3 +242,19 @@ class CombinedLoss:
     def __repr__(self) -> str:
         parts = [f"{w}×{fn.__name__}" for w, fn in self._terms]
         return f"CombinedLoss({' + '.join(parts)})"
+
+
+def uses_obs_nll(loss_cfg: Any) -> bool:
+    """
+    Whether a training.loss config trains an observation model, i.e. contains obs_nll.
+
+    Returns:
+        uses - True if the loss is obs_nll, or a CombinedLoss with an obs_nll term
+
+    Args:
+        loss_cfg - training.loss: a registry name (str), or a CombinedLoss config block
+                   with `terms`
+    """
+    if isinstance(loss_cfg, str):
+        return loss_cfg.lower() == "obs_nll"
+    return any(str(t["fn"]).lower() == "obs_nll" for t in loss_cfg.get("terms", []))

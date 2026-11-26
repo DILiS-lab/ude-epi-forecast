@@ -7,9 +7,14 @@ when we later incorporate non-equinox models, this can be generalised into a fac
 from typing import Optional
 import jax
 import equinox as eqx
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 from hydra.utils import instantiate
 from src.data.data_structures import ExpData
+from src.models.model_utils.observation_models import ObservationModel
+
+# folded into the run's key for the observation model, so adding one leaves every other draw
+# (z0, kinetic parameters, network weights) of a seed unchanged
+NOISE_KEY_SALT = 82
 
 
 def build_model(cfg:DictConfig , exp_data: ExpData, key: jax.Array,
@@ -32,6 +37,7 @@ def build_model(cfg:DictConfig , exp_data: ExpData, key: jax.Array,
     DictConfig -- target_scaler would arrive as a DictConfig, not the real scaler.
     """
     model_ctor = instantiate(cfg.architecture.model,  _partial_=True)
+    noise = build_observation_model(cfg, key, data_scale=float(exp_data.training.y.max()))
 
     model = model_ctor(
             key=key,
@@ -40,6 +46,39 @@ def build_model(cfg:DictConfig , exp_data: ExpData, key: jax.Array,
             target_scaler=exp_data.target_scaler,
             N_model=float(exp_data.N_scaled),
             ode_start=ode_start,
+            noise=noise,
         )
 
     return model
+
+
+def build_observation_model(cfg: DictConfig,
+                            key: jax.Array,
+                            data_scale: float = 1.0,
+                            ) -> Optional[ObservationModel]:
+    """
+    The observation (noise) model from the `noise` config group (configs/noise/), if one is selected.
+
+    Returns:
+        noise - an ObservationModel, or None without a `noise` block (point-prediction training)
+
+    Args:
+        cfg        - full config
+        key        - the run's key; the noise model gets fold_in(key, NOISE_KEY_SALT)
+        data_scale - the training maximum in model units (~1 with max scaling, the largest count
+                     without). Noise parameters with units (sigma) are given as a fraction of it,
+                     so the same config value fits any y scaling and dataset
+
+    Raises:
+        ValueError - a counts-only observation model (negative binomial) on fraction data
+    """
+    noise_cfg = OmegaConf.select(cfg, "noise", default=None)
+    if not noise_cfg:
+        return None
+    noise = instantiate(noise_cfg, key=jax.random.fold_in(key, NOISE_KEY_SALT),
+                        data_scale=data_scale)
+    space = str(OmegaConf.select(cfg, "data.modelling_space.observation_space", default="counts"))
+    if noise.requires_counts and space.lower() != "counts":
+        raise ValueError(f"noise={noise.family} is only defined on counts, "
+                         f"got data.modelling_space.observation_space={space}")
+    return noise

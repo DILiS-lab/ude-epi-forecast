@@ -82,7 +82,7 @@ def test_exact_prior_starts_on_the_data(tmp_path, architecture, prediction_overr
         # silence all output
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
     ]
