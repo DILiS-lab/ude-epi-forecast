@@ -37,5 +37,5 @@ parameters:
   experiments.plotting.show:
     value: false
 
-  experiments.print.enabled:
+  experiments.print_to_terminal:
     value: false
