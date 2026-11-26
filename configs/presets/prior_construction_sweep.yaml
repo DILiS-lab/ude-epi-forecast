@@ -58,6 +58,11 @@ experiments:
     show: false          # a sweep must not stop at every plot window
 
 hydra:
+  # the prior in the folder name: three launches (one per prior) start in the same second when
+  # run back to back, and with only preset + time in the name they share one folder and overwrite
+  # each other's runs (happened 26.11.2026)
+  sweep:
+    dir: multirun/${now:%Y-%m-%d}/${preset_name}_${hydra.runtime.choices.priors}_${now:%H-%M-%S}
   sweeper:
     params:
       architecture: pure_prior,process_perturbative,process_replacement,parameter_perturbative,parameter_additive,derivative_additive
