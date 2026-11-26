@@ -228,7 +228,6 @@ def training_runner(
 
             # log the stage
             if n_stage_cap is not None:  # curriculum
-                epoch_metrics["train/n_train"]   = int(n_stage_cap)
                 epoch_metrics["train/stage"]     = int(stage_id)
                 epoch_metrics["train/stage_cap"] = int(n_stage_cap)
 
