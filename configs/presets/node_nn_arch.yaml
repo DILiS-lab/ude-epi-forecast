@@ -6,9 +6,10 @@
 #   depth          1, 2, 3, 4
 #   learning rate  1e-3, 2e-2   network weights only (on covid, seed 0: 1e-3 fitted, 2e-2
 #                                failed with the same network, so it is swept rather than fixed)
-#   seed           0-4          (the NN initialisation; every earlier NODE run used seed 0)
+#   seed           0-9          (the NN initialisation decides fit vs collapse to zero, so the
+#                                result per cell is a fit rate: 10 seeds -> steps of 0.1)
 #
-# 4 x 4 x 2 x 5 = 160 runs.
+# 4 x 4 x 2 x 10 = 320 runs.
 #
 # Needs #99 (node-nn-config-group): mlp.yaml reads its size from the `nn` group.
 # On a branch without it, mlp.yaml hard-codes 64 x 3 and the width/depth sweep
@@ -53,4 +54,4 @@ hydra:
       nn.width_size: 30,60,90,120
       nn.depth: 1,2,3,4
       training.optimizer.learning_rate.init_value: 1e-3,2e-2
-      experiments.seed: 0,1,2,3,4
+      experiments.seed: range(0, 10)
