@@ -24,7 +24,6 @@ hydra:
     additional_parameters:
       account: dilis
     setup:
-      - source ${hydra:runtime.cwd}/.venv/bin/activate
       - export JAX_PLATFORMS=cpu
       - export XLA_FLAGS="--xla_cpu_multi_thread_eigen=true"
       - export MPLBACKEND=Agg
