@@ -454,6 +454,122 @@ def plot_residual(ax,
 
 
 
+def save_latent_states(*,
+                       cfg: DictConfig,
+                       model: BaseODE,
+                       analysis: dict[str, Any],
+                       plots_dir: Path,
+                       ) -> Path | None:
+    """
+    Every run with compartments saves plots/latent_states.png: one panel per latent state in
+    observation units (plot_latent_states). Never shown, independent of the master panel.
+    The renormalised master-panel plot shows shapes only, so a compartment that collapses to ~0
+    (e.g. E and I in the predict-zero trap) looks the same as a healthy one there.
+
+    Returns:
+        save_path - the png written, or None for a NODE (family "node": no compartments)
+
+    Args:
+        cfg       - the run's config (architecture.family, data units and time column)
+        model     - the trained model; model.prior.state_names names the panels
+        analysis  - post-run analysis (grid_ts_raw, compartments_raw, time/split_time)
+        plots_dir - the run's plots folder
+    """
+    if str(cfg.architecture.family).lower() == "node":
+        return None
+
+    counts = str(cfg.data.modelling_space.observation_space).lower() == "counts"
+    save_path = plots_dir / "latent_states.png"
+    fig = plot_latent_states(
+        analysis["grid_ts_raw"],     # compartments are on the solver grid
+        analysis["compartments_raw"],
+        list(model.prior.state_names),
+        split_time=analysis["time/split_time"],
+        units="people" if counts else "fraction of population",
+        time_label=make_time_label(getattr(cfg.data.time, "time_col", None)),
+        title=f"[{cfg.architecture.name}] latent states on [{cfg.data.name}]",
+        save_path=save_path,
+    )
+    plt.close(fig)
+    return save_path
+
+
+def plot_latent_states(ts: np.ndarray,
+                       compartments: np.ndarray,
+                       labels: list[str],
+                       *,
+                       split_time: float | None = None,
+                       units: str = "people",
+                       time_label: str = "time",
+                       title: str | None = None,
+                       save_path: Path | None = None,
+                       ) -> plt.Figure:
+    """
+    One panel per latent state (compartment), two panels per row, each on its own y-axis in
+    observation units. The training window is shaded and the forecast start marked in every panel.
+
+    Takes plain arrays, so it also redraws a finished run from its results npz
+    (grid_ts_raw, compartments_raw).
+
+    Returns:
+        fig - the figure; the caller closes it (plt.close(fig))
+
+    Args:
+        ts           - (T,) time points of the compartments
+        compartments - (T, n_states) compartment values, e.g. analysis["compartments_raw"]
+        labels       - n_states names, e.g. model.prior.state_names ("S", "E", "I", "R")
+        split_time   - first forecast time point; None = no shading
+        units        - y-axis label, e.g. "people" or "fraction of population"
+        time_label   - x-axis label
+        title        - figure title; None = no title
+        save_path    - where to save the png; None = don't save
+
+    Example:
+        5 states (SEIAR) -> 3 rows x 2 columns, the sixth panel hidden
+    """
+    ts = np.asarray(ts)
+    compartments = np.asarray(compartments)
+    n_states = len(labels)
+    if compartments.shape != (ts.shape[0], n_states):
+        raise ValueError(f"compartments has shape {compartments.shape}, expected "
+                         f"(len(ts), len(labels)) = ({ts.shape[0]}, {n_states})")
+
+    n_cols = 2 if n_states > 1 else 1
+    n_rows = int(np.ceil(n_states / n_cols))
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(5 * n_cols, 2.6 * n_rows),
+                             sharex=True, squeeze=False)
+    axes = axes.ravel()
+
+    for i, label in enumerate(labels):
+        ax = axes[i]
+        ax.plot(ts, compartments[:, i], linewidth=2)
+        if split_time is not None:
+            ax.axvspan(ts[0], split_time, alpha=0.08, color="tab:blue")
+            ax.axvline(split_time, color="black", linestyle="--", linewidth=1.5)
+        ax.set_title(label)
+        ax.set_ylabel(units)
+        # y-axis from 0 (or below, if a state goes negative) and no offset notation: otherwise S,
+        # nearly constant near N, is zoomed into float32 rounding steps and looks like noise
+        ax.set_ylim(bottom=min(0.0, float(np.nanmin(compartments[:, i]))))
+        ax.ticklabel_format(axis="y", useOffset=False)
+        ax.grid(True)
+
+    # odd number of states: hide the spare panel, and put the x label on the lowest panel per column
+    for ax in axes[n_states:]:
+        ax.set_visible(False)
+    for col in range(n_cols):
+        lowest = max(i for i in range(n_states) if i % n_cols == col)
+        axes[lowest].set_xlabel(time_label)
+        axes[lowest].xaxis.set_tick_params(labelbottom=True)
+
+    if title is not None:
+        fig.suptitle(title)
+    fig.tight_layout()
+    if save_path is not None:
+        fig.savefig(save_path, dpi=200, bbox_inches="tight")
+    return fig
+
+
 def plot_compartments_renorm(ax_state,
                     cfg: DictConfig,
                     model: Any,

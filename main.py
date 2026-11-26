@@ -37,7 +37,7 @@ from omegaconf import DictConfig, OmegaConf
 # local
 from src.data import load_preprocess, build_exp_data
 from src.utils.post_run_analysis import build_run_analysis
-from src.utils.plotting import plot_master_panel
+from src.utils.plotting import plot_master_panel, save_latent_states
 from src.utils.save_run import save_run, get_run_info, get_uncommitted_diff, update_run_info
 from src.utils.hydra_aggregator import write_run_summary
 from src.utils.track_resources import resource_snapshot, calc_resources
@@ -183,6 +183,9 @@ def run_experiment(cfg:DictConfig, run_dir: Path)->tuple[dict,dict]:
                         plots_dir=plots_dir,
                         show=cfg.experiments.plotting.show,
                         )
+
+    # always saved (also in sweeps without a master panel); skipped for a NODE
+    save_latent_states(cfg=cfg, model=model, analysis=analysis, plots_dir=plots_dir)
 
 
     #--------------------------------------------------#
