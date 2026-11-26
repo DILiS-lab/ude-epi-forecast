@@ -1,0 +1,83 @@
+# SEIAR on covid (Germany wave 1), for Latin hypercube multistarts over kinetic parameters and z0.
+#   bounds and start ranges from the literature table (configs/priors/kinetic_parameters/,
+#   documents/parameter_ranges/kinetic_parameter_ranges.md):
+#     beta_I        <- beta       (symptomatic transmission)
+#     beta_A        <- beta       (no separate literature range: borrows beta's)
+#     gamma_I       <- gamma      (symptomatic recovery)
+#     gamma_A       <- gamma      (no separate literature range: borrows gamma's)
+#     sigma         <- sigma      (latent progression E -> I/A)
+#     prob_symptom  <- prob_sym   (symptomatic fraction)
+#   z0: S = N - E - I - A - R, R = 0, E, I, A trainable in (1, 10% of N), start range 1/2 to 2 x
+#       the first observation (33 on the Refdatum file -> [16.5, 66]), as seir_z0_covid_de_wave1.yaml
+#   random_init: false, so a multistart's table sets E0, I0, A0 (otherwise each run draws its own)
+#
+#   uv run python main.py presets=prior_construction_sweep priors=seiar_lit_z0_covid
+defaults:
+  - seiar
+  - kinetic_parameters@kinetic_parameter_ranges: kinetic_parameter_ranges
+  - kinetic_parameters@prior.beta_I: beta
+  - kinetic_parameters@prior.beta_A: beta
+  - kinetic_parameters@prior.gamma_I: gamma
+  - kinetic_parameters@prior.gamma_A: gamma
+  - kinetic_parameters@prior.sigma: sigma
+  - _self_
+
+prior:                    # values used without a multistart
+  beta_I:
+    value: 0.5
+    trainable: true
+  beta_A:
+    value: 0.5
+    trainable: true
+  gamma_I:
+    value: 0.25
+    trainable: true
+  gamma_A:
+    value: 0.25
+    trainable: true
+  sigma:
+    value: 0.2
+    trainable: true
+  prob_symptom:           # no kinetic_parameters/prob_sym.yaml: read straight from the ranges table
+    value: 0.6
+    trainable: true
+    lower: ${priors.kinetic_parameter_ranges.prob_sym.hard_min}
+    upper: ${priors.kinetic_parameter_ranges.prob_sym.hard_max}
+    start_dist:
+      dist_type: ${priors.kinetic_parameter_ranges.prob_sym.dist_type}
+      min_value: ${priors.kinetic_parameter_ranges.prob_sym.broad_min}
+      max_value: ${priors.kinetic_parameter_ranges.prob_sym.broad_max}
+
+init_strategy: null
+z0_constraint: null
+
+z0:
+  S:
+    _target_: src.models.model_utils.initial_integration_condition.MassConservation
+  E:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 33                                   # used without a multistart
+    lower: 1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+    random_init: false
+    start_dist: {dist_type: log_uniform, min_value: 16.5, max_value: 66}
+  I:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 33
+    lower: 1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+    random_init: false
+    start_dist: {dist_type: log_uniform, min_value: 16.5, max_value: 66}
+  A:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 33
+    lower: 1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+    random_init: false
+    start_dist: {dist_type: log_uniform, min_value: 16.5, max_value: 66}
+  R:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 0

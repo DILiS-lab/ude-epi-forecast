@@ -1,0 +1,40 @@
+# SIR on covid (Germany wave 1), for Latin hypercube multistarts over kinetic parameters and z0.
+#   beta, gamma: bounds and start ranges from the literature table
+#                (configs/priors/kinetic_parameters/, documents/parameter_ranges/kinetic_parameter_ranges.md)
+#   z0: S = N - I - R, R = 0, I trainable in (1, 10% of N), start range 1/2 to 2 x the first
+#       observation (33 on the Refdatum file -> [16.5, 66]), as seir_z0_covid_de_wave1.yaml
+#   random_init: false, so a multistart's table sets I0 (otherwise each run draws its own)
+#
+#   uv run python main.py presets=prior_construction_sweep priors=sir_lit_z0_covid
+defaults:
+  - sir
+  - kinetic_parameters@kinetic_parameter_ranges: kinetic_parameter_ranges
+  - kinetic_parameters@prior.beta: beta
+  - kinetic_parameters@prior.gamma: gamma
+  - _self_
+
+prior:
+  beta:
+    value: 0.5            # used without a multistart
+    trainable: true
+  gamma:
+    value: 0.25
+    trainable: true
+
+init_strategy: null
+z0_constraint: null
+
+z0:
+  S:
+    _target_: src.models.model_utils.initial_integration_condition.MassConservation
+  I:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 33                                   # used without a multistart
+    lower: 1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+    random_init: false
+    start_dist: {dist_type: log_uniform, min_value: 16.5, max_value: 66}
+  R:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 0

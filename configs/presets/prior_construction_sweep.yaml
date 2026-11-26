@@ -1,0 +1,63 @@
+# @package _global_
+# Prior x UDE construction sweep on covid (Germany wave 1, Refdatum file): for ONE prior,
+# the ODE alone and the 5 named UDE constructions, each from the same Latin hypercube starts
+# over the kinetic parameters and z0 (so every arm starts from the same points).
+#
+#   arms    pure_prior + 5 constructions = 6
+#   starts  ode_init.n_starts = 10   (one table per launch, written for the chosen prior)
+#   seed    0                        (NN seeds come in the main sweep)
+#   -> 60 runs per prior
+#
+# One launch per prior (the table of starts belongs to one prior):
+#   allegro_run presets=prior_construction_sweep priors=sir_lit_z0_covid launchers=slurm
+#   allegro_run presets=prior_construction_sweep priors=seir_lit_z0_covid launchers=slurm
+#   allegro_run presets=prior_construction_sweep priors=seiar_lit_z0_covid launchers=slurm
+# ODE only (10 runs per prior):
+#   ... architecture=pure_prior   (on the command line, replaces the swept list)
+#
+# Fixed for every run:
+#   - NN input `time` for every construction (3 of the 5 ship with full_state)
+#   - separate learning rates (#103): kinetic parameters and z0 at 5e-2; network weights at
+#     training.optimizer's rate (standard.yaml) until the NODE scan says otherwise
+#   - process_perturbative uses whatever link dev has (expm1) until the link comparison decides
+#
+# Then score against persistence and a linear trend:
+#   uv run python scripts/forecast_baselines.py multirun/<date>/<time>/*
+preset_name: prior_construction_sweep
+
+defaults:
+  - /presets/basic_run
+  - override /ode_init: multistart_latin_hyper_cube
+  - override /priors: seir_lit_z0_covid
+  - _self_
+
+architecture:
+  model:
+    nn_input_mode: time
+
+training:
+  param_groups:
+    kinetic:
+      learning_rate:
+        init_value: 5e-2
+    initial_values:
+      learning_rate:
+        init_value: 5e-2
+
+ode_init:
+  n_starts: 10
+
+experiments:
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  print_to_terminal: false
+  plotting:
+    master_panel: true
+    show: false          # a sweep must not stop at every plot window
+
+hydra:
+  sweeper:
+    params:
+      architecture: pure_prior,process_perturbative,process_replacement,parameter_perturbative,parameter_additive,derivative_additive

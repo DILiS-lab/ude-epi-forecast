@@ -1,0 +1,14 @@
+# SEIR on covid (Germany wave 1), for Latin hypercube multistarts over kinetic parameters and z0.
+# seir_literature_z0.yaml (#102: literature beta, gamma, sigma; E0, I0 start in [16.5, 66])
+# with random_init: false, so a multistart's table sets E0 and I0 (otherwise each run draws its own).
+#
+#   uv run python main.py presets=prior_construction_sweep priors=seir_lit_z0_covid
+defaults:
+  - seir_literature_z0
+  - _self_
+
+z0:
+  E:
+    random_init: false
+  I:
+    random_init: false
