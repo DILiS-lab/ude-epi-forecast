@@ -2,6 +2,7 @@
 Plotting script for aggregated data
 """
 from __future__ import annotations
+import json
 from pathlib import Path
 from typing import Optional
 import numpy as np
@@ -92,7 +93,7 @@ def plot_metric_hist(
     save_path: Optional[str | Path] = None,
 ) -> None:
     """
-    Histogram of one scalar metric from summary.csv.
+    Histogram of one scalar metric from sweep_summary.csv.
     """
     if metric_col not in summary_df.columns:
         raise KeyError(
@@ -138,12 +139,16 @@ def plot_trajectory_comparison(
     y_label: str = "new cases",
     show: bool = True,
     save_path: Optional[str | Path] = None,
+    y_max: float | None = None,
 ) -> None:
     """
     Observed vs predicted trajectories, grouped by group_col (e.g. 'model' or 'prior').
 
     Multiple runs per group (seeds) are drawn as thin semi-transparent lines;
     the median across seeds is drawn as a thicker line.
+
+    y_max - cut the y-axis here (None = matplotlib fits every line); see
+        plot_agg_trajectory_comparison_data_range
     """
     ts    = _require_array(arrays, "ts_raw")
     y_obs = _require_array(arrays, "y_raw")
@@ -184,6 +189,9 @@ def plot_trajectory_comparison(
         ax.axvspan(ts[0], split_t, alpha=0.05, color="steelblue")
         ax.axvspan(split_t, ts[-1], alpha=0.05, color="orange")
 
+    if y_max is not None:
+        ax.set_ylim(min(0.0, float(np.nanmin(y_obs))), y_max)
+
     ax.set_xlabel("Day")
     ax.set_ylabel(y_label)
     ax.set_title(title or f"Observed vs predicted — grouped by {group_col}")
@@ -197,6 +205,239 @@ def plot_trajectory_comparison(
         plt.show()
     else:
         plt.close(fig)
+
+
+def plot_agg_trajectory_comparison_data_range(
+    summary_df: pd.DataFrame,
+    arrays: dict[str, np.ndarray],
+    *,
+    group_col: str = "model",
+    data_factor: float = 1.5,
+    y_label: str = "new cases",
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> int:
+    """
+    plot_trajectory_comparison with the y-axis fixed to the data: 0 up to data_factor x the
+    largest observed value. A run that blows up (near-exponential, huge) leaves the top of the
+    plot instead of squashing every other line flat; the title says how many runs go above it.
+    Only the view changes, not the data.
+
+    Returns:
+        n_above - number of runs whose prediction goes above the plotted range
+
+    Args:
+        summary_df, arrays, group_col, y_label, show, save_path - as plot_trajectory_comparison
+        data_factor - top of the y-axis as a multiple of the largest observed value
+    """
+    y_obs = _require_array(arrays, "y_raw")
+    preds = _require_array(arrays, "preds_raw")
+    if preds.ndim == 1:
+        preds = preds[None, :]
+
+    y_max = data_factor * float(np.nanmax(y_obs))
+    # a run counts as above the plot if any of its predictions is above y_max or not finite
+    n_above = int(np.sum(np.any(~np.isfinite(preds) | (preds > y_max), axis=1)))
+
+    title = f"Observed vs predicted — grouped by {group_col} (y-axis up to {data_factor:g}x the data)"
+    if n_above:
+        title += f" — {n_above} of {len(preds)} runs go above the plot"
+
+    plot_trajectory_comparison(summary_df, arrays, group_col=group_col, title=title,
+                               y_label=y_label, show=show, save_path=save_path, y_max=y_max)
+    return n_above
+
+
+def plot_training_curve_comparison(
+    summary_df: pd.DataFrame,
+    arrays: dict[str, np.ndarray],
+    *,
+    group_col: str = "model",
+    show: bool = True,
+    save_path: Optional[str | Path] = None,
+) -> None:
+    """
+    Training loss against epoch, grouped by group_col (e.g. 'prior' or 'seed'): each run a thin
+    line, the median of each group a thick line, one colour per group. Log scale when every
+    loss is positive. Needs every run to have trained for the same number of epochs (then
+    train/loss stacks into arrays.npz as train_loss).
+
+    Returns:
+        None - draws (and saves when save_path is given)
+
+    Args:
+        summary_df - sweep_summary.csv, rows in the same order as the stacked arrays
+        arrays - arrays.npz (uses train_loss, shape (n_runs, n_epochs))
+        group_col - sweep_summary.csv column to colour the runs by
+        show - plt.show() at the end; False closes the figure
+        save_path - where to save the figure; None = don't save
+    """
+    losses = _require_array(arrays, "train_loss")
+    if losses.ndim == 1:
+        losses = losses[None, :]
+    epochs = np.arange(1, losses.shape[1] + 1)
+
+    groups = summary_df[group_col].unique()
+    color_map = {g: _PALETTE[i % len(_PALETTE)] for i, g in enumerate(groups)}
+
+    fig, ax = plt.subplots(figsize=(12, 4))
+    for group in groups:
+        idxs = summary_df[summary_df[group_col] == group].index.tolist()
+        color = color_map[group]
+        for loss in losses[idxs]:
+            ax.plot(epochs, loss, color=color, linewidth=1.0, alpha=0.35)
+        ax.plot(epochs, np.median(losses[idxs], axis=0), color=color, linewidth=2.2,
+                label=str(group))
+
+    if np.all(np.isfinite(losses)) and np.all(losses > 0):
+        ax.set_yscale("log")
+    ax.set_xlabel("Epoch")
+    ax.set_ylabel("training loss")
+    ax.set_title(f"Training loss — grouped by {group_col}")
+    ax.legend(fontsize=9)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+
+# swept key (as Hydra names it) -> a short sweep_summary.csv column name, for the comparison
+# plots. A swept key not listed here uses its own column (named by the key itself).
+SWEEP_KEY_TO_COLUMN = {
+    "priors": "prior",
+    "architecture": "model",
+    "data": "data",
+    "training": "training",
+    "nn": "nn",
+    "experiments.seed": "seed",
+    "ode_init.row": "ode_init_row",
+    "data.modelling_space.y_scaler": "y_scaler",
+    "training.optimizer.learning_rate.init_value": "lr",
+}
+
+
+def plot_comparisons_by_sweep(result, swept_keys: list[str]) -> list[Path]:
+    """
+    For each swept key, plots comparing its values, runs coloured by value, into
+    <aggregate>/plots/:
+        trajectory_comparison_<axis>.png             observed vs predicted
+        trajectory_comparison_data_range_<axis>.png  the same, y-axis fixed to the data
+                                                      (a blown-up run can't squash the rest)
+        training_curve_comparison_<axis>.png         training loss against epoch
+    where <axis> is the swept axis's summary column, e.g. prior, seed. A multistart
+    (ode_init.row swept) also gets multistart_parcoords.html (plot_multistart_parcoords).
+    Made automatically at the end of a multirun. Trajectories are skipped when the runs'
+    predictions have different lengths (preds_raw not stacked, e.g. rolling origin), training
+    curves when the runs trained for different numbers of epochs.
+
+    Returns:
+        saved - the plot files written ([] if none)
+
+    Args:
+        result - the AggregateResult (uses result.summary, result.arrays, result.out_dir)
+        swept_keys - what the multirun sweeps, e.g. ["priors", "experiments.seed"] (sweep_values)
+    """
+    plots_dir = result.out_dir / "plots"
+    plots_dir.mkdir(parents=True, exist_ok=True)
+    saved = []
+    for key in swept_keys:
+        # a short name if the table has one; otherwise the key itself, which is a column too
+        # (extract_scalar_row adds one per override)
+        column = SWEEP_KEY_TO_COLUMN.get(key, key)
+        if column is None or column not in result.summary.columns:
+            continue
+        if "preds_raw" in result.arrays:
+            path = plots_dir / f"trajectory_comparison_{column}.png"
+            plot_trajectory_comparison(result.summary, result.arrays, group_col=column,
+                                       y_label="observed", show=False, save_path=path)
+            range_path = plots_dir / f"trajectory_comparison_data_range_{column}.png"
+            plot_agg_trajectory_comparison_data_range(result.summary, result.arrays,
+                                                      group_col=column, y_label="observed",
+                                                      show=False, save_path=range_path)
+            saved += [path, range_path]
+        if "train_loss" in result.arrays:
+            path = plots_dir / f"training_curve_comparison_{column}.png"
+            plot_training_curve_comparison(result.summary, result.arrays, group_col=column,
+                                           show=False, save_path=path)
+            saved.append(path)
+
+    # a multistart (ode_init.row swept): every start's values against its forecast error
+    if "ode_init.row" in swept_keys:
+        path = plot_multistart_parcoords(result.summary, result.out_dir.parent,
+                                         save_path=plots_dir / "multistart_parcoords.html")
+        if path is not None:
+            saved.append(path)
+    return saved
+
+
+def plot_multistart_parcoords(summary_df: pd.DataFrame,
+                              sweep_dir: str | Path,
+                              *,
+                              color_col: str = "forecast_rel_rmse",
+                              color_max: float = 2.0,
+                              save_path: str | Path | None = None,
+                              show: bool = False) -> Path | None:
+    """
+    Parallel coordinates of a multistart: one line per start, crossing its drawn starting values
+    (the columns of the table of starts that vary) and ending at its forecast error, coloured by
+    that error. Interactive (plotly): dragging along an axis keeps only the starts in that range,
+    e.g. select low errors to see where the good starts came from (the basin; the starts, not the
+    trained values). Log-distributed entries and the error are on log10 axes.
+
+    Returns:
+        save_path - the html written; None if the sweep folder has no table of starts
+
+    Args:
+        summary_df - sweep_summary.csv (needs ode_init_row and color_col), one row per completed run
+        sweep_dir  - the multirun folder holding ode_init_<prior>.csv / .json
+        color_col  - summary column for the last axis and the colour
+        color_max  - top of the colour scale (blow-ups don't squash it; the axis keeps their value)
+        save_path  - where to write the html; None = don't save
+        show       - open it in the browser
+    """
+    import plotly.graph_objects as go   # pylint: disable=import-outside-toplevel
+
+    sweep_dir = Path(sweep_dir)
+    tables = sorted(sweep_dir.glob("ode_init_*.csv"))
+    if not tables:
+        return None
+    table = pd.read_csv(tables[0], index_col="row")
+    with open(tables[0].with_suffix(".json"), encoding="utf-8") as f:
+        parameters = json.load(f)["parameters"]
+
+    # only the columns that vary (drawn); fixed ones are the same line for every start
+    drawn = [c for c in table.columns if parameters[c]["start"] != "fixed_initial_value"]
+    runs = summary_df.set_index("ode_init_row")[[color_col]]
+    starts = table[drawn].join(runs, how="inner")       # completed runs only
+
+    dimensions = []
+    for col in drawn:
+        dist_type = (parameters[col]["start_dist"] or {}).get("dist_type", "")
+        log = dist_type.startswith("log")
+        values = np.log10(starts[col]) if log else starts[col]
+        dimensions.append(dict(label=f"log10 {col}" if log else col, values=values))
+    error = np.log10(starts[color_col])
+    dimensions.append(dict(label=f"log10 {color_col}", values=error))
+
+    fig = go.Figure(go.Parcoords(
+        line=dict(color=error.clip(upper=np.log10(color_max)), colorscale="Viridis_r",
+                  showscale=True, colorbar=dict(title=f"log10 {color_col}")),
+        dimensions=dimensions,
+    ))
+    fig.update_layout(title=f"Multistart: {len(starts)} starts vs {color_col} "
+                            f"(drag on an axis to select)")
+
+    if save_path is not None:
+        save_path = Path(save_path)
+        fig.write_html(str(save_path))
+    if show:
+        fig.show()
+    return save_path
 
 
 def plot_metric_by_group(

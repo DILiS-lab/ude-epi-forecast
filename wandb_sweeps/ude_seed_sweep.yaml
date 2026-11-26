@@ -1,4 +1,4 @@
-program: run_forecast.py
+program: main.py
 method: grid
 
 

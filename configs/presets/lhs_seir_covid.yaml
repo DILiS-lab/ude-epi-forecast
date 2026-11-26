@@ -4,7 +4,7 @@
 # is written into the sweep folder before the jobs.
 #
 # Run with:
-#   uv run python run_sweep.py presets=lhs_seir_covid --trajectory ode_init_row
+#   uv run python main.py presets=lhs_seir_covid
 #   more starts:        ode_init.n_starts=20
 #   another hypercube:  ode_init.ode_init_seed=1
 #   in parallel:        launchers=local_parallel

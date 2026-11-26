@@ -1,7 +1,7 @@
 """
 Write a multistart's table of starts on its own: no training, no jobs.
 
-    overrides (as for run_forecast.py) -> <out>/ode_init_<prior>.csv and .json
+    overrides (as for main.py) -> <out>/ode_init_<prior>.csv and .json
 
 Composes the config the way a run would and calls the same callback a multistart sweep calls
 before its jobs (WriteOdeInitTable in src/utils/hydra_callbacks.py), so the table is the one a
