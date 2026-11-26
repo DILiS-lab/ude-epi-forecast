@@ -17,7 +17,7 @@ import optax
 import pytest
 from omegaconf import OmegaConf
 
-from src.data.data_structures import SeriesData
+from src.data.data_structures import make_series_data
 from src.training.train_runner import training_runner
 
 
@@ -42,8 +42,10 @@ def stub_loss(model, *, model_input, args=None):
 
 
 def make_input(n=N_POINTS):
-    ts = jnp.linspace(0.0, 1.0, n)
-    return SeriesData(ts=ts, y=2.0 * ts)
+    # days 0..n-1 scaled to [0, 1], as time_scaling: max does
+    ts_raw = jnp.arange(n, dtype=jnp.float32)
+    return make_series_data(ts_raw=ts_raw, y=2.0 * ts_raw / (n - 1),
+                            t0_raw=0.0, grid_step=1.0, t_scale=float(n - 1))
 
 
 def make_cfg(*, num_epochs, curriculum=None, **overrides):

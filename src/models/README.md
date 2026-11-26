@@ -24,6 +24,8 @@ We utilise base classes to make the individual model scripts shorter and keep co
 
 This base class handles the integration parameters, autonomous, some useful static methods, finiteness checks, solve, `__call__` and enforces the presence of; vector_field, prediction
 
+`solve` saves the ODE on the window's solver grid (`model_input.grid_ts`, every `data.time.grid_step` days from the first training observation), not only at the observation times. `predict_obs(sol, model_input)` applies the prediction map on the whole grid and keeps the values at the observation days (`model_input.obs_end`); `__call__` and the post-run analysis both use it.
+
 ### UDE
 
 Combines a mechanistic prior (from `src/priors/`) with a neural network correction. The architecture config names a `construction`, which fixes where the NN acts (level), how (type) and the link applied to its raw output `u` (the NN has no final activation):

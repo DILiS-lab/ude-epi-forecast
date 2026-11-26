@@ -1291,8 +1291,58 @@ The target scaler (Section~\ref{sec:data_code}) is fitted on the
 The resulting \texttt{ExpData} holds three \texttt{SeriesData} windows ---
 training, forecast, and their concatenation --- together with the split masks,
 the fitted scaler, the raw arrays, and the two scale constants. \texttt{SeriesData}
-is a pair $(\texttt{ts},\texttt{y})$ and is the only data container a model
-ever sees.
+holds the observations $(\texttt{ts},\texttt{y})$ and the solver grid they sit on
+(next paragraph), and is the only data container a model ever sees.
+
+\paragraph{Observation times and the solver grid.}
+Data are not always daily: the wastewater series \texttt{ww\_infA} is sampled on
+Monday, Tuesday and Wednesday only. Some prediction maps also need the trajectory on
+days without data (a shedding kernel, a 7-day sum). So the ODE is not saved at the
+observation times but on a regular grid, and the predictions are read off at the
+observation days.
+\begin{enumerate}
+\item The grid starts at the first training observation, where $z_0$ sits, and runs
+      to the last observation of the window in steps of \texttt{data.time.grid\_step}
+      days (default $1$). All three windows share the same start.
+\item \texttt{make\_series\_data} (\texttt{src/data/data\_structures.py}) stores the
+      grid as \texttt{grid\_ts} and, for each observation, its grid position
+      \texttt{obs\_end} (and \texttt{obs\_start}, equal to \texttt{obs\_end} for
+      observations at a single time). An observation time that is not on the grid
+      raises an error.
+\item \texttt{BaseODE.solve} saves the solution at every grid point;
+      \texttt{BaseODE.predict\_obs} applies the prediction map on the whole grid and
+      keeps the values at \texttt{obs\_end}. Training and the post-run analysis both
+      use \texttt{predict\_obs}, so the loss and the reported metrics see the same values.
+\item The post-run analysis keeps the predictions at the observation days
+      (\texttt{preds\_raw}, against \texttt{ts\_raw}) for the metrics, and the
+      compartments, corrections and per-day prediction on the grid
+      (\texttt{compartments\_raw}, \texttt{correction\_traj}, \texttt{preds\_grid\_raw},
+      against \texttt{grid\_ts\_raw}) for the plots.
+\end{enumerate}
+Saving at more points does not change the solver's steps (they follow the error
+tolerance), so for daily data without gaps the grid is the observation days and the
+results are exactly the old ones. Times are in days throughout; the grid in model time
+is $\texttt{grid\_ts} = \text{days}/t_{\mathrm{scale}}$.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{} l *{10}{r} @{}}
+\toprule
+grid day                  & 0  & 1  & 2    & 3    & 4  & 5  & 6  & 7  & 8  & 9    \\
+\midrule
+$E+I$ (from the ODE)      & 20 & 24 & 29   & 35   & 42 & 50 & 60 & 72 & 86 & 103  \\
+prediction $0.5\,(E+I)$   & 10 & 12 & 14.5 & 17.5 & 21 & 25 & 30 & 36 & 43 & 51.5 \\
+observed $y$              & 11 & 12 & 15   & --   & -- & -- & -- & 35 & 44 & 50   \\
+\bottomrule
+\end{tabular}
+\caption{Made-up wastewater example, sampled Mon/Tue/Wed, prediction map
+$\rho\,(E+I)$ with $\rho=0.5$. The grid has 10 days and
+$\texttt{obs\_end}=[0,1,2,7,8,9]$, so the loss compares
+$(11,10), (12,12), (15,14.5), (35,36), (44,43), (50,51.5)$. Days 3--6 have model
+values, shown in the plots, but no data and no place in the loss.}
+\label{tab:grid_example}
+\end{table}
 
 
 \subsubsection{Stage 3: model construction}

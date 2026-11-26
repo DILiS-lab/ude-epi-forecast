@@ -534,7 +534,7 @@ def load_sweep(sweep_dir: str | Path) -> list[RunRecord]:
 
 # only want to store the chosen time series of the dataset once
 # for horizon scans we probably just want to store the boundary point/index
-STORE_ONCE_KEYS = {"ts_raw", "y_raw", "correction_active_idx"}
+STORE_ONCE_KEYS = {"ts_raw", "grid_ts_raw", "y_raw", "correction_active_idx"}
 
 
 def stack_arrays(records: list[RunRecord],
@@ -1092,6 +1092,7 @@ class AggregateResult:
 # what aggregate_multirun keeps by default 
 DEFAULT_ARRAYS: list[str] = [
     "ts_raw",
+    "grid_ts_raw",          # time axis of compartments and corrections
     "y_raw",
     "preds_raw",
     "train/loss",

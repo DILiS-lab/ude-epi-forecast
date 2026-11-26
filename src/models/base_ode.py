@@ -264,34 +264,37 @@ class BaseODE(eqx.Module):
               args: Optional[Any] = None,
               ) -> dfx.Solution:
         """
-        Returns a diffrax Solution object.
+        Returns a diffrax Solution object, saved on the window's solver grid.
 
+        The solve starts at grid_ts[0] (the first training observation, where z0 sits)
+        and saves at every grid point, including days without observations.
+        predict_obs reads the predictions off at the observation days.
 
         Args:
-            model_input - data window; only its times ts are used (save times)
+            model_input - data window; only its grid grid_ts is used (save times)
             args- optional extra inputs for vector_field, default_args if None
 
         Returns:
-            sol - Diffrax solution
+            sol - Diffrax solution, sol.ts = grid_ts, sol.ys shape (G, D)
 
 
         """
-        ts = model_input.ts
+        grid_ts = model_input.grid_ts
         if args is None:
             args = self.default_args
 
-        if ts.ndim == 2 and ts.shape[1] == 1:
-            ts = jnp.squeeze(ts, axis=1)
+        if grid_ts.ndim == 2 and grid_ts.shape[1] == 1:
+            grid_ts = jnp.squeeze(grid_ts, axis=1)
 
         sol = dfx.diffeqsolve(
             terms=dfx.ODETerm(self.vector_field),
             solver=self.solver,
-            t0=ts[0],
-            t1=ts[-1],
+            t0=grid_ts[0],
+            t1=grid_ts[-1],
             dt0=self.dt0,
             y0=self.z0,
             args=args,
-            saveat=dfx.SaveAt(ts=ts),
+            saveat=dfx.SaveAt(ts=grid_ts),
             stepsize_controller=self.step_control,
             adjoint=dfx.RecursiveCheckpointAdjoint(),  # used to be Direct adjoint
             max_steps=int(self.max_steps),
@@ -320,6 +323,37 @@ class BaseODE(eqx.Module):
             zs_phys = jax.vmap(self.transform.decode)(zs)
         return self.predictor(ts, zs_phys, self, args)
 
+    def predict_obs(self,
+                    sol: dfx.Solution,
+                    model_input: SeriesData,
+                    args: Optional[Any] = None,
+                    ) -> Float[Array, "T"]:
+        """
+        Predictions at the observation days: the map on the whole grid, then read off
+        at each observation's grid position.
+
+        The one place that turns a grid solution into observation-day predictions;
+        __call__ (training) and the post-run analysis both use it, so the loss and the
+        saved metrics see the same values.
+
+        Args:
+            sol         - solution from solve on model_input's grid
+            model_input - data window; its obs_end picks the observation days
+            args        - optional extra inputs for the predictor
+
+        Returns:
+            preds - predictions at the observation days, shape (T,),
+                    or (mean, log_var) for the heteroscedastic (UQ) predictor
+
+        Example:
+            grid days 0..9, obs_end = [0, 1, 2, 7, 8, 9] -> preds_grid[[0, 1, 2, 7, 8, 9]]
+        """
+        ts = cast(Float[Array, "G"], sol.ts)
+        zs = cast(Float[Array, "G D"], sol.ys)
+        preds_grid = self.prediction(ts, zs, args)
+        # tree.map so the UQ pair (mean, log_var) is selected the same way
+        return jax.tree.map(lambda a: a[model_input.obs_end], preds_grid)
+
     @eqx.filter_jit
     def __call__(self,
                  *,
@@ -330,13 +364,11 @@ class BaseODE(eqx.Module):
         output = pred(model(input))
 
         Args:
-            model_input - data window; only its times ts are used (save times)
+            model_input - data window; its grid is solved, its obs_end picks the days
             args - optional extra inputs for vector_field and the predictor
 
         Return:
             prediction - predicted observations at the times of model_input, shape (T,)
         """
         sol = self.solve(model_input=model_input, args=args)
-        ts = cast(Float[Array, "T"], sol.ts)
-        zs = cast(Float[Array, "T D"], sol.ys)
-        return self.prediction(ts, zs, args)
+        return self.predict_obs(sol, model_input, args)

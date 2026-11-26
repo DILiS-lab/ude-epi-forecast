@@ -31,6 +31,21 @@ def build_run_analysis(cfg: DictConfig,
     Builds and calculates analysis on the trained model
     ExpData.full_window defines the train+forecast window
     full window is in general smaller than the dataset
+
+    The model is solved on the full window's grid. Predictions for metrics are read off
+    at the observation days (model.predict_obs, the same function training uses);
+    compartments, corrections and the per-day prediction stay on the grid for plotting.
+
+    Args:
+        cfg      - full config
+        exp_data - ExpData from build_exp_data
+        model    - trained model
+
+    Returns:
+        analysis    - dict for plotting and local saving; observation-day arrays against
+                      ts_raw, grid arrays (compartments_raw, correction_traj,
+                      base_values_traj, preds_grid_raw) against grid_ts_raw
+        wandb_store - same metrics plus parameter counts, for Weights and Biases
     """
     #------------------------------------------------------#
     # Solve trained model
@@ -42,8 +57,15 @@ def build_run_analysis(cfg: DictConfig,
     full_input = exp_data.full_window
 
 
-    sol = model.solve(model_input=full_input)
-    raw_pred = model.prediction(sol.ts, sol.ys)
+    sol = model.solve(model_input=full_input)                  # on the grid
+    raw_pred = model.predict_obs(sol, full_input)              # at the observation days
+    raw_pred_grid = model.prediction(sol.ts, sol.ys)           # every grid day, for plots
+    if isinstance(raw_pred_grid, tuple):
+        raw_pred_grid = raw_pred_grid[0]                       # UQ: plot the mean
+    preds_grid_raw = _to_observations_units(
+        target_scaler.inverse_transform(np.asarray(raw_pred_grid)), cfg.data
+    )
+    grid_ts_raw = np.asarray(sol.ts) * exp_data.t_scale         # grid in days
 
     preds_raw = _to_observations_units(
         target_scaler.inverse_transform(np.asarray(raw_pred)), cfg.data
@@ -174,6 +196,8 @@ def build_run_analysis(cfg: DictConfig,
         "ts_raw": exp_data.raw.ts_raw[full_mask],
         "y_raw": obs_full,
         "preds_raw": preds_raw,
+        "grid_ts_raw": grid_ts_raw,
+        "preds_grid_raw": preds_grid_raw,
         "compartments_raw": _to_observations_units(
             target_scaler.inverse_transform(np.asarray(sol.ys)), cfg.data
             ),

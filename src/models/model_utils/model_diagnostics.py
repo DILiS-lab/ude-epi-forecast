@@ -20,16 +20,21 @@ from src.models.model_utils.nn_utils import make_nn_input
 def resolve_ts_zs(
     model: Any,
     model_input: SeriesData,
-    zs: Optional[Float[Array, "T D"]] = None,
-) -> tuple[Float[Array, "T"], Float[Array, "T D"]]:
+    zs: Optional[Float[Array, "G D"]] = None,
+) -> tuple[Float[Array, "G"], Float[Array, "G D"]]:
     """
-    Normalise ts to shape (T,)
+    Normalise ts to shape (G,)
 
-    model_input.ts may arrive as (T, 1) from the data loader; vmap needs (T,).
+    The model is solved on the window's grid (model_input.grid_ts), so zs is on the
+    grid and ts must be too. grid_ts may arrive as (G, 1); vmap needs (G,).
     If zs is None the model is solved and sol.ts is used (more precise than
     the data-loader timestamps after adaptive stepping).
+
+    Returns:
+        ts - grid times, model time, shape (G,)
+        zs - states on the grid, shape (G, D)
     """
-    ts = model_input.ts
+    ts = model_input.grid_ts
 
     if ts.ndim == 2 and ts.shape[1] == 1:
         ts = jnp.squeeze(ts, axis=1)
