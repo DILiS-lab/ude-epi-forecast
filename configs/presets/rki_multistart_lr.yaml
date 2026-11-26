@@ -1,0 +1,66 @@
+# @package _global_
+# RKI wave 1 (Meldedatum): does any start escape the plateau that all 6 RKI runs of
+# delay_fourway hit (training loss ~3e6 from epoch 500 on, whatever the seed or arm)?
+#
+# Latin hypercube multistart over beta, gamma, sigma and E0, I0 (z0 multistart, #97),
+# crossed with a small learning-rate sweep. Instant arm only: delay_fourway showed no
+# difference between instant and delay.
+# 20 starts x 3 learning rates = 60 jobs, on allegro (Slurm).
+#
+# Needs #97 (multistart-initial-conditions) merged into this branch.
+# Run on allegro with:
+#   uv run main.py presets=rki_multistart_lr
+preset_name: rki_multistart_lr
+
+defaults:
+  - /presets/basic_run
+  - override /data: covid_de_rki_wave1_daily
+  - override /ode_init: multistart_latin_hyper_cube
+  - override /launchers: slurm
+  - _self_
+
+# kinetic start ranges as lhs_seir_covid (covid_like, each strictly inside seir.yaml's bounds)
+priors:
+  prior:
+    beta:
+      start_dist:               # bounds (0.05, 2.0)
+        dist_type: log_uniform
+        min_value: 0.06
+        max_value: 1.5
+    gamma:
+      start_dist:               # bounds (0.05, 0.8)
+        dist_type: log_uniform
+        min_value: 0.06
+        max_value: 0.7
+    sigma:
+      start_dist:               # bounds (0.02, 1.0)
+        dist_type: log_uniform
+        min_value: 0.03
+        max_value: 0.8
+
+  # E0, I0 drawn by the hypercube too (random_init: false, so the table gives the start).
+  # RKI's first week is 2, 0, 0, 0, 1, 3, 8 reported cases; 1.5-100 covers those levels plus
+  # underreporting. 1.5, not 1: a start must be strictly inside the bounds (lower = 1).
+  z0:
+    E:
+      random_init: false
+      start_dist: {dist_type: log_uniform, min_value: 1.5, max_value: 100}
+    I:
+      random_init: false
+      start_dist: {dist_type: log_uniform, min_value: 1.5, max_value: 100}
+
+ode_init:
+  n_starts: 20
+
+experiments:
+  plotting:
+    master_panel: false
+    show: false
+
+# (no hydra.launcher settings here: they'd break launchers=local for a test run; slurm.yaml's
+#  120 min timeout is plenty, a run takes ~35 s on the laptop)
+hydra:
+  sweeper:
+    params:
+      # added to the multistart's ode_init.row sweep; standard.yaml's default is 2e-2
+      training.optimizer.learning_rate.init_value: 5e-3,1e-2,2e-2

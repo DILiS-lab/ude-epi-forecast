@@ -4,7 +4,6 @@ must be a separate module for loading trained models later
 
 when we later incorporate non-equinox models, this can be generalised into a factory
 """
-from typing import Optional
 import jax
 import equinox as eqx
 from omegaconf import DictConfig, OmegaConf
@@ -13,8 +12,12 @@ from src.data.data_structures import ExpData
 from src.models.model_utils.prediction_maps import PredictKernel
 
 
-def build_model(cfg:DictConfig , exp_data: ExpData, key: jax.Array,
-                ode_start: Optional[dict[str, float]] = None)-> eqx.Module:
+def build_model(cfg:DictConfig,
+                exp_data: ExpData,
+                key: jax.Array,
+                z0_start: dict[str, float] | None = None,
+                kinetic_start: dict[str, float] = None,
+                )-> eqx.Module:
     """
     Build an (untrained) Equinox model of this framework (UDE, pure prior, NODE, NN)
 
@@ -22,8 +25,10 @@ def build_model(cfg:DictConfig , exp_data: ExpData, key: jax.Array,
     cfg: full config
     exp_data : training data, forecast data, N, t_scale
     key: for z0 & kinetic parameters RNG initialisation
-    ode_start: kinetic parameter name -> start value, from build_ode_init
-               (src/models/model_utils/ode_init.py); None or {} keeps the yaml values
+    kinetic_start: kinetic parameter name -> start value, from build_ode_init
+               (src/models/model_utils/ode_init.py)
+    z0_start: kinetic parameter name -> start value, from build_ode_init
+                   (src/models/model_utils/ode_init.py); None or {} keeps the yaml values
 
     Returns:
     model : assembled equinox model
@@ -45,7 +50,8 @@ def build_model(cfg:DictConfig , exp_data: ExpData, key: jax.Array,
             t_scale=float(exp_data.t_scale),
             target_scaler=exp_data.target_scaler,
             N_model=float(exp_data.N_scaled),
-            ode_start=ode_start,
+            kinetic_start=kinetic_start,
+            z0_start = z0_start,
         )
 
     # a kernel's weights are per day: on a coarser grid they would silently mean per grid step

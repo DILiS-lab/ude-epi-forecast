@@ -596,3 +596,149 @@ def _save_panel(path, plot_fn, *args, **kwargs)-> None:
     fig.tight_layout()
     fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
+
+
+#---------------------------------------------------#
+# Multistart: every start's trajectory, y-axis fixed to the data
+#---------------------------------------------------#
+
+def load_multistart_runs(sweep_dir: str | Path) -> list[dict[str, Any]]:
+    """
+    Read every finished job of a multistart straight from its run folder (not from an aggregate),
+    so it works whatever the aggregate's files are called.
+
+    Returns:
+        runs - one dict per finished job, sorted by table row:
+               {"row": the job's row of ode_init_<prior>.csv (its ode_init.row),
+                "ts": time points (days), "y_obs": observed data, "preds": the job's prediction,
+                "split_t": first forecast time point, nan if not saved}
+               Jobs without a results file (failed or killed) are left out.
+
+    Args:
+        sweep_dir - the multirun folder, e.g. multirun/2026-11-07/18-04-49
+    """
+    # imported here: load_run builds models, which plotting.py doesn't need otherwise
+    from src.utils.load_run import load_hydra_run  # pylint: disable=import-outside-toplevel
+
+    runs = []
+    for job_dir in sorted(Path(sweep_dir).iterdir()):
+        if not (job_dir.is_dir() and job_dir.name.isdigit() and any(job_dir.glob("*_results.npz"))):
+            continue
+        run = load_hydra_run(job_dir)
+        results = run.results
+        runs.append({
+            "row": int(run.cfg.ode_init.row),
+            "ts": np.asarray(results["ts_raw"]),
+            "y_obs": np.asarray(results["y_raw"]),
+            "preds": np.asarray(results["preds_raw"]),
+            "split_t": float(results["time/split_time"]) if "time/split_time" in results else float("nan"),
+        })
+    return sorted(runs, key=lambda r: r["row"])
+
+
+def plot_multistart_trajectories(runs: list[dict[str, Any]],
+                                 *,
+                                 data_factor: float = 1.5,
+                                 y_label: str = "observed",
+                                 show: bool = True,
+                                 save_path: str | Path | None = None) -> int:
+    """
+    Observed data and every start's prediction, one line per row of the multistart table
+    (legend: "row k"). The y-axis is fixed to the data: 0 up to data_factor x the largest observed
+    value, so a start that blows up leaves the top of the plot instead of squashing the others
+    flat; the title says how many go above. Only the view changes, not the data.
+
+    Returns:
+        n_above - number of starts whose prediction goes above the plotted range (or isn't finite)
+
+    Args:
+        runs        - from load_multistart_runs
+        data_factor - top of the y-axis as a multiple of the largest observed value
+        y_label     - y-axis label
+        show        - open the plot window
+        save_path   - where to save the png; None = don't save
+
+    Example:
+        runs = load_multistart_runs("multirun/2026-11-07/18-04-49")
+        plot_multistart_trajectories(runs, show=False, save_path="trajectories.png")
+    """
+    if not runs:
+        raise ValueError("no finished jobs to plot")
+
+    ts, y_obs, split_t = runs[0]["ts"], runs[0]["y_obs"], runs[0]["split_t"]
+    y_max = data_factor * float(np.nanmax(y_obs))
+    # a start counts as above the plot if any of its predictions is above y_max or not finite
+    n_above = sum(bool(np.any(~np.isfinite(r["preds"]) | (r["preds"] > y_max))) for r in runs)
+
+    fig, ax = plt.subplots(figsize=(12, 4.5))
+    ax.plot(ts, y_obs, color="black", linewidth=2.5, label="observed", zorder=5)
+
+    # one colour per start; tab20 repeats after 20 starts, the legend label tells them apart
+    colors = plt.get_cmap("tab20")
+    for i, run in enumerate(runs):
+        ax.plot(run["ts"], run["preds"], color=colors(i % 20), linewidth=1.2, linestyle="--",
+                label=f"row {run['row']}")
+
+    if np.isfinite(split_t):
+        ax.axvline(split_t, color="black", linestyle=":", linewidth=1.8, label="forecast start")
+        ax.axvspan(ts[0], split_t, alpha=0.05, color="steelblue")
+        ax.axvspan(split_t, ts[-1], alpha=0.05, color="orange")
+
+    ax.set_ylim(min(0.0, float(np.nanmin(y_obs))), y_max)
+    title = f"Multistart: observed vs each start's prediction (y-axis up to {data_factor:g}x the data)"
+    if n_above:
+        title += f" — {n_above} of {len(runs)} starts go above the plot"
+    ax.set_title(title)
+    ax.set_xlabel("Day")
+    ax.set_ylabel(y_label)
+    ax.grid(alpha=0.3)
+    # legend outside on the right, more columns for many starts
+    ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1.0),
+              ncol=1 + (len(runs) + 1) // 25)
+    fig.tight_layout()
+
+    if save_path is not None:
+        fig.savefig(str(save_path), dpi=200, bbox_inches="tight")
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+    return n_above
+
+
+def _latest_multirun(root: str | Path = "multirun") -> Path:
+    """
+    Returns:
+        sweep_dir - the newest multirun/<date>/<time> folder that has job folders
+
+    Args:
+        root - the multirun root folder
+    """
+    candidates = [d for d in Path(root).glob("*/*") if d.is_dir()
+                  and any(c.is_dir() and c.name.isdigit() for c in d.iterdir())]
+    if not candidates:
+        raise FileNotFoundError(f"no multirun folders with job folders under {root}/")
+    # by name, not modification time: <date>/<time> (YYYY-MM-DD/HH-MM-SS) sorts in time order,
+    # while writing into an old folder (e.g. aggregating it again) would change its mtime
+    return max(candidates, key=lambda d: (d.parent.name, d.name))
+
+
+if __name__ == "__main__":
+    # Plot every start of a multistart, y-axis fixed to the data; saved into the sweep folder.
+    #   uv run python -m src.utils.plotting                       (the latest multirun)
+    #   uv run python -m src.utils.plotting multirun/2026-11-07/18-04-49
+    #   uv run python -m src.utils.plotting --data-factor 3       (taller y-axis)
+    import argparse
+    parser = argparse.ArgumentParser(description="Plot every start of a multistart.")
+    parser.add_argument("sweep_dir", nargs="?", default=None,
+                        help="multirun folder; default: the latest under multirun/")
+    parser.add_argument("--data-factor", type=float, default=1.5,
+                        help="top of the y-axis as a multiple of the largest observed value")
+    parser.add_argument("--show", action="store_true", help="also open the plot window")
+    args = parser.parse_args()
+
+    sweep = Path(args.sweep_dir) if args.sweep_dir else _latest_multirun()
+    out = sweep / "multistart_trajectories_data_range.png"
+    above = plot_multistart_trajectories(load_multistart_runs(sweep), data_factor=args.data_factor,
+                                         show=args.show, save_path=out)
+    print(f"saved {out}  ({above} starts above the plot)")
