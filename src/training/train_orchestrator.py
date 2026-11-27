@@ -36,7 +36,8 @@ import equinox as eqx
 from src.training.optimizers import build_optimizer, describe_optimizer
 from src.training.train_runner import training_runner
 from src.training.loss_functions import loss_factory, check_counts_for_count_loss
-from src.utils.printing_reporting import loss_label, uses_obs_nll
+from src.utils.printing_reporting import loss_label
+from src.training.loss_functions import uses_obs_nll
 from src.data.data_structures import SeriesData
 
 
