@@ -250,7 +250,7 @@ def main(cfg: DictConfig)->float:
         sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
         log_file.close()
 
-    return float("nan") # for Optuna
+    return float("inf") # for Optuna - if failed need final loss = inf
 
 # __name__ == "run_forcast"
 if __name__ == "__main__":
