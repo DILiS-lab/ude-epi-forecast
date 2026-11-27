@@ -1,0 +1,33 @@
+# @package _global_
+# Local rerun of the SEIAR runs that fit covid in prior_construction_sweep
+# (multirun/2026-11-26/prior_construction_sweep_seiar_lit_z0_covid_19-57-42, see .claude/results.md):
+#
+#   process_perturbative    start 0   forecast MAE 354
+#   parameter_perturbative  start 9   forecast MAE 393
+#   parameter_additive      start 0   forecast MAE 244   (run 4, the best)
+#   parameter_additive      start 3   forecast MAE 474
+#
+# The basic sweeper takes a cartesian product, so this runs 3 arms x starts {0, 3, 9}
+# x seeds {0..4} = 45 runs. At seed 0 the 4 above are among them (the other 5 collapsed to zero in
+# the sweep). The seed sets the network's initial weights only (the starts come from
+# ode_init_seed), so the other seeds show whether a fit depends on the start or on the network init.
+#
+# Same starts as the sweep: everything is inherited from prior_construction_sweep, and
+# n_starts stays 10 there, so ode_init_seed 0 gives the same Latin hypercube table and
+# row k is the same start as in the sweep.
+#
+#   uv run python main.py presets=seiar_working_starts
+preset_name: seiar_working_starts
+
+defaults:
+  - /presets/prior_construction_sweep
+  - override /priors: seiar_lit_z0_covid
+  - override /launchers: local_parallel
+  - _self_
+
+hydra:
+  sweeper:
+    params:
+      ode_init.row: 0,3,9
+      architecture: process_perturbative,parameter_perturbative,parameter_additive
+      experiments.seed: 0,1,2,3,4

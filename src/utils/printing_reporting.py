@@ -168,20 +168,38 @@ def get_kinetic_parameters(model: BaseODE) -> dict[str, Any]:
     return {}
 
 
+def loss_label(loss_cfg: Any, short: bool = False) -> str:
+    """
+    Readable name of the training loss from its config entry.
+
+    Returns:
+        label - the registry key for a plain loss (e.g. "mse");
+                for a CombinedLoss "fn×weight + fn×weight", or "combined" if short;
+                otherwise the class name from _target_
+
+    Args:
+        loss_cfg - cfg.training.loss: a string, or a config with _target_ (and terms)
+        short    - True gives a label that fits a printout column
+    """
+    if isinstance(loss_cfg, str):
+        return loss_cfg
+    if hasattr(loss_cfg, "terms"):
+        if short:
+            return "combined"
+        return " + ".join(f"{t['fn']}×{t['weight']}" for t in loss_cfg.terms)
+    target = str(getattr(loss_cfg, "_target_", "custom"))
+    return target.rsplit(".", maxsplit=1)[-1]
+
+
 def print_header(model: Any, loss_name: str = "loss") -> None:
     """
     prints header for node simulations in terminal
     """
     loss_col = loss_name.upper()
-    # train/rmse is sqrt(train_loss), so it is only a real RMSE when the loss is mse.
-    # used to show for mae/rel_rmse/log_mse too, where sqrt(loss) means nothing
-    show_rmse = loss_name.lower() == "mse"
-
-    columns = ["Epoch", loss_col]
-    widths   = [6, 13]
-    if show_rmse:
-        columns.append("RMSE")
-        widths.append(13)
+    # RMSE is computed from the predictions on print epochs (train_runner), so it is
+    # a real RMSE for every loss, including CombinedLoss
+    columns = ["Epoch", loss_col, "RMSE"]
+    widths   = [6, 13, 13]
     columns.append("Elapsed")
     widths.append(10)
 
@@ -210,9 +228,19 @@ def print_header(model: Any, loss_name: str = "loss") -> None:
 def print_update(model: Any,
                  metrics: dict[str, float],
                  elapsed: float,
-                 loss_name: str = "loss") -> None:
+                 rmse: float = float("nan")) -> None:
     """
     print live results to terminal
+
+    Returns:
+        None - prints one row
+
+    Args:
+        model   - the model, for kinetic parameters and z0
+        metrics - this epoch's metrics (train/loss, train/epoch, model/...)
+        elapsed - seconds since training started
+        rmse    - RMSE of the predictions on the training window, computed on print
+                  epochs only; "—" if not given
     """
     loss  = float(metrics.get("train/loss", float("nan")))
     epoch = int(metrics.get("train/epoch", -1))
@@ -220,10 +248,8 @@ def print_update(model: Any,
     values = [
         f"{epoch:6d}",
         f"{loss:13.3e}",
+        f"{'—':>13}" if math.isnan(rmse) else f"{rmse:13.3e}",
     ]
-    if loss_name.lower() == "mse":   # see print_header
-        rmse = float(metrics.get("train/rmse", float("nan")))
-        values.append(f"{'—':>13}" if math.isnan(rmse) else f"{rmse:13.3e}")
     values.append(f"{elapsed:10.2f}")
 
     # check for kinetic parameters -- must match print_header's column filter exactly

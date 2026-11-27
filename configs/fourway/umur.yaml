@@ -1,0 +1,6 @@
+# @package _global_
+# Umur's COVID file: RKI Germany cases by Refdatum (symptom onset where known, else
+# reporting date), 2020-02-20 to 2020-05-29. Prior's E0/I0 start range is already set
+# for this file (1/2 to 2 x the first observation, 33 -> [16.5, 66]).
+defaults:
+  - override /data: early_covid_no_scaling

@@ -1,0 +1,10 @@
+# @package _global_
+# Stage 1 main sweep for SEIAR: 3 UDE constructions x 80 starts x 3 seeds = 720 runs.
+# All settings are in stage1_main_sweep.yaml; this file only picks the prior.
+#
+#   allegro_run presets=stage1_seiar launchers=slurm
+#   allegro_run presets=stage1_seiar launchers=slurm architecture=pure_prior experiments.seed=0   (ODE arm, 80 runs)
+defaults:
+  - /presets/stage1_main_sweep
+  - override /priors: seiar_lit_z0_covid
+  - _self_

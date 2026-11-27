@@ -1,0 +1,13 @@
+# @package _global_
+# RKI Germany cases by Meldedatum (reporting date), same days as umur.yaml.
+# First week is 2, 0, 0, 0, 1, 3, 8, so E0/I0 start in [1.5, 10] (strictly inside lower=1) instead of the
+# prior's [16.5, 66] (which is set for umur.yaml's first observation of 33).
+defaults:
+  - override /data: covid_de_rki_wave1_daily
+
+priors:
+  z0:
+    E:
+      start_dist: {min_value: 1.5, max_value: 10}
+    I:
+      start_dist: {min_value: 1.5, max_value: 10}

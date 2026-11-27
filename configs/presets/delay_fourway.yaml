@@ -1,0 +1,35 @@
+# @package _global_
+# Four-way comparison on Germany wave 1, 3 seeds each (12 runs):
+#   data:  umur (Refdatum, onset-ish) vs rki (Meldedatum, reporting date)
+#   arm:   process_perturbative (instant) vs process_perturbative_report_delay (delay kernel)
+# Everything else as basic_run. The dataset and its E0/I0 start range are set together
+# in configs/fourway/ (umur.yaml, rki.yaml).
+#
+# Run with (aggregates automatically):
+#   uv run python main.py presets=delay_fourway
+preset_name: delay_fourway
+
+defaults:
+  - /architecture: process_perturbative
+  - /priors: seir_z0_covid_de_wave1
+  - /data: early_covid_no_scaling
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+
+
+experiments:
+  wandb:
+    enabled: false
+  plotting:
+    master_panel: true
+    show: false        # a sweep must not stop at every plot window
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      +fourway: umur,rki
+      architecture: process_perturbative,process_perturbative_report_delay
+      experiments.seed: 0,1,2

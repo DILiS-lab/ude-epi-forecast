@@ -1,0 +1,34 @@
+# @package _global_
+# Does the learned correction absorb a missing compartment?
+# SIR + beta correction vs SEIR + beta correction on covid (Germany wave 1): the same UDE
+# (parameter_perturbative, correcting beta in both priors: alpha_parameter = [1, 0] / [1, 0, 0]),
+# so SIR differs from SEIR only by the E box. If both fit equally well but learn different
+# beta(t), the difference is E being absorbed into the correction; if they learn the same
+# beta(t), the correction does not depend on that structural choice.
+#
+# Everything else as prior_construction_sweep (literature kinetic ranges, Latin hypercube starts
+# over kinetic parameters and z0, NN input `time`, per-group learning rates, frac_holdout split).
+# Note: the priors observe different flows, as their structure says: SIR fits new cases to S -> I,
+# SEIR to E -> I (pred_flow_index 0 vs 1).
+#
+#   starts  ode_init.n_starts = 10
+#   seeds   experiments.seed  = 0, 1, 2   (network initialisation; the starts table does not change)
+#   -> 30 runs per prior
+#
+# One launch per prior (the table of starts belongs to one prior):
+#   allegro_run presets=missing_compartment priors=sir_lit_z0_covid launchers=slurm
+#   allegro_run presets=missing_compartment priors=seir_lit_z0_covid launchers=slurm
+#
+# Compare: per prior, the best runs by training loss -> correction_traj / base_values_traj
+# (each sweep's aggregate also draws plots/correction_ensemble.png).
+preset_name: missing_compartment
+
+defaults:
+  - /presets/prior_construction_sweep
+  - _self_
+
+hydra:
+  sweeper:
+    params:
+      architecture: parameter_perturbative
+      experiments.seed: 0,1,2

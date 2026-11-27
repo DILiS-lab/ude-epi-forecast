@@ -1,0 +1,36 @@
+# @package _global_
+# Stage 1 of the talk (documents/mia_results/talk_plan_covid_wave1.md): 3 UDE constructions
+# on covid, fixed 60/40 split, 80 Latin hypercube starts (kinetic + z0) x 3 network seeds.
+# process_replacement and derivative_additive are left out: in prior_construction_sweep (26.11.2026)
+# the first stayed a flat line and the second matched the pure ODE start for start.
+# Everything else as prior_construction_sweep (time input, kinetic + z0 lr 5e-2, 4000 epochs).
+#
+#   per prior   3 constructions x 80 starts x 3 seeds = 720 runs (one SLURM array)
+#
+# Why seeds: whether a UDE fits or collapses to predict-zero flips with the network seed
+# (seiar_working_starts, 26.11.2026: ~30-50% of runs fit), so seeds are replicates, not noise.
+#
+# Shared base: launch it through the per-prior presets (the table of starts belongs to one prior):
+#   allegro_run presets=stage1_sir launchers=slurm
+#   allegro_run presets=stage1_seir launchers=slurm
+#   allegro_run presets=stage1_seiar launchers=slurm
+# ODE arm (no network, so one seed; 80 runs per prior):
+#   allegro_run presets=stage1_seir launchers=slurm architecture=pure_prior experiments.seed=0
+#
+# allegro's SLURM rejects job arrays above 1051 jobs (MaxArraySize), so the sweeper submits in
+# batches of 1000; each batch waits for its slowest job before the next is submitted.
+preset_name: stage1_main_sweep
+
+defaults:
+  - /presets/prior_construction_sweep
+  - _self_
+
+ode_init:
+  n_starts: 80
+
+hydra:
+  sweeper:
+    max_batch_size: 1000
+    params:
+      architecture: process_perturbative,parameter_perturbative,parameter_additive
+      experiments.seed: 0,1,2

@@ -12,6 +12,7 @@ from omegaconf import DictConfig
 import equinox as eqx
 from src.models.base_ode import BaseODE
 from src.data.data_structures import ExpData
+from src.utils.printing_reporting import loss_label
 
 plt.rcParams["axes.xmargin"] = 0.02
 plt.rcParams["axes.ymargin"] = 0
@@ -401,15 +402,7 @@ def plot_training_loss(ax,
             ax.plot(losses)
 
     train_name = str(cfg.training.name)
-    loss_cfg   = cfg.training.loss
-    if isinstance(loss_cfg, str):
-        loss_name = loss_cfg
-    elif hasattr(loss_cfg, "terms"):
-        parts = [f"{t['fn']}×{t['weight']}" for t in loss_cfg.terms]
-        loss_name = " + ".join(parts)
-    else:
-        target = str(getattr(loss_cfg, "_target_", "custom"))
-        loss_name = target.rsplit(".", maxsplit=1)[-1]
+    loss_name  = loss_label(cfg.training.loss)
     num_epochs = str(cfg.training.num_epochs)
     fin_epoch  = history.get("train/final_epoch", None)
     if fin_epoch is not None:
