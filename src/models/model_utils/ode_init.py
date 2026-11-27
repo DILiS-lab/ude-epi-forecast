@@ -20,6 +20,7 @@ build_ode_init gives an individual run its start, as two dicts passed to build_m
 for a multistart, the job's row of that table; for fixed_initial_value, both {} (the model keeps
 the yaml values). The config is never changed: each start goes into an instantiate as an override.
 model_ode_start reads the start back off the built model, for run_info.json.
+run_key gives each multistart row its own random key, so the rows' network weights differ too.
 
 A single random start: ode_init=multistart_random ode_init.n_starts=1 (a one-job multirun),
 or random_init: true on the parameter.
@@ -34,9 +35,11 @@ Samplers and sampled_parameters: src/models/model_utils/initialisation_samplers.
 1) _kinetic_blocks - the kinetic parameter blocks of a prior config
 2) _initial_condition_blocks - the IntegrationInitialCondition entries of a z0 block
 3) build_ode_init - this run's start: kinetic_start, z0_start
-4) model_ode_start - the start read back off a built model (run_info.json)
-5) ode_init_info - content of ode_init_<prior>.json
-6) write_ode_init_record - writes ode_init_<prior>.csv and .json
+
+4) run_key - this run's JAX key (a different key per multistart row)
+5) model_ode_start - the start read back off a built model (run_info.json)
+6) ode_init_info - content of ode_init_<prior>.json
+7) write_ode_init_record - writes ode_init_<prior>.csv and .json
 """
 from __future__ import annotations
 import json
@@ -54,6 +57,13 @@ from omegaconf import DictConfig, OmegaConf
 # local
 from src.models.model_utils.initialisation_samplers import KINETIC_PARAMETER_TARGET, INITIAL_CONDITION_TARGET
 from src.models.model_utils.initial_integration_condition import IntegrationInitialCondition
+
+# the ode_init.method values that run one job per row of a table of starts
+MULTISTART_METHODS = ("multistart_random", "multistart_latin_hyper_cube")
+
+# fixed number folded into a multistart's run key before the row; keeps run keys apart from
+# the starts-table keys (PRNGKey(ode_init_seed)) when experiments.seed == ode_init_seed
+RUN_KEY_SALT = 1234
 
 
 def _kinetic_blocks(prior_cfg: Mapping[str, Any]) -> Iterator[tuple[str, Mapping[str, Any]]]:
@@ -110,7 +120,7 @@ def build_ode_init(cfg: DictConfig) -> tuple[dict[str, float], dict[str, float]]
     method = cfg.ode_init.method
     if method == "fixed_initial_value":
         return {}, {}
-    if method not in ("multistart_random", "multistart_latin_hyper_cube"):
+    if method not in MULTISTART_METHODS:
         raise ValueError(f"Unknown ode_init.method {method}")
 
     # the table the callback wrote before the jobs: sweep folder / ode_init_<prior>.csv
@@ -138,6 +148,37 @@ def build_ode_init(cfg: DictConfig) -> tuple[dict[str, float], dict[str, float]]
     kinetic_start = {name: float(table.loc[row, name]) for name in kinetic_names}
     z0_start = {name: float(table.loc[row, f"z0.{name}"]) for name in initial_cond_names}
     return kinetic_start, z0_start
+
+
+def run_key(cfg: DictConfig) -> jax.Array:
+    """
+    This run's JAX random key, passed to build_model (network weights, z0 entries drawn at
+    random rather than read from the table, predictor).
+
+    fixed_initial_value  - PRNGKey(experiments.seed)
+    multistart_*         - a different key per row, so each start also gets its own network
+                           weights; reproducible from (experiments.seed, ode_init.row)
+
+    Returns:
+        key - the run's key
+
+    Args:
+        cfg - the run's config (a job's config, with its own ode_init.row);
+              a saved config without ode_init counts as fixed_initial_value
+    """
+    key = jax.random.PRNGKey(int(cfg.experiments.seed))
+    method = OmegaConf.select(cfg, "ode_init.method", default="fixed_initial_value")
+    if method == "fixed_initial_value":
+        return key
+    if method not in MULTISTART_METHODS:
+        raise ValueError(f"Unknown ode_init.method {method}")
+
+    # fold_in(key, n) makes a new key from a key and an integer: same inputs, same key.
+    # The salt first moves run keys away from the starts-table keys (both seeds default to 0),
+    # then the row gives each start its own key.
+    # https://docs.jax.dev/en/latest/_autosummary/jax.random.fold_in.html
+    key = jax.random.fold_in(key, RUN_KEY_SALT)
+    return jax.random.fold_in(key, int(cfg.ode_init.row))
 
 
 def model_ode_start(model: eqx.Module) -> dict[str, float]:
