@@ -12,7 +12,7 @@ experiments:
 
 hydra:
   sweep:
-    dir: multirun/${now:%Y-%m-%d}/${preset_name}_${now:%H-%M-%S}
+    dir: multirun/${now:%Y-%m-%d}/${now:%H-%M-%S}_${preset_name}
   launcher:
     partition: small
     timeout_min: 120

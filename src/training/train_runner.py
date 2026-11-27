@@ -92,6 +92,14 @@ def training_runner(
     num_epochs = int(train_cfg.num_epochs if num_epochs is None else num_epochs)
     loss_cfg = train_cfg.loss if loss_cfg is None else loss_cfg
 
+    # wall-clock limit: training stops after `max_train_minutes` and keeps the model so far, so a
+    # run that gets stuck still ends normally (a SLURM kill would stop the whole sweep instead);
+    # `max_train_minutes: null` or absent means no limit
+    max_train_minutes = getattr(train_cfg, "max_train_minutes", None)
+    deadline = (float("inf") if max_train_minutes is None
+                else start_train_time + 60.0 * float(max_train_minutes))
+    stopped_by_time = False
+
     train_total = int(model_input.ts.shape[0])
 
     # curriculum is active iff the config declares the block it needs
@@ -295,5 +303,17 @@ def training_runner(
             if stage_no_improve >= patience:
                 break
 
+            # wall-clock limit (see max_train_minutes above)
+            if time.time() > deadline:
+                stopped_by_time = True
+                break
+
+        # the break above only leaves the epoch loop; leave the stage loop too
+        if stopped_by_time:
+            print(f"Training stopped after {max_train_minutes} min (max_train_minutes), "
+                  f"at epoch {global_epoch - 1}")
+            break
+
     history["train/final_epoch"] = global_epoch - 1
+    history["train/stopped_by_time"] = int(stopped_by_time)
     return model, history

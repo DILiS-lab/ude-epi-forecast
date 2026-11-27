@@ -42,8 +42,9 @@ defaults:
 
 hydra:
   output_subdir: hydra_config
+  # time first, so folders sort in launch order
   run:
-    dir: outputs/${now:%Y-%m-%d}/${preset_name}_${now:%H-%M-%S}
+    dir: outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}_${preset_name}
 
   callbacks:
     aggregate:

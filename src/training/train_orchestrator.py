@@ -175,8 +175,12 @@ def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, lo
 
     history.pop("train/final_epoch", None)
     final_epoch = history2.pop("train/final_epoch")
+    # a scalar like final_epoch, not a per-epoch list; stopped if either phase hit the limit
+    stopped_by_time = max(history.pop("train/stopped_by_time", 0),
+                          history2.pop("train/stopped_by_time", 0))
     for k, v in history2.items():
         history.setdefault(k, []).extend(v)
     history["train/final_epoch"] = final_epoch
+    history["train/stopped_by_time"] = stopped_by_time
     history["train/warmup_epochs"] = n_warm
     return model, history

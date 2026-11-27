@@ -152,6 +152,7 @@ CORE_SCALARS: list[str] = [
 
     # training history
     "train/final_epoch",
+    "train/stopped_by_time",   # 1 if training hit training.max_train_minutes
 ]
 
 

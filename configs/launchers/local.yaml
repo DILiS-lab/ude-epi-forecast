@@ -6,6 +6,9 @@ defaults:
   - override /hydra/launcher: basic
 
 hydra:
+  # time first, so folders sort in launch order (a preset's own sweep.dir still wins)
+  sweep:
+    dir: multirun/${now:%Y-%m-%d}/${now:%H-%M-%S}_${preset_name}
   job:
     env_set:
       JAX_PLATFORMS: "cpu"

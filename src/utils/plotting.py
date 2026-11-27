@@ -57,7 +57,9 @@ def plot_master_panel(*,
                             cfg,
                             model,
                             analysis)
-    _save_panel(plots_dir, "fit.png", plot_observed_predicted, cfg, model, analysis)
+    # same shape as in the master panel: full width, the top row's share of the height
+    _save_panel(plots_dir, "fit.png", plot_observed_predicted, cfg, model, analysis,
+                figsize=(11, 9 * 1.35 / 3.35))
 
 
 
@@ -692,7 +694,8 @@ def get_solution_arrays(analysis: dict[str, Any]) -> tuple[np.ndarray, np.ndarra
 
 
 
-def _save_panel(plots_dir: Path | None, name: str, plot_fn, *args, **kwargs) -> None:
+def _save_panel(plots_dir: Path | None, name: str, plot_fn, *args,
+                figsize: tuple[float, float] = (7, 5), **kwargs) -> None:
     """
     Saves one master-panel plot on its own, as plots_dir / name. Called for every panel
     whenever the master panel is drawn (no flag); does nothing without a plots_dir.
@@ -701,10 +704,11 @@ def _save_panel(plots_dir: Path | None, name: str, plot_fn, *args, **kwargs) -> 
         plots_dir - the run's plots folder; None: nothing is saved
         name      - file name, e.g. "fit.png"
         plot_fn   - the panel's plotting function, called as plot_fn(ax, *args, **kwargs)
+        figsize   - (width, height) in inches of the saved figure
     """
     if plots_dir is None:
         return
-    fig, ax = plt.subplots(figsize=(7, 5))
+    fig, ax = plt.subplots(figsize=figsize)
     plot_fn(ax, *args, **kwargs)
     fig.tight_layout()
     fig.savefig(Path(plots_dir) / name, dpi=200, bbox_inches="tight")
