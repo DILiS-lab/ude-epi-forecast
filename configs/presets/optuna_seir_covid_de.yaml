@@ -1,0 +1,46 @@
+# @package _global_
+# Smoke test for the Optuna sweeper: 3 trials of basic_run, 5 epochs each, Optuna searching the
+# starting learning rate. Checks the plumbing (sweeper -> jobs -> main()'s returned final training
+# loss -> best trial), not the result.
+#
+# Run with:
+#   uv run python main.py presets=optuna_smoke
+#
+# Optuna minimises what main() returns: the final training loss (main.py).
+# Search spaces (hydra-optuna-sweeper syntax):
+#   interval(a, b)            float in [a, b]
+#   tag(log, interval(a, b))  float, sampled on a log scale
+#   range(a, b)               integer
+#   choice(x, y, z)           one of these values
+preset_name: optuna_regulariser
+
+defaults:
+  - /presets/basic_run
+  - override /training: warmup_lognormal_l2
+  - override /hydra/sweeper: optuna
+  - override /noise: log_normal   # the warm-up and obs_nll need an observation model
+  - _self_
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    direction: minimize
+    study_name: optuna_smoke_regulariser
+    storage: null              # in memory; a sqlite file would let a study be resumed
+    n_trials: 10
+    n_jobs: 1                  # trials launched at the same time
+    sampler:
+      seed: 0                  # same trials every time
+    params:
+      training.l2_weight: tag(log, interval(1e-7, 1e-1))
+      #training.optimizer.learning_rate.init_value: tag(log, interval(1e-4, 1e-1))
+
+# training:
+#   num_epochs: 5
+#   warmup:
+#     epochs: 2                  # must be below num_epochs
+
+experiments:
+  plotting:
+    master_panel: true       # basic_run opens plot windows; off for a sweep
+    show: false

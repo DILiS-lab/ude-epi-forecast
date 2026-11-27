@@ -67,16 +67,17 @@ def training_runner(
         args:Optional[Any]= None,
         num_epochs: Optional[int] = None,
         epoch_offset: int = 0,
-        loss_name: Optional[str] = None,
+        loss_cfg: Optional[Any] = None,
 ) -> tuple[eqx.Module, dict[str, list[float]]]:
     """
     Runner script that has the possibility for;
     1) standard
     2) curriculum with optimizer reset
 
-    num_epochs, epoch_offset and loss_name are for a run split into phases (training.warmup,
+    num_epochs, epoch_offset and loss_cfg are for a run split into phases (training.warmup,
     src/training/train_orchestrator.py): this call's epochs (default training.num_epochs), the
-    number of epochs before it (so epochs count on across the phases), and the loss name printed.
+    number of epochs before it (so epochs count on across the phases), and the config of this
+    phase's loss, for the printout (default training.loss).
     """
     train_cfg = cfg.training
     start_train_time = time.time()
@@ -89,7 +90,7 @@ def training_runner(
     patience   = float("inf") if patience_cfg is None else int(patience_cfg)
     stage_tol  = float(getattr(train_cfg, "early_stop_tol", 1e-9))
     num_epochs = int(train_cfg.num_epochs if num_epochs is None else num_epochs)
-    loss_name = str(train_cfg.loss) if loss_name is None else loss_name
+    loss_cfg = train_cfg.loss if loss_cfg is None else loss_cfg
 
     train_total = int(model_input.ts.shape[0])
 
@@ -179,9 +180,9 @@ def training_runner(
         and int(train_cfg.print_every) < int(train_cfg.num_epochs)
     )
     if should_print:
-        print(f"Loss: {pr.loss_label(train_cfg.loss)}  |  "
+        print(f"Loss: {pr.loss_label(loss_cfg)}  |  "
               f"prediction map: {type(model.predictor).__name__}")
-        pr.print_header(model, loss_name=pr.loss_label(train_cfg.loss, short=True))
+        pr.print_header(model, loss_name=pr.loss_label(loss_cfg, short=True))
 
 
 

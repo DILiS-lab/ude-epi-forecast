@@ -1,0 +1,31 @@
+# Standard training with a warm-up, a log-normal observation model and an L2 penalty
+# (src/training/train_orchestrator.py):
+#   phase 1: fit the mean only with log_mse + L2     (warmup.epochs of num_epochs)
+#   switch : set the log-normal s from the residuals of that fit, reset the optimizer
+#   phase 2: train everything with obs_nll + L2
+# L2 = sum of w**2 over the correction network's weights. log_mse and obs_nll have different
+# scales, so the same L2 weight is a different strength in the two phases.
+# The observation model is its own config group, so also pass noise=log_normal.
+
+name: warmup_lognormal_l2
+
+defaults:
+  - standard      # epochs, patience, optimizer from standard.yaml
+  - _self_
+
+l2_weight: 1e-3          # L2 weight in both phases; one key, so a sweep can set it
+
+loss:
+  _target_: src.training.loss_functions.CombinedLoss
+  terms:
+    - {fn: obs_nll, weight: 1.0}
+    - {fn: l2_reg,  weight: "${training.l2_weight}"}
+
+warmup:
+  epochs: 2000            # of num_epochs (4000)
+  loss:
+    _target_: src.training.loss_functions.CombinedLoss
+    terms:
+      - {fn: log_mse, weight: 1.0}
+      - {fn: l2_reg,  weight: "${training.l2_weight}"}
+  noise_init: residuals   # or config: keep s_init from configs/noise/log_normal.yaml

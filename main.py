@@ -314,8 +314,10 @@ def main(cfg: DictConfig)->float:
         log_file.close()
 
     # only reached when the run failed (the try returns on success):
-    # Optuna marks a nan trial as failed rather than ranking it
-    return float("nan")
+    # inf, so Optuna ranks the trial worst and carries on. Not nan: the hydra-optuna-sweeper
+    # plugin crashes on a nan (its study.tell with state COMPLETE raises, then its fallback
+    # tell with state FAIL raises again), which ends the whole sweep without aggregating.
+    return float("inf")
 
 if __name__ == "__main__":
     main()          # pylint: disable=no-value-for-parameter

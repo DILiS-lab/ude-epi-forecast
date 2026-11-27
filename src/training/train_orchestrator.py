@@ -14,7 +14,8 @@ Optional two-phase training, with an observation model (noise=...) and obs_nll i
     training:
       warmup:
         epochs: 2500          # phase 1: fit the mean only, with `loss`; part of num_epochs
-        loss: mse             # any mean-only loss from the registry (mse, log_mse, ...)
+        loss: mse             # any mean-only loss from the registry (mse, log_mse, ...), or a
+                              # CombinedLoss block without obs_nll (e.g. log_mse + l2_reg)
         noise_init: residuals # at the switch: residuals (fit the noise parameters to the
                               # warm-up's residuals) or config (keep their config init)
 
@@ -53,12 +54,7 @@ def train_orchestrator(
     """
     Orchestrator: uses factory outputs and executes the training loop.
     """
-    # string → registry lookup; DictConfig with _target_ → hydra instantiate (e.g. CombinedLoss)
-    loss_cfg = cfg.training.loss
-    if isinstance(loss_cfg, str):
-        loss_fn = loss_factory(loss_cfg)
-    else:
-        loss_fn = hydra.utils.instantiate(loss_cfg)
+    loss_fn = _build_loss(cfg.training.loss)
     optimizer = hydra.utils.instantiate(cfg.training.optimizer)
     opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
     if OmegaConf.select(cfg, "training.param_groups", default=None):
@@ -98,6 +94,22 @@ def train_orchestrator(
     return model, history
 
 
+def _build_loss(loss_cfg: Any):
+    """
+    Build a loss function from a training.loss or training.warmup.loss config.
+
+    Returns:
+        loss_fn - callable (model, model_input, args) -> scalar loss
+
+    Args:
+        loss_cfg - a registry name (str, e.g. "mse"), or a config with _target_
+                   (e.g. CombinedLoss), built with hydra instantiate
+    """
+    if isinstance(loss_cfg, str):
+        return loss_factory(loss_cfg)
+    return hydra.utils.instantiate(loss_cfg)
+
+
 def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, loss_fn, *,
                        log_callback, checkpoint_callback, args):
     """
@@ -126,7 +138,7 @@ def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, lo
     """
     num_epochs = int(cfg.training.num_epochs)
     n_warm = int(warmup.epochs)
-    warm_loss = str(warmup.loss)
+    warm_loss = loss_label(warmup.loss)
     noise_init = str(warmup.get("noise_init", "residuals"))
     # train_orchestrator has already checked that training.loss contains obs_nll when
     # there is an observation model
@@ -134,18 +146,18 @@ def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, lo
         raise ValueError("training.warmup needs an observation model (noise=...)")
     if not 0 < n_warm < num_epochs:
         raise ValueError(f"training.warmup.epochs={n_warm} must be in (0, num_epochs={num_epochs})")
-    if warm_loss.lower() == "obs_nll":
+    if uses_obs_nll(warmup.loss):
         raise ValueError("training.warmup.loss must fit the mean only, not obs_nll")
     if noise_init not in ("residuals", "config"):
         raise ValueError(f"training.warmup.noise_init: residuals or config, got {noise_init}")
 
     print(f"Warm-up: {n_warm} epochs of {warm_loss}, then {num_epochs - n_warm} of "
-          f"{cfg.training.loss} (optimizer reset; noise from {noise_init})")
+          f"{loss_label(cfg.training.loss)} (optimizer reset; noise from {noise_init})")
     model, history = training_runner(
         model=model, model_input=model_input, cfg=cfg, opt_state=opt_state, optimizer=optimizer,
-        loss_fn=loss_factory(warm_loss), log_callback=log_callback,
+        loss_fn=_build_loss(warmup.loss), log_callback=log_callback,
         checkpoint_callback=checkpoint_callback, args=args,
-        num_epochs=n_warm, loss_name=warm_loss)
+        num_epochs=n_warm, loss_cfg=warmup.loss)
 
     if noise_init == "residuals":
         preds = model(model_input=model_input, args=args)
