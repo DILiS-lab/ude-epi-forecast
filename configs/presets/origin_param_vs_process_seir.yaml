@@ -1,21 +1,24 @@
 # @package _global_
-# Mini experiment: process_perturbative vs parameter_perturbative on SEIR covid, four forecast origins.
+# Mini experiment: process_perturbative vs parameter_perturbative on SEIR covid, six forecast origins.
 #
 # On SEIR both correct only beta (alpha_process / alpha_parameter = [1, 0, 0]), and beta enters only
 # the incidence flow, linearly. So both are the same correction, incidence x e^u, except that
 # parameter_perturbative's logit link caps beta at its upper bound (50; process_perturbative's expm1
 # link has no cap). Question: does the cap change stability (blow-ups) or forecasts?
 #
-#   origins  experiments.train_end = 30 (day before the 22 March contact ban), 45 (around the peak),
-#            60 (early decline, the 60/40 split), 75 (late decline); day 0 = 2020-02-20
-#   horizon  14 days at every origin (latest: 75 + 14 = 89 <= 99)
+#   data     RKI cases by Refdatum (symptom onset), small_covid_data.csv; peak 16 Mar (day 25)
+#   origins  experiments.train_end every two weeks, day 0 = 2020-02-20:
+#            15 (6 Mar, growth, before the peak), 29 (20 Mar, just after the peak, 2 days before
+#            the 22 March contact ban), 43 (3 Apr), 57 (17 Apr), 71 (1 May), 85 (15 May)
+#   horizon  14 days at every origin, so the forecast windows tile the wave back to back
+#            (latest: 85 + 14 = 99, the last day)
 #   starts   50 Latin hypercube starts (kinetic + z0). One table, ode_init_seed fixed, so every arm
 #            and origin uses the same 50 starts
 #   seeds    0-4. With run_key every (seed, row) has its own network; the seeds give each ODE start
 #            5 networks, so a failure can be put down to the start or to the network. The same
 #            (seed, row) gives the same network in both arms and at every origin (paired design)
-#   -> UDEs: 2 constructions x 4 origins x 5 seeds x 50 starts = 2000 runs
-#   -> ODE:  4 origins x 50 starts = 200 runs (no network, seed 0 only)
+#   -> UDEs: 2 constructions x 6 origins x 5 seeds x 50 starts = 3000 runs (3 SLURM batches)
+#   -> ODE:  6 origins x 50 starts = 300 runs (no network, seed 0 only)
 #
 #   allegro_run presets=origin_param_vs_process_seir launchers=slurm
 #   allegro_run presets=origin_param_vs_process_seir launchers=slurm architecture=pure_prior experiments.seed=0
@@ -44,5 +47,5 @@ hydra:
     max_batch_size: 1000   # allegro's SLURM rejects job arrays above 1051 jobs
     params:
       architecture: process_perturbative,parameter_perturbative
-      experiments.train_end: 30,45,60,75
+      experiments.train_end: 15,29,43,57,71,85
       experiments.seed: 0,1,2,3,4
