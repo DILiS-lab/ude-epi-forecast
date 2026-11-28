@@ -971,6 +971,31 @@ def status_counts(status_df: pd.DataFrame) -> str:
 
 
 
+def plot_subdir(plot_name: str) -> str:
+    """
+    Sub dir of aggregate/plots/ for one per-run plot, from its file name
+
+    Returns:
+        subdir - "master_panels", "fits", "loss", or "" (stays in plots/)
+
+    Args:
+        plot_name - file name in the run's plots/ folder, e.g. "master_panel_mlp.png"
+
+    Example:
+        plot_subdir("master_panel_mlp.png")  -> "master_panels"
+        plot_subdir("fit.png")               -> "fits"
+        plot_subdir("loss.png")              -> "loss"
+        plot_subdir("latent_states.png")     -> ""
+    """
+    if plot_name.startswith("master_panel"):
+        return "master_panels"
+    if plot_name.startswith("fit"):
+        return "fits"
+    if plot_name.startswith("loss"):
+        return "loss"
+    return ""
+
+
 def copy_plots(
         *,
         records: list[RunRecord],
@@ -994,10 +1019,25 @@ def copy_plots(
         sweep_summary.csv
         arrays.npz
         plots/
-            run_0_master_panel<model>.png
-            run_1_master_panel<model>.png
+            master_panels/
+                run_0_master_panel_<model>.png
+                run_1_master_panel_<model>.png
+            fits/
+                run_0_fit.png
+            loss/
+                run_0_loss.png
+
+    sorted into sub dirs by plot_subdir; plots it doesn't know stay in plots/
 
     want only successful runs
+
+    Returns:
+        None - writes the copies under out_dir/plots/
+
+    Args:
+        records      - one RunRecord per run of the multirun
+        out_dir      - the aggregate folder
+        plot_pattern - glob for the plot files in each run's plots/ folder
     """
 
     aggregate_plots_dir = out_dir / "plots"
@@ -1026,8 +1066,10 @@ def copy_plots(
             # we need to rename them prefix with run_num
             new_name_prefix = f"run_{rec.run_num}_{plot_path.name}"
 
-            # new full path to plots
-            target_destination = aggregate_plots_dir / new_name_prefix
+            # new full path to plots, in the sub dir for this kind of plot
+            target_dir = aggregate_plots_dir / plot_subdir(plot_path.name)
+            target_dir.mkdir(parents=True, exist_ok=True)
+            target_destination = target_dir / new_name_prefix
 
             # finally copy the file from old path to new path (the run keeps its own)
             copy2(plot_path, target_destination)

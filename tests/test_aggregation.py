@@ -250,7 +250,7 @@ def test_aggregating_twice_gives_the_same_result(tmp_path):
     assert second.out_dir == first.out_dir
     assert (second.out_dir / "sweep_summary.csv").read_text(encoding="utf-8") == first_summary
     assert (plots_dir / "master_panel.png").exists()                       # the run kept it
-    assert (second.out_dir / "plots" / "run_0_master_panel.png").exists()  # the copy
+    assert (second.out_dir / "plots" / "master_panels" / "run_0_master_panel.png").exists()  # the copy
 
 
 def test_callback_picks_the_aggregator_and_never_raises(tmp_path, monkeypatch, capsys):
