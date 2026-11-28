@@ -96,6 +96,33 @@ def mlp_data(model_input: SeriesData,
     return y0_initial_raw
 
 
+def mlp_data_softplus_inverse(model_input: SeriesData,
+                              key: jax.Array,
+                              N_model: float = 1.0,) -> Float[Array, "1"]:
+    """
+    Initial guess for the mlp: the first observation, encoded for the positive constraint,
+    so that positive_z0(z0_free) = softplus(z0_free) = y[0] before training
+    (mlp_data returns y[0] unencoded, so z0 starts at softplus(y[0]) ~ 0.7 in model units)
+
+    Returns:
+        z0_free - inverse softplus of the first observation, shape (1,), model units
+
+    Args:
+        model_input - training window, y in model units
+        key         - unused, every builder takes one
+        N_model     - unused, every builder takes one
+
+    Example:
+        cut-off 15: y[0] = 33 people, training max 681 -> y[0] = 0.048
+        -> z0_free = -3.00 -> z0 = softplus(-3.00) = 0.048 (33 people)
+    """
+    del key, N_model
+    eps = 1e-6   # softplus(z0_free) > 0, so y[0] = 0 can't be reached exactly
+    y0 = jnp.maximum(model_input.y[0], eps)
+    y0_initial_raw = jnp.log(jnp.expm1(y0))   # inverse of softplus
+    return jnp.array([y0_initial_raw], dtype=jnp.float32)
+
+
 #-----------------------------------------#
 # SIR
 #-----------------------------------------#
