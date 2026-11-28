@@ -24,12 +24,13 @@ from src.models.model_utils.ode_init import ode_init_info, write_ode_init_record
 from src.utils.hydra_aggregator import  (aggregate_name_from_config,
                                         make_aggregate_dir,
                                         aggregate_multirun,   # on_multirun_end
-                                        horizon_aggregator
+                                        horizon_aggregator,
+                                        plot_aggregate,      # on_multirun_end
                                         )
 from src.utils.printing_reporting import (printing_multirun_header,
                                           print_multirun_end,
                                           sweep_values)
-from src.utils.plotting_aggregate import plot_comparisons_by_sweep
+
 
 
 class WriteOdeInitTable(Callback):
@@ -274,10 +275,7 @@ class AutomatedMultirunAggregator(Callback):
                 aggregate_result = aggregate_multirun(multirun_dir, out_dir=self.out_dir)
             # comparison plots per swept key (trajectories, data-range trajectories, training);
             # a plot that fails is skipped, the aggregation still counts
-            try:
-                plot_comparisons_by_sweep(aggregate_result, list(sweep_values(config)))
-            except Exception as e:  # pylint: disable=broad-except
-                print(f"comparison plots skipped: {type(e).__name__}: {e}")
+            plot_aggregate(aggregate_result, list(sweep_values(config)))
             # closing box, matching the header: runs, failures, training time, results folder
             print_multirun_end(aggregate_result, self.t_start)
         except Exception as e:  # pylint: disable=broad-except

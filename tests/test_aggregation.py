@@ -64,7 +64,7 @@ from src.utils import hydra_callbacks
 from src.utils.config_resolvers import register_config_resolvers
 from src.utils.hydra_aggregator import (scalar_or_nan, _select, _construction_columns,
                                         write_run_summary, horizon_aggregator, load_sweep,
-                                        aggregate_multirun)
+                                        aggregate_multirun, plot_by_train_end)
 from src.utils.save_run import update_run_info
 
 CONFIG_DIR = str(Path(__file__).resolve().parents[1] / "configs")
@@ -73,7 +73,7 @@ from src.utils.printing_reporting import sweep_values
 
 
 def _fake_run(sweep_dir, num, status= "completed", * , old=False, error="",
-              n_t=10, train_end=None):
+              n_t=10, train_end=None, n_epochs=5):
     """
     One numbered run folder <sweep_dir>/<num>/, as main.py leaves it for that status
     (see the table above). No training.
@@ -90,6 +90,7 @@ def _fake_run(sweep_dir, num, status= "completed", * , old=False, error="",
         n_t - number of time points the run predicts (days 0 .. n_t-1)
         train_end - written into the config as experiments.train_end (rolling-origin runs);
             None = not set
+        n_epochs - length of the training loss curve (shorter = the run stopped early)
     """
     # 1) the run folder and its hydra_config/ folder
     run_dir = Path(sweep_dir) / str(num)
@@ -124,7 +125,7 @@ def _fake_run(sweep_dir, num, status= "completed", * , old=False, error="",
                        hydra_dir / "config.yaml")
         # ** because "train/loss" has a slash, so it can't be a keyword argument
         np.savez(run_dir / "testing_mlp_results.npz", **{
-            "train/loss": np.linspace(1.0, 0.1, 5),
+            "train/loss": np.linspace(1.0, 0.1, n_epochs),
             "preds_raw": np.full(n_t, float(num)),   # differs per run, so rows can be told apart
             "ts_raw": np.arange(n_t, dtype=float),
             "y_raw": np.ones(n_t),
@@ -173,6 +174,29 @@ def test_horizon_aggregator_puts_runs_on_one_time_grid(tmp_path):
     assert np.isnan(grid.loc[0, "7"])               # past run 0's window
     assert grid.loc[1, "7"] == 1.0
     assert grid.loc[2].isna().all()                 # the failed run
+
+
+def test_rolling_origin_gets_ensemble_plots_per_cut_off(tmp_path):
+    """
+    Rolling origin: predictions only stack within one cut-off, so each cut-off gets its own
+    trajectory and loss plots. A run that stopped early (3 of 5 epochs) is NaN-padded into
+    train_loss instead of dropping the loss plots.
+    """
+    _fake_run(tmp_path, 0, n_t=6, train_end=4)
+    _fake_run(tmp_path, 1, n_t=6, train_end=4, n_epochs=3)   # stopped early
+    _fake_run(tmp_path, 2, n_t=8, train_end=6)
+    _fake_run(tmp_path, 3, n_t=8, train_end=6)
+
+    result = horizon_aggregator(tmp_path)
+    assert result.arrays["train_loss"].shape == (4, 5)
+    assert np.isnan(result.arrays["train_loss"][1, 3:]).all()     # padded after epoch 3
+
+    saved = plot_by_train_end(result, ["experiments.train_end", "experiments.seed"])
+    assert sorted(path.name for path in saved) == sorted(
+        f"{kind}_seed_train_end_{k}.png" for k in (4, 6)
+        for kind in ("trajectory_aggregated", "trajectory_aggregated_data_range",
+                     "loss_aggregated"))
+    assert all(path.exists() for path in saved)
 
 
 def test_load_sweep_records_how_every_run_ended(tmp_path):
@@ -270,7 +294,7 @@ def test_callback_picks_the_aggregator_and_never_raises(tmp_path, monkeypatch, c
     # stand-ins, so only the choice of aggregator is tested (no folders, plots or printing)
     monkeypatch.setattr(hydra_callbacks, "aggregate_multirun", fake_default)
     monkeypatch.setattr(hydra_callbacks, "horizon_aggregator", fake_horizon)
-    monkeypatch.setattr(hydra_callbacks, "plot_comparisons_by_sweep", lambda result, keys: [])
+    monkeypatch.setattr(hydra_callbacks, "plot_aggregate", lambda result, keys: None)
     monkeypatch.setattr(hydra_callbacks, "print_multirun_end", lambda result, t_start: None)
 
     def multirun_config(task):
