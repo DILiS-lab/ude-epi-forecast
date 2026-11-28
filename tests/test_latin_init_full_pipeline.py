@@ -158,7 +158,7 @@ def test_multistart_jobs_get_own_network(tmp_path):
 
     This tests that mechanism through the real pipeline (table -> job -> run_key -> build_model),
     not only run_key on its own (tests/test_ode_init.py) or build_model with a hand-made key
-    (tests/test_ode_start.py): if run_forecast.py went back to PRNGKey(experiments.seed), every
+    (tests/test_ode_start.py): if main.py went back to PRNGKey(experiments.seed), every
     job of a multistart would start from the same network and this test would fail.
 
     How the starting network is seen: the learning rate is 0, so the one training epoch moves
@@ -168,7 +168,7 @@ def test_multistart_jobs_get_own_network(tmp_path):
     """
     sweep_dir = tmp_path / "MULTISTART_NETWORK_TEST"
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         # SEIR with a z0 block: beta, gamma, sigma, E, I drawn by the hypercube, so the two
         # rows of the table differ, as in a real multistart
         "presets=lhs_seir_covid",
@@ -187,7 +187,7 @@ def test_multistart_jobs_get_own_network(tmp_path):
         # silent
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
     ]
@@ -220,6 +220,6 @@ def test_multistart_jobs_get_own_network(tmp_path):
     # each layer); a new initialisation changes all of them, but one differing array is enough
     # to show the jobs did not share a network
     assert any(not np.array_equal(w0, w1) for w0, w1 in zip(*networks)), (
-        "both multistart jobs started from the same network: run_forecast is not using "
+        "both multistart jobs started from the same network: main.py is not using "
         "run_key (each row's own key)"
     )
