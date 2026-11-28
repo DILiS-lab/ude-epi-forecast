@@ -7,6 +7,10 @@
 #             lr 1e-4 never fitted, lr 2e-2 blew up at depth >= 3, 70 x 4 at 1e-3 had the best
 #             median MAE of fits (296) and best training-loss pick (225)
 #   z0        learning rate 5e-2 (per-group, as in the scan)
+#   predict   the state, y = z (architecture mlp_state, z0 = first observation via
+#             mlp_data_softplus_inverse); was mlp (readout layer, z0 ~ 0.7 x training max)
+#             until 2026-11-29. Correct start: ~60% of seeds stick at the training mean
+#             (loss ~0.08), the training-loss pick avoids them (node_z0_predict_state sweep)
 #   data      same file as the UDEs (small_covid_data.csv), scaled by its max as in the scan;
 #             metrics are in raw counts either way
 #   seeds     0-149: a NODE has no ODE starts, so the seed is its only multistart; 150 = the
@@ -17,7 +21,7 @@
 preset_name: zib_talk_cutoffs_node
 
 defaults:
-  - /architecture: mlp
+  - /architecture: mlp_state
   - /data: covid_counts_max
   - /experiments: forecast
   - /solvers: tsit5
