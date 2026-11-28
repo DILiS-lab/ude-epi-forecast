@@ -1,0 +1,62 @@
+# @package _global_
+# NODE predicting the state (architecture mlp_state: y = z[0], no readout), three z0 constructors.
+#
+#   mlp_rand                   z0_free = random in (0, mean of first 5 obs), z0 = softplus of it ~ 0.7
+#   mlp_data                   z0_free = y[0], z0 = softplus(y[0]) ~ 0.7 (~ 0.7 x training max)
+#   mlp_data_softplus_inverse  z0_free = log(expm1(y[0])), z0 = y[0] = pred(0) (33 people)
+#   cut-off 71 (the worst start in zib_talk_cutoffs_node: median pred(0) 2349 vs 33 observed)
+#   network, learning rates, epochs as zib_talk_cutoffs_node
+#   -> 3 constructors x 10 seeds = 30 runs
+#
+#   uv run python main.py presets=node_z0_predict_state launchers=local_parallel
+preset_name: node_z0_predict_state
+
+defaults:
+  - /architecture: mlp_state
+  - /data: covid_counts_max
+  - /experiments: forecast
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - override /nn: standard
+  - _self_
+
+nn:
+  width_size: 70
+  depth: 4
+
+training:
+  num_epochs: 3000
+  optimizer:
+    learning_rate:
+      init_value: 1e-3
+  param_groups:
+    initial_values:
+      learning_rate:
+        init_value: 5e-2
+
+experiments:
+  train_start: 0
+  train_end: 71
+  horizon: 14
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  print_to_terminal: false
+  plotting:
+    master_panel: true
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweep:
+    dir: multirun/${now:%Y-%m-%d}/${preset_name}_${now:%H-%M-%S}
+  sweeper:
+    max_batch_size: 1000
+    params:
+      architecture.model.init_strategy._target_: >-
+        src.models.model_utils.initial_conditions.mlp_rand,
+        src.models.model_utils.initial_conditions.mlp_data,
+        src.models.model_utils.initial_conditions.mlp_data_softplus_inverse
+      experiments.seed: range(0, 10)

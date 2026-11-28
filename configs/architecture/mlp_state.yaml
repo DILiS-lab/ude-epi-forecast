@@ -1,0 +1,42 @@
+# yaml config file for pure MLP neural ODE baseline, predicting the state (no readout layer)
+#
+# Same as mlp.yaml, but y = z[0] (PredictState) instead of y = softplus(w z + b) (PredictReadout).
+# With a 1-D latent the readout is a change of coordinates the ODE can absorb, so it only adds
+# a redundancy and unties z0 from the data. Here z is in model units of the data, and
+# mlp_data_softplus_inverse starts it at the first observation, so pred(0) = y[0].
+# The output is not forced positive.
+# A separate file because a yaml override of mlp.yaml would keep readout_cfg, which
+# PredictState rejects. name stays mlp: the master panel picks its NODE panels by that name.
+
+name: mlp
+family: node
+
+mlp:
+  _target_: equinox.nn.MLP
+
+  in_size: 2
+  out_size: 1
+
+  use_final_bias: ${nn.use_final_bias}
+  width_size: ${nn.width_size}
+  depth: ${nn.depth}
+  activation: ${nn.activation}
+
+
+model:
+  _target_: src.models.mlp.MlpNode
+  nn_cfg: ${architecture.mlp}
+
+  _recursive_: false
+  autonomous: false   # non-autonomous scalar NODE: input = [t, x]
+  integration: ${solvers}
+
+  init_strategy:
+    _target_: src.models.model_utils.initial_conditions.mlp_data_softplus_inverse
+    _partial_: true
+
+  z0_constraint : positive
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictState
+    idx: 0
