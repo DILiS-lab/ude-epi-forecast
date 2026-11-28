@@ -1,9 +1,0 @@
-# @package _global_
-# Talk experiment, SEIR prior: all settings in zib_talk_cutoffs_main.yaml; this file only picks the prior.
-#
-#   allegro_run presets=zib_talk_cutoffs_seir launchers=slurm                                            (2250 UDE runs)
-#   allegro_run presets=zib_talk_cutoffs_seir launchers=slurm architecture=pure_prior experiments.seed=0   (250 ODE runs)
-defaults:
-  - /presets/zib_talk_cutoffs_main
-  - override /priors: seir_lit_z0_covid
-  - _self_

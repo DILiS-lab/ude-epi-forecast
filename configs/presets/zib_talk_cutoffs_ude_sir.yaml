@@ -1,0 +1,11 @@
+# @package _global_
+# Talk experiment, UDE arm, SIR prior: 3 constructions x 5 cut-offs x 3 seeds x 50 starts = 2250 runs.
+# All settings in zib_talk_cutoffs_main.yaml; this file picks the prior and names the sweep folder.
+#
+#   allegro_run presets=zib_talk_cutoffs_ude_sir launchers=slurm
+preset_name: zib_talk_cutoffs_ude
+
+defaults:
+  - /presets/zib_talk_cutoffs_main
+  - override /priors: sir_lit_z0_covid
+  - _self_

@@ -1,0 +1,18 @@
+# @package _global_
+# Talk experiment, pure ODE arm, SIR prior: 5 cut-offs x 50 starts = 250 runs.
+# Same starts table as the UDE arm (ode_init_seed 0); no network, so seed 0 only.
+# All other settings in zib_talk_cutoffs_main.yaml.
+#
+#   allegro_run presets=zib_talk_cutoffs_ode_sir launchers=slurm
+preset_name: zib_talk_cutoffs_ode
+
+defaults:
+  - /presets/zib_talk_cutoffs_main
+  - override /priors: sir_lit_z0_covid
+  - _self_
+
+hydra:
+  sweeper:
+    params:
+      architecture: pure_prior
+      experiments.seed: 0

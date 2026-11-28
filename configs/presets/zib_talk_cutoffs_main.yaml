@@ -3,11 +3,12 @@
 # Design: documents/mia_results/talk/experiment_cutoffs_design.md
 #
 # Shared base: launch it through the per-prior presets (the table of starts belongs to one prior):
-#   allegro_run presets=zib_talk_cutoffs_sir   launchers=slurm
-#   allegro_run presets=zib_talk_cutoffs_seir  launchers=slurm
-#   allegro_run presets=zib_talk_cutoffs_seiar launchers=slurm
-# ODE arm (no network, so seed 0 only; 5 cut-offs x 50 starts = 250 runs per prior):
-#   allegro_run presets=zib_talk_cutoffs_seir launchers=slurm architecture=pure_prior experiments.seed=0
+#   allegro_run presets=zib_talk_cutoffs_ude_sir   launchers=slurm      (2250 UDE runs per prior)
+#   allegro_run presets=zib_talk_cutoffs_ude_seir  launchers=slurm
+#   allegro_run presets=zib_talk_cutoffs_ude_seiar launchers=slurm
+#   allegro_run presets=zib_talk_cutoffs_ode_sir   launchers=slurm      (250 ODE runs per prior)
+#   allegro_run presets=zib_talk_cutoffs_ode_seir  launchers=slurm
+#   allegro_run presets=zib_talk_cutoffs_ode_seiar launchers=slurm
 # NODE arm: presets=zib_talk_cutoffs_node (no prior).
 #
 #   data      RKI cases by Refdatum (symptom onset), small_covid_data.csv, raw counts;
