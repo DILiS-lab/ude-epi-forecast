@@ -45,7 +45,7 @@ import src.utils.printing_reporting as pr
 import src.utils.run_logging as log
 from src.models.model_builder import build_model
 from src.models.model_utils.ude_consistency import link_name
-from src.models.model_utils.ode_init import build_ode_init, model_ode_start
+from src.models.model_utils.ode_init import build_ode_init, model_ode_start, run_key
 from src.training.train_orchestrator import train_orchestrator
 from src.training.training_utils import save_model, save_checkpoint
 from src.utils.run_logging import Tee
@@ -98,8 +98,8 @@ def run_experiment(cfg:DictConfig, run_dir: Path)->tuple[dict,dict]:
     # Random Number Control
     #--------------------------------------------------#
 
-    seed = int(cfg.experiments.seed)
-    key  = jax.random.PRNGKey(seed)
+    # experiments.seed, plus the row for a multistart (each start gets its own network weights)
+    key = run_key(cfg)
 
 
     #--------------------------------------------------#

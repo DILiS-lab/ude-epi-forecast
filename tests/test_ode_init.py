@@ -5,16 +5,19 @@ Tests:
     test_start_labels_multistart - the method (drawn) / fixed_initial_value (no start_dist)
     test_z0_entries_described_after_kinetic - z0 entries described too (z0.E), after the kinetic
                                               ones; a fixed entry without bounds; no S
+    test_run_key_per_multistart_row - fixed run: PRNGKey(seed); multistart row r: the salted
+                                      fold_in of r
 
 (write_ode_init_record is exercised by tests/test_hydra_callbacks.py.)
 """
+import jax
 import numpy as np
 from omegaconf import OmegaConf
 
 # local
 from src.models.model_utils.initialisation_samplers import (KINETIC_PARAMETER_TARGET,
                                                             INITIAL_CONDITION_TARGET)
-from src.models.model_utils.ode_init import ode_init_info
+from src.models.model_utils.ode_init import ode_init_info, run_key, RUN_KEY_SALT
 
 
 def _prior():
@@ -87,3 +90,22 @@ def test_z0_entries_described_after_kinetic():
     assert parameters["z0.R"] == {"trainable": False, "start": "fixed_initial_value",
                                   "lower": None, "upper": None, "value": 0.0, "start_dist": None}
     assert info["u"]["z0.E"] == [0.4, 0.8]
+
+
+def test_run_key_per_multistart_row():
+    """
+    run_key pins the run's key exactly, so runs stay reproducible from (seed, row):
+    a fixed_initial_value run keeps PRNGKey(seed) (unchanged from before multistarts got
+    their own keys); multistart row r gets fold_in(fold_in(PRNGKey(seed), RUN_KEY_SALT), r).
+    """
+    seed = 3
+    fixed = OmegaConf.create({"experiments": {"seed": seed},
+                              "ode_init": {"method": "fixed_initial_value"}})
+    np.testing.assert_array_equal(run_key(fixed), jax.random.PRNGKey(seed))
+
+    salted = jax.random.fold_in(jax.random.PRNGKey(seed), RUN_KEY_SALT)
+    for row in (0, 1):
+        multistart = OmegaConf.create({"experiments": {"seed": seed},
+                                       "ode_init": {"method": "multistart_latin_hyper_cube",
+                                                    "row": row}})
+        np.testing.assert_array_equal(run_key(multistart), jax.random.fold_in(salted, row))
