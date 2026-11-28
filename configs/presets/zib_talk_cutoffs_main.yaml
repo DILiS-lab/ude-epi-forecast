@@ -1,0 +1,56 @@
+# @package _global_
+# Talk experiment (2 Dec 2026): UDE constructions x priors at five training cut-offs, COVID wave 1.
+# Design: documents/mia_results/talk/experiment_cutoffs_design.md
+#
+# Shared base: launch it through the per-prior presets (the table of starts belongs to one prior):
+#   allegro_run presets=zib_talk_cutoffs_sir   launchers=slurm
+#   allegro_run presets=zib_talk_cutoffs_seir  launchers=slurm
+#   allegro_run presets=zib_talk_cutoffs_seiar launchers=slurm
+# ODE arm (no network, so seed 0 only; 5 cut-offs x 50 starts = 250 runs per prior):
+#   allegro_run presets=zib_talk_cutoffs_seir launchers=slurm architecture=pure_prior experiments.seed=0
+# NODE arm: presets=zib_talk_cutoffs_node (no prior).
+#
+#   data      RKI cases by Refdatum (symptom onset), small_covid_data.csv, raw counts;
+#             20 Feb (day 0) to 29 May 2020, peak 16 Mar (day 25)
+#   cut-offs  experiments.train_end = 15 (6 Mar, before the peak), 29 (20 Mar), 43 (3 Apr),
+#             57 (17 Apr), 71 (1 May); horizon 14 days, so the forecast windows tile days 16-85
+#   UDEs      process_perturbative (expm1), parameter_perturbative (logit),
+#             parameter_additive (two-sided softplus)
+#   starts    50 Latin hypercube starts over the kinetic parameters and z0 (ode_init_seed 0:
+#             one table, the same starts for every construction and cut-off)
+#   seeds     0-2: with run_key each (seed, row) has its own network; the same (seed, row) is
+#             the same network in every construction and at every cut-off
+#   epochs    3000 (on the 26.11 runs the last 1000 of 4000 epochs lowered the loss by a
+#             median 4-5%; about 6% of fits were not yet fits at epoch 3000)
+#   -> per prior: 3 constructions x 5 cut-offs x 3 seeds x 50 starts = 2250 runs (3 batches)
+#
+# Everything else as prior_construction_sweep (the 26.11 settings that fitted): nn=standard
+# (64 x 2), network learning rate 2e-2 (standard.yaml), kinetic + z0 learning rate 5e-2,
+# NN input time, patience 1000.
+#
+# Then score against persistence and linear:
+#   uv run python scripts/forecast_baselines.py multirun/<date>/<folder>/*
+preset_name: zib_talk_cutoffs_main
+
+defaults:
+  - /presets/prior_construction_sweep
+  - override /experiments: forecast
+  - _self_
+
+ode_init:
+  n_starts: 50
+
+experiments:
+  train_start: 0
+  horizon: 14
+
+training:
+  num_epochs: 3000
+
+hydra:
+  sweeper:
+    max_batch_size: 1000   # allegro's SLURM rejects job arrays above 1051 jobs
+    params:
+      architecture: process_perturbative,parameter_perturbative,parameter_additive
+      experiments.train_end: 15,29,43,57,71
+      experiments.seed: 0,1,2

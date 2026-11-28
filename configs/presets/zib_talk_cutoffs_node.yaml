@@ -1,0 +1,63 @@
+# @package _global_
+# Talk experiment, NODE arm: the neural ODE at the same five training cut-offs as zib_talk_cutoffs_main.yaml.
+# Design: documents/mia_results/talk/experiment_cutoffs_design.md
+#
+#   network   width 70, depth 4, learning rate 1e-3 (network weights): the best cell of the
+#             node_nn_arch scan (multirun/2026-11-27/node_nn_arch_15-44-28; 60/40 split):
+#             lr 1e-4 never fitted, lr 2e-2 blew up at depth >= 3, 70 x 4 at 1e-3 had the best
+#             median MAE of fits (296) and best training-loss pick (225)
+#   z0        learning rate 5e-2 (per-group, as in the scan)
+#   data      same file as the UDEs (small_covid_data.csv), scaled by its max as in the scan;
+#             metrics are in raw counts either way
+#   seeds     0-149: a NODE has no ODE starts, so the seed is its only multistart; 150 = the
+#             50 starts x 3 seeds each UDE cell gets
+#   -> 5 cut-offs x 150 seeds = 750 runs
+#
+#   allegro_run presets=zib_talk_cutoffs_node launchers=slurm
+preset_name: zib_talk_cutoffs_node
+
+defaults:
+  - /architecture: mlp
+  - /data: covid_counts_max
+  - /experiments: forecast
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - override /nn: standard
+  - _self_
+
+nn:
+  width_size: 70
+  depth: 4
+
+training:
+  num_epochs: 3000
+  optimizer:
+    learning_rate:
+      init_value: 1e-3
+  param_groups:
+    initial_values:
+      learning_rate:
+        init_value: 5e-2
+
+experiments:
+  train_start: 0
+  horizon: 14
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  print_to_terminal: false
+  plotting:
+    master_panel: true
+    show: false
+
+hydra:
+  mode: MULTIRUN
+  sweep:
+    dir: multirun/${now:%Y-%m-%d}/${preset_name}_${now:%H-%M-%S}
+  sweeper:
+    max_batch_size: 1000
+    params:
+      experiments.train_end: 15,29,43,57,71
+      experiments.seed: range(0, 150)
