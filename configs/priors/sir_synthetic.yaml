@@ -1,0 +1,43 @@
+# SIR prior that exactly matches data=sir_synthetic (data/simbaml_synthetic/SIR_full_0.csv):
+#   beta = 0.2 /day, gamma = 0.1 /day  (the file's own beta/gamma columns, constant)
+#   z0 = (S, I, R) = (1000, 10, 0), N = 1010
+# With these values the prior alone reproduces the data, so a run with this prior must
+# fit. Any misfit comes from the pipeline or the NN, not the mechanistic model.
+#
+# The data observes the I state (column Infected), so pair it with a state prediction map
+# (architecture=pure_prior_state, or PredictState with idx = pred_state_index).
+#
+# beta and gamma are fixed at the truth. Set trainable: true to check that training
+# starting at the truth stays there; the bounds are the same as sir.yaml.
+latent_dim: 3          # S I R
+flow_dim: 2            # incidence, recovery
+alpha_derivs:    [1, 0, 0]       # correct dS (incidence-driven)
+alpha_process:   [1, 0]          # correct incidence flow
+alpha_parameter: [1, 0]          # correct beta (kinetic_parameter_names = beta, gamma)
+alpha_zero:   [0, 0]
+init_strategy:
+  _target_: src.models.model_utils.initial_conditions.sir_syn_data   # I0 = first observation = 10
+  _partial_: true
+z0_constraint: compartment_flow_early   # S0 = N - I0 = 1000, R0 = 0
+pred_start: 1
+pred_end: 3
+pred_flow_index: 0    # S -> I incidence; not what this data observes
+pred_state_index: 1   # I (state order S, I, R); what this data observes
+
+prior:
+  _target_: src.priors.sir.PriorSir
+  _recursive_ : false
+
+  beta:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.2    # true value in the dataset
+    lower: 0.05
+    upper: 2.0
+    trainable: false
+
+  gamma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    value: 0.1    # true value in the dataset
+    lower: 0.05
+    upper: 0.8
+    trainable: false

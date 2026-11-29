@@ -20,6 +20,7 @@ from src.data.data_scalings import MaxScaler
 from src.models.model_utils import initial_conditions as ic
 from src.models.model_utils.z0_constraints import (
     compartment_flow_early,
+    mass_conservation_on_s0,
     no_recovered_compartment,
 )
 
@@ -57,6 +58,7 @@ CASES = [
     (ic.siar_rand,           compartment_flow_early),
     (ic.seiar_syn_data,      compartment_flow_early),
     (ic.sepiar_syn_data,     compartment_flow_early),
+    (ic.seir_pop,            mass_conservation_on_s0),
 ]
 CASE_IDS = [constructor.__name__ for constructor, _ in CASES]
 
@@ -124,6 +126,19 @@ def test_constraint_is_a_softmax_split_of_N():
     np.testing.assert_allclose(z0[1], guess[0], rtol=1e-5)
     np.testing.assert_allclose(z0[0], N_scaled - guess[0], rtol=1e-5)
     assert z0[2] == 0.0
+
+
+def test_mass_conservation_on_s0_returns_its_guess():
+    # S0 takes the rest of N: S0 = N - sum(guess)
+    # z0 = (S0, E0, I0, R0) = (S0, guess), guess = (E0, I0, R0) all trainable
+    guess = jnp.array([0.01, 0.02, 0.03], dtype=jnp.float32)
+    N_scaled = 6.3140
+
+    z0 = mass_conservation_on_s0(ic.encode_free(guess, N_scaled), N_scaled,
+                                 MaxScaler(max_val=SCALE_MAX))
+
+    np.testing.assert_allclose(z0[1:], guess, rtol=1e-5)
+    np.testing.assert_allclose(z0[0], N_scaled - jnp.sum(guess), rtol=1e-5)
 
 
 def test_S0_stays_positive_however_large_z0_free():

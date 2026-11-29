@@ -74,6 +74,7 @@ def positive_z0(free: Float[Array, "..."],
     pos_free = jnn.softplus(free)
     return pos_free
 
+
 def no_recovered_compartment(free: Float[Array, "..."],
                    N_scaled: float,
                    data_scaler: DataScaler) -> Float[Array, "D"]:
@@ -89,11 +90,28 @@ def no_recovered_compartment(free: Float[Array, "..."],
     return N_scaled * jnn.softmax(logits)   # [S0, free compartments...]
 
 
+def mass_conservation_on_s0(free: Float[Array, "..."],
+                            N_scaled: float,
+                            data_scaler: DataScaler) -> Float[Array, "D"]:
+    """
+    Mass-conservation z0 constraints for models of the form:
+    S + (other compartments...) = N
+
+    free is the log-ratio of each free compartment to S0, and the state is a
+    softmax split of N: (S0, free compartments) = N * softmax(0, free).
+    Every entry is positive and they sum to N by construction.   
+    """
+    del data_scaler   # free is already scaled
+    logits = jnp.concatenate([jnp.zeros((1,), dtype=jnp.float32), free])   # S0 has logit 0
+    return N_scaled * jnn.softmax(logits)   # [S0, free compartments...]
+
+
 # Registry of available z0 constraints
 z0_CONSTRAINT_REGISTRY: dict[str, z0Constraint] = {
     "positive": positive_z0,
     "compartment_flow_early" : compartment_flow_early,    # e.g seir
     "no_recovered_compartment": no_recovered_compartment,
+    "mass_conservation_on_s0": mass_conservation_on_s0,
 }
 
 
