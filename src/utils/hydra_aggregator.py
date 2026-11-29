@@ -1340,12 +1340,22 @@ def aggregate_from_cli() -> AggregateResult:
         help="Which aggregator to call.",
     )
 
+    # the aggregate folder the callback made at the start of the multirun (the Slurm job of
+    # on_multirun_end passes it); left out, the folder is named from the runs and today's date
+    parser.add_argument(
+        "--out-dir",
+        type=str,
+        default=None,
+        help="Aggregate folder to write into (default: aggregate_<preset>_<data>_<date>).",
+    )
+
     args = parser.parse_args()
+    out_dir = Path(args.out_dir) if args.out_dir else None
 
     if args.aggregator == "horizon":
-        result = horizon_aggregator(args.multirun_dir)
+        result = horizon_aggregator(args.multirun_dir, out_dir=out_dir)
     else:
-        result = aggregate_multirun(args.multirun_dir)
+        result = aggregate_multirun(args.multirun_dir, out_dir=out_dir)
 
     # the same closing box as at the end of a multirun
     print_multirun_end(result)

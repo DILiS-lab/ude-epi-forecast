@@ -8,10 +8,14 @@ or specifically is called to occur at a certain time
 """
 from pathlib import Path
 from collections.abc import Mapping
+import shlex
+import subprocess
+import sys
 import time
 import numpy as np
 import jax
 from hydra.experimental.callback import Callback
+from omegaconf import OmegaConf
 # local imports
 from src.models.model_utils.initialisation_samplers import (
     KINETIC_PARAMETER_TARGET,
@@ -173,6 +177,96 @@ class WriteOdeInitTable(Callback):
         write_ode_init_record(save_dir, prior_name, columns, info)
 
 
+# resources of the Slurm aggregation job: a 2250-run sweep took about 9 minutes
+SLURM_AGGREGATION_MEM = "16G"
+SLURM_AGGREGATION_TIME = "02:00:00"
+
+
+def uses_slurm(config) -> bool:
+    """
+    Whether the multirun was launched with the Slurm launcher (launchers=slurm).
+
+    Returns:
+        slurm - True if hydra.launcher is submitit's Slurm launcher
+
+    Args:
+        config - the multirun's config (with its hydra section)
+    """
+    target = OmegaConf.select(config, "hydra.launcher._target_", default=None)
+    return target is not None and "SlurmLauncher" in str(target)
+
+
+def slurm_aggregation_command(config, multirun_dir: Path, out_dir: Path | None,
+                              aggregator: str) -> list[str]:
+    """
+    The sbatch command that aggregates a finished multirun on a compute node.
+
+    The job runs the hand-aggregation entry point (python -m src.utils.hydra_aggregator) with the
+    Python that launched the sweep (the repo's .venv, as submitit does for the runs; uv is not on
+    the compute nodes' PATH), from the folder the sweep was launched in. Partition and account
+    come from the launcher config, so they always match the runs.
+
+    Returns:
+        command - argument list for subprocess, e.g. ["sbatch", "--parsable", ..., "--wrap", "..."]
+
+    Args:
+        config       - the multirun's config (hydra.launcher.partition and
+                       hydra.launcher.additional_parameters.account are read if set)
+        multirun_dir - the sweep folder (hydra.sweep.dir)
+        out_dir      - the aggregate folder made in on_multirun_start; None = the
+                       aggregator names it
+        aggregator   - "default" or "horizon" (experiments.train_end swept)
+
+    Example:
+        slurm_aggregation_command(cfg, Path("multirun/2026-11-29/16-31-55_x"),
+                                  Path("multirun/2026-11-29/16-31-55_x/aggregate_x"), "horizon")
+        -> ["sbatch", "--parsable", "--job-name=aggregate", "--mem=16G", "--time=02:00:00",
+            "--chdir=<repo>", "--output=multirun/.../aggregate_%j.log", "--partition=small",
+            "--account=dilis", "--wrap", "MPLBACKEND=Agg JAX_PLATFORMS=cpu <python> -m ..."]
+    """
+    job = (f"MPLBACKEND=Agg JAX_PLATFORMS=cpu {shlex.quote(sys.executable)} "
+           f"-m src.utils.hydra_aggregator {shlex.quote(str(multirun_dir))} "
+           f"--aggregator {aggregator}")
+    if out_dir is not None:
+        job += f" --out-dir {shlex.quote(str(out_dir))}"
+
+    command = ["sbatch", "--parsable", "--job-name=aggregate",
+               f"--mem={SLURM_AGGREGATION_MEM}", f"--time={SLURM_AGGREGATION_TIME}",
+               f"--chdir={Path.cwd()}", f"--output={multirun_dir / 'aggregate_%j.log'}"]
+    partition = OmegaConf.select(config, "hydra.launcher.partition", default=None)
+    account = OmegaConf.select(config, "hydra.launcher.additional_parameters.account",
+                               default=None)
+    if partition:
+        command.append(f"--partition={partition}")
+    if account:
+        command.append(f"--account={account}")
+    return command + ["--wrap", job]
+
+
+def submit_slurm_aggregation(config, multirun_dir: Path, out_dir: Path | None,
+                             aggregator: str) -> str | None:
+    """
+    Submit the aggregation of a finished multirun as its own Slurm job.
+
+    Returns:
+        job_id - the Slurm job id, or None if sbatch is missing or refused the job (then the
+            caller aggregates in place, so a sweep is never left unaggregated)
+
+    Args:
+        as slurm_aggregation_command
+    """
+    command = slurm_aggregation_command(config, multirun_dir, out_dir, aggregator)
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        detail = getattr(e, "stderr", "") or str(e)
+        print(f"\n✗ Could not submit the aggregation to Slurm ({detail.strip()}); "
+              f"aggregating here instead.")
+        return None
+    # --parsable prints "<job id>" or "<job id>;<cluster>"
+    return done.stdout.strip().split(";")[0]
+
+
 class AutomatedMultirunAggregator(Callback):
     """
     Performs multiple tasks only activates in multirun mode
@@ -228,9 +322,13 @@ class AutomatedMultirunAggregator(Callback):
 
         later (call sweep evaluation scripts (WIS, DT warping, MAP etc))
 
+        With launchers=slurm the aggregation runs as its own Slurm job instead (see
+        submit_slurm_aggregation): this process sits on the login node.
+
         Returns:
             None
             Writes- sweep_summary.csv, sweep_status.csv, arrays.npz, plots/, sweep.log
+            (with Slurm: submits the job that writes them, log in <sweep>/aggregate_<job id>.log)
 
         Args:
 
@@ -240,6 +338,18 @@ class AutomatedMultirunAggregator(Callback):
 
         """
         multirun_dir = Path(config.hydra.sweep.dir)
+
+        # on a cluster the aggregation is a Slurm job of its own: this process runs on the login
+        # node, where long computations get killed. If submitting fails, aggregate here instead.
+        if uses_slurm(config):
+            aggregator = "horizon" if "experiments.train_end" in sweep_values(config) else "default"
+            job_id = submit_slurm_aggregation(config, multirun_dir, self.out_dir, aggregator)
+            if job_id is not None:
+                print(f"\n Aggregation submitted to Slurm as job {job_id}\n"
+                      f"  log: {multirun_dir / f'aggregate_{job_id}.log'}\n"
+                      f"  watch it: squeue -j {job_id}")
+                return
+
         try:
             # rolling origin = train_end swept: prediction arrays differ in length (repo_todo 17)
             if "experiments.train_end" in sweep_values(config):
