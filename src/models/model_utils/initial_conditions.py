@@ -212,6 +212,31 @@ def seir_data(model_input: SeriesData,
     return encode_free(y0_initial_raw, N_model)   # encode the guess (see module docstring)
 
 
+def seir_pop(model_input: SeriesData,
+             key: jax.Array,
+             N_model: float = 1.0,) -> Float[Array, "3"]:
+    """
+    Initial guess, anchored to the population: E0, I0 and R0 are trainable.
+    Use with mass_conservation_on_s0 constrained.
+    """
+    del model_input
+    N = N_model
+    eps = 1e-10
+    E0_max_frac: float = 1e-4
+    I0_max_frac: float = 1e-4
+    R0_frac: float = 1e-4
+
+    key_E0, key_I0 = jax.random.split(key, 2)
+    E0_raw = N * jax.random.uniform(
+        key_E0, shape=(), minval=eps, maxval=E0_max_frac
+    )
+    I0_raw = N * jax.random.uniform(
+        key_I0, shape=(), minval=eps, maxval=I0_max_frac
+    )
+    R0_raw = N * jnp.maximum(R0_frac, eps)
+    y0_initial_raw = jnp.stack([E0_raw, I0_raw, R0_raw])
+    return encode_free(y0_initial_raw, N_model) 
+
 
 
 def seir_random_uniform(model_input: SeriesData,
