@@ -88,11 +88,16 @@ from omegaconf import OmegaConf, DictConfig
 
 # local import
 from src.utils.load_run import _read_yaml, LoadedRun, load_hydra_run
-from src.utils.printing_reporting import print_multirun_end   # aggregate_from_cli
+from src.utils.printing_reporting import print_multirun_end, sweep_values   # aggregate_from_cli
 from src.models.model_utils.ude_consistency import CONSTRUCTIONS
 from src.utils.plotting_aggregate import (
     plot_latent_states_ensemble,
     plot_correction_ensemble,
+    plot_comparisons_by_sweep,
+    plot_trajectory_comparison,
+    plot_agg_trajectory_comparison_data_range,
+    plot_training_curve_comparison,
+    SWEEP_KEY_TO_COLUMN,
 )
 
 
@@ -535,11 +540,15 @@ def load_sweep(sweep_dir: str | Path) -> list[RunRecord]:
 # only want to store the chosen time series of the dataset once
 # for horizon scans we probably just want to store the boundary point/index
 STORE_ONCE_KEYS = {"ts_raw", "y_raw", "correction_active_idx"}
+# per-epoch arrays: runs that stopped early are shorter; padded with NaN at the end so they
+# stack (epoch 1 is column 0 for every run, matplotlib skips the NaN)
+NAN_PAD_KEYS = {"train/loss"}
 
 
 def stack_arrays(records: list[RunRecord],
                  chosen_arrays: list[str],
                  store_once: set[str] = STORE_ONCE_KEYS,
+                 nan_pad: set[str] = NAN_PAD_KEYS,
                  ) -> dict[str, np.ndarray]:
     """
     Stack the chosen arrays of the completed runs, one row per run, for arrays.npz.
@@ -556,6 +565,8 @@ def stack_arrays(records: list[RunRecord],
         records - from load_sweep; runs that are not completed are ignored
         chosen_arrays - keys of the results npz to collect, e.g. ["preds_raw", "train/loss"]
         store_once - keys that are the same for every run (time axis, data), stored once
+        nan_pad - 1-D keys padded with NaN at the end to the longest run when lengths differ,
+            e.g. train/loss of runs that stopped early: (1191,) and (3000,) -> (2, 3000)
     """
     completed = [rec for rec in records if rec.status == "completed"]
 
@@ -608,6 +619,12 @@ def stack_arrays(records: list[RunRecord],
             # Variable-length arrays are skipped; rolling-origin forecasts are handled
             # separately by horizon_aggregator(...).
         except ValueError:
+            if key in nan_pad and all(v.ndim == 1 for v in values):
+                longest = max(len(v) for v in values)
+                arrays_to_save[clean_key] = np.stack(
+                    [np.pad(v.astype(float), (0, longest - len(v)), constant_values=np.nan)
+                     for v in values], axis=0)
+                continue
             # If shapes differ, skip for now
             print(f"On {stacked_array_count} Skipping array {key!r}: shapes do not match")
 
@@ -1328,6 +1345,95 @@ def lookup_dir(
     return pd.DataFrame(rows, columns=_LOOKUP_COLS)
 
 
+def plot_by_train_end(result: AggregateResult, swept_keys: list[str]) -> list[Path]:
+    """
+    Ensemble plots of a rolling-origin sweep, one set per training cut-off, into
+    <aggregate>/plots/. Across cut-offs the predictions have different lengths and don't
+    stack (horizon_aggregator leaves preds_raw out); within one cut-off they do. For each
+    cut-off k and each other swept axis (e.g. seed), runs coloured by its value:
+        trajectory_aggregated_<axis>_train_end_<k>.png             observed vs predicted
+        trajectory_aggregated_data_range_<axis>_train_end_<k>.png  y-axis fixed to the data
+        loss_aggregated_<axis>_train_end_<k>.png                   training loss against epoch
+
+    Returns:
+        saved - the plot files written ([] if the sweep has no train_end column)
+
+    Args:
+        result     - the AggregateResult of horizon_aggregator (summary has train_end)
+        swept_keys - what the multirun sweeps (sweep_values), e.g. ["experiments.train_end",
+                     "experiments.seed"]
+
+    Example:
+        zib_talk_cutoffs_node (train_end 15,29,43,57,71 x seed 0-149) -> 5 x 3 plots,
+        e.g. loss_aggregated_seed_train_end_71.png with that cut-off's 150 loss curves
+    """
+    summary = result.summary
+    if "train_end" not in summary.columns:
+        return []
+    plots_dir = result.out_dir / "plots"
+    plots_dir.mkdir(parents=True, exist_ok=True)
+
+    # colour by every other swept axis; with train_end the only one, one colour
+    columns = [SWEEP_KEY_TO_COLUMN.get(key, key) for key in swept_keys
+               if key != "experiments.train_end"]
+    columns = [c for c in columns if c is not None and c in summary.columns] or ["train_end"]
+
+    saved = []
+    for train_end in sorted(summary["train_end"].dropna().unique()):
+        # this cut-off's runs, rows in the same order as the stacked arrays (by run_num)
+        sub = (summary[summary["train_end"] == train_end]
+               .sort_values("run_num").reset_index(drop=True))
+        run_nums = set(sub["run_num"])
+        recs = sorted((rec for rec in result.records if rec.run_num in run_nums),
+                      key=lambda rec: rec.run_num)
+        arrays = stack_arrays(recs, ["ts_raw", "y_raw", "preds_raw", "train/loss"])
+        tag = f"train_end_{int(train_end)}"
+
+        for column in columns:
+            if "preds_raw" in arrays:
+                path = plots_dir / f"trajectory_aggregated_{column}_{tag}.png"
+                plot_trajectory_comparison(sub, arrays, group_col=column, y_label="observed",
+                                           title=f"Observed vs predicted, cut-off "
+                                                 f"{int(train_end)} — grouped by {column}",
+                                           show=False, save_path=path)
+                range_path = plots_dir / f"trajectory_aggregated_data_range_{column}_{tag}.png"
+                plot_agg_trajectory_comparison_data_range(sub, arrays, group_col=column,
+                                                          y_label="observed", show=False,
+                                                          save_path=range_path)
+                saved += [path, range_path]
+            if "train_loss" in arrays:
+                path = plots_dir / f"loss_aggregated_{column}_{tag}.png"
+                plot_training_curve_comparison(sub, arrays, group_col=column,
+                                               title=f"Training loss, cut-off "
+                                                     f"{int(train_end)} — grouped by {column}",
+                                               show=False, save_path=path)
+                saved.append(path)
+    return saved
+
+
+def plot_aggregate(result: AggregateResult, swept_keys: list[str]) -> None:
+    """
+    All ensemble plots of an aggregation, into <aggregate>/plots/: the comparison plots per
+    swept axis (plot_comparisons_by_sweep) and, for a rolling-origin sweep, one set per
+    cut-off (plot_by_train_end). Called at the end of a multirun and by aggregate_from_cli.
+    A plot that fails is skipped (printed); the aggregation still counts.
+
+    Returns:
+        None - writes the plots
+
+    Args:
+        result     - the AggregateResult
+        swept_keys - what the multirun sweeps (sweep_values)
+    """
+    try:
+        plot_comparisons_by_sweep(result, swept_keys)
+    except Exception as e:  # pylint: disable=broad-except
+        print(f"comparison plots skipped: {type(e).__name__}: {e}")
+    if "experiments.train_end" in swept_keys:
+        try:
+            plot_by_train_end(result, swept_keys)
+        except Exception as e:  # pylint: disable=broad-except
+            print(f"per cut-off plots skipped: {type(e).__name__}: {e}")
 
 
 def aggregate_from_cli() -> AggregateResult:
@@ -1357,20 +1463,33 @@ def aggregate_from_cli() -> AggregateResult:
         help= "Path to multirun/YYYY-MM-DD/HH-MM-SS",
     )
 
-    # rolling-origin sweeps need the horizon aggregator
+    # rolling-origin sweeps need the horizon aggregator; left out, it is chosen like the
+    # callback does: horizon if experiments.train_end is swept
     parser.add_argument(
         "--aggregator",
         choices=["default", "horizon"],
-        default="default",
-        help="Which aggregator to call.",
+        default=None,
+        help="Which aggregator to call (default: horizon if experiments.train_end is swept).",
     )
 
     args = parser.parse_args()
 
-    if args.aggregator == "horizon":
+    # what the sweep varied, from the multirun's own config (preset and command-line sweeps);
+    # an old sweep without multirun.yaml gets no comparison plots
+    multirun_yaml = Path(args.multirun_dir) / "multirun.yaml"
+    swept = sweep_values(OmegaConf.load(multirun_yaml)) if multirun_yaml.exists() else {}
+
+    aggregator = args.aggregator
+    if aggregator is None:
+        aggregator = "horizon" if "experiments.train_end" in swept else "default"
+
+    if aggregator == "horizon":
         result = horizon_aggregator(args.multirun_dir)
     else:
         result = aggregate_multirun(args.multirun_dir)
+
+    # ensemble plots into plots/, as at the end of a multirun
+    plot_aggregate(result, list(swept))
 
     # the same closing box as at the end of a multirun
     print_multirun_end(result)

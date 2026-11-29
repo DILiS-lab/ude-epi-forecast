@@ -145,7 +145,7 @@ def plot_trajectory_comparison(
     label_map = labels or {}
 
     split_t = None
-    if "time_split_time" in summary_df.columns:
+    if "time_split_time" in summary_df.columns and summary_df["time_split_time"].notna().any():
         split_t = float(summary_df["time_split_time"].dropna().iloc[0])
 
     fig, ax = plt.subplots(figsize=(12, 4))
@@ -236,14 +236,15 @@ def plot_training_curve_comparison(
     arrays: dict[str, np.ndarray],
     *,
     group_col: str = "model",
+    title: str | None = None,
     show: bool = True,
     save_path: Optional[str | Path] = None,
 ) -> None:
     """
     Training loss against epoch, grouped by group_col (e.g. 'prior' or 'seed'): each run a thin
     line, the median of each group a thick line, one colour per group. Log scale when every
-    loss is positive. Needs every run to have trained for the same number of epochs (then
-    train/loss stacks into arrays.npz as train_loss).
+    loss is positive. Runs that stopped early are NaN-padded by stack_arrays, so their line
+    ends at their last epoch.
 
     Returns:
         None - draws (and saves when save_path is given)
@@ -252,6 +253,7 @@ def plot_training_curve_comparison(
         summary_df - sweep_summary.csv, rows in the same order as the stacked arrays
         arrays - arrays.npz (uses train_loss, shape (n_runs, n_epochs))
         group_col - sweep_summary.csv column to colour the runs by
+        title - plot title; None = "Training loss — grouped by <group_col>"
         show - plt.show() at the end; False closes the figure
         save_path - where to save the figure; None = don't save
     """
@@ -269,14 +271,17 @@ def plot_training_curve_comparison(
         color = color_map[group]
         for loss in losses[idxs]:
             ax.plot(epochs, loss, color=color, linewidth=1.0, alpha=0.35)
-        ax.plot(epochs, np.median(losses[idxs], axis=0), color=color, linewidth=2.2,
+        # nanmedian: runs that stopped early are NaN-padded (stack_arrays), the median is
+        # over the runs still training at that epoch
+        ax.plot(epochs, np.nanmedian(losses[idxs], axis=0), color=color, linewidth=2.2,
                 label=str(group))
 
-    if np.all(np.isfinite(losses)) and np.all(losses > 0):
+    trained = losses[~np.isnan(losses)]
+    if np.all(np.isfinite(trained)) and np.all(trained > 0):
         ax.set_yscale("log")
     ax.set_xlabel("Epoch")
     ax.set_ylabel("training loss")
-    ax.set_title(f"Training loss — grouped by {group_col}")
+    ax.set_title(title or f"Training loss — grouped by {group_col}")
     ax.legend(fontsize=9)
     ax.grid(alpha=0.3)
     fig.tight_layout()
@@ -315,8 +320,8 @@ def plot_comparisons_by_sweep(result, swept_keys: list[str]) -> list[Path]:
     where <axis> is the swept axis's summary column, e.g. prior, seed. A multistart
     (ode_init.row swept) also gets multistart_parcoords.html (plot_multistart_parcoords).
     Made automatically at the end of a multirun. Trajectories are skipped when the runs'
-    predictions have different lengths (preds_raw not stacked, e.g. rolling origin), training
-    curves when the runs trained for different numbers of epochs.
+    predictions have different lengths (preds_raw not stacked, e.g. rolling origin; those get
+    one set per cut-off from plot_by_train_end in hydra_aggregator.py).
 
     Returns:
         saved - the plot files written ([] if none)
@@ -510,7 +515,7 @@ def plot_trajectory_grid(
     label_map  = labels or {}
 
     split_t = None
-    if "time_split_time" in summary_df.columns:
+    if "time_split_time" in summary_df.columns and summary_df["time_split_time"].notna().any():
         split_t = float(summary_df["time_split_time"].dropna().iloc[0])
 
     n = len(row_vals)
