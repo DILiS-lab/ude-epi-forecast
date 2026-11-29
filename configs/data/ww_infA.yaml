@@ -1,0 +1,35 @@
+# wastewater data config
+# Influenza A wwtp measures from Fulton, USA (WaterSCAN, CDC)
+# Sep 2022 - Feb 2023, 3 samples per week (Mo, Tu, Wed) 
+
+#  Dataset
+name: ww_infA_fulton
+path: data/wastewater/wastewater_infA_fulton.csv
+
+col: "conc"
+
+
+# Window on the dataset (index-based; NOT the train/test split)
+window :
+  start : 0
+  end   : 100000
+
+
+# Time axis: name of an integer time column, or null to use the row index
+time:
+  time_col: "date_diff"
+  time_scaling: none #"max"
+
+
+# population needed for some priors
+population: 190000
+
+
+modelling_space:
+  # type: counts /  fractions
+  observation_space : counts # counts versus fractions
+  N : ${data.population}   # population , required for fractions
+
+  # observation scaling
+  # src.data.scalings.MaxScaler
+  y_scaler: "identity"
