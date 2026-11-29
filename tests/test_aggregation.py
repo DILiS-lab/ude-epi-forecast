@@ -1,11 +1,12 @@
 # tests
+import json
 import numpy as np
 import jax.numpy as jnp
 import numpy as np
 from omegaconf import OmegaConf
 
-from src.utils.hydra_aggregator import scalar_or_nan, _select, _construction_columns
-from src.utils.printing_reporting import sweep_values
+from src.utils.hydra_aggregator import scalar_or_nan, _select, _construction_columns, copy_plots
+from src.utils.printing_reporting import sweep_values, short_error
 
 
 def test_scalar_or_nan_reads_scalar():
@@ -82,3 +83,31 @@ def test_sweep_values_reads_preset_and_command_line_sweeps():
 
     cfg.hydra.overrides.task.append("priors=sir,seir")
     assert sweep_values(cfg)["priors"] == ["sir", "seir"]
+
+
+def test_short_error_names_known_errors_and_keeps_one_line_of_others():
+    """A known error (Diffrax max_steps, buried in a JAX traceback) gets its short name;
+    any other error keeps only its first line."""
+    jax_error = ("EquinoxRuntimeError: Above is the stack outside of JIT.\n  File ...\n"
+                 "equinox.EquinoxRuntimeError: The maximum number of solver steps was reached. "
+                 "Try increasing `max_steps`.\n")
+    assert short_error(jax_error) == "max_steps reached"
+    assert short_error("ValueError: boom\nmore detail") == "ValueError: boom"
+    assert short_error("") == ""
+
+
+def test_copy_plots_copies_completed_runs_and_keeps_the_originals(tmp_path):
+    """copy_plots (called by hand) copies only completed runs' plots, prefixed with the run
+    number; the runs keep theirs, so calling it twice works."""
+    for run_num, status in [(0, "completed"), (1, "failed")]:
+        run_dir = tmp_path / str(run_num)
+        (run_dir / "plots").mkdir(parents=True)
+        (run_dir / "run_info.json").write_text(json.dumps({"status": status}), encoding="utf-8")
+        (run_dir / "plots" / "master_panel.png").write_bytes(b"not a real png")
+    out_dir = tmp_path / "aggregate_x"
+
+    copy_plots(tmp_path, out_dir)
+    copy_plots(tmp_path, out_dir)
+
+    assert (tmp_path / "0" / "plots" / "master_panel.png").exists()        # the run kept it
+    assert sorted(p.name for p in (out_dir / "plots").iterdir()) == ["run_0_master_panel.png"]
