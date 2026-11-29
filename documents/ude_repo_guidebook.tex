@@ -2729,7 +2729,8 @@ multirun/<date>/<time>/aggregate_<preset>_<data>_<DD_MM_YYYY>/
   \item \texttt{sweep\_status.csv} --- every launched run with its status (completed, failed,
         killed) and error
   \item \texttt{arrays.npz} --- predictions and training curves, one row per completed run
-  \item \texttt{plots/} --- each run's plots, and comparison plots for each swept setting
+  \item \texttt{plots/} --- comparison plots for each swept setting; for a rolling-origin
+        sweep also one set per cut-off
   \item \texttt{sweep.log} --- every run's \texttt{run.log}
 \end{enumerate}
 A sweep over \texttt{experiments.train\_end} (rolling origin) also writes
@@ -2737,6 +2738,12 @@ A sweep over \texttt{experiments.train\_end} (rolling origin) also writes
 After a Slurm timeout the automatic step does not run; aggregate by hand with
 \begin{lstlisting}
 uv run python -m src.utils.hydra_aggregator <multirun folder>
+\end{lstlisting}
+Each run's own plots stay in its run folder; the aggregation does not copy them, which keeps
+the aggregate folder small to download. To gather them in one place, one folder per plot,
+call \texttt{copy\_plots} from \texttt{src.utils.hydra\_aggregator}:
+\begin{lstlisting}
+copy_plots("<multirun folder>")   # -> aggregate_.../plots/runs/<plot>/run_<n>.png
 \end{lstlisting}
 
 \paragraph{Weights \& Biases sweeps.}
