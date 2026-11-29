@@ -6,6 +6,8 @@
 > group, samplers, `WriteOdeInitTable` callback, `build_ode_init` / `ode_start`), with a review of
 > the parts that had drifted (config tree, `basic_run` defaults, where the model is built, the
 > constructions module, the test list).
+> Updated 2026-11-06 for automatic multirun aggregation (#91: run status,
+> resource tracking, the aggregation callback, run and sweep summaries, comparison plots).
 
 ---
 
@@ -15,16 +17,16 @@
 
 ```
 ude-epidemiology/
-├── run_forecast.py            ← Primary entry point (Hydra @main); writes run.log, run_info.json,
-│                                model.eqx, checkpoint.eqx
-├── run_sweep.py               ← Multirun + auto-aggregate wrapper
+├── main.py                    ← Primary entry point (Hydra @main) for single runs and multiruns;
+│                                writes run.log, run_info.json (status, resources), run_summary.csv,
+│                                model.eqx, checkpoint.eqx; fail_traceback.log if the run failed
 │
 ├── configs/                   ← Hydra configuration tree
 │   ├── config.yaml            ← Root: defaults nn, ode_init, preset
 │   ├── nn/                    ← correction-network size (small, standard, large)
-│   ├── presets/               ← 20 end-to-end preset files (lhs_sir_synthetic, lhs_seir_covid: multistarts)
-│   ├── architecture/          ← Model architectures (10 variants + 2 transforms)
-│   ├── priors/                ← Compartment model configs (15 priors)
+│   ├── presets/               ← 27 end-to-end preset files (lhs_sir_synthetic, lhs_seir_covid: multistarts)
+│   ├── architecture/          ← Model architectures (11 variants + 2 transforms)
+│   ├── priors/                ← Compartment model configs (20 priors)
 │   ├── ode_init/              ← ODE start: fixed_initial_value (default), multistart_random,
 │   │                            multistart_latin_hyper_cube (one job per row; registers the callback)
 │   ├── training/              ← Optimizer / strategy configs
@@ -86,9 +88,11 @@ ude-epidemiology/
 │       ├── load_run.py             ← load_model(run_dir), load_hydra_run, load_aggregated,
 │       │                              list_multirun_trajectory_counts
 │       ├── config_resolvers.py     ← register_config_resolvers() (OmegaConf resolvers)
-│       ├── hydra_callbacks.py      ← WriteOdeInitTable: writes a multistart's table of starts before the jobs
-│       ├── hydra_aggregator.py     ← aggregate_multirun, horizon_aggregator
-│       └── plotting_aggregate.py   ← Ensemble plots across sweep runs
+│       ├── hydra_callbacks.py      ← AutomatedMultirunAggregator (aggregates every multirun),
+│       │                              WriteOdeInitTable (multistart start table)
+│       ├── hydra_aggregator.py     ← aggregate_multirun, horizon_aggregator, write_run_summary;
+│       │                              writes sweep_summary.csv, sweep_status.csv, sweep.log
+│       └── plotting_aggregate.py   ← Ensemble plots; comparison plots per swept axis
 │
 ├── tests/
 │   ├── test_full_pipeline.py       ← Integration smoke tests (subprocess)
@@ -446,7 +450,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
 
 ### Missing Tests
 
-**Total test suite: 382 tests across 23 files** (`tests/*.py`, collected 2026-10-23 on `multistart-initialisation`). New for the multistart: `test_multistart_samplers.py` (25), `test_ode_init_configs.py` (9), `test_hydra_callbacks.py` (6), `test_ode_init.py` (2), `test_latin_init_full_pipeline.py` (1, integration/subprocess, about 15 s); from PR #70: `test_probability_distributions.py` (9). CI (`.github/workflows/tests.yaml`) runs everything except `test_full_pipeline.py`, so it does run `test_latin_init_full_pipeline.py`.
+**Total test suite: 527 tests across 30 files** (`tests/*.py`, collected 2026-11-29) — `test_aggregation.py` (24), `test_curriculum.py` (15), `test_full_pipeline.py` (4, integration/subprocess), `test_hydra_callbacks.py` (6), `test_initial_integration_condition.py` (49), `test_kinetic_params.py` (32), `test_latin_init_full_pipeline.py` (2, integration/subprocess), `test_load_model.py` (1, integration/subprocess), `test_loss_functions.py` (34), `test_multistart_samplers.py` (21), `test_ode_init.py` (1), `test_ode_init_configs.py` (9), `test_ode_start.py` (1), `test_prediction_map_units.py` (15), `test_prediction_shedding.py` (11), `test_preprocess.py` (3), `test_preset_ww_infA.py` (3), `test_prior_common.py` (60), `test_probability_distributions.py` (9), `test_rhs_finiteness.py` (45), `test_run_info.py` (4), `test_scalers.py` (3), `test_seed_reproducibility.py` (3), `test_sir.py` (4), `test_sir_synthetic_data_fit.py` (5), `test_ude_consistency.py` (4), `test_ude_constructions.py` (74), `test_ude_correction_storage.py` (24), `test_ude_parameter_level.py` (8), `test_z0_initialisation.py` (53). CI (`.github/workflows/tests.yaml`) runs the whole suite, integration tests included.
 
 | Area                                                       | Status                                                                                                        |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |

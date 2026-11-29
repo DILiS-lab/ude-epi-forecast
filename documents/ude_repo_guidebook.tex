@@ -1667,44 +1667,7 @@ Run the suite with
 \begin{lstlisting}
 uv run pytest tests/ -q
 \end{lstlisting}
-The integration tests are marked, so \texttt{-m "not integration"} skips the slow ones. What each
-file covers:
-\begin{itemize}
-\item \texttt{test\_prior\_common} --- properties every compartment model must satisfy,
-      applied across all priors: among them that each kinetic parameter's model is
-      exposed on the prior, and that rebuilding the parameter tuple in
-      \texttt{kinetic\_parameter\_names} order reproduces the default flows. Together
-      these catch a parameter that exists on the prior but is missing from the names
-      list, which would leave it silently unreachable by a parameter-level correction
-\item \texttt{test\_sir} --- the SIR prior specifically, as a worked example of the pattern
-\item \texttt{test\_kinetic\_params} --- each kinetic parameterisation: output shape, dtype,
-      finiteness, and that gradients flow
-\item \texttt{test\_ude\_parameter\_level} --- the \texttt{parameter} level, both parameter
-      constructions, against hand computations
-\item \texttt{test\_ude\_constructions} --- the named constructions: each name's level and
-      type, unnamed pairings rejected, each link's formula by hand, exact recovery at
-      $u_\theta = 0$, and corrected parameters inside their bounds
-\item \texttt{test\_ude\_correction\_storage} --- \texttt{base\_values\_traj} plus
-      \texttt{correction\_traj} reproduces the vector field that was integrated
-\item \texttt{test\_rhs\_finiteness} --- the non-finite $z$ and $\dot z$ guards in
-      \texttt{BaseODE.\_rhs}
-\item \texttt{test\_scalers} --- \texttt{MaxScaler} round-trip
-\item \texttt{test\_training} --- the loss functions on a minimal model
-\item \texttt{test\_curriculum} --- curriculum staging in the runner: which stage caps get
-      built from \texttt{start\_fraction} and \texttt{step\_fraction}, that an uneven step
-      still ends on the full dataset, how \texttt{num\_epochs} is split between stages,
-      that standard training builds no stages, that bad fractions or too few epochs raise,
-      and how \texttt{patience} cuts a stage short
-\item \texttt{test\_aggregation} --- multirun aggregation on fake run folders: run status,
-      summary and status tables, rolling-origin grid, comparison plots
-\item \texttt{test\_full\_pipeline} --- end-to-end, invoking \texttt{main.py} as a
-      subprocess, including a multirun with a failing job
-\end{itemize}
-
-\noindent
-The gaps worth knowing about: there are no tests for \texttt{z0\_constraints} or
-\texttt{initial\_conditions}, none for the prediction maps, and none for the data pipeline.
-
+The integration tests are marked, so \texttt{-m "not integration"} skips the slow ones.
 \subsection{Implementation}
 \label{sec:implementation}
 In this section we will discuss how we implemented UDEs.
@@ -2292,7 +2255,8 @@ multirun/<date>/<time>/aggregate_<preset>_<data>_<DD_MM_YYYY>/
   \item \texttt{sweep\_status.csv} --- every launched run with its status (completed, failed,
         killed) and error
   \item \texttt{arrays.npz} --- predictions and training curves, one row per completed run
-  \item \texttt{plots/} --- each run's plots, and comparison plots for each swept setting
+  \item \texttt{plots/} --- comparison plots for each swept setting; for a rolling-origin
+        sweep also one set per cut-off
   \item \texttt{sweep.log} --- every run's \texttt{run.log}
 \end{enumerate}
 A sweep over \texttt{experiments.train\_end} (rolling origin) also writes
@@ -2300,6 +2264,12 @@ A sweep over \texttt{experiments.train\_end} (rolling origin) also writes
 After a Slurm timeout the automatic step does not run; aggregate by hand with
 \begin{lstlisting}
 uv run python -m src.utils.hydra_aggregator <multirun folder>
+\end{lstlisting}
+Each run's own plots stay in its run folder; the aggregation does not copy them, which keeps
+the aggregate folder small to download. To gather them in one place, one folder per plot,
+call \texttt{copy\_plots} from \texttt{src.utils.hydra\_aggregator}:
+\begin{lstlisting}
+copy_plots("<multirun folder>")   # -> aggregate_.../plots/runs/<plot>/run_<n>.png
 \end{lstlisting}
 
 \paragraph{Weights \& Biases sweeps.}

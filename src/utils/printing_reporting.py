@@ -105,6 +105,35 @@ def printing_multirun_header(cfg: DictConfig, out_dir: Path) -> None:
     print()
 
 
+# known errors -> the short reason shown in the end box;
+# the full traceback stays in the run's fail_traceback.log
+SHORT_ERRORS = {
+    "maximum number of solver steps": "max_steps reached",
+}
+
+
+def short_error(error: str) -> str:
+    """
+    One-line reason for a failed run, for the end box of a multirun.
+
+    Returns:
+        reason - the short name from SHORT_ERRORS if the error contains one of its
+            patterns, else the error's first line ("" for no error)
+
+    Args:
+        error - the error message saved in the run's run_info.json
+
+    Example:
+        short_error("...EquinoxRuntimeError: The maximum number of solver steps was reached...")
+            -> "max_steps reached"
+        short_error("ValueError: boom")  -> "ValueError: boom"
+    """
+    for pattern, short in SHORT_ERRORS.items():
+        if pattern in error:
+            return short
+    return error.splitlines()[0] if error else ""
+
+
 def print_multirun_end(result: Any, t_start: float | None = None) -> None:
     """
     Closing box of a multirun, matching printing_multirun_header: when it finished, how many
@@ -132,12 +161,14 @@ def print_multirun_end(result: Any, t_start: float | None = None) -> None:
 
     rows = [("runs", f"{len(status)}  ({counts_text})")]
 
-    # every run that did not complete, by number, with its error: never silently dropped
+    # every run that did not complete, by number, with a one-line reason: never silently dropped
     not_completed = status[status["status"] != "completed"]
     for i, (_, row) in enumerate(not_completed.iterrows()):
         error = row["error"] if isinstance(row["error"], str) else ""
+        reason = short_error(error)
         label = "not done" if i == 0 else ""
-        rows.append((label, f"run {row['run_num']} {row['status']}  {error}".rstrip()))
+        line = f"run {row['run_num']} {row['status']}"
+        rows.append((label, f"{line}: {reason}" if reason else line))
 
     rows.append(("results", str(result.out_dir)))
 
