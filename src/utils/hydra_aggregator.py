@@ -1474,7 +1474,17 @@ def aggregate_from_cli() -> AggregateResult:
         help="Which aggregator to call (default: horizon if experiments.train_end is swept).",
     )
 
+    # the aggregate folder the callback made at the start of the multirun (the Slurm job of
+    # on_multirun_end passes it); left out, the folder is named from the runs and today's date
+    parser.add_argument(
+        "--out-dir",
+        type=str,
+        default=None,
+        help="Aggregate folder to write into (default: aggregate_<preset>_<data>_<date>).",
+    )
+
     args = parser.parse_args()
+    out_dir = Path(args.out_dir) if args.out_dir else None
 
     # what the sweep varied, from the multirun's own config (preset and command-line sweeps);
     # an old sweep without multirun.yaml gets no comparison plots
@@ -1486,9 +1496,9 @@ def aggregate_from_cli() -> AggregateResult:
         aggregator = "horizon" if "experiments.train_end" in swept else "default"
 
     if aggregator == "horizon":
-        result = horizon_aggregator(args.multirun_dir)
+        result = horizon_aggregator(args.multirun_dir, out_dir=out_dir)
     else:
-        result = aggregate_multirun(args.multirun_dir)
+        result = aggregate_multirun(args.multirun_dir, out_dir=out_dir)
 
     # ensemble plots into plots/, as at the end of a multirun
     plot_aggregate(result, list(swept))
