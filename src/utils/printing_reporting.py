@@ -14,6 +14,7 @@ from jaxtyping import Array
 import equinox as eqx
 from omegaconf import DictConfig
 from hydra.core.override_parser.overrides_parser import OverridesParser
+from hydra.core.override_parser.types import ValueType
 # local
 from src.data.data_structures import SeriesData
 from src.data.data_structures import ExpData
@@ -44,7 +45,9 @@ def printing_multirun_header(cfg: DictConfig, out_dir: Path) -> None:
     #----------------------------------------------------#
 
     sweep_dict = sweep_values(cfg)   # if in sweep_dict -> swept
-    num_runs = math.prod(len(v) for v in sweep_dict.values())
+    # Optuna runs n_trials, whatever it searches; the basic sweeper runs every combination
+    n_trials = cfg.hydra.sweeper.get("n_trials")
+    num_runs = int(n_trials) if n_trials else math.prod(len(v) for v in sweep_dict.values())
     choices = cfg.hydra.runtime.choices # all choices
 
     preset = str(cfg.preset_name)
@@ -71,7 +74,8 @@ def printing_multirun_header(cfg: DictConfig, out_dir: Path) -> None:
     mlflow_on = bool(getattr(getattr(cfg.experiments, "mlflow", None), "enabled", False))
 
     # every swept value on one line, with the count; a long sweep wraps in the terminal
-    swept_rows = [(key, ", ".join(values) + f"  ({len(values)} values)")
+    swept_rows = [(key, ", ".join(values) + ("  (range, Optuna picks)" if n_trials
+                                             else f"  ({len(values)} values)"))
                   for key, values in sweep_dict.items()]
 
     # box width from the fixed rows, so a long sweep doesn't stretch the dividers;
@@ -101,6 +105,35 @@ def printing_multirun_header(cfg: DictConfig, out_dir: Path) -> None:
     print()
 
 
+# known errors -> the short reason shown in the end box;
+# the full traceback stays in the run's fail_traceback.log
+SHORT_ERRORS = {
+    "maximum number of solver steps": "max_steps reached",
+}
+
+
+def short_error(error: str) -> str:
+    """
+    One-line reason for a failed run, for the end box of a multirun.
+
+    Returns:
+        reason - the short name from SHORT_ERRORS if the error contains one of its
+            patterns, else the error's first line ("" for no error)
+
+    Args:
+        error - the error message saved in the run's run_info.json
+
+    Example:
+        short_error("...EquinoxRuntimeError: The maximum number of solver steps was reached...")
+            -> "max_steps reached"
+        short_error("ValueError: boom")  -> "ValueError: boom"
+    """
+    for pattern, short in SHORT_ERRORS.items():
+        if pattern in error:
+            return short
+    return error.splitlines()[0] if error else ""
+
+
 def print_multirun_end(result: Any, t_start: float | None = None) -> None:
     """
     Closing box of a multirun, matching printing_multirun_header: when it finished, how many
@@ -128,12 +161,14 @@ def print_multirun_end(result: Any, t_start: float | None = None) -> None:
 
     rows = [("runs", f"{len(status)}  ({counts_text})")]
 
-    # every run that did not complete, by number, with its error: never silently dropped
+    # every run that did not complete, by number, with a one-line reason: never silently dropped
     not_completed = status[status["status"] != "completed"]
     for i, (_, row) in enumerate(not_completed.iterrows()):
         error = row["error"] if isinstance(row["error"], str) else ""
+        reason = short_error(error)
         label = "not done" if i == 0 else ""
-        rows.append((label, f"run {row['run_num']} {row['status']}  {error}".rstrip()))
+        line = f"run {row['run_num']} {row['status']}"
+        rows.append((label, f"{line}: {reason}" if reason else line))
 
     rows.append(("results", str(result.out_dir)))
 
@@ -695,7 +730,9 @@ def sweep_values(cfg: DictConfig) -> dict[str, list[str]]:
 
     Returns:
         swept - {key: [values]} for every swept key, e.g. {"priors": ["si", "sis", "sir"]}.
-            The number of runs is the product of the list lengths.
+            The number of runs is the product of the list lengths. A sweep with no fixed list
+            of values (Optuna's interval(a, b)) gives its range as the one entry, e.g.
+            {"training.l2_weight": ["tag(log, interval(1e-5, 1e-1))"]}; Optuna picks the values.
 
     Args:
         cfg - the multirun config the callback receives (with its hydra section)
@@ -707,7 +744,10 @@ def sweep_values(cfg: DictConfig) -> dict[str, list[str]]:
 
     swept = {}
     for override in OverridesParser.create().parse_overrides(params + task):
-        if override.is_sweep_override():
+        if override.value_type == ValueType.INTERVAL_SWEEP:
+            # a range, not a list: can't be enumerated (Hydra raises), keep its text
+            swept[override.key_or_group] = [override.input_line.split("=", 1)[1]]
+        elif override.is_sweep_override():
             swept[override.key_or_group] = list(override.sweep_string_iterator())
         else:
             # a single value given later replaces an earlier sweep of the same key, as in
