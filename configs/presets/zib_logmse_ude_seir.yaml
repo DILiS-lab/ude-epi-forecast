@@ -1,0 +1,21 @@
+# @package _global_
+# Talk pilot: the UDE arm trained with log-MSE instead of MSE, one construction on SEIR:
+# parameter_perturbative x 5 cut-offs x 3 seeds x 50 starts = 750 runs.
+# Same as zib_talk_cutoffs_ude_seir except the loss and the single construction, so it compares
+# directly with that sweep's parameter_perturbative runs (same starts table, same seeds).
+# Pair: zib_logmse_ode_seir (the ODE with the same loss, so the UDE-vs-ODE comparison stays fair).
+#
+#   allegro_run presets=zib_logmse_ude_seir launchers=slurm
+preset_name: zib_logmse_ude
+
+defaults:
+  - /presets/zib_talk_cutoffs_ude_seir
+  - _self_
+
+training:
+  loss: log_mse
+
+hydra:
+  sweeper:
+    params:
+      architecture: parameter_perturbative

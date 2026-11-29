@@ -1,0 +1,14 @@
+# @package _global_
+# Talk pilot: the pure ODE arm trained with log-MSE instead of MSE, SEIR prior:
+# 5 cut-offs x 50 starts = 250 runs (no network, so seed 0 only).
+# Same as zib_talk_cutoffs_ode_seir except the loss. Pair: zib_logmse_ude_seir.
+#
+#   allegro_run presets=zib_logmse_ode_seir launchers=slurm
+preset_name: zib_logmse_ode
+
+defaults:
+  - /presets/zib_talk_cutoffs_ode_seir
+  - _self_
+
+training:
+  loss: log_mse
