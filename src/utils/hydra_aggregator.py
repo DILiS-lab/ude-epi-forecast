@@ -62,7 +62,7 @@ horizon_aggregator (rolling-origin sweeps),
 24) _read_overrides - a run's overrides.yaml as a list
 25) status_table - sweep_status.csv, all runs
 26) status_counts - fin/fail
-27) copy_plots - per-run plots copied into aggregate/plots/ (called by hand, not by the aggregation)
+27) copy_plots - per-run plots copied into aggregate/plots/runs/<plot>/ (called by hand, not by the aggregation)
 28) _aggregate_logs - every run.log into aggregate/sweep.log
 29) AggregateResult - what aggregate_records returns (out_dir, records, summary, status, arrays)
 30) DEFAULT_ARRAYS - what aggregate_multirun stacks into arrays.npz by default
@@ -948,9 +948,9 @@ def status_counts(status_df: pd.DataFrame) -> str:
 
 def copy_plots(
         sweep_dir: str | Path,
-        out_dir: str | Path,
+        out_dir: str | Path | None = None,
         *,
-        plot_pattern: str = "*.png",)-> None:
+        plot_pattern: str = "*.png",)-> Path:
     """
     want a function to COPY all the plots from the sub dirs into the
     aggregated folder (was move_plots: moving meant a second aggregation found
@@ -964,34 +964,50 @@ def copy_plots(
         0/
             plots/
                 master_panel_<model>.png
+                loss.png
 
         etc
 
-    want to have
+    want to have, one folder per plot file name (so a new kind of plot gets its own
+    folder without being listed anywhere)
      multirun/YYYY-MM-DD/HH-MM-SS/aggregate_<new_dir_name>/
         sweep_summary.csv
         arrays.npz
         plots/
-            run_0_master_panel<model>.png
-            run_1_master_panel<model>.png
+            runs/
+                master_panel_<model>/
+                    run_0.png
+                    run_1.png
+                loss/
+                    run_0.png
 
     want only successful runs
 
     Returns:
-        None - writes the copies into out_dir/plots/
+        runs_plots_dir - the folder the copies went into, out_dir/plots/runs
 
     Args:
         sweep_dir    - the multirun folder with the numbered run folders
-        out_dir      - where the copies go (usually the sweep's aggregate_<...> folder)
+        out_dir      - the aggregate folder; None = the sweep's only aggregate_* folder
+                       (an error if it has none or several, listing them)
         plot_pattern - glob for the plot files in each run's plots/ folder
 
     Example:
-        copy_plots("multirun/2026-11-28/<sweep>",
-                   "multirun/2026-11-28/<sweep>/aggregate_<...>")
+        copy_plots("multirun/2026-11-28/<sweep>")
+            -> multirun/2026-11-28/<sweep>/aggregate_<...>/plots/runs/
     """
+    sweep_dir = Path(sweep_dir).expanduser()
 
-    aggregate_plots_dir = Path(out_dir) / "plots"
-    aggregate_plots_dir.mkdir(parents=True, exist_ok=True)
+    if out_dir is None:
+        # never guess between several aggregations of the same sweep
+        found = sorted(p for p in sweep_dir.glob("aggregate_*") if p.is_dir())
+        if len(found) != 1:
+            names = ", ".join(p.name for p in found) or "none"
+            raise ValueError(f"copy_plots needs out_dir: {sweep_dir} has {len(found)} "
+                             f"aggregate_* folders ({names})")
+        out_dir = found[0]
+
+    runs_plots_dir = Path(out_dir) / "plots" / "runs"
 
     # loop over the completed runs (status from run_info.json only, no run is loaded)
     for run_dir in scan_multirun_subdirs(sweep_dir):
@@ -1014,14 +1030,16 @@ def copy_plots(
 
         for plot_path in plot_paths:
 
-            # we need to rename them prefix with run_num
-            new_name_prefix = f"run_{run_dir.name}_{plot_path.name}"
-
-            # new full path to plots
-            target_destination = aggregate_plots_dir / new_name_prefix
+            # one folder per kind of plot, named after the file (master_panel_mlp.png
+            # -> master_panel_mlp/), the copy named after its run (run_0.png)
+            target_dir = runs_plots_dir / plot_path.stem
+            target_dir.mkdir(parents=True, exist_ok=True)
+            target_destination = target_dir / f"run_{run_dir.name}{plot_path.suffix}"
 
             # finally copy the file from old path to new path (the run keeps its own)
             copy2(plot_path, target_destination)
+
+    return runs_plots_dir
 
 
 

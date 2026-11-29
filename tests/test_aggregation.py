@@ -1,5 +1,6 @@
 # tests
 import json
+import pytest
 import numpy as np
 import jax.numpy as jnp
 import numpy as np
@@ -96,18 +97,30 @@ def test_short_error_names_known_errors_and_keeps_one_line_of_others():
     assert short_error("") == ""
 
 
-def test_copy_plots_copies_completed_runs_and_keeps_the_originals(tmp_path):
-    """copy_plots (called by hand) copies only completed runs' plots, prefixed with the run
-    number; the runs keep theirs, so calling it twice works."""
-    for run_num, status in [(0, "completed"), (1, "failed")]:
+def test_copy_plots_sorts_completed_runs_by_plot_and_keeps_the_originals(tmp_path):
+    """copy_plots (called by hand) finds the sweep's aggregate folder, makes one folder per
+    plot file name and copies only completed runs' plots in as run_<n>.png; the runs keep
+    theirs, so calling it twice works."""
+    for run_num, status in [(0, "completed"), (1, "failed"), (2, "completed")]:
         run_dir = tmp_path / str(run_num)
         (run_dir / "plots").mkdir(parents=True)
         (run_dir / "run_info.json").write_text(json.dumps({"status": status}), encoding="utf-8")
-        (run_dir / "plots" / "master_panel.png").write_bytes(b"not a real png")
-    out_dir = tmp_path / "aggregate_x"
+        (run_dir / "plots" / "master_panel_mlp.png").write_bytes(b"not a real png")
+        (run_dir / "plots" / "loss.png").write_bytes(b"not a real png")
+    (tmp_path / "aggregate_x").mkdir()
 
-    copy_plots(tmp_path, out_dir)
-    copy_plots(tmp_path, out_dir)
+    copy_plots(tmp_path)
+    runs_dir = copy_plots(tmp_path)
 
-    assert (tmp_path / "0" / "plots" / "master_panel.png").exists()        # the run kept it
-    assert sorted(p.name for p in (out_dir / "plots").iterdir()) == ["run_0_master_panel.png"]
+    assert runs_dir == tmp_path / "aggregate_x" / "plots" / "runs"
+    assert (tmp_path / "0" / "plots" / "master_panel_mlp.png").exists()    # the run kept it
+    assert sorted(p.name for p in runs_dir.iterdir()) == ["loss", "master_panel_mlp"]
+    assert sorted(p.name for p in (runs_dir / "loss").iterdir()) == ["run_0.png", "run_2.png"]
+
+
+def test_copy_plots_refuses_to_guess_between_aggregate_folders(tmp_path):
+    """With two aggregations of the sweep and no out_dir, copy_plots stops and names them."""
+    (tmp_path / "aggregate_a").mkdir()
+    (tmp_path / "aggregate_b").mkdir()
+    with pytest.raises(ValueError, match="aggregate_a, aggregate_b"):
+        copy_plots(tmp_path)
