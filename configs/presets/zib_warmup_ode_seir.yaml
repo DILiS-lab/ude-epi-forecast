@@ -1,0 +1,19 @@
+# @package _global_
+# Talk pilot: the pure ODE arm trained in two phases, log-MSE first, then MSE, SEIR prior:
+# 5 cut-offs x 50 starts = 250 runs (no network, so seed 0 only).
+# Same training as zib_warmup_ude_seir (see there); otherwise as zib_talk_cutoffs_ode_seir.
+#
+#   allegro_run presets=zib_warmup_ode_seir launchers=slurm
+preset_name: zib_warmup_ode
+
+defaults:
+  - /presets/zib_talk_cutoffs_ode_seir
+  - override /noise: gaussian   # must stay last in this list
+  - _self_
+
+training:
+  loss: obs_nll
+  warmup:
+    epochs: 1500            # of training.num_epochs (3000)
+    loss: log_mse
+    noise_init: residuals

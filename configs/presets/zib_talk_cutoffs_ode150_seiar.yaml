@@ -1,0 +1,17 @@
+# @package _global_
+# Talk experiment, pure ODE arm with 150 starts, SEIAR prior: 5 cut-offs x 150 starts = 750 runs.
+# Same run count as each UDE cell (50 starts x 3 network seeds = 150). A pure ODE has no network,
+# so extra seeds would repeat the same run; it gets 150 Latin hypercube starts instead.
+# Note: a 150-start table is a new Latin hypercube (ode_init_seed 0, 150 bins per parameter),
+# not the 50 UDE starts plus 100 more.
+# All other settings in zib_talk_cutoffs_ode_seiar.yaml / zib_talk_cutoffs_main.yaml.
+#
+#   allegro_run presets=zib_talk_cutoffs_ode150_seiar launchers=slurm
+preset_name: zib_talk_cutoffs_ode150
+
+defaults:
+  - /presets/zib_talk_cutoffs_ode_seiar
+  - _self_
+
+ode_init:
+  n_starts: 150

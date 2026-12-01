@@ -1,0 +1,31 @@
+# @package _global_
+# Talk pilot: the UDE arm trained in two phases, log-MSE first, then MSE. One construction on SEIR:
+# parameter_perturbative x 5 cut-offs x 3 seeds x 50 starts = 750 runs.
+#   phase 1: 1500 epochs of log_mse          (leaves the predict-zero basin, see the log-MSE pilot)
+#   switch : Gaussian sigma set from the residuals of that fit, optimizer reset
+#   phase 2: 1500 epochs of obs_nll with a constant Gaussian sigma
+# Phase 2 is MSE written as a likelihood: with one constant sigma, the Gaussian NLL is
+# MSE / (2 sigma^2) + log sigma, so it has the same best fit for the prediction as MSE. The warm-up
+# (src/training/train_orchestrator.py) needs an observation model, hence noise=gaussian.
+# Otherwise as zib_talk_cutoffs_ude_seir (same starts table, same seeds).
+# Pair: zib_warmup_ode_seir. Earlier pilot: zib_logmse_ude_seir.
+#
+#   allegro_run presets=zib_warmup_ude_seir launchers=slurm
+preset_name: zib_warmup_ude
+
+defaults:
+  - /presets/zib_talk_cutoffs_ude_seir
+  - override /noise: gaussian   # must stay last in this list
+  - _self_
+
+training:
+  loss: obs_nll
+  warmup:
+    epochs: 1500            # of training.num_epochs (3000)
+    loss: log_mse
+    noise_init: residuals
+
+hydra:
+  sweeper:
+    params:
+      architecture: parameter_perturbative
