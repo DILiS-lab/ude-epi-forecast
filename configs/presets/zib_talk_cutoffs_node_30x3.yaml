@@ -1,0 +1,26 @@
+# @package _global_
+# Talk experiment, NODE arm with the architecture chosen without the forecast windows: as
+# zib_talk_cutoffs_node.yaml, but width 30, depth 3, network learning rate 2e-2.
+#
+# Choice: the zib_talk_cutoffs_node_grid sweep (multirun/2026-12-01/zib_talk_cutoffs_node_grid_16-42-00),
+# rule fixed before the runs: lowest median training RMSE over 5 seeds. At the first cut-off
+# (6 Mar, so no later data is used) it picks 30 x 3 at 2e-2; the same cell also has the best
+# average rank over all five cut-offs. The earlier 70 x 4 at 1e-3 came from a 60/40 scan of the
+# same wave, partly scored on forecast error.
+#
+#   -> 5 cut-offs x 150 seeds = 750 runs
+#   allegro_run presets=zib_talk_cutoffs_node_30x3 launchers=slurm
+preset_name: zib_talk_cutoffs_node_30x3
+
+defaults:
+  - /presets/zib_talk_cutoffs_node
+  - _self_
+
+nn:
+  width_size: 30
+  depth: 3
+
+training:
+  optimizer:
+    learning_rate:
+      init_value: 2e-2

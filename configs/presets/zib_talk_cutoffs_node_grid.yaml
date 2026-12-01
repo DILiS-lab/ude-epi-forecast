@@ -1,0 +1,24 @@
+# @package _global_
+# Talk experiment, NODE arm with the architecture chosen per cut-off on training data only.
+# As zib_talk_cutoffs_node.yaml (state-predicting NODE, same data, same five cut-offs, horizon 14),
+# but the node_nn_arch grid is run at every cut-off:
+#
+# Selection rule (fixed before the runs): per cut-off, the cell (width, depth, learning rate)
+# with the lowest median training RMSE over its seeds.
+# The forecast windows are not looked at.
+#
+#   allegro_run presets=zib_talk_cutoffs_node_grid launchers=slurm
+preset_name: zib_talk_cutoffs_node_grid
+
+defaults:
+  - /presets/zib_talk_cutoffs_node
+  - _self_
+
+hydra:
+  sweeper:
+    max_batch_size: 1000
+    params:
+      nn.width_size: 30,60,90
+      nn.depth: 2,3,4
+      training.optimizer.learning_rate.init_value: 1e-3,2e-2
+      experiments.seed: range(0, 5)
