@@ -6,7 +6,6 @@ import jax.numpy as jnp
 import equinox as eqx
 from jaxtyping import Float, Array
 
-#  X | None = None is equivalent to Optional[]
 def make_nn_input(
     t: Float[Array, ""],
     z: Float[Array, "D"],
@@ -17,17 +16,18 @@ def make_nn_input(
     nn_input_mode: str = "full_state",
 ) -> Float[Array, "..."]:
     """
+    Build the input vector the correction network sees at (t, z).
 
     Args:
-        t- current model time (rescaled; time in days is t * t_scale)
-        z- current state vector, shape (D,)
-        autonomous- if True the input is z only and nn_input_mode is ignored
-        nn_input_mode- which features the network sees;
+        t - current model time (rescaled; time in days is t * t_scale)
+        z - current state vector, shape (D,)
+        autonomous - if True the input is z only and nn_input_mode is ignored
+        N - population of dataset
+        t_scale - scaling of time
+        periods - tuple of user chosen periodicity in data
+        nn_input_mode - which features the network sees;
             'time', 'full_state',
             'normalized_state' or 'fourier_time'
-        N- population of dataset
-        t_scale:  scaling of time
-        periods:  tuple of user chosen periodicity in data,
 
     Returns:
         nn_input - input vector for the correction network. Length:
@@ -53,7 +53,7 @@ def make_nn_input(
 
     if nn_input_mode == "fourier_time":
         if t_scale is None:
-             raise ValueError("Fourier features needs t_scale")
+            raise ValueError("Fourier features needs t_scale")
         if periods is None:
             raise ValueError("Fourier features needs periods")
 
@@ -94,9 +94,9 @@ def fourier_time_features(t_vec: Float[Array, "1"],
             with a_i = 2 * pi * t * t_scale / periods[i]; length 2k+1
 
     Args:
-        t_vec- current model time (may be scaled)
-        t_scale- days per unit of model time, so t * t_scale is time in days
-        periods- periods in days, e.g. (365.0,) for yearly seasonality
+        t_vec   - current model time (may be scaled)
+        t_scale - days per unit of model time, so t * t_scale is time in days
+        periods - periods in days, e.g. (365.0,) for yearly seasonality
     """
     physical_time = t_vec * t_scale
     angle = 2.0 * jnp.pi * (physical_time) / jnp.asarray(periods)
