@@ -13,7 +13,6 @@ import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
 from src.data.data_structures import SeriesData
-from src.models.model_utils.nn_utils import make_nn_input
 # pylint: disable=trailing-whitespace
 # pylint: disable=invalid-name
 
@@ -77,8 +76,7 @@ def nn_input_sensitivity(
     averages |J| over time. More reliable than first-layer norms for deep
     networks since it captures end-to-end sensitivity across all layers.
 
-    Input names are inferred from model.prior.state_names + 't' prefix if
-    the model is non-autonomous.
+    Input names follow model.nn_input_mode, see _nn_input_names.
 
     Returns keys:
         input_names            : list[str] — label for each input dimension
@@ -90,13 +88,13 @@ def nn_input_sensitivity(
 
     state_names = list(getattr(model.prior, "state_names",
                                [f"z{j}" for j in range(zs.shape[-1])]))
-    input_names = state_names if model.autonomous else ["t"] + state_names
+    input_names = _nn_input_names(model, state_names)
 
     results = {"input_names": input_names}
 
     for i, nn in enumerate(model.nn_raw):
         def _abs_jac(t, z, _nn=nn):
-            x      = make_nn_input(t, z, model.autonomous, model.nn_input_mode, N=model.N)
+            x      = model.nn_input(t, z)
             J      = jax.jacobian(_nn)(x)          # (out_size, n_inputs)
             abs_J  = jnp.mean(jnp.abs(J), axis=0)  # (n_inputs,)
             return abs_J
@@ -108,3 +106,29 @@ def nn_input_sensitivity(
         results[f"nn_{i}_sensitivity_t"] = sens_t
 
     return results
+
+
+def _nn_input_names(model: Any, state_names: list[str]) -> list[str]:
+    """
+    One label per network input, in the order make_nn_input builds them.
+
+    Returns:
+        input_names - e.g. ['t', 'S', 'I'] for full_state,
+            ['t', 'sin_365', 'sin_7', 'cos_365', 'cos_7'] for fourier_time
+            with periods (365, 7)
+
+    Args:
+        model - the UDE; reads autonomous, nn_input_mode and periods
+        state_names - compartment names, one per state
+    """
+    if model.autonomous:
+        return state_names
+    mode = model.nn_input_mode
+    if mode == "time":
+        return ["t"]
+    if mode in ("full_state", "normalized_state"):
+        return ["t"] + state_names
+    if mode == "fourier_time":
+        periods = [f"{p:g}" for p in model.periods]   # 365.0 -> '365'
+        return ["t"] + [f"sin_{p}" for p in periods] + [f"cos_{p}" for p in periods]
+    raise ValueError(f"Unknown nn_input_mode: {mode!r}")
