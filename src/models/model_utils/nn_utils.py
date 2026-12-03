@@ -62,7 +62,7 @@ def make_nn_input(
 
     raise ValueError(
         f"Unknown nn_input_mode: {nn_input_mode!r}; "
-        "expected; 'time', 'full_state', 'normalized_state', 'fourier_time'"
+        "expected one of: 'time', 'full_state', 'normalized_state', 'fourier_time'"
         )
 
 
