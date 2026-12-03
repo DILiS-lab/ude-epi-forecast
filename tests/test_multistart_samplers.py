@@ -10,11 +10,9 @@ Tests:
     test_output_samplers_shapes            - both samplers return (n_starts, n_params), u in [0, 1)
     test_same_key_same_table               - same key gives the same table, another key another one
 
-    test_picks_trainable_with_start_dist_in_yaml_order - only samplable parameters, in yaml order
-    test_hold_fixed_removes_a_parameter                - a held parameter is not a column
-    test_hold_fixed_name_not_samplable_raises          - typo / no start_dist / not trainable raise
-    test_random_init_raises                            - the single-start flag can't mix with ode_init
-    test_start_dist_outside_bounds_raises              - a start range reaching the bounds stops the run
+    test_picks_start_dist_in_yaml_order    - every parameter with a start_dist, in yaml order
+    test_random_init_raises                - the single-start flag can't mix with ode_init
+    test_start_dist_outside_bounds_raises  - a start range reaching the bounds stops the run
 """
 import numpy as np
 import pytest
@@ -120,7 +118,7 @@ def _prior():
         beta  - trainable, start_dist         -> sampled
         rho   - trainable, no start_dist      -> starts at value
         gamma - trainable, start_dist         -> sampled
-        sigma - not trainable, has start_dist -> constant at value (start_dist ignored)
+        sigma - not trainable, has start_dist -> sampled
     A new one per call, since some tests change it.
     """
     return OmegaConf.create({
@@ -140,36 +138,18 @@ def _prior():
     })
 
 
-def test_picks_trainable_with_start_dist_in_yaml_order():
+def test_picks_start_dist_in_yaml_order():
     """
-    Only trainable parameters with a start_dist are columns, in yaml order (column d is
-    names[d]), each with the distribution its start_dist describes. rho (no start_dist) and
-    sigma (not trainable) start at their value.
+    Every parameter with a start_dist is a column, trainable or not, in yaml order (column d
+    is names[d]), each with the distribution its start_dist describes. sigma doesn't train but
+    is still drawn; rho (no start_dist) starts at its value.
     """
-    names, dists = sampled_parameters(_prior(), hold_fixed=[])
-    assert names == ["beta", "gamma"]
+    names, dists = sampled_parameters(_prior())
+    assert names == ["beta", "gamma", "sigma"]
     # the distribution objects match each start_dist block
     assert dists == [LogUniform(min_value=0.15, max_value=1.5),
-                     Uniform(min_value=0.1, max_value=0.25)]
-
-
-def test_hold_fixed_removes_a_parameter():
-    """
-    A samplable parameter in hold_fixed starts at its value this run, so it is not a column.
-    """
-    names, _ = sampled_parameters(_prior(), hold_fixed=["beta"])
-    assert names == ["gamma"]
-
-
-# a typo, a trainable parameter without start_dist, a non-trainable parameter
-@pytest.mark.parametrize("held", ["betta", "rho", "sigma"])
-def test_hold_fixed_name_not_samplable_raises(held):
-    """
-    Holding a parameter that would not be sampled anyway does nothing, so it is almost
-    certainly a mistake (e.g. a typo); it raises instead of being ignored.
-    """
-    with pytest.raises(ValueError, match="hold_fixed"):
-        sampled_parameters(_prior(), hold_fixed=[held])
+                     Uniform(min_value=0.1, max_value=0.25),
+                     LogUniform(min_value=0.17, max_value=0.45)]
 
 
 def test_random_init_raises():
@@ -180,7 +160,7 @@ def test_random_init_raises():
     prior = _prior()
     prior.gamma.random_init = True
     with pytest.raises(ValueError, match="random_init"):
-        sampled_parameters(prior, hold_fixed=[])
+        sampled_parameters(prior)
 
 
 # beta's bounds are (0.05, 2.0): a range below them, one above them, and one touching a bound
@@ -195,4 +175,4 @@ def test_start_dist_outside_bounds_raises(min_value, max_value):
     prior.beta.start_dist.min_value = min_value
     prior.beta.start_dist.max_value = max_value
     with pytest.raises(ValueError, match="inside its bounds"):
-        sampled_parameters(prior, hold_fixed=[])
+        sampled_parameters(prior)

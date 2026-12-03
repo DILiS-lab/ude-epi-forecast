@@ -1,0 +1,81 @@
+# SEIR prior
+#
+# holds both z0 initialisations while we compare them; pick one at the command line
+# (each run sets the other to null, guard 11 raises if both are left in)
+# null, not ~ (delete): the architecture yamls read ${priors.init_strategy}, a deleted key breaks that
+#   new path:  priors=seir_initial_integration_cond priors.init_strategy=null priors.z0_constraint=null
+#   old path:  priors=seir_initial_integration_cond priors.z0=null
+#
+latent_dim: 4          # S E I R
+flow_dim: 3            # incidence, progression, recovery
+alpha_derivs:    [1, 0, 0, 0]   # correct dS (incidence-driven)
+alpha_process:   [1, 0, 0]      # correct incidence flow
+alpha_parameter: [1, 0, 0]      # correct beta (kinetic_parameter_names = beta, gamma, sigma)
+alpha_zero:      [0, 0, 0]
+
+
+# --- new path: initial integration condition, one per compartment ---
+# keys = PriorSeir.state_names (S, E, I, R), values in people
+# upper = 10% of the population each, so E0 + I0 at most 20% of N and S0 > 0 always
+# (anchored to the data's population, so it works for synthetic N = 1e4 and COVID N = 8.3e7)
+# E, I values: what the old constructor (seir_random_uniform) draws with basic_run's seed on
+# early_covid (first observation 33), so both paths start from the same z0 for the comparison
+z0:
+  S:
+    _target_: src.models.model_utils.initial_integration_condition.MassConservation
+  E:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 36.81
+    lower: 1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+  I:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 18.71
+    lower: 1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+  R:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 0
+
+
+# --- old path: z0 builder + constraint ---
+init_strategy:
+  _target_: src.models.model_utils.initial_conditions.seir_random_uniform
+  _partial_: true
+z0_constraint: compartment_flow_early
+pred_flow_index: 1    # E -> I progression (observed new cases)
+pred_state_index: 2   # I (state order S, E, I, R), for architecture=pure_prior_state
+
+
+
+prior:
+  _target_: src.priors.seir.PriorSeir
+  _recursive_ : false
+
+
+  beta:
+    _target_: src.priors.kinetic_params.KineticParameter
+    lower: 0.05
+    upper: 2.0
+    trainable: True
+    value : 0.1   # initial value
+
+
+
+  # --- gamma: recovery rate (KineticParameter, time-independent) ---
+  gamma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    lower: 0.05   # recovery rate lower bound (per day) — keeps R0 > 1 vs typical beta ~1-2
+    upper: 0.8    # was: 0.01 + 0.49 * sigmoid(gamma_raw); lower bound raised so gamma can't drift to ~0.003/day
+    trainable: True
+    value : 0.5   # initial value
+
+  # --- sigma: incubation rate ( KineticParameter, time-independent) ---
+  sigma:
+    _target_: src.priors.kinetic_params.KineticParameter
+    lower: 0.02   # incubation rate lower bound — prevents E->I flow collapsing to zero
+    upper: 1.0    # was: sigmoid(sigma_raw) only (0,1); small lower bound added for stability
+    trainable: True
+    value : 0.1   # initial value

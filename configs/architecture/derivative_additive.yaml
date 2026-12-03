@@ -54,6 +54,7 @@ model:
   integration: ${solvers}
   init_strategy: ${priors.init_strategy}
   z0_constraint: ${priors.z0_constraint}
+  z0_cfg: ${oc.select:priors.z0,null}   # new z0 path; null if the prior has no z0 block
 
 
 

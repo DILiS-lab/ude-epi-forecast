@@ -270,6 +270,7 @@ def _make_solve_ready_ude(prior, z0, active_idx, construction):
         ("step_control", dfx.PIDController(rtol=1e-3, atol=1e-6)),
         ("constraints_fn", lambda free, N, scaler: free),
         ("z0_free", jnp.asarray(z0, dtype=jnp.float32)),
+        ("z0_params", None),
     ]:
         object.__setattr__(ude, name, val)
     return ude

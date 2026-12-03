@@ -76,7 +76,7 @@ class CompartmentModelBase(eqx.Module):
                     kinetic :Optional[tuple] = None,
                    ) -> FlowTuple:
         """
-        Each mechnical prior must have flows defined between compartments
+        Each mechnical prior must have processes defined between compartments
         """
         raise NotImplementedError("Subclass must implement base_flows()")
 
@@ -101,6 +101,21 @@ class CompartmentModelBase(eqx.Module):
         """
         return len(self.state_names)
 
+    @property
+    @abstractmethod
+    def state_names(self)-> tuple[str, ...]:
+        """
+        Each compartment model must declare state names
+        this is for the lookup with the initial integration conditions
+        and for plotting and logging
+        NOTE: the order must match the z[i]
+
+        Returns
+            state_names - a tuple of names ("S", "E", "I", "R")
+
+        """
+        raise NotImplementedError
+
 
     def derivs(self,
                t: Float[Array, ""],
@@ -109,8 +124,20 @@ class CompartmentModelBase(eqx.Module):
                kinetic :Optional[tuple] = None,
                )->Float[Array, "D"]:
         """
-        Integration-facing method. Assembles flows then constructs dz/dt.
+        Integration-facing method.
+        Assembles processes between compartments (flows) then constructs dz/dt.
+        Returns:
+            dz - dz/dt, one entry per compartment, in state_names order
+
+        Args:
+            t       - time (scaled if chosen to be)
+            z       - current state, in state_names order
+            args    - passed through to base_flows and rhs; no current prior uses it
+            kinetic - optional tuple of all kinetic parameter values, in the prior's own order
+                      (as kinetic_parameters), replacing the prior's own; None uses the
+                      prior's. Passed to base_flows. No caller passes it here today: the
+                      UDE's parameter correction calls base_flows directly.
         """
-        flows = self.base_flows(t, z, args, kinetic)
-        dz = self.rhs(t, z, args, *flows)
+        processes = self.base_flows(t, z, args, kinetic)
+        dz = self.rhs(t, z, args, *processes)
         return dz

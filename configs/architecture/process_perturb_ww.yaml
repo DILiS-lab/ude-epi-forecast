@@ -1,0 +1,60 @@
+# Process UDE as in process_perturbative.yaml but for wastewater data:
+# NN modulates individual prior processes (the prior calls them flows).
+# construction: process_perturbative -- f -> f * (1 + alpha * expm1(nn)), i.e. f * exp(nn) at alpha = 1.
+# observed through shedding: y = rho * sum(z[priors.pred_shedding_indices]), e.g. rho * (E+I)
+
+name: process_perturb_ww
+family: ude
+
+mlp:
+  _target_: equinox.nn.MLP
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
+  out_size: 1
+
+  # capacity comes from the `nn` config group (configs/nn/), so it is identical
+  # across architectures and sweepable with `-m nn=small,standard,large`
+  use_final_bias: ${nn.use_final_bias}
+  width_size: ${nn.width_size}
+  depth: ${nn.depth}
+  activation: ${nn.activation}
+
+  # no final_activation: the output range is set by the construction's link,
+  # applied in UDE.interaction (src/models/model_utils/ude_consistency.py)
+
+
+
+
+model:
+  _target_: src.models.ude.UDE
+  nn_cfg: ${architecture.mlp}
+  prior_cfg: ${priors.prior}
+
+
+
+  construction: process_perturbative
+
+
+
+
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictShedding
+    idx: ${priors.pred_shedding_indices}
+    rho_init: ${priors.rho_init}
+
+  _recursive_: false
+
+
+  ## set up this way to have the architecture prior agnostic
+  alpha: ${priors.alpha_process}   # length = flow_dim
+
+
+
+
+
+  nn_input_mode: time # full_state # time #full_state # time #normalized_state #full_state
+  autonomous: false #true #false
+  N_model: ${data.population}
+  integration: ${solvers}
+  init_strategy: ${priors.init_strategy}
+  z0_constraint: ${priors.z0_constraint}
