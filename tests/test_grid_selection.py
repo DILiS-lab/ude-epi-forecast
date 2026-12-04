@@ -70,7 +70,6 @@ def test_gapped_days_map_onto_the_grid():
     series = make_series_data(ts_raw=days, y=np.zeros(6), t0_raw=0.0, grid_step=1.0, t_scale=9.0)
 
     np.testing.assert_array_equal(series.obs_end, [0, 1, 2, 7, 8, 9])
-    np.testing.assert_array_equal(series.obs_start, series.obs_end)   # point observations
     assert series.grid_ts.shape == (10,)
     np.testing.assert_allclose(series.grid_ts[series.obs_end], series.ts)
 

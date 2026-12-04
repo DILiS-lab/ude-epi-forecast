@@ -461,7 +461,7 @@ Derivatives:
 \label{sec:prior_sirs}
 State $z = (S,I,R)$. Like SIR, but protection wears off over time and people return to susceptible, allowing repeated waves rather than a single one. SIR model with waning immunity: the recovered compartment drains
 back into $S$ at rate $\omega(t)$, so $R$ is no longer absorbing and the model admits
-endemic behaviour. This model has been studied in e.g. \cite{Gaskin2026}. 
+endemic behaviour. This model has been studied in e.g. \cite{Gaskin2026}.
 
 
 \begin{figure}[H]
@@ -732,7 +732,7 @@ $E$ and $I$ settle at non-zero endemic levels ($I^{*} = 267$).
 
 \subsection{SEIR}
 \label{sec:prior_seir}
-State $z = (S,E,I,R)$. Adds a delay between catching it and becoming infectious before permanent protection, which slows and shifts the peak compared with SIR. A latent compartment $E$ combined with permanent immunity. 
+State $z = (S,E,I,R)$. Adds a delay between catching it and becoming infectious before permanent protection, which slows and shifts the peak compared with SIR. A latent compartment $E$ combined with permanent immunity.
 This model has been studied in e.g. \cite{Chowell2004Ebola,MathematicsCompartmentModels}
 \begin{figure}[h]
 \centering
@@ -1125,8 +1125,8 @@ days~36, 42 and 48.}
 \section{Multistart Initialisation of ODE kinetic parameters}
 \label{sec:initialisation}
 % reduce bias ( cherry picked starting point)
-ODEs, in particular initial value problems (IVPs), take a point in the configuration space and a rule (differential equation) that governs how it evolves in time~\eqref{eq:ivp_solution}. 
-By the configuration space we mean a choice of each kinetic parameter of the model and a choice of $z_{0}$, initial point. 
+ODEs, in particular initial value problems (IVPs), take a point in the configuration space and a rule (differential equation) that governs how it evolves in time~\eqref{eq:ivp_solution}.
+By the configuration space we mean a choice of each kinetic parameter of the model and a choice of $z_{0}$, initial point.
 We will focus on kinetic parameters for now and return to $z_{0}$ later.
 At the moment we have basically two initialisation schemes
 \begin{equation}
@@ -1134,7 +1134,7 @@ At the moment we have basically two initialisation schemes
 	\qquad\qquad
 	\text{fixed: } \lambda^{(k)} = \lambda_0 \ \forall k .
 \end{equation}
-However if one wants to benchmark, as we do, the usefulness of UDEs for epidemiology then finding a perfect initial configuration is a huge bias. 
+However if one wants to benchmark, as we do, the usefulness of UDEs for epidemiology then finding a perfect initial configuration is a huge bias.
 Then we have essentially two schemes;
 \begin{enumerate}
 	\item we scan the parameter space for good initialisation configurations,
@@ -1145,7 +1145,7 @@ To prevent the optimiser landing in trivial solutions we implement bounds which 
 	& (\beta)_{i} \in [\beta_{min} , \beta_{max}] \\
 	& (\gamma)_{i} \in [\gamma_{min} , \gamma_{max}] \\
 \end{align*}
-Here we will discuss how to implement multistart initialisation, in particular latin hyper cube ~\cite{Philipps2025,McKay1979,latin_hypercube_uncertainity} and independently random chosen initialisation. 
+Here we will discuss how to implement multistart initialisation, in particular latin hyper cube ~\cite{Philipps2025,McKay1979,latin_hypercube_uncertainity} and independently random chosen initialisation.
 We will want to draw our configurations from standaard probability distributions such as
 \begin{align}
 	& \lambda \sim \text{Uniform}(\lambda_{\min}, \lambda_{\max}) , \\
@@ -1157,7 +1157,7 @@ We will want to draw our configurations from standaard probability distributions
 
 \subsection{Latin hypercube initialisation}
 \label{sec:latin}
-Here we will discuss the latin hyper cube initialisation, introduced in ~\cite{McKay1979}, and applied to UDEs in ~\cite{Philipps2025}. 
+Here we will discuss the latin hyper cube initialisation, introduced in ~\cite{McKay1979}, and applied to UDEs in ~\cite{Philipps2025}.
 The core idea is to start several runs, each with different values of the kinetic parameters.
 We sample each kinetic parameter from a probability distribution, which we divide into $K$ bins,
 and choose $K$ configurations from the Cartesian product of the bins such that every bin of every
@@ -1173,7 +1173,7 @@ $P(\lambda \in I_j) = 1/K$,
 	\qquad j = 0, \dots, K-1 ,
 \end{equation}
 where $C^{-1}$ turns a number $u \in [0,1)$ into a value of $\lambda$, such that equal steps in $u$
-are equal steps in probability. 
+are equal steps in probability.
 Inside each bin a start is drawn from the same distribution restricted to, i.e. $P(I_j)$.
 
 For the uniform distribution $C^{-1}(u) = \lambda_{\min} + (\lambda_{\max} - \lambda_{\min})\,u$,
@@ -1181,7 +1181,7 @@ so the bins are equally spaced, with width $\delta_I = (\lambda_{\max} - \lambda
 \begin{equation}
 	I_{j} = \big[\, \lambda_{\min} + j\,\delta_I ,\; \lambda_{\min} + (j+1)\,\delta_I \big) ,
 \end{equation}
-with the last one closed, $I_{K-1} = [\lambda_{\max} - \delta_I, \lambda_{\max}]$. 
+with the last one closed, $I_{K-1} = [\lambda_{\max} - \delta_I, \lambda_{\max}]$.
 For the log-uniform $C^{-1}(u) = \lambda_{\min} (\lambda_{\max}/\lambda_{\min})^{u}$, so the bins are
 equally spaced in $\log \lambda$.
 
@@ -1190,7 +1190,7 @@ see Figure~\ref{fig:lhs}.
 With few runs this covers each parameter's range evenly, where random draws can bunch up.
 
 In general, writing $i_\lambda(k)$ for entry $k$ of the shuffled index of $\lambda$, with runs and
-bins counted from 0 as in the code ($k, j = 0, \dots, K-1$), 
+bins counted from 0 as in the code ($k, j = 0, \dots, K-1$),
 let $u^(k)$  is the k'th run's position in the image of $C$
 \begin{equation}
 	\lambda^{(k)} = C^{-1}\big( u_\lambda^{(k)} \big) \, , \qquad
@@ -1286,12 +1286,12 @@ So, for multistart implementation we need the following
 \subsubsection{Multistart: seeds and keys for Latin hypercube starts}
 \label{sec:lhs_keys}
 A multistart runs the same model setup from several starts: each start is its own run, which builds
-and trains its own Equinox model. 
+and trains its own Equinox model.
 With a Latin hypercube (LHS) the range of each sampled parameter is cut into \texttt{n\_starts}
-bins of equal probability, and every bin is used by exactly one start. 
+bins of equal probability, and every bin is used by exactly one start.
 The starts therefore form one table, with one row per run and one column per sampled parameter, and each run reads its own row.
 
-The whole table comes from one integer, \texttt{ode\_init\_seed}, and is fully reproducible. 
+The whole table comes from one integer, \texttt{ode\_init\_seed}, and is fully reproducible.
 Besides \texttt{ode\_init\_seed}, a run only needs its \texttt{row}, an index into the table; nothing random comes from it.
 \paragraph{Key splitting.}
 The seed becomes one key, which is split into keys that each have one job. The shuffle keys, one
@@ -1518,8 +1518,8 @@ up and leave parts of $I$ untried. For large $K$ the two methods give similar co
 % % dist on kinetic <-> prior
 % Once we have chosen a start distribution (e.g.\ log-uniform or uniform) for each kinetic parameter
 % (e.g.\ $\beta$) for the Latin hypercube, we already have a distribution that says which values of the kinetic parameter are
-% plausible: 
-% in essence our belief about the permissible values of the parameter. 
+% plausible:
+% in essence our belief about the permissible values of the parameter.
 % The same kind of distribution can also act as a prior on the parameter, which adds a penalty term to the loss.
 
 % % bayes -> products of probs
@@ -1528,7 +1528,7 @@ up and leave parts of $I$ untried. For large $K$ the two methods give similar co
 % 	p(\lambda \mid y) = \frac{p(y \mid \lambda)\, p(\lambda)}{p(y)} \propto p(y \mid \lambda)\, p(\lambda) \, ,
 % 	\label{eq:bayes}
 % \end{equation}
-% where 
+% where
 % \begin{itemize}
 % 	\item $p(y \mid \lambda)$ is the likelihood, how well $\lambda$ explains the data,
 % 	\item $p(\lambda)$ is the prior
@@ -1564,12 +1564,12 @@ up and leave parts of $I$ untried. For large $K$ the two methods give similar co
 % % why a penalty ; flat vs peaked
 % The second term is small where the prior is high and large where it is low, so implausible values
 % are penalised, while the data can still overrule the prior. A flat prior adds nothing beyond the
-% bounds, so MAP needs a peaked one, e.g.\ log-normal centred on the literature values. 
+% bounds, so MAP needs a peaked one, e.g.\ log-normal centred on the literature values.
 % Priors on the mechanistic parameters are also used in~\cite{Philipps2025}.
 
 % % MAP gives us (UDEs): interpretability
 % For UDEs MAP matters because the NN can compensate for implausible kinetic parameters, i.e. we could have a poor value of $\beta$, but we have a NN compensating for this poor value.
-% MLE alone cannot tell a wrong $\beta$ with a large NN correction from the right $\beta$ with a small one. 
+% MLE alone cannot tell a wrong $\beta$ with a large NN correction from the right $\beta$ with a small one.
 % The prior keeps the mechanistic part interpretable, and comparing MLE and MAP fits over the same
 % Latin hypercube starts shows how much the data alone determine a kinetic parameter $\lambda$.
 
@@ -1821,9 +1821,9 @@ The resulting \texttt{ExpData} holds three \texttt{SeriesData} windows ---
 training, forecast, and their concatenation --- together with the split masks,
 the fitted scaler, the raw arrays, and the two scale constants. \texttt{SeriesData}
 holds the observations $(\texttt{ts},\texttt{y})$ and the solver grid they sit on
-(next paragraph), and is the only data container a model ever sees.
+(Section~\ref{sec:solver_grid}), and is the only data container a model ever sees.
 
-\paragraph{Observation times and the solver grid.}
+\subsubsection{Observation times and the solver grid}\label{sec:solver_grid}
 Data are not always daily: the wastewater series \texttt{ww\_infA} is sampled on
 Monday, Tuesday and Wednesday only. Some prediction maps also need the trajectory on
 days without data (a shedding kernel, a 7-day sum). So the ODE is not saved at the
@@ -1835,13 +1835,12 @@ observation days.
       days (default $1$). All three windows share the same start.
 \item \texttt{make\_series\_data} (\texttt{src/data/data\_structures.py}) stores the
       grid as \texttt{grid\_ts} and, for each observation, its grid position
-      \texttt{obs\_end} (and \texttt{obs\_start}, equal to \texttt{obs\_end} for
-      observations at a single time). An observation time that is not on the grid
-      raises an error.
+      \texttt{obs\_end}. An observation time that is not on the grid raises an error.
 \item \texttt{BaseODE.solve} saves the solution at every grid point;
-      \texttt{BaseODE.predict\_obs} applies the prediction map on the whole grid and
-      keeps the values at \texttt{obs\_end}. Training and the post-run analysis both
-      use \texttt{predict\_obs}, so the loss and the reported metrics see the same values.
+      \texttt{BaseODE.prediction} applies the prediction map once on the whole grid
+      (\texttt{preds\_grid}), and \texttt{BaseODE.predict\_obs} keeps the values at
+      \texttt{obs\_end}. Training and the post-run analysis both use these two steps,
+      so the loss and the reported metrics see the same values.
 \item The post-run analysis keeps the predictions at the observation days
       (\texttt{preds\_raw}, against \texttt{ts\_raw}) for the metrics, and the
       compartments, corrections and per-day prediction on the grid
@@ -1852,6 +1851,49 @@ Saving at more points does not change the solver's steps (they follow the error
 tolerance), so for daily data without gaps the grid is the observation days and the
 results are exactly the old ones. Times are in days throughout; the grid in model time
 is $\texttt{grid\_ts} = \text{days}/t_{\mathrm{scale}}$.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1.15cm, y=1cm, font=\small,
+  obs/.style={circle, fill=black, inner sep=1.6pt},
+  grid/.style={circle, draw=black, fill=white, inner sep=1.6pt},
+  pick/.style={-{Stealth[length=2mm]}, thick}]
+  % row labels
+  \node[anchor=east] at (-0.6, 3) {days};
+  \node[anchor=east] at (-0.6, 2) {observed $y$};
+  \node[anchor=east] at (-0.6, 1) {\texttt{preds\_grid}};
+  \node[anchor=east] at (-0.6, 0) {\texttt{predict\_obs}};
+  % day axis
+  \draw[->] (-0.4, 3) -- (9.5, 3);
+  \foreach \d in {0,...,9} {
+    \draw (\d, 3.08) -- (\d, 2.92);
+    \node[above] at (\d, 3.08) {\d};
+  }
+  % observed y (Mon/Tue/Wed)
+  \foreach \d/\v in {0/11, 1/12, 2/15, 7/35, 8/44, 9/50} {
+    \node[obs] at (\d, 2) {};
+    \node[above=1pt] at (\d, 2.05) {\v};
+  }
+  \foreach \d in {3,...,6} \node[gray] at (\d, 2) {--};
+  % solver grid: prediction on every day
+  \draw[gray!60] (0, 1) -- (9, 1);
+  \foreach \d/\v in {0/10, 1/12, 2/14.5, 3/17.5, 4/21, 5/25, 6/30, 7/36, 8/43, 9/51.5} {
+    \node[grid] at (\d, 1) {};
+    \node[below=2pt, gray!70!black] at (\d, 0.95) {\footnotesize \v};
+  }
+  % predict_obs: keep obs_end only
+  \foreach \d/\v in {0/10, 1/12, 2/14.5, 7/36, 8/43, 9/51.5} {
+    \draw[pick] (\d, 0.55) -- (\d, 0.22);
+    \node[obs, fill=blue!70!black] at (\d, 0) {};
+    \node[below=2pt, blue!70!black] at (\d, -0.05) {\footnotesize \v};
+  }
+  \foreach \d in {3,...,6} \node[gray] at (\d, 0) {$\times$};
+\end{tikzpicture}
+\caption{The example of Table~\ref{tab:grid_example}. \texttt{preds\_grid} is the
+prediction on every grid day; \texttt{predict\_obs} keeps the days in
+$\texttt{obs\_end}=[0,1,2,7,8,9]$, and the loss compares these with the observed $y$.}
+\label{fig:grid_example}
+\end{figure}
 
 \begin{table}[H]
 \centering
@@ -2335,7 +2377,7 @@ space to our observed space. All models first solve for a latent trajectory
 \[
 P : \mathcal{Z} \to \mathcal{Y} \, , \qquad \hat y(t) = P\big(z(t)\big) \, .
 \]
-For example, for the new cases modality we can use the incidence, $P(z) = \beta S I / N$ or  
+For example, for the new cases modality we can use the incidence, $P(z) = \beta S I / N$ or
 $\sigma E$~\cite{Chowell2004Ebola}.
 In our implementation, each prediction map is a subclass of \texttt{PredictionMap} and can be found in \\ \texttt{src/models/model\_utils/prediction\_maps}. Eight are implemented, in two families.
 
@@ -2344,15 +2386,15 @@ The first five are deterministic, returning a single series $\hat y(t)$:
 \item \texttt{PredictState(idx)} --- read one compartment straight off the trajectory,
       $\hat y(t) = z_{\texttt{idx}}(t)$.
 \item \texttt{PredictDerivSum(start, end)} --- sum a contiguous block of the vector field,
-      $\hat y(t) = \sum_{i=\texttt{start}}^{\texttt{end}-1} \dot z_{i}(t)$. 
+      $\hat y(t) = \sum_{i=\texttt{start}}^{\texttt{end}-1} \dot z_{i}(t)$.
 \item \texttt{PredictReadout(readout\_cfg)} --- a learned map from the whole latent state,
       $\hat y(t) = \mathrm{softplus}\!\left(g_\psi(z(t))\right)$, with the softplus applied
       only when \texttt{positivity} is set.
 \item \texttt{PredictPriorFlow(flow\_index)} --- one flow of the \emph{uncorrected} prior,
-      $\hat y(t) = f^{(i)}(t,z)$. 
-	
+      $\hat y(t) = f^{(i)}(t,z)$.
+
 \item \texttt{PredictFlow(flow\_index)} --- the same flow after the network has modified it,
-      $\hat y(t) = \tilde f^{(i)}_\theta(t,z)$. 
+      $\hat y(t) = \tilde f^{(i)}_\theta(t,z)$.
 \end{itemize}
 
 \noindent
@@ -2364,7 +2406,7 @@ $t_{\mathrm{scale}}$. \texttt{PredictDerivSum} reads the vector field the solver
 $dz/d\tau$, so it divides by $t_{\mathrm{scale}}$ to return $\dot z = dz/dt$ per day.
 
 The remaining three are heteroscedastic and are used for uncertainity quantification, each returns a pair $(\mu(t), \log \sigma^2(t))$ and
-must be used with the \texttt{nll} loss. 
+must be used with the \texttt{nll} loss.
 They differ only in where the mean comes from, the log-variance always being a small MLP evaluated on the population-normalised state $z/N$:
 \begin{itemize}
 \item \texttt{HeteroscedasticReadout} --- both channels learned, a two-output readout giving
@@ -2464,7 +2506,7 @@ For a probabilistic initialisation of a kinetic parameter, set \texttt{random\_i
           min_value: 0.15
           max_value: 0.3
 \end{lstlisting}
-The start is $\eta_0 = C^{-1}(u)$, where $u \sim \mathcal{U}[0,1)$ is sampled with the parameter's key (from the run seed) and $C^{-1}$ is the inverse Cumulative Distribution Function (CDF) of the distribution on $[\texttt{min\_value}, \texttt{max\_value})$ (\texttt{from\_unit}). 
+The start is $\eta_0 = C^{-1}(u)$, where $u \sim \mathcal{U}[0,1)$ is sampled with the parameter's key (from the run seed) and $C^{-1}$ is the inverse Cumulative Distribution Function (CDF) of the distribution on $[\texttt{min\_value}, \texttt{max\_value})$ (\texttt{from\_unit}).
 Every $u$ maps inside the interval; a different seed gives a different $u$ and so a different start.
 
 In a multistart (Section~\ref{sec:lhs_implementation}) the start comes from the table of starts
@@ -2610,13 +2652,13 @@ Whether the quantity carries physical meaning splits them into four cases:
 
 \subsubsection{Trainable parameters}
 Every trainable quantity is a leaf of the single Equinox module built in
-Stage~3 (Section~\ref{sec:anatomy}). 
+Stage~3 (Section~\ref{sec:anatomy}).
 There are three kinds:
 \begin{itemize}
 \item \textbf{Neural network weights} --- one network per active correction index.
 \item \textbf{Kinetic parameters} --- the mechanistic rates, e.g.\ $\beta$, $\sigma$,
       $\gamma$. These are Equinox modules in their own right
-      (\texttt{src/priors/kinetic\_params.py}), may be set for each kinetic parameer, 
+      (\texttt{src/priors/kinetic\_params.py}), may be set for each kinetic parameer,
 \item \textbf{The initial condition} --- stored as the unconstrained \texttt{z0\_free} and
       mapped to a valid state $z_0$ by the configured \texttt{z0\_constraint}.
 \end{itemize}
@@ -2771,7 +2813,7 @@ or
 \begin{lstlisting}
 uv run python run_forecast.py presets=basic_run training=curriculum
 \end{lstlisting}
-or to manually turn off the time scaling 
+or to manually turn off the time scaling
 \begin{lstlisting}
 uv run python run_forecast.py presets=basic_run data.time.time_scaling=none
 \end{lstlisting}
@@ -2898,16 +2940,16 @@ The population is later needed for initial guesses of the compartments for the m
 
 \subsubsection{Prior config}
 In this config we provide the necessary information regarding the prior. We define the number of compartments, kinetic parameters (transition rates between compartments), their initialization as well as the prediction map and what to correct through the NN part. How the prior is corrected is set in the architecture config.
-For this dataset we decided on an SEIRS prior, which seems fitting since influenza is a seasonal disease and immunity is waining after about a year. 
+For this dataset we decided on an SEIRS prior, which seems fitting since influenza is a seasonal disease and immunity is waining after about a year.
 
-The initial values for the compartments ($z_0$) are determined through the init strategy and the z0 constraint (Section~\eqref{sec:z0_implementation}). We chose $E_0$, $I_0$ and $R_0$ to be free parameters, which means that they are trainable. They are initialized as a small fraction of N. To maintain mass conservation $S_0$ is set through the \texttt{mass\_conservation\_on\_S0} constraint. 
+The initial values for the compartments ($z_0$) are determined through the init strategy and the z0 constraint (Section~\eqref{sec:z0_implementation}). We chose $E_0$, $I_0$ and $R_0$ to be free parameters, which means that they are trainable. They are initialized as a small fraction of N. To maintain mass conservation $S_0$ is set through the \texttt{mass\_conservation\_on\_S0} constraint.
 
 Following Schmid et al.\cite{Schmid2026} we chose $\beta$ to be a trainable kinetic parameter, whereas $\sigma, \gamma$ and $\omega$ are fixed to values corresponding to influenza infection dynamics in literature\cite{Carrat2008kineticParametersInfA}.
 (Making $\beta$ trainable and correct for it at the same time looses identifiability, but our main goal with this experiment was to see how we can use wastewater data in this framework. The trainable $\rho$, explained later, also adds to that.)
 
 The prediction map defines how the output of the UDE model is mapped to the measured observations in the given dataset.
 One could map to flows (e.g. incidence) or to latent states, such as I (number of infected people).
-Since wastewater data is a proxy for the number of infected persons, we decided on mapping to the shedding compartments ($E$ and $I$) and scaling that by a trainable shedding rate $\rho$. Summing the predicted states of $E$ and $I$ gave an estimate for the amount of people that can shed viral RNA into wastewater. Since wastewater was a new data modality the new prediction map \texttt{PredictShedding} was implemented in \texttt{src/models/model-utils/prediction\_maps.py}. 
+Since wastewater data is a proxy for the number of infected persons, we decided on mapping to the shedding compartments ($E$ and $I$) and scaling that by a trainable shedding rate $\rho$. Summing the predicted states of $E$ and $I$ gave an estimate for the amount of people that can shed viral RNA into wastewater. Since wastewater was a new data modality the new prediction map \texttt{PredictShedding} was implemented in \texttt{src/models/model-utils/prediction\_maps.py}.
 
 The shedding compartments and an intial guess for $\rho$ are given in the config. It seems reasonable to initialize $\rho$ based on the first observations in connection with the initial guesses of the shedding compartments.
 
@@ -2942,5 +2984,3 @@ It is also possible to override config parameters. For example: We chose the sta
 
 
 \end{document}
-
-

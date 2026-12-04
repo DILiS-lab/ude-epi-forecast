@@ -24,7 +24,7 @@ We utilise base classes to make the individual model scripts shorter and keep co
 
 This base class handles the integration parameters, autonomous, some useful static methods, finiteness checks, solve, `__call__` and enforces the presence of; vector_field, prediction
 
-`solve` saves the ODE on the window's solver grid (`model_input.grid_ts`, every `data.time.grid_step` days from the first training observation), not only at the observation times. `predict_obs(sol, model_input)` applies the prediction map on the whole grid and keeps the values at the observation days (`model_input.obs_end`); `__call__` and the post-run analysis both use it.
+`solve` saves the ODE on the window's solver grid (`model_input.grid_ts`, every `data.time.grid_step` days from the first training observation), not only at the observation times. `__call__` applies the prediction map once on the whole grid (`preds_grid`), then `predict_obs(preds_grid, model_input)` keeps the values at the observation days (`model_input.obs_end`); the post-run analysis uses the same two steps. See the [guidebook](../../documents/ude_repo_guidebook.pdf)'s "Observation times and the solver grid" section for a worked example.
 
 ### UDE
 

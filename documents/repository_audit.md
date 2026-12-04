@@ -75,7 +75,7 @@ ude-epidemiology/
 │   │   ├── data_loader.py          ← run_preprocessing(), load_dataset() convenience fns
 │   │   ├── preprocess.py           ← load_preprocess (CSV → RawTimeSeries)
 │   │   ├── experiment_setup.py     ← build_exp_data (split + scale)
-│   │   ├── data_structures.py      ← RawTimeSeries, SeriesData (ts, y + solver grid grid_ts, obs_start, obs_end), make_series_data, ExpData, SplittingStruct
+│   │   ├── data_structures.py      ← RawTimeSeries, SeriesData (ts, y + solver grid grid_ts, obs_end), make_series_data, ExpData, SplittingStruct
 │   │   ├── data_scalings.py        ← MaxScaler, StandardScaler, IdentityScaler, …
 │   │   └── __init__.py             ← Public API
 │   │
