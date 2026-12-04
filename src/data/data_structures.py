@@ -46,14 +46,11 @@ class SeriesData(eqx.Module):
         y         - observations, scaled
         grid_ts   - regular solver grid, model time; starts at the first training
                     observation, where z0 sits
-        obs_start - grid position where each observation's window starts
-                    (= obs_end for point observations)
         obs_end   - grid position of each observation: grid_ts[obs_end] == ts
     """
     ts: Float[Array, "T"]
     y: Float[Array, "T"]
     grid_ts: Float[Array, "G"]
-    obs_start: Int[Array, "T"]
     obs_end: Int[Array, "T"]
 
 
@@ -78,7 +75,7 @@ def make_series_data(ts_raw: np.ndarray,
         t_scale   - time scale, model time = raw time / t_scale
 
     Returns:
-        series - SeriesData with ts, y, grid_ts, obs_start, obs_end
+        series - SeriesData with ts, y, grid_ts, obs_end
 
     Example:
         ts_raw = [0, 1, 2, 7, 8, 9], t0_raw = 0, grid_step = 1
@@ -106,7 +103,6 @@ def make_series_data(ts_raw: np.ndarray,
         ts=jnp.asarray(ts_raw / t_scale),
         y=jnp.asarray(y),
         grid_ts=jnp.asarray(grid_raw / t_scale),
-        obs_start=jnp.asarray(obs_end),       # point observations: window = one grid point
         obs_end=jnp.asarray(obs_end),
     )
 
@@ -131,7 +127,6 @@ def slice_window(window: SeriesData,
         ts=window.ts[idx],
         y=window.y[idx],
         grid_ts=window.grid_ts[: last + 1],
-        obs_start=window.obs_start[idx],
         obs_end=obs_end,
     )
 

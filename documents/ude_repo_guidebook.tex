@@ -1835,9 +1835,7 @@ observation days.
       days (default $1$). All three windows share the same start.
 \item \texttt{make\_series\_data} (\texttt{src/data/data\_structures.py}) stores the
       grid as \texttt{grid\_ts} and, for each observation, its grid position
-      \texttt{obs\_end} (and \texttt{obs\_start}, equal to \texttt{obs\_end} for
-      observations at a single time). An observation time that is not on the grid
-      raises an error.
+      \texttt{obs\_end}. An observation time that is not on the grid raises an error.
 \item \texttt{BaseODE.solve} saves the solution at every grid point;
       \texttt{BaseODE.prediction} applies the prediction map once on the whole grid
       (\texttt{preds\_grid}), and \texttt{BaseODE.predict\_obs} keeps the values at
