@@ -85,9 +85,14 @@ def make_series_data(ts_raw: np.ndarray,
         -> obs_end = [0, 1, 2, 7, 8, 9], grid days 0, 1, ..., 9 (10 points)
     """
     ts_raw = np.asarray(ts_raw, dtype=float)
+    if ts_raw.size == 0:
+        raise ValueError(
+            "window has no observations (in forecast mode: training ends at the "
+            "last data day, or horizon is 0)"
+        )
     position = (ts_raw - float(t0_raw)) / float(grid_step)
     obs_end = np.round(position).astype(int)
-    off_grid = ~np.isclose(position, obs_end)
+    off_grid = ~np.isclose(position, obs_end, rtol=0, atol=1e-6)
     if np.any(off_grid) or np.any(obs_end < 0):
         raise ValueError(
             f"observation times must lie on the grid t0 + k * grid_step "

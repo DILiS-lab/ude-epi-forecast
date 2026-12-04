@@ -58,8 +58,9 @@ def build_run_analysis(cfg: DictConfig,
 
 
     sol = model.solve(model_input=full_input)                  # on the grid
-    raw_pred = model.predict_obs(sol, full_input)              # at the observation days
-    raw_pred_grid = model.prediction(sol.ts, sol.ys)           # every grid day, for plots
+    # prediction map once on the whole grid; predict_obs only picks the observation days
+    raw_pred_grid = model.prediction(sol.ts, sol.ys)           # every grid day
+    raw_pred = model.predict_obs(raw_pred_grid, full_input)    # at the observation days
     if isinstance(raw_pred_grid, tuple):
         raw_pred_grid = raw_pred_grid[0]                       # UQ: plot the mean
     preds_grid_raw = _to_observations_units(

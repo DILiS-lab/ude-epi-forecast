@@ -39,10 +39,10 @@ def build_exp_data(cfg: DictConfig,
     mode = str(cfg.experiments.mode).lower()
     if mode == "forecast":
         train_end_raw = float(raw_time_series.ts_raw[split_struct.train_mask][-1])
-        _, t_scale = _time_scaling(raw_time_series.ts_raw, time_scaling,
+        t_scale = _time_scaling(raw_time_series.ts_raw, time_scaling,
                                    train_end=train_end_raw)
     else:
-        _, t_scale = _time_scaling(raw_time_series.ts_raw, time_scaling)
+        t_scale = _time_scaling(raw_time_series.ts_raw, time_scaling)
 
     # construct training window
     y_train_raw = raw_time_series.y_model[split_struct.train_mask]
@@ -229,23 +229,22 @@ def _compute_parameter_N(cfg: DictConfig, target_scaler)-> float:
 def _time_scaling(ts_raw: np.ndarray,
                   time_scaling: str,
                   train_end: float | None = None,
-                  )-> tuple[np.ndarray, float]:
+                  )-> float:
     """
-    scales the time data
+    computing the scaling of the time
     """
     # time scaling
     if time_scaling == "max":
         anchor = train_end if train_end is not None else ts_raw[-1]
         t_scale = np.maximum(anchor, 1.0)
-        ts_scaled = ts_raw / t_scale
 
     elif time_scaling in ["none", "identity", "no"]:
         t_scale = 1.0
-        return ts_raw, t_scale
+        return t_scale
     else:
         raise ValueError(f"Unknown time_scaling: {time_scaling}")
 
-    return ts_scaled, float(t_scale)
+    return float(t_scale)
 
 
 def _apply_target_scaling(data_cfg: DictConfig,
