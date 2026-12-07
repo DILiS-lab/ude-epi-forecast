@@ -1,0 +1,53 @@
+# State UDE: NN modulates the assembled dz/dt vector directly.
+# construction: derivative_perturbative -- dz_i/dt -> dz_i/dt * (1 + alpha * expm1(nn)), i.e. dz_i/dt * exp(nn) at alpha = 1.
+# Keeps the sign of each corrected derivative; nothing couples the corrected entries, so N is not conserved.
+name: derivative_perturbative
+family: ude
+
+mlp:
+  _target_: equinox.nn.MLP         #### constructable / class
+  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
+  out_size: 1
+
+  # capacity comes from the `nn` config group (configs/nn/), so it is identical
+  # across architectures and sweepable with `-m nn=small,standard,large`
+  use_final_bias: ${nn.use_final_bias}
+  width_size: ${nn.width_size}
+  depth: ${nn.depth}
+  activation: ${nn.activation}
+
+  # no final_activation: the output range is set by the construction's link,
+  # applied in UDE.interaction (src/models/model_utils/ude_consistency.py)
+
+
+
+model:
+  _target_: src.models.ude.UDE
+  nn_cfg: ${architecture.mlp}
+  prior_cfg: ${priors.prior}
+
+  construction: derivative_perturbative
+
+  ## choice of alpha must match the type of interaction level
+  # process / derivs
+  alpha: ${priors.alpha_derivs}   # length = latent_dim
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictPriorFlow
+    flow_index: ${priors.pred_flow_index}
+    # _target_: src.models.model_utils.prediction_maps.PredictState
+    # idx: 2
+    # _target_: src.models.model_utils.prediction_maps.PredictDerivSum
+    # start: ${priors.pred_start}
+    # end: ${priors.pred_end}
+
+  _recursive_: false
+
+
+
+  nn_input_mode: full_state
+  autonomous: false
+  N_model: ${data.population}
+  integration: ${solvers}
+  init_strategy: ${priors.init_strategy}
+  z0_constraint: ${priors.z0_constraint}

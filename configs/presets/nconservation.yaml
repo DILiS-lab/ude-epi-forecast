@@ -1,16 +1,17 @@
 # @package _global_
-# N-conservation failure-mode experiment (3-way comparison).
+# N-conservation failure-mode experiment (3-way comparison, plus a pure-prior baseline).
 #
 # Data: daily new cases from an SIR with an extra sigma/N * S * I^2 infection term
-# (configs/data/sir_quad_nconservation.yaml). All three UDE construction types train on
-# a PLAIN SIR prior with ADDITIVE corrections and must learn the missing term:
-#   - ude_flow      : NN adds to the incidence flow          (conserves N by construction)
-#   - ude_parameter : NN corrects beta(t)                    (conserves N by construction)
-#   - ude_derivs    : NN adds to dS and dI independently     (N NOT guaranteed -> drifts)
+# (configs/data/sir_quad_nconservation.yaml). All three UDE constructions train on
+# a PLAIN SIR prior with PERTURBATIVE corrections and must learn the missing term:
+#   - process_perturbative    : NN scales the incidence process     (conserves N by construction)
+#   - parameter_perturbative  : NN corrects beta(t)                 (conserves N by construction)
+#   - derivative_perturbative : NN scales dS and dI independently   (N NOT guaranteed -> drifts)
 #
-# architecture is swept as a config GROUP so interaction_level and its correctly-sized
-# alpha stay paired (ude_flow->alpha_flow, ude_derivs->alpha_derivs, ude_parameter->
-# alpha_parameter). interaction_type is pinned to perturbative for all arms.
+# architecture is swept as a config GROUP so each construction and its correctly-sized
+# alpha stay paired (process_perturbative->alpha_process, derivative_perturbative->
+# alpha_derivs, parameter_perturbative->alpha_parameter). The construction fixes the
+# interaction type, so every arm is perturbative by choice of architecture.
 #
 # Run with:
 #   uv run python run_forecast.py -m presets=nconservation
@@ -19,7 +20,7 @@
 preset_name: nconservation
 
 defaults:
-  - /architecture: ude_flow
+  - /architecture: process_perturbative
   - /priors: sir_const
   - /data: sir_quad_nconservation
   - /experiments: frac_holdout
@@ -29,8 +30,8 @@ defaults:
 
 # Derivative arm corrects dS AND dI with independent NNs (matches the true term's
 # support). Nothing couples them to be negatives, so N = S+I+R is free to drift --
-# the whole point of the experiment. (Ignored by the flow/parameter arms, which use
-# alpha_flow / alpha_parameter.)
+# the whole point of the experiment. (Ignored by the process/parameter arms, which use
+# alpha_process / alpha_parameter.)
 priors:
   alpha_derivs: [1, 1, 0]
 
@@ -87,16 +88,9 @@ hydra:
     dir: multirun/nconservation
   sweeper:
     params:
-      architecture: pure_prior,ude_flow,ude_derivs,ude_parameter
-      ++architecture.model.interaction_type: perturbative
-      # `perturbative` fixes each arm's final activation through the
-      # interaction_activation resolver (src/models/model_utils/ude_consistency.py):
-      # flow -> identity, parameter -> identity, derivs -> tanh. The first two are
-      # identity only because _INTERACTION_ACTIVATION currently maps
-      # (positive, perturbative) that way, which is marked as provisional until alpha
-      # is scalable -- if that entry becomes tanh, these two arms change with it.
-      # NN sees only the compartments (S, I, R), not time: drops the `full_state`
-      # [t, S, I, R] input down to just [S, I, R]. mlp.in_size must drop the +1 to
-      # match (was latent_dim + 1 for [t, z]). No-op for pure_prior (nn_cfg: null).
+      architecture: pure_prior,process_perturbative,derivative_perturbative,parameter_perturbative
+      # Each construction's link is fixed in src/models/model_utils/ude_consistency.py:
+      # process / derivative -> x * exp(nn), parameter -> logit link inside beta's bounds.
+      # NN sees only the compartments (S, I, R), not time. mlp.in_size follows
+      # automatically (nn_in_size resolver). No-op for pure_prior (nn_cfg: null).
       ++architecture.model.autonomous: true
-      ++architecture.mlp.in_size: ${priors.latent_dim}

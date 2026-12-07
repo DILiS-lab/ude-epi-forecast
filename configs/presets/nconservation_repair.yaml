@@ -2,8 +2,8 @@
 # N-conservation failure mode: the REPAIR arm.
 #
 # A derivative-correcting UDE (which breaks N-conservation in presets=nconservation)
-# is retrained with a soft mass-conservation penalty (training=standard_conserving,
-# which adds compartment_simplex = mean((sum(z)/N - 1)^2) to the loss). This shows the
+# is retrained with a soft mass-conservation penalty (the loss below adds
+# compartment_simplex = mean((sum(z)/N - 1)^2) on top of mse). This shows the
 # drift can be pulled back toward the true N without changing the construction type.
 #
 # Run with:
@@ -12,7 +12,7 @@
 preset_name: nconservation_repair
 
 defaults:
-  - /architecture: ude_derivs
+  - /architecture: derivative_perturbative
   - /priors: sir_const
   - /data: sir_quad_nconservation
   - /experiments: frac_holdout
@@ -23,10 +23,7 @@ defaults:
 # The model lives under the architecture group (cfg.architecture.model).
 architecture:
   model:
-    interaction_type: perturbative   # matches nconservation.yaml
     autonomous: true             # NN sees only [S, I, R], not time -- matches nconservation.yaml
-  mlp:
-    in_size: ${priors.latent_dim}   # drop the +1 (was latent_dim + 1 for [t, z])
 
 # Same as configs/training/standard.yaml but with the loss swapped for a soft
 # mass-conservation penalty: adds compartment_simplex = mean((sum(z)/N - 1)^2) on
@@ -36,6 +33,14 @@ training:
   # Early stopping disabled: matches nconservation.yaml -- full num_epochs (5000)
   # budget regardless of loss plateau.
   patience: 1000000
+  # Pinned to match nconservation.yaml (standard.yaml is shared and gets retuned;
+  # see the note there for why these are pinned rather than inherited).
+  num_epochs: 5000
+  optimizer:
+    learning_rate:
+      init_value: 5e-3
+      transition_steps: 1
+      decay_rate: 0.9995
   loss:
     _target_: src.training.loss_functions.CombinedLoss
     terms:
@@ -45,7 +50,14 @@ training:
 priors:
   alpha_derivs: [1, 1, 0]
 
+# Pinned to match nconservation.yaml.
+data:
+  modelling_space:
+    observation_space: counts
+    y_scaler: max
+
 experiments:
+  seed: 0               # pinned to match nconservation.yaml
   train_fraction: 0.5   # train on growth phase only (cutoff just before the day-51 peak)
   wandb:
     enabled: false
@@ -57,5 +69,7 @@ hydra:
   # Fixed (non-timestamped) run dir, same reasoning as nconservation.yaml's
   # hydra.sweep.dir: gives collect_and_plot.py an exact path instead of scanning
   # outputs/ for the newest result. Re-running this preset overwrites the directory.
+  # NOTE: configs/config.yaml sets hydra.run.dir after this preset and wins, so
+  # run.sh also passes hydra.run.dir=outputs/nconservation_repair on the CLI.
   run:
     dir: outputs/nconservation_repair

@@ -8,7 +8,7 @@ Tests for the named UDE constructions (CONSTRUCTIONS in ude_consistency.py).
 3. Bounds: a corrected kinetic parameter stays inside its own (lower, upper).
 4. Built models: an architecture config builds a UDE carrying its construction.
 5. Full vector field: process and parameter corrections conserve the population,
-   derivative_additive does not (by choice), and gradients through the links
+   the derivative constructions do not (by choice), and gradients through the links
    are finite.
 (
 NOTE: @pytest.mark.parametrize(...) means run the following tests for each entry of (...)
@@ -49,7 +49,7 @@ PARAMETER_CONSTRUCTIONS = ["parameter_perturbative", "parameter_additive"]
 # so they conserve the population (N)
 CONSERVING = PARAMETER_CONSTRUCTIONS + ["process_perturbative", "process_replacement"]
 # constructions that correct something (all except "none")
-CORRECTING = CONSERVING + ["derivative_additive"] # violates N cons
+CORRECTING = CONSERVING + ["derivative_additive", "derivative_perturbative"] # violate N cons
 
 
 # SIR state used for the full vector field: S, I, R with N = 1
@@ -178,6 +178,7 @@ def _expected_two_sided_softplus(p, u):
     ("parameter_perturbative", "parameter", "perturbative"),
     ("parameter_additive",     "parameter", "additive"),
     ("derivative_additive",    "deriv",     "additive"),
+    ("derivative_perturbative", "deriv",    "perturbative"),
 ])
 def test_construction_names_map_to_their_level_and_type(name, level, interaction_type):
     assert construction_factory(name) == (level, interaction_type)
@@ -188,7 +189,7 @@ def test_none_is_a_pure_prior_with_no_interaction_type():
     assert interaction_type is None
 
 
-@pytest.mark.parametrize("name", ["gating", "process_gating", "derivative_perturbative",
+@pytest.mark.parametrize("name", ["gating", "process_gating",
                                   "derivative_replacement", "parameter_replacement"])
 def test_unnamed_pairings_are_rejected(name):
     with pytest.raises(ValueError, match="Unknown construction"):
@@ -214,6 +215,9 @@ def test_every_construction_has_a_link():
     # derivative additive: x + u
     ("derivative_additive",    -0.3,  0.4, 0.1),
 
+    # derivative perturbative: x * exp(u), keeps the sign of the derivative
+    ("derivative_perturbative", -0.3, 0.4, -0.3 * np.exp(0.4)),
+
     # replacement: softplus(u), x discarded
     ("process_replacement",    0.5,  -2.0, float(jax.nn.softplus(-2.0))),
 ])
@@ -225,6 +229,7 @@ def test_link_gives_the_construction_formula(construction, x, u, expected):
 
 @pytest.mark.parametrize("construction", [
     "process_perturbative", "parameter_perturbative", "parameter_additive", "derivative_additive",
+    "derivative_perturbative",
 ])
 def test_zero_network_output_recovers_the_prior(construction):
     """u = 0 gives the uncorrected value back (replacement discards it, so it is excluded)."""
@@ -267,6 +272,7 @@ def test_base_value_on_a_bound_is_rejected(construction):
     ("parameter_perturbative", "parameter_perturbative", "parameter", "perturbative"),
     ("parameter_additive",     "parameter_additive",     "parameter", "additive"),
     ("derivative_additive",    "derivative_additive",    "deriv",     "additive"),
+    ("derivative_perturbative", "derivative_perturbative", "deriv",   "perturbative"),
     ("pure_prior",             "none",                   "process",   None),
 ])
 def test_architecture_builds_with_its_construction(architecture, construction, level,
@@ -298,6 +304,15 @@ def test_derivative_additive_changes_population_by_its_correction(u):
     so sum(dz/dt) = u."""
     dz = _sir_ude("derivative_additive", jnp.asarray(u)).physical_rhs(T0, Z_SIR)
     assert np.isclose(float(jnp.sum(dz)), u, atol=1e-6)
+
+
+@pytest.mark.parametrize("u", [-3.0, 0.7, 3.0])
+def test_derivative_perturbative_changes_population_by_its_correction(u):
+    """Non-conservative by choice: dS/dt is scaled by exp(u) and nothing balances it,
+    so sum(dz/dt) = dS/dt * (exp(u) - 1)."""
+    dS = _sir_ude("derivative_additive", jnp.asarray(0.0)).physical_rhs(T0, Z_SIR)[0]
+    dz = _sir_ude("derivative_perturbative", jnp.asarray(u)).physical_rhs(T0, Z_SIR)
+    assert np.isclose(float(jnp.sum(dz)), float(dS) * np.expm1(u), atol=1e-6)
 
 
 @pytest.mark.parametrize("construction", CORRECTING)
