@@ -18,7 +18,25 @@
 \usetikzlibrary{external}
 \tikzcdset{scale cd/.style={every label/.append style={scale=#1},
     cells={nodes={scale=#1}}}}
-
+% Shared styles for the compartment-model diagrams.
+\tikzset{
+    >=latex,
+    compartment/.style={
+        draw,
+        rounded rectangle,
+        minimum width=2.7cm,
+        minimum height=1cm,
+        align=center,
+        font=\large
+    },
+    flowlabel/.style={
+        draw=none,
+        fill=none,
+        font=\small,
+        inner sep=1pt
+    }
+}
+\definecolor{corr}{RGB}{200,30,60}
 \bibliographystyle{plainurl}
 \usepackage{booktabs}
 %%%
@@ -63,26 +81,44 @@
 
 \section{Compartment models and universal differential equations}
 \label{sec:CompartmentUDE}
-We restrict ourself to compartment models, which can be written as
+
+\subsection{Introduction}
+We will discuss the construction of Universal Differential Equations (UDEs) over compartment models for the specific purpose of forecasting epidemiological dynamics.
+Compartment models are a particular type of ordinary differential equation (ODE), which models how populations respond to disease dynamics, e.g. SIR. For specific details on compartment models, see the repositories' UDE Guidebook, in the following sections we will use ODE to refer to compartment models.
+Our central aim here will be justify the validity of our ``Named Constructions'', by this we mean, we believe that there is a finite taxonomy of consistent ways to couple neural networks to an ODE, this will fall under our ``where'' and ``how'' paradigm. Our central question is 
+\textit{How to couple neural networks to a compartment model to preserve epidemiological properties?}.
+The epidemiological properties we believe are necessary are
+\begin{enumerate}
+	\item ODE recovery, there must be a simple limit from the UDE to the ODE
+	\item total population must be conserved
+	\item the process or flow of people from one compartment to the next must be non-negative
+	\item the kinetic parameters or rates must be strictly positive
+\end{enumerate}
+
+\subsection{Compartment model background}
+An ODE with $n$ compartments, $z \in \mathbb{R}^{n}$ and $m$ processes\footnote{Also known as a flow.} $f \in \mathbb{R}^{m}$, it can be written  in the following form
 \begin{equation}
 	\dot{z} = Bf \, , 
 \end{equation}
-where $B \in \mathbb{R}^{n \times m}$ is the assembly matrix, for an ODE with $n$ compartments, $z \in \mathbb{R}^{n}$ and $m$ processes $f \in \mathbb{R}^{m}$. 
-We can also view compartment models as a directed graph $G = (V,E)$ with $|V|=n$ and $|E|=m$. Then a can process is $e: v_{i} \rightarrow v_{j}$. 
-For many of the results in the following sections we need some minor observations
+where $B \in \mathbb{R}^{n \times m}$ is the assembly matrix\footnote{Also called stiochometric matrix.}. 
+We can also view compartment models as a directed graph\footnote{See pictures in UDE guidebook.} $G = (V,E)$ with $|V|=n$ and $|E|=m$. Then we can a process as an edge $e: v_{i} \rightarrow v_{j}$, from one vertex (compartment) to another. 
+We now make some minor observations and establish notation.
+
 
 \begin{claim}[Conserved quantity]
 \label{claim:conserved}
-Let the graph $G$ be connected. Then $\text{ker}(B^{T}) = \text{span}\{\mathbf{1}\}$ and
+Let $G$ be a connected graph associated with an ODE.
+Then $\text{ker}(B^{T}) = \text{span}\{\mathbf{1}\}$ and
 $\text{dim}(\text{ker}(B)) = m - n + 1$. In particular, the only linear function of $z$ that is conserved for
 every process vector $f$ is, up to scale, the total population $N = \sum_i z_i$.
 \end{claim}
 \begin{proof}
-The assembly matrix $B$ has one $+1$ and one $-1$ in each column, therefore
+The assembly matrix $B$ has one $+1$ and one $-1$ in each column, therefore the column sums vanish,
 \begin{equation}
 	\mathbf{1}^{T} B = 0 \implies \mathbf{1} \in \text{ker}(B^{T}) \, ,
 \end{equation}
-where $B^{T}$ is the adjoint matrix of $B$, $\text{ker}(B^{T})$ is the left nullspace of $B$ a subsapce of $\mathbb{R}^{n}$,  and $\mathbf{1}$ is really working as a summation operator, since
+where $B^{T}$ is the adjoint matrix of $B$. 
+By $\text{ker}(B^{T})$ we denote the left nullspace of $B$, which is a subspace of $\mathbb{R}^{n}$,  and $\mathbf{1}$ is really working as a summation operator, since
 \begin{equation}
 	\mathbf{1}^{T} v = \sum_i v_i
 \end{equation}
@@ -102,13 +138,21 @@ So, $\text{ker}(B^{T}) = \text{span}\{\mathbf{1}\}$, since $\mathbf{1}$ lies in 
 A linear function $a^{T}z$ is conserved for every $f$ if and only if $a^{T}Bf = 0$ for all $f$, that is $a \in \text{ker}(B^{T})$, so $a$ is a multiple of $\mathbf{1}$, and from which it follows that the unique linear conserved quantity is the total population $N$.
 \end{proof}
 
-Compartment models have a mass conservation: $\sum_{i=1}^{n} z_{i} = N$. Physically this conservation is equivalent to the absence of sources or sinks in the graph model. 
+Compartment models have a mass conservation: $\sum_{i=1}^{n} z_{i} = N$, 
+this means the total population is conserved. 
 
-
-There are several ways to couple a neural network to a compartment model (see earlier sections), and the different levels of correction (parameter, process, derivative) have physical properties that must be preserved.
+\subsubsection{``Where''}
+% choice of target 
+There are several ways to couple a neural network to an ODE, and the different ``wheres'' of correction (parameter, process, derivative) have physical properties that must be preserved.
  
  
 In what follows we shall denote by $u_{\theta}$ the output of a neural network, we use $x$ to denote the physical quantity being corrected, i.e. $x$ could be $\beta$ or $dS/dt$ etc, and we will use $\tilde{x}$ for the corrected quantity, i.e. the image of the physical quantity combined with the neural network correction.
+
+
+
+
+\subsubsection{``How''}
+% choice of link function 
 
 \paragraph{Physical constraints}
 For the different UDE targets we we have the physical constraints.
@@ -120,7 +164,9 @@ Explicitly, if we define $\mathcal{O}$ as the operator that couples the NN and t
 	& \text{Im}(\tilde{\lambda}) = \text{Im}(\mathcal{O}(\lambda)) = \mathbb{R}_{> 0}
 	\label{eq:physical_constraints}
 \end{align}
-We note that for process correcting UDEs in early outbreak we may have $R \simeq 0$, and hence for models such as SIRS [REF] the process $\omega R \simeq 0 $
+We note that for process correcting UDEs in early outbreak we may have $R \simeq 0$, and hence for models such as SIRS the process $\omega R \simeq 0 $
+
+
 
 \section{Equivalence of gating and perturbative interaction}
 \label{sec:EquivGatingPertub}
@@ -658,6 +704,149 @@ This leaves us with;
 \end{center}
 
 \section{Inequivalence of parameter correcting and process correcting}
+
+
+
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.46\textwidth}
+\centering
+%
+%
+\resizebox{\linewidth}{!}{%
+%
+%
+\begin{tikzpicture}[>=Latex,
+    compartment/.append style={font=\Large},
+    flowlabel/.append style={font=\Large}]
+
+% Compartments
+\node[compartment, fill=blue!20] (S) at (0,0)
+    {$S$\\Susceptible};
+
+\node[compartment, fill=red!20] (I) at (5.2,1.7)
+    {$I$\\Symptomatic};
+
+\node[compartment, fill=pink!25] (A) at (5.2,-1.7)
+    {$A$\\Asymptomatic};
+
+\node[compartment, fill=green!20] (R) at (9.6,0)
+    {$R$\\Recovered};
+
+% Infection split directly from S
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (S.north east) -- (I.west)
+    node[midway, above, yshift=0.20cm, xshift=-0.45cm, flowlabel]
+     {$p \,\lambda \textcolor{corr}{{}\cdot \scalebox{1.3}{$u_{\theta}$}} S$};
+
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (S.south east) -- (A.west)
+    node[midway, below, yshift=-0.15cm, xshift=-0.55cm, flowlabel]
+    {$(1-p )\,\lambda S$};
+
+% Recovery
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (I.east) -- (R.north west)
+    node[midway, above, yshift=0.2cm, flowlabel]
+    {$\gamma_I I$};
+
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (A.east) -- (R.south west)
+    node[midway, below, yshift=-0.2cm, flowlabel]
+    {$\gamma_A A$};
+\end{tikzpicture}
+%
+%
+%
+}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.50\textwidth}
+\centering
+
+
+\resizebox{\linewidth}{!}{%
+%
+%
+\begin{tikzpicture}[>=Latex,
+    compartment/.append style={font=\Large},
+    flowlabel/.append style={font=\Large}]
+
+% Compartments
+\node[compartment, fill=blue!20] (S) at (0,0)
+    {$S$\\Susceptible};
+
+\node[compartment, fill=red!20] (I) at (5.2,1.7)
+    {$I$\\Symptomatic};
+
+\node[compartment, fill=pink!25] (A) at (5.2,-1.7)
+    {$A$\\Asymptomatic};
+
+\node[compartment, fill=green!20] (R) at (9.6,0)
+    {$R$\\Recovered};
+
+% Infection split directly from S
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (S.north east) -- (I.west)
+    node[midway, above, yshift=0.20cm, xshift=-0.45cm, flowlabel]
+    {$p \,\lambda \textcolor{corr}{{}\cdot \scalebox{1.6}{$u_{\theta}$}} S$};
+
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (S.south east) -- (A.west)
+    node[midway, below, yshift=-0.15cm, xshift=-0.55cm, flowlabel]
+    {$(1-p )\,\lambda \textcolor{corr}{{}\cdot u_{\theta}} S$};
+
+% Recovery
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (I.east) -- (R.north west)
+    node[midway, above, yshift=0.2cm, flowlabel]
+    {$\gamma_I I$};
+
+\draw[->, thick, shorten <=0.2cm, shorten >=0.2cm]
+    (A.east) -- (R.south west)
+    node[midway, below, yshift=-0.2cm, flowlabel]
+    {$\gamma_A A$};
+\end{tikzpicture}
+%
+%
+%
+}
+
+
+
+\end{minipage}
+
+\caption{Inequivalent constructions over SIAR }
+
+\label{fig:siar_compartment_comb}
+\end{figure}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
