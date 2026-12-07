@@ -31,6 +31,6 @@ print:
 
 
 plotting:
-  master_panel : false
+  master_panel : true
   show: true
   save_individual: true
