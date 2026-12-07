@@ -5,7 +5,8 @@ This keeps the logic of runtime parameters & model parameters separate and clear
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
-from jaxtyping import Array, Float
+import jax.numpy as jnp
+from jaxtyping import Array, Float, Int
 import equinox as eqx
 from src.data.data_scalings import DataScaler
 
@@ -35,21 +36,98 @@ class RawTimeSeries():
 class SeriesData(eqx.Module):
     """
     A time window of observations: the base container passed to all models.
+
+    The ODE is solved on a regular grid (grid_ts) and the predictions are read off at
+    each observation's grid position. Observation times can be irregular (e.g. WW
+    sampled Mon/Tue/Wed), the grid is not.
+
+    Fields:
+        ts        - observation times, model time (days / t_scale)
+        y         - observations, scaled
+        grid_ts   - regular solver grid, model time; starts at the first training
+                    observation, where z0 sits
+        obs_end   - grid position of each observation: grid_ts[obs_end] == ts
     """
     ts: Float[Array, "T"]
     y: Float[Array, "T"]
+    grid_ts: Float[Array, "G"]
+    obs_end: Int[Array, "T"]
 
 
+def make_series_data(ts_raw: np.ndarray,
+                     y: np.ndarray,
+                     t0_raw: float,
+                     grid_step: float,
+                     t_scale: float,
+                     ) -> SeriesData:
+    """
+    Builds a SeriesData window: the observations plus the solver grid they sit on.
 
+    The grid runs from t0_raw to the last observation in steps of grid_step. Every
+    observation time must lie on it. Built with numpy, outside jit, from the raw
+    (unscaled) times, so the grid positions are exact integers.
+
+    Args:
+        ts_raw    - observation times of this window, raw units (days)
+        y         - observations of this window, scaled
+        t0_raw    - start of the grid, raw units: the first training observation
+        grid_step - grid spacing, raw units (days)
+        t_scale   - time scale, model time = raw time / t_scale
+
+    Returns:
+        series - SeriesData with ts, y, grid_ts, obs_end
+
+    Example:
+        ts_raw = [0, 1, 2, 7, 8, 9], t0_raw = 0, grid_step = 1
+        -> obs_end = [0, 1, 2, 7, 8, 9], grid days 0, 1, ..., 9 (10 points)
+    """
+    ts_raw = np.asarray(ts_raw, dtype=float)
+    if ts_raw.size == 0:
+        raise ValueError(
+            "window has no observations (in forecast mode: no observation falls "
+            "in (train_end, train_end + horizon])"
+        )
+    position = (ts_raw - float(t0_raw)) / float(grid_step)
+    obs_end = np.round(position).astype(int)
+    off_grid = ~np.isclose(position, obs_end, rtol=0, atol=1e-6)
+    if np.any(off_grid) or np.any(obs_end < 0):
+        raise ValueError(
+            f"observation times must lie on the grid t0 + k * grid_step "
+            f"(t0 = {t0_raw}, grid_step = {grid_step}); "
+            f"off the grid or before t0: {ts_raw[off_grid | (obs_end < 0)]}"
+        )
+
+    grid_raw = float(t0_raw) + np.arange(obs_end[-1] + 1) * float(grid_step)
+
+    return SeriesData(
+        ts=jnp.asarray(ts_raw / t_scale),
+        y=jnp.asarray(y),
+        grid_ts=jnp.asarray(grid_raw / t_scale),
+        obs_end=jnp.asarray(obs_end),
+    )
 
 
 def slice_window(window: SeriesData,
                  idx: slice) -> SeriesData:
     """
+    The observations selected by idx, with the grid cut after the last one kept.
+
+    The grid keeps its start (z0 stays where it is); only its end moves.
+
+    Args:
+        window - SeriesData to slice
+        idx    - slice over the observations, e.g. slice(0, n) for the first n
+
+    Returns:
+        sliced - SeriesData with the selected observations and the shortened grid
     """
+    obs_end = window.obs_end[idx]
+    last = int(obs_end[-1])
     return SeriesData(
         ts=window.ts[idx],
         y=window.y[idx],
+        grid_ts=window.grid_ts[: last + 1],
+        obs_end=obs_end,
     )
 
 

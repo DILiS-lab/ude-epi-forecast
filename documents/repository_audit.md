@@ -72,7 +72,7 @@ ude-epidemiology/
 │   │   ├── data_loader.py          ← run_preprocessing(), load_dataset() convenience fns
 │   │   ├── preprocess.py           ← load_preprocess (CSV → RawTimeSeries)
 │   │   ├── experiment_setup.py     ← build_exp_data (split + scale)
-│   │   ├── data_structures.py      ← RawTimeSeries, SeriesData, ExpData, SplittingStruct
+│   │   ├── data_structures.py      ← RawTimeSeries, SeriesData (ts, y + solver grid grid_ts, obs_end), make_series_data, ExpData, SplittingStruct
 │   │   ├── data_scalings.py        ← MaxScaler, StandardScaler, IdentityScaler, …
 │   │   └── __init__.py             ← Public API
 │   │
@@ -220,8 +220,9 @@ eqx.Module
     │                   predictor, t_scale, N, target_scaler, constraints_fn, autonomous.
     │                   z0_free (trainable leaf), transform (static field), concrete z0
     │                   property (constraints → optional encode), concrete solve() via
-    │                   ODETerm(vector_field), concrete prediction() with optional
-    │                   transform decode. vector_field is abstract.
+    │                   ODETerm(vector_field) on the window's grid_ts, concrete prediction()
+    │                   with optional transform decode, predict_obs() (map on the grid, read
+    │                   off at obs_end). vector_field is abstract.
     │
     ├── UDE             Prior ODE + NN correction, configured by a named construction
     │                   (ude_consistency.CONSTRUCTIONS); u = raw NN output, no final activation:
@@ -356,8 +357,10 @@ main()  [hydra.main]
         ├── 5. POST-TRAINING
         │      model.eqx (always saved; checkpoint.eqx written every training.checkpoint_every epochs)
         │      build_run_analysis(cfg, exp_data, model)
-        │        ├── model.solve(full_window) → sol
-        │        ├── model.prediction(sol.ts, sol.ys) → preds (inv-scaled)
+        │        ├── model.solve(full_window) → sol  (on the solver grid)
+        │        ├── model.predict_obs(sol, full_window) → preds_raw at the observation days (inv-scaled)
+        │        ├── model.prediction(sol.ts, sol.ys) → preds_grid_raw on every grid day (plots)
+        │        ├── grid_ts_raw = sol.ts * t_scale; compartments / corrections stay on the grid
         │        ├── scaler_performance (MSE/MAE/RMSE train + forecast)
         │        ├── peak_detection (timing and magnitude)
         │        └── model diagnostics (vector field norms, simplex violations)
@@ -379,7 +382,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   ├── solve(model_input)
   │     dfx.diffeqsolve(
   │       ODETerm(self.vector_field),  solver=Tsit5,
-  │       t0, t1, dt0, y0=z0, saveat=ts,
+  │       t0=grid_ts[0], t1=grid_ts[-1], dt0, y0=z0, saveat=grid_ts,
   │       stepsize_controller=PIDController,
   │       adjoint=DirectAdjoint)
   │       │

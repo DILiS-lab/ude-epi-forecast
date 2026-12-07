@@ -194,8 +194,10 @@ def save_run(*,
 
         # arrays
         "preds_raw",
-        "compartments_raw",
+        "compartments_raw",        # on the solver grid, against grid_ts_raw
         "ts_raw",
+        "grid_ts_raw",             # solver grid in days (compartments, corrections, preds_grid_raw)
+        "preds_grid_raw",          # prediction map on every grid day, for plots
         "y_raw",
         "ts_forecast_raw",
         "preds_std_raw",   # UQ: predictive std (only present when using a ProbabilisticReadout)
