@@ -84,8 +84,8 @@ def make_series_data(ts_raw: np.ndarray,
     ts_raw = np.asarray(ts_raw, dtype=float)
     if ts_raw.size == 0:
         raise ValueError(
-            "window has no observations (in forecast mode: training ends at the "
-            "last data day, or horizon is 0)"
+            "window has no observations (in forecast mode: no observation falls "
+            "in (train_end, train_end + horizon])"
         )
     position = (ts_raw - float(t0_raw)) / float(grid_step)
     obs_end = np.round(position).astype(int)
