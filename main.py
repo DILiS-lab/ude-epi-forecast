@@ -1,17 +1,19 @@
 """
 Script to run the full forcasting pipeline
 
-Pipeline:
-1)  load config via hydra,
-2)  preprocess data
-3)  split data
-4)  build model input
-5)  instantiate initial condition
-6)  instantiate model
+Pipeline (run_experiment, called by main):
+1)  load config via hydra; start log, run_info.json , uncommitted.diff
+2) start experiment tracking (wandb & mlflow)
+3)  load and clean data
+4)  split and scale data
+5)  choose the ODE start (yaml values or this job's multistart row)
+6)  build model (incl. initial condition z0)
 7)  training
-8)  analysis
-9)  logging (wandb & mlflow)
-10) local save
+8)  analysis (metrics, peaks, diagnostics)
+9) plot master panel
+10) log results to wandb & mlflow
+11) save results npz
+
 """
 # pylint: disable=trailing-whitespace
 # pylint: disable=wrong-import-position
@@ -19,12 +21,13 @@ Pipeline:
 # standard imports
 import sys
 import os
+import time
+import traceback
 #os.environ["JAX_DISABLE_JIT"] = "1"
 os.environ["HYDRA_FULL_ERROR"] = "1"
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"    # reduce backend info logs
 import logging
 from pathlib import Path
-import json
 from functools import partial
 # third-party
 import jax
@@ -35,7 +38,8 @@ from omegaconf import DictConfig, OmegaConf
 from src.data import load_preprocess, build_exp_data
 from src.utils.post_run_analysis import build_run_analysis
 from src.utils.plotting import plot_master_panel
-from src.utils.save_run import save_run, get_run_info, get_uncommitted_diff
+from src.utils.save_run import save_run, get_run_info, get_uncommitted_diff, update_run_info
+from src.utils.track_resources import resource_snapshot, calc_resources
 import src.utils.printing_reporting as pr
 import src.utils.run_logging as log
 from src.models.model_builder import build_model
@@ -53,33 +57,25 @@ register_config_resolvers()
 
 
 
-def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
+def run_experiment(cfg:DictConfig, run_dir: Path)->tuple[dict,dict]:
     """
     Performs one experiment on the chosen dataset
     cfg = master config file composed by Hydra
+
+    The run records (run_info.json, uncommitted.diff) are written by main() before this is
+    called; this only adds the model's start values to run_info.json.
+
+    Returns:
+        history - training history (per-epoch loss and the tracked values)
+        analysis - metrics, diagnostics and arrays from build_run_analysis; save_run picks
+            the keys it stores from here
+
+    Args:
+        cfg - the composed config for this run
+        run_dir - the folder Hydra made for this run (main() passes it in)
     """
-    jax.clear_caches()
-    run_dir = Path(HydraConfig.get().runtime.output_dir)
     plots_dir = run_dir / "plots"
     plots_dir.mkdir(parents=True, exist_ok=True)
-
-    #--------------------------------------------------#
-    # Run info
-    # makes run_info.json
-    # makes uncommited.diff - git uncommited changes
-    #--------------------------------------------------#
-
-    diff = get_uncommitted_diff()
-    with open(run_dir / "uncommitted.diff", "w", encoding="utf-8") as f:
-        f.write(diff)
-
-    run_info = get_run_info()
-    # the link the UDE construction applies, as this code defines it (the summary reads it from here)
-    run_info["link"] = link_name(OmegaConf.select(cfg, "architecture.model.construction", default="none"))
-    with open(run_dir / "run_info.json", "w", encoding="utf-8") as f:
-        json.dump(run_info, f, indent=2)
-
-
 
     #--------------------------------------------------#
     # Experiment tracking initialisation
@@ -123,22 +119,19 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
     model = build_model(cfg, exp_data=exp_data, key=key, ode_start=ode_start)
 
     # record the kinetic parameters the model actually starts from
-    run_info["start"] = model_kinetic_start(model)
-    with open(run_dir / "run_info.json", "w", encoding="utf-8") as f:
-        json.dump(run_info, f, indent=2)
+    update_run_info(run_dir, start=model_kinetic_start(model))
 
 
     #-------------------------------------------------#
     # Reporting initial configuration
     #-------------------------------------------------#
 
-    if cfg.experiments.print.enabled:
-        pr.print_initial_diags(
-                            cfg=cfg,
-                            model_input=exp_data.training,
-                            model=model,
-                            exp_data=exp_data
-                            )
+    pr.print_initial_diags(
+                        cfg=cfg,
+                        model_input=exp_data.training,
+                        model=model,
+                        exp_data=exp_data
+                        )
 
 
     #--------------------------------------------------#
@@ -167,11 +160,10 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
                                 )
 
 
-    if cfg.experiments.print.enabled:
-        pr.print_final_diags(
-                            model=model,
-                            analysis=analysis,
-                            )
+    pr.print_final_diags(
+                        model=model,
+                        analysis=analysis,
+                        )
 
 
 
@@ -220,33 +212,96 @@ def run_experiment(cfg:DictConfig )->tuple[dict,dict]:
 def main(cfg: DictConfig)->None:
     """
     run experiment
-    """
-    run_dir = Path(HydraConfig.get().runtime.output_dir)
-    log_file = open(run_dir / "run.log", "w", encoding="utf-8", buffering=1)  # pylint: disable=consider-using-with
-    sys.stdout, sys.stderr = Tee(sys.__stdout__, log_file), Tee(sys.__stderr__, log_file)
-    import time
-    t_start = time.time()
-    try:
-        history, analysis = run_experiment(cfg)
 
+    Entry point for every run. Hydra calls this once for a single run, and once per
+    job in a multirun (each job gets its own folder and its own composed cfg).
+    Never raises: a failure is printed and recorded in run_info.json (status "failed", error),
+    so a multirun carries on and still gets aggregated.
+
+    doesn't print logs to terminal during multirun
+
+    Returns:
+        None - everything is written into the run folder (results npz, run_info.json, run.log)
+
+    Args:
+        cfg - the composed config for this run (Hydra builds it from configs/config.yaml,
+            the preset and any command-line overrides)
+    """
+    # the folder Hydra made for this run, e.g. outputs/<date>/<preset>_<time>/
+    # or multirun/<date>/<time>/3/ for job 3 of a multirun
+    run_dir = Path(HydraConfig.get().runtime.output_dir)
+    preset_name = str(cfg.preset_name)
+
+    # everything printed during the run goes into run_dir/run.log. buffering=1: the log is
+    # written line by line, so it is up to date even if the run is killed part way.
+
+    log_file = open(run_dir / "run.log", "w", encoding="utf-8", buffering=1)  # pylint: disable=consider-using-with
+
+    # Printing to terminal is determinded by where sys.stdout goes either
+    # 1) terminal & log file  or 2) log file
+    if cfg.experiments.print_to_terminal:
+        # default: everything to the terminal and run.log (Tee writes to both)
+        sys.stdout, sys.stderr = Tee(sys.__stdout__, log_file), Tee(sys.__stderr__, log_file)
+    else:
+        # experiments.print_to_terminal: false output goes only to run.log;
+        # the terminal keeps the ✓ / ✗ line (and in a multirun the header and closing box)
+        sys.stdout = sys.stderr = log_file
+
+    t_start = time.time()
+    # CPU time and peak memory at the start, so this run's own use can be computed at the end
+    resources_start = resource_snapshot()
+
+    # run records, written before the experiment starts, so every run has them
+    (run_dir / "uncommitted.diff").write_text(get_uncommitted_diff(), encoding="utf-8")
+    run_info = get_run_info()
+    # "completed" / "failed" are set below; still "running" afterwards = killed from outside
+    # (read by the aggregator's read_status)
+    run_info["status"] = "running"
+    # the link the UDE construction applies, as this code defines it (the summary reads it from here)
+    run_info["link"] = link_name(OmegaConf.select(cfg, "architecture.model.construction", default="none"))
+    update_run_info(run_dir, **run_info)
+
+    try:
+        # train, forecast and analyse (data -> model -> training -> metrics and plots)
+        history, analysis = run_experiment(cfg, run_dir)
+
+        # write the results npz into run_dir; the aggregator reads it later
         save_run(cfg=cfg, history=history, analysis=analysis, run_dir=run_dir)
+
+        # after saving, so a crash while saving counts as failed
+        update_run_info(run_dir, status="completed")
+
+        # one summary line straight to the terminal (sys.__stdout__ skips the log copy)
         elapsed = time.time() - t_start
+
         sys.__stdout__.write(
             f"\n✓ Run finished in {elapsed:.1f}s  |  {cfg.architecture.name} | "
-            f"{cfg.data.name} | preset={getattr(cfg, 'preset_name', '-')}\n\n"
+            f"{cfg.data.name} | preset={preset_name}\n\n"
         )
     except Exception as e:  # pylint: disable=broad-except
+        # a failed run doesn't exit: needed so a multirun carries on
+
+        update_run_info(run_dir, status="failed", error=f"{type(e).__name__}: {e}")
+        # the full traceback (where it failed), in its own file: only failed runs have one,
+        # and the terminal and run.log keep just the short message
+        (run_dir / "fail_traceback.log").write_text(traceback.format_exc(), encoding="utf-8")
+        log_file.write(f"\nRun failed: {type(e).__name__}: {e}\n"
+                       f"Full traceback: {run_dir / 'fail_traceback.log'}\n")
         elapsed = time.time() - t_start
         sys.__stdout__.write(
             f"\n✗ Run failed in {elapsed:.1f}s  |  {cfg.architecture.name} | "
-            f"{cfg.data.name} | preset={getattr(cfg, 'preset_name', '-')}\n"
+            f"{cfg.data.name} | preset={preset_name}\n"
             f"  {type(e).__name__}: {e}\n\n"
         )
     finally:
+        # runs whether the run finished or failed:
+        # wall time, CPU time and peak memory of this run into run_info.json (failed runs too)
+        update_run_info(run_dir, resources=calc_resources(resources_start))
+        # close any open W&B / MLflow runs, so the next job in a multirun starts clean
         log.end_active_runs()
+        # stop copying output to run.log and close it
         sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
         log_file.close()
 
-# __name__ == "run_forcast"
 if __name__ == "__main__":
     main()          # pylint: disable=no-value-for-parameter

@@ -15,9 +15,8 @@
 
 ```
 ude-epidemiology/
-├── run_forecast.py            ← Primary entry point (Hydra @main); writes run.log, run_info.json,
+├── main.py                    ← Primary entry point (Hydra @main); writes run.log, run_info.json,
 │                                model.eqx, checkpoint.eqx
-├── run_sweep.py               ← Multirun + auto-aggregate wrapper
 │
 ├── configs/                   ← Hydra configuration tree
 │   ├── config.yaml            ← Root: defaults nn, ode_init, preset
@@ -39,7 +38,7 @@ ude-epidemiology/
 │   │   ├── base_ode.py        ← BaseODE(eqx.Module) — shared ODE infrastructure
 │   │   ├── ude.py             ← UDE — flow/deriv UDE with prior + NN correction
 │   │   ├── mlp.py             ← MlpNode — pure-MLP NODE baseline
-│   │   ├── model_builder.py   ← build_model(cfg, exp_data, key); used by run_forecast and load_model
+│   │   ├── model_builder.py   ← build_model(cfg, exp_data, key); used by main and load_model
 │   │   └── model_utils/
 │   │       ├── nn_utils.py            ← make_nn_input, scale_final_layer_weights
 │   │       ├── prediction_maps.py     ← PredictionMap subclasses
@@ -146,12 +145,11 @@ ude-epidemiology/
 
 MLflow + SQLite deadlocks under concurrent writes; disabling it at the launcher level is the structural fix.
 
-### Entry Points
+### Entry Point
 
 | File                | Role                                                                              |
 | ------------------- | --------------------------------------------------------------------------------- |
-| `run_forecast.py` | Single or multi-run experiments via`@hydra.main`                                |
-| `run_sweep.py`    | Wraps`run_forecast.py` as a subprocess then auto-aggregates the multirun output; optional plots (`--trajectory <column>`); stops with one line if `run_forecast.py` exits non-zero |
+| `main.py`           | Single or multi-run experiments via`@hydra.main`                                  |
 
 ### Major Modules
 
@@ -171,7 +169,7 @@ MLflow + SQLite deadlocks under concurrent writes; disabling it at the launcher 
 ### Static Import Graph
 
 ```
-run_forecast.py
+main.py
 ├── src.data
 │   ├── preprocess          (load_preprocess → RawTimeSeries)
 │   ├── experiment_setup    (build_exp_data → ExpData)
@@ -250,7 +248,7 @@ eqx.Module
 ### Hydra Config Composition
 
 ```
-python run_forecast.py [overrides]
+python main.py [overrides]
          │
          ▼
   configs/config.yaml

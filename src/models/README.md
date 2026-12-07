@@ -11,7 +11,7 @@ Mechanistic priors (SIR, SEIR, etc.) live in the separate `src/priors/` package.
 
 ## Building and loading models
 
-`build_model(cfg, exp_data, key)` turns a config, plus the values worked out from the data (time scale, scaler, N), into an untrained Equinox model. It is kept in its own module because we want to be able to load previously trained models: `run_forecast.py` calls it before training, and loading calls it to rebuild a model of exactly the same shape, then fills in the saved weights (`.eqx`). With one shared function, a saved model always fits the model it is loaded into.
+`build_model(cfg, exp_data, key)` turns a config, plus the values worked out from the data (time scale, scaler, N), into an untrained Equinox model. It is kept in its own module because we want to be able to load previously trained models: `main.py` calls it before training, and loading calls it to rebuild a model of exactly the same shape, then fills in the saved weights (`.eqx`). With one shared function, a saved model always fits the model it is loaded into.
 
 ## Design
 

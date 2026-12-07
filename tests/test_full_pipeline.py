@@ -1,4 +1,5 @@
 ## test full pipeline works
+import json
 import subprocess
 from pathlib import Path
 import numpy as np
@@ -19,7 +20,7 @@ def test_forecast_pipeline_(tmp_path):
     # terminal command to run it
     # ultra stripped down
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
 
         # Use the real basic preset.
         "presets=basic_run",
@@ -39,7 +40,7 @@ def test_forecast_pipeline_(tmp_path):
         # Make the run silent.
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
 
@@ -79,7 +80,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
     How this works
     --------------
     pytest's `tmp_path` fixture gives us a fresh temporary directory for each
-    test run.  We launch run_forecast.py as a subprocess (the same way you
+    test run.  We launch main.py as a subprocess (the same way you
     would from the terminal), passing Hydra overrides as command-line
     arguments to keep the run tiny and silent.  After it finishes we load the
     saved .npz file and inspect the arrays directly.
@@ -94,7 +95,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
     repo_root = Path(__file__).resolve().parents[1]
 
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=testing",
 
         # force a single Hydra run into pytest's temp directory
@@ -109,7 +110,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
         # silence all output and external services
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
 
@@ -127,7 +128,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
     assert "✗ Run failed" not in result.stdout
     assert "✓ Run finished" in result.stdout
 
-    # run_forecast.py writes one <preset>_<model>_results.npz per run
+    # main.py writes one <preset>_<model>_results.npz per run
     result_files = list(run_dir.glob("*_results.npz"))
     assert len(result_files) == 1
 
@@ -159,7 +160,7 @@ def test_smoke_ude_interactions(tmp_path):
     repo_root = Path(__file__).resolve().parents[1]
 
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=smoke_ude_interactions",
 
         # redirect multirun output to pytest's tmp dir
@@ -172,7 +173,7 @@ def test_smoke_ude_interactions(tmp_path):
 
         # silence external services
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
     ]
 
     result = subprocess.run(
@@ -193,3 +194,36 @@ def test_smoke_ude_interactions(tmp_path):
     assert n_finished == 5, (
         f"Expected 5 successful runs, got {n_finished}.\nSTDOUT:\n{result.stdout}"
     )
+
+
+@pytest.mark.integration
+def test_failed_run_is_recorded_not_raised(tmp_path):
+    """
+    A run that fails (here: its data file doesn't exist) must not crash the process, so a
+    multirun carries on. It records the failure instead: status "failed" and the error in
+    run_info.json, the full traceback in fail_traceback.log, a ✗ line in the terminal.
+    """
+    run_dir = tmp_path / "FAILED_RUN"
+    repo_root = Path(__file__).resolve().parents[1]
+    cmd = [
+        "uv", "run", "python", "main.py",
+        "presets=testing",
+        "data=covid_counts_max",
+        "data.path=data/does_not_exist.csv",
+        "hydra.mode=RUN",
+        f"hydra.run.dir={run_dir}",
+        "experiments.wandb.enabled=false",
+        "experiments.mlflow.enabled=false",
+        "experiments.print_to_terminal=false",
+    ]
+    result = subprocess.run(cmd, cwd=repo_root, text=True, capture_output=True, check=False)
+
+    assert result.returncode == 0
+    assert "✗ Run failed" in result.stdout
+
+    run_info = json.loads((run_dir / "run_info.json").read_text())
+    assert run_info["status"] == "failed"
+    assert run_info["error"].startswith("FileNotFoundError")
+
+    traceback_text = (run_dir / "fail_traceback.log").read_text()
+    assert "Traceback" in traceback_text and "does_not_exist.csv" in traceback_text

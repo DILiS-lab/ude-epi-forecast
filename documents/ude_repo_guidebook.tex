@@ -1278,7 +1278,7 @@ So, for multistart implementation we need the following
 	\item one \texttt{ode\_init\_seed} for the whole study, which gives the whole table of starts;
 	      each run reads its row, \texttt{ode\_init.row},
 	\item a sampler that builds that table, once, before the runs (a Hydra callback),
-	\item a step in \texttt{run\_forecast.py} that passes the run's row to \texttt{build\_model};
+	\item a step in \texttt{main.py} that passes the run's row to \texttt{build\_model};
 	      the config is not changed.
 \end{enumerate}
 
@@ -1448,7 +1448,7 @@ beta:
   start_dist: {dist_type: log_uniform, min_value: 0.1, max_value: 1.5}
 \end{lstlisting}
 	\item Choose the option and the number of starts, and run with \texttt{run\_sweep.py}, which also
-	      aggregates the jobs (\texttt{run\_forecast.py} runs them but does not aggregate):
+	      aggregates the jobs (\texttt{main.py} runs them but does not aggregate):
 \begin{lstlisting}
 uv run python run_sweep.py presets=<p> ode_init=multistart_latin_hyper_cube
     ode_init.n_starts=10 --trajectory ode_init_row
@@ -1690,7 +1690,7 @@ assembles a run from many small configuration files.
 This prints the
 single configuration they compose to, without running anything:
 \begin{lstlisting}
-uv run python run_forecast.py presets=basic_run --cfg job
+uv run python main.py presets=basic_run --cfg job
 \end{lstlisting}
 Every table in this chapter records values that live in those files. Should a table and the
 repository ever disagree, the output of that command is the authority.
@@ -1728,7 +1728,7 @@ We utilise several libraries;
   %     -> (model, history) -> analysis -> .npz, figures
 
 This section follows a single experiment from the command line to the saved
-results. Everything is driven by \texttt{run\_forecast.py}, which executes six
+results. Everything is driven by \texttt{main.py}, which executes six
 stages in order;
 
 \begin{table}[H]
@@ -2723,19 +2723,19 @@ There are additional features such as uncertainty quantification.
 
 
 \paragraph{Running experiments.}
-The top-level entry point \texttt{run\_forecast.py} executes the full pipeline:
+The top-level entry point \texttt{main.py} executes the full pipeline:
 (configuration, data preprocessing, model construction, training, and analysis ).
 
 Running without specifying a preset will use the default preset \texttt{configs/presets/basic\_run}:
 \begin{lstlisting}
-python run_forecast.py
+python main.py
 \end{lstlisting}
 
 
 
 This can be overridden to use a specific preset:
 \begin{lstlisting}
-python run_forecast.py presets=basic_run
+python main.py presets=basic_run
 \end{lstlisting}
 
 
@@ -2743,27 +2743,27 @@ python run_forecast.py presets=basic_run
 \paragraph{Overriding configuration.}
 Individual configuration fields can be overridden directly from the command line:
 \begin{lstlisting}
-python run_forecast.py experiments.wandb.enabled=true
+python main.py experiments.wandb.enabled=true
 \end{lstlisting}
 
 Multiple overrides can be combined:
 \begin{lstlisting}
-python run_forecast.py presets=basic_run training.num_epochs=200
+python main.py presets=basic_run training.num_epochs=200
 \end{lstlisting}
 or
 \begin{lstlisting}
-uv run python run_forecast.py presets=basic_run training=curriculum
+uv run python main.py presets=basic_run training=curriculum
 \end{lstlisting}
 or to manually turn off the time scaling
 \begin{lstlisting}
-uv run python run_forecast.py presets=basic_run data.time.time_scaling=none
+uv run python main.py presets=basic_run data.time.time_scaling=none
 \end{lstlisting}
 
 
 \paragraph{Inspecting the composed configuration.}
 To print the fully resolved configuration without running the experiment, use the \texttt{--cfg job} flag:
 \begin{lstlisting}
-python run_forecast.py presets=basic_run --cfg job
+python main.py presets=basic_run --cfg job
 \end{lstlisting}
 This is useful for verifying that all overrides and preset compositions resolve as expected before committing to a full run.
 
@@ -2773,7 +2773,7 @@ This is useful for verifying that all overrides and preset compositions resolve 
 \paragraph{Hydra multirun.}
 Hydra's \texttt{-m} flag activates multirun mode, sweeping over all combinations of the specified values:
 \begin{lstlisting}
-python run_forecast.py -m experiments.seed=0,1,2 architecture.mlp.width_size=32,64,128
+python main.py -m experiments.seed=0,1,2 architecture.mlp.width_size=32,64,128
 \end{lstlisting}
 This launches $3 \times 3 = 9$ runs, one per combination.
 Each run is saved to a separate subdirectory under \texttt{multirun/}.
@@ -2791,11 +2791,11 @@ correctly-sized \texttt{alpha}:
 \end{lstlisting}
 this can simply be run with
 \begin{lstlisting}
-uv run python run_forecast.py presets=smoke_ude_interactions
+uv run python main.py presets=smoke_ude_interactions
 \end{lstlisting}
 Hydra multirun can also be parallelised
 \begin{lstlisting}
-	OMP_NUM_THREADS=4 uv run python run_forecast.py presets=rolling_origin hydra/launcher=joblib hydra.launcher.n_jobs=3
+	OMP_NUM_THREADS=4 uv run python main.py presets=rolling_origin hydra/launcher=joblib hydra.launcher.n_jobs=3
 \end{lstlisting}
 
 \paragraph{Weights \& Biases sweeps.}
@@ -2869,7 +2869,7 @@ $$conc = \rho \cdot (E+I)$$,
 where $\rho$ is the shedding rate for one person.
 The preset can be run with:
 \begin{lstlisting}
-    uv run python run_forecast.py presets=ww_infA
+    uv run python main.py presets=ww_infA
 \end{lstlisting}
 
 In the following we will look more closely into the different config files, related choices and how they assemble to produce a complete preset experiment.

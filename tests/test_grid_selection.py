@@ -28,7 +28,7 @@ import pytest
 from hydra import compose, initialize_config_dir
 from scipy.integrate import solve_ivp
 
-import run_forecast  # noqa: F401  # registers the OmegaConf resolvers a real run uses
+import main  # noqa: F401  # registers the OmegaConf resolvers a real run uses
 from src.data import load_preprocess, build_exp_data
 from src.data.data_structures import make_series_data, slice_window
 from src.models.model_builder import build_model
@@ -37,7 +37,7 @@ CONFIG_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "conf
 
 
 def build(overrides):
-    """Config, data and untrained model as run_forecast.py builds them."""
+    """Config, data and untrained model as main.py builds them."""
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         cfg = compose(config_name="config", overrides=overrides)
     exp_data = build_exp_data(cfg, load_preprocess(cfg.data))

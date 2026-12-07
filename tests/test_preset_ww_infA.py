@@ -1,7 +1,7 @@
 """
 ww_infA preset (wastewater influenza A).
 
-The tests build the ww_infA model the way run_forecast.py does and check that its
+The tests build the ww_infA model the way main.py does and check that its
 observation map is PredictShedding on E and I, that the prediction equals
 rho * sum(z[idx]) read off the solved trajectory (so they do not depend on training),
 that log_rho is trainable, and that the whole pipeline runs on it.
@@ -20,7 +20,7 @@ import pytest
 from hydra import compose, initialize_config_dir
 from hydra.utils import instantiate
 
-import run_forecast  # noqa: F401  # registers the OmegaConf resolvers a real run uses
+import main  # noqa: F401  # registers the OmegaConf resolvers a real run uses
 from src.data import load_preprocess, build_exp_data
 from src.models.model_utils.prediction_maps import PredictShedding
 
@@ -28,7 +28,7 @@ CONFIG_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "conf
 
 
 def build_ww_model():
-    """ww_infA model as run_forecast.py builds it."""
+    """ww_infA model as main.py builds it."""
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         cfg = compose(config_name="config", overrides=["presets=ww_infA"])
     exp_data = build_exp_data(cfg, load_preprocess(cfg.data))
@@ -87,7 +87,7 @@ def test_ww_pipeline_runs_and_saves_master_panel(tmp_path):
     run_dir = tmp_path / "WW_PIPELINE_TEST"
     repo_root = Path(__file__).resolve().parents[1]
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=ww_infA",
         "hydra.mode=RUN",
         f"hydra.run.dir={run_dir}",
@@ -96,7 +96,7 @@ def test_ww_pipeline_runs_and_saves_master_panel(tmp_path):
         "training.print_every=999999",
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=true",
         "experiments.plotting.show=false",
     ]
