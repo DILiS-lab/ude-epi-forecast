@@ -124,7 +124,7 @@ def test_num_epochs_is_the_total_not_per_stage():
                    **NO_EARLY_STOP)
     history = run(cfg)
     assert history["train/stage"] == [0, 0, 1, 1, 2, 2, 3, 3]
-    assert history["train/n_train"] == [20, 20, 30, 30, 40, 40, 50, 50]
+    assert history["train/stage_cap"] == [20, 20, 30, 30, 40, 40, 50, 50]
     assert history["train/final_epoch"] == 7
 
 
@@ -143,7 +143,6 @@ def test_standard_training_spends_the_whole_budget_on_one_stage():
     history = run(make_cfg(num_epochs=3, **NO_EARLY_STOP))
     assert "train/stage_cap" not in history
     assert "train/stage" not in history
-    assert "train/n_train" not in history
     assert len(history["train/loss"]) == 3
     assert history["train/final_epoch"] == 2
 

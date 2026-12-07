@@ -5,7 +5,9 @@
 > the single `run.log`. Updated 2026-10-23 for the multistart initialisation (`ode_init` config
 > group, samplers, `WriteOdeInitTable` callback, `build_ode_init` / `ode_start`), with a review of
 > the parts that had drifted (config tree, `basic_run` defaults, where the model is built, the
-> constructions module, the test list).
+> constructions module, the test list). Updated 2026-11-25: test list and count (511 tests, 30
+> files), individual master-panel plots always saved (no `save_individual` flag), wandb / mlflow
+> imported only when enabled, P4 closed (not an issue).
 
 ---
 
@@ -113,7 +115,15 @@ ude-epidemiology/
 │   ├── test_hydra_callbacks.py     ← Unit: WriteOdeInitTable writes the table; wrong setup stops the sweep
 │   ├── test_ode_init.py            ← Unit: the json's per-parameter start labels
 │   ├── test_seed_reproducibility.py ← Integration: same seed same results, different seed different
-│   └── test_latin_init_full_pipeline.py ← Integration: 2-start LHS on SIR; each job starts from its row
+│   ├── test_latin_init_full_pipeline.py ← Integration: 2-start LHS on SIR; each job starts from its row
+│   ├── test_loss_functions.py      ← Unit: every loss function, hand-worked values (#62)
+│   ├── test_initial_integration_condition.py ← Unit: per-compartment z0 config block (#86)
+│   ├── test_ode_start.py           ← Unit: build_ode_init's start reaches the model
+│   ├── test_preprocess.py          ← Unit: time axis with gaps, dataset window, fractions
+│   ├── test_prediction_shedding.py ← Unit: PredictShedding (wastewater)
+│   ├── test_preset_ww_infA.py      ← Unit + integration: ww_infA preset builds and runs
+│   ├── test_run_info.py            ← Unit: uncommitted.diff and run_info.json contents
+│   └── test_sir_synthetic_data_fit.py ← Integration: exact SIR prior reproduces sir_synthetic
 │
 ├── scripts/
 │   ├── gen_synth_from_prior.py     ← Generate synthetic data from a prior
@@ -304,8 +314,10 @@ main()  [hydra.main]
   └── run_experiment(cfg)
         │
         ├── 1. LOGGING INIT
-        │      log.init_wandb(cfg) → wandb.run
-        │      log.init_mlflow(cfg) → mlflow.start_run()
+        │      log.init_wandb(cfg) → wandb.run          (only if experiments.wandb.enabled)
+        │      log.init_mlflow(cfg) → mlflow.start_run() (only if experiments.mlflow.enabled)
+        │      wandb / mlflow are imported inside these functions, so a run without
+        │      tracking never imports them (~1.2 s saved)
         │      log_callback = fan-out to both
         │
         ├── 2. DATA PIPELINE
@@ -363,7 +375,8 @@ main()  [hydra.main]
         │        └── model diagnostics (vector field norms, simplex violations)
         │
         ├── 6. OUTPUT
-        │      plot_master_panel(…) → plots/master_panel_*.png
+        │      plot_master_panel(…) → plots/master_panel_*.png, plus each panel on its own
+        │        (fit.png, loss.png, three.png, four.png, five.png; MLP: fit, loss)
         │      log_run_wandb(wandb_store, plots_dir)
         │      log_run_mlflow(wandb_store, plots_dir)
         │      save_run(cfg, history, analysis) → *.npz
@@ -443,22 +456,25 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
 
 ### Missing Tests
 
-**Total test suite: 382 tests across 23 files** (`tests/*.py`, collected 2026-10-23 on `multistart-initialisation`). New for the multistart: `test_multistart_samplers.py` (25), `test_ode_init_configs.py` (9), `test_hydra_callbacks.py` (6), `test_ode_init.py` (2), `test_latin_init_full_pipeline.py` (1, integration/subprocess, about 15 s); from PR #70: `test_probability_distributions.py` (9). CI (`.github/workflows/tests.yaml`) runs everything except `test_full_pipeline.py`, so it does run `test_latin_init_full_pipeline.py`.
+**Total test suite: 511 tests across 30 files** (`tests/*.py`, collected 2026-11-25 on main + `audit-update-save-individual`; was 382 across 23 on 2026-10-23). Added since: `test_loss_functions.py` (34), `test_initial_integration_condition.py` (49), `test_prediction_shedding.py` (11), `test_sir_synthetic_data_fit.py` (5), `test_run_info.py` (4), `test_preprocess.py` (3), `test_preset_ww_infA.py` (3), `test_ode_start.py` (1). Earlier, 2026-10-23: New for the multistart: `test_multistart_samplers.py` (25), `test_ode_init_configs.py` (9), `test_hydra_callbacks.py` (6), `test_ode_init.py` (2), `test_latin_init_full_pipeline.py` (1, integration/subprocess, about 15 s); from PR #70: `test_probability_distributions.py` (9). CI (`.github/workflows/tests.yaml`) runs everything except `test_full_pipeline.py`, so it does run `test_latin_init_full_pipeline.py`.
 
 | Area                                                       | Status                                                                                                        |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Prediction maps                                            | Partly resolved —`test_prediction_map_units.py` covers t_scale handling; the other maps are still untested |
-| Data pipeline (`load_preprocess`, `build_exp_data`)    | Open                                                                                                          |
+| Prediction maps                                            | Partly resolved —`test_prediction_map_units.py` covers t_scale handling, `test_prediction_shedding.py` covers `PredictShedding`; the readout and heteroscedastic maps are untested |
+| Data pipeline (`load_preprocess`, `build_exp_data`)    | Partly resolved —`test_preprocess.py` covers `load_preprocess` (time gaps, window, fractions); `build_exp_data` (splits, scaling) untested |
+| Loss functions                                             | Resolved —`test_loss_functions.py` (#62)                                                                      |
 | `z0_constraints` / `initial_conditions`                | Partly resolved —`test_z0_initialisation.py` (49 tests)                                                    |
 
 ---
 
 ### Performance Bottlenecks
 
-**P4 — `compute_metrics` evaluates `model.z0` every epoch** *(open)*
+**P4 — `compute_metrics` evaluates `model.z0` every epoch** *(closed 2026-11-25: not an issue)*
 `src/utils/run_logging.py`
 
-`get_initial_latent_state(model)` calls `model.z0` at every epoch inside the hot training loop. For `BaseODE`, `z0` applies softmax/softplus constraints — cheap but still an unnecessary call on epochs where it isn't logged.
+`get_initial_latent_state(model)` calls `model.z0` at every epoch inside the training loop. The
+values (`model/z0_i`) go into the run's history every epoch (`append_to_store`), not only on
+printed epochs, so the call is used; and it is cheap (softmax/softplus constraints).
 
 ---
 
@@ -476,7 +492,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
 
 | #  | Issue                                              | Location           | Status |
 | -- | -------------------------------------------------- | ------------------ | ------ |
-| P4 | `compute_metrics` calls `model.z0` every epoch | `run_logging.py` | Open   |
+| P4 | `compute_metrics` calls `model.z0` every epoch | `run_logging.py` | Closed (not an issue: goes into the history every epoch) |
 
 ---
 

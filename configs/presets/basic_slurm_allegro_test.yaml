@@ -48,7 +48,6 @@ experiments:
   plotting:
     master_panel: false
     show: false
-    save_individual: false
   print:
     enabled: false
 

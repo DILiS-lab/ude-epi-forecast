@@ -9,7 +9,6 @@ experiments:
   plotting:
     master_panel: false
     show: false
-    save_individual: false
 
 hydra:
   sweep:
