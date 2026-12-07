@@ -5,8 +5,7 @@ This layer takes in raw numerical data
 """
 from __future__ import annotations
 import numpy as np
-import jax.numpy as jnp
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 # local imports
 from src.data.data_scalings import DataScaler, scaler_factory
 import src.data.data_structures as data_st
@@ -17,6 +16,15 @@ def build_exp_data(cfg: DictConfig,
     """
     Data scaling and train_test split
     Utilises ExpData dataclass and implements a hard data split
+
+    Args:
+        cfg             - full config (data, experiments)
+        raw_time_series - RawTimeSeries from load_preprocess
+
+    Returns:
+        experiment_data - ExpData with the training, forecast and full windows, each a
+                          SeriesData on the same solver grid (starts at the first
+                          training observation, step data.time.grid_step, default 1)
     """
     # splitting struct on idx
     split_struct = _compute_split(cfg, raw_time_series)
@@ -31,10 +39,10 @@ def build_exp_data(cfg: DictConfig,
     mode = str(cfg.experiments.mode).lower()
     if mode == "forecast":
         train_end_raw = float(raw_time_series.ts_raw[split_struct.train_mask][-1])
-        ts_scaled, t_scale = _time_scaling(raw_time_series.ts_raw, time_scaling,
-                                           train_end=train_end_raw)
+        t_scale = _time_scaling(raw_time_series.ts_raw, time_scaling,
+                                   train_end=train_end_raw)
     else:
-        ts_scaled, t_scale = _time_scaling(raw_time_series.ts_raw, time_scaling)
+        t_scale = _time_scaling(raw_time_series.ts_raw, time_scaling)
 
     # construct training window
     y_train_raw = raw_time_series.y_model[split_struct.train_mask]
@@ -48,18 +56,27 @@ def build_exp_data(cfg: DictConfig,
     # Use the same scaling as y_train
     y_forecast_scaled = target_scaler.transform(np.asarray(y_forecast))
 
+    # Solver grid, shared by all three windows: starts at the first training
+    # observation (where z0 sits) in steps of grid_step days.
+    # ts_scaled is ts_raw / t_scale, so the windows' ts are unchanged.
+    ts_raw = np.asarray(raw_time_series.ts_raw, dtype=float)
+    t0_raw = float(ts_raw[split_struct.train_mask][0])
+    grid_step = float(OmegaConf.select(cfg, "data.time.grid_step", default=1.0))
 
 
-    train_window = data_st.SeriesData(
-        ts = jnp.asarray(ts_scaled[split_struct.train_mask]),
-        y  = jnp.asarray(y_train_scaled),
+
+    train_window = data_st.make_series_data(
+        ts_raw=ts_raw[split_struct.train_mask],
+        y=y_train_scaled,
+        t0_raw=t0_raw, grid_step=grid_step, t_scale=t_scale,
         )
 
 
 
-    forecast_window = data_st.SeriesData(
-        ts = jnp.asarray(ts_scaled[split_struct.forecast_mask]),
-        y  = jnp.asarray(y_forecast_scaled),
+    forecast_window = data_st.make_series_data(
+        ts_raw=ts_raw[split_struct.forecast_mask],
+        y=y_forecast_scaled,
+        t0_raw=t0_raw, grid_step=grid_step, t_scale=t_scale,
         )
 
 
@@ -69,9 +86,10 @@ def build_exp_data(cfg: DictConfig,
 
 
 
-    full_window = data_st.SeriesData(
-        ts=jnp.asarray(ts_scaled[full_mask]),
-        y=jnp.asarray(y_full_scaled),
+    full_window = data_st.make_series_data(
+        ts_raw=ts_raw[full_mask],
+        y=y_full_scaled,
+        t0_raw=t0_raw, grid_step=grid_step, t_scale=t_scale,
     )
 
 
@@ -211,23 +229,22 @@ def _compute_parameter_N(cfg: DictConfig, target_scaler)-> float:
 def _time_scaling(ts_raw: np.ndarray,
                   time_scaling: str,
                   train_end: float | None = None,
-                  )-> tuple[np.ndarray, float]:
+                  )-> float:
     """
-    scales the time data
+    computing the scaling of the time
     """
     # time scaling
     if time_scaling == "max":
         anchor = train_end if train_end is not None else ts_raw[-1]
         t_scale = np.maximum(anchor, 1.0)
-        ts_scaled = ts_raw / t_scale
 
     elif time_scaling in ["none", "identity", "no"]:
         t_scale = 1.0
-        return ts_raw, t_scale
+        return t_scale
     else:
         raise ValueError(f"Unknown time_scaling: {time_scaling}")
 
-    return ts_scaled, float(t_scale)
+    return float(t_scale)
 
 
 def _apply_target_scaling(data_cfg: DictConfig,

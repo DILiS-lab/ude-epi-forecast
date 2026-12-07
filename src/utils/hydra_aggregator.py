@@ -862,7 +862,7 @@ def aggregate_multirun(
 
     # only want to store the chosen time series of the dataset once
     # for horizon scans we probably just want to store the boundary point/index
-    store_once_keys = {"ts_raw", "y_raw", "correction_active_idx"}
+    store_once_keys = {"ts_raw", "grid_ts_raw", "y_raw", "correction_active_idx"}
     stacked_array_count = 0
     for key, values in stacked_arrays.items():
         # values is a list of arrays

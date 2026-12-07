@@ -5,6 +5,50 @@ Used to be in the runner but have been moved here for a modular pipeline
 """
 from omegaconf import OmegaConf
 
+
+def nn_in_size(autonomous, nn_input_mode, latent_dim, periods=None) -> int:
+    """
+    Number of inputs to the correction network. Must equal the length of the
+    array make_nn_input (src/models/model_utils/nn_utils.py) builds.
+
+    Returns:
+        in_size - the MLP's in_size:
+            autonomous                       z only               latent_dim
+            'time'                           t                    1
+            'full_state', 'normalized_state' t and z              1 + latent_dim
+            'fourier_time'                   t, sin..., cos...    1 + 2 * len(periods)
+
+    Args:
+        autonomous - if True the network sees z only, whatever the mode
+        nn_input_mode - which features the network sees
+        latent_dim - number of states in z
+        periods - Fourier periods, one sin and one cos input each; only read
+            for 'fourier_time'. None when the config has no periods key.
+
+    Example:
+        nn_in_size(False, "fourier_time", 4, [354, 206])  ->  5
+    """
+    if autonomous:
+        return latent_dim
+
+    if nn_input_mode == "time":
+        return 1
+
+    if nn_input_mode in ("full_state", "normalized_state"):
+        return 1 + latent_dim
+
+    if nn_input_mode == "fourier_time":
+        if periods is None:
+            raise ValueError(
+                "nn_input_mode='fourier_time' needs architecture.model.periods, "
+                "e.g. +architecture.model.periods=[354,206]"
+            )
+        number_of_periods = len(periods)
+        return 1 + 2 * number_of_periods
+
+    raise ValueError(f"nn_in_size: unknown nn_input_mode {nn_input_mode!r}")
+
+
 def register_config_resolvers()-> None:
     """
     Register custom OmegaConf resolvers for the configs.
@@ -21,18 +65,8 @@ def register_config_resolvers()-> None:
     OmegaConf.register_new_resolver("eq", lambda a, b: a == b, replace=True)
 
 
-    # nn_in_size: number of inputs to the correction network,
-    # worked out from; autonomous, nn_input_mode and latent_dim :
-    #   autonomous = true      -> z only   -> latent_dim       (any mode)
-    #   nn_input_mode = "time" -> t only   -> 1
-    #   otherwise              -> t and z  -> latent_dim + 1   (full_state, normalized_state)
+    # nn_in_size: number of inputs to the correction network, see nn_in_size above.
     # Without the resolver, mlp.in_size would have to be changed by hand
-    # whenever either setting is overridden
-
-    OmegaConf.register_new_resolver(
-        "nn_in_size",
-        lambda autonomous, mode, latent_dim: (
-            latent_dim if autonomous else (1 if mode == "time" else latent_dim + 1)
-        ),
-        replace=True,
-    )
+    # whenever autonomous, nn_input_mode or periods is overridden.
+    # periods is optional so configs without it (3 arguments) still work.
+    OmegaConf.register_new_resolver("nn_in_size", nn_in_size, replace=True)

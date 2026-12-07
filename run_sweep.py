@@ -220,6 +220,7 @@ def run_aggregator(multirun_dir: Path, aggregator: str) -> None:
             ],
             chosen_arrays=[
                 "ts_raw",
+                "grid_ts_raw",          # time axis of compartments and corrections
                 "y_raw",
                 "preds_raw",
                 "train/loss",

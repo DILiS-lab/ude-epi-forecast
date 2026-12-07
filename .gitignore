@@ -28,6 +28,9 @@ configs/architecture/pure_prior_state.yaml
 # Personal results, not for commit
 documents/mia_results/
 
+# Local test datasets (e.g. modified copies for trying out sampling), not for commit
+data/testing_data/
+
 # Hydra outputs
 outputs/
 multirun/
