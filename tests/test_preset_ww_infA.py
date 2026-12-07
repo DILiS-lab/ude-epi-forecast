@@ -4,13 +4,19 @@ ww_infA preset (wastewater influenza A).
 The tests build the ww_infA model the way run_forecast.py does and check that its
 observation map is PredictShedding on E and I, that the prediction equals
 rho * sum(z[idx]) read off the solved trajectory (so they do not depend on training),
-that log_rho is trainable.
+that log_rho is trainable, and that the whole pipeline runs on it.
+
+ww_infA is the only shipped dataset with gaps (sampled Mon/Tue/Wed), so it is the one
+where the solver grid (every day) and the observation days differ in length.
 """
 import os
+import subprocess
+from pathlib import Path
 
 import equinox as eqx
 import jax
 import numpy as np
+import pytest
 from hydra import compose, initialize_config_dir
 from hydra.utils import instantiate
 
@@ -70,3 +76,37 @@ def test_ww_rho_is_trainable():
 
     assert trainable.predictor.log_rho is not None
 
+
+
+@pytest.mark.integration
+def test_ww_pipeline_runs_and_saves_master_panel(tmp_path):
+    """The full pipeline on ww_infA (config -> data -> model -> training -> analysis ->
+    plots -> save) runs and writes the master panel. With gaps in the data the grid
+    arrays (compartments, corrections) are longer than the observation-day arrays, so a
+    plot that mixes the two time axes fails here, not on the gap-free datasets."""
+    run_dir = tmp_path / "WW_PIPELINE_TEST"
+    repo_root = Path(__file__).resolve().parents[1]
+    cmd = [
+        "uv", "run", "python", "run_forecast.py",
+        "presets=ww_infA",
+        "hydra.mode=RUN",
+        f"hydra.run.dir={run_dir}",
+        "training.num_epochs=5",
+        "training.patience=100",
+        "training.print_every=999999",
+        "experiments.wandb.enabled=false",
+        "experiments.mlflow.enabled=false",
+        "experiments.print.enabled=false",
+        "experiments.plotting.master_panel=true",
+        "experiments.plotting.show=false",
+    ]
+    result = subprocess.run(cmd, cwd=repo_root, text=True, capture_output=True, check=False)
+
+    assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
+    assert "✓ Run finished" in result.stdout
+    assert list((run_dir / "plots").glob("master_panel_*.png"))
+
+    saved = np.load(next(run_dir.glob("*_results.npz")))
+    assert saved["preds_raw"].shape == saved["ts_raw"].shape                 # observation days
+    assert saved["compartments_raw"].shape[0] == saved["grid_ts_raw"].shape[0]   # grid days
+    assert saved["grid_ts_raw"].shape[0] > saved["ts_raw"].shape[0]

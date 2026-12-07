@@ -168,10 +168,22 @@ def compartment_simplex_reg(
     Punish deviation from the population simplex: (sum z[i]) = N,
     Intended for SIR / SEIR models that don't hard-enforce mass conservation
     (e.g.NN corrections to the derivs
+
+    Evaluated at the observation days only (rows obs_end of the grid solution), so
+    its weight doesn't change with the number of unobserved grid days.
+
+    Args:
+        model       - compartment model with .N and .solve
+        model_input - data window; obs_end picks the observation days
+        args        - optional extra inputs for the vector field
+
+    Returns:
+        penalty - mean over observation days of (sum z / N - 1)^2
     """
     N = model.N
-    sol = model.solve(model_input=model_input, args=args)  # (T, D)
-    residuals = jnp.sum(sol.ys, axis=-1) / N - 1.0     # (T,)
+    sol = model.solve(model_input=model_input, args=args)  # (G, D) on the grid
+    zs_obs = sol.ys[model_input.obs_end]                    # (T, D)
+    residuals = jnp.sum(zs_obs, axis=-1) / N - 1.0          # (T,)
     return jnp.mean(residuals ** 2.0)
 
 
