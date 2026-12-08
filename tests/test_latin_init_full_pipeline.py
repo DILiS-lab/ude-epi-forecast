@@ -4,7 +4,7 @@ Full pipeline test for the multistarts (random and Latin hypercube).
     multistart on SIR -> the callback writes ode_init_sir.csv -> every job trains 1 epoch
     -> each job's model started from its row of the table
 
-Runs run_forecast.py for real (subprocess, as tests/test_full_pipeline.py does): a 2-start
+Runs main.py for real (subprocess, as tests/test_full_pipeline.py does): a 2-start
 multirun into pytest's tmp_path. The model's start is what the built model holds before training,
 recorded in each job's run_info.json under "start"; comparing it with the table checks the whole
 chain (table -> build_ode_init -> build_model -> UDE prior), not the table against itself.
@@ -53,7 +53,7 @@ def test_lhs_jobs_start_from_their_table_rows(tmp_path, method):
     """
     sweep_dir = tmp_path / "LHS_PIPELINE_TEST"
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=basic_run",
         "priors=sir",
         # sir.yaml has no start_dist; give beta and gamma one, inside their bounds
@@ -73,7 +73,7 @@ def test_lhs_jobs_start_from_their_table_rows(tmp_path, method):
         # silent
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
     ]
@@ -112,7 +112,7 @@ def test_z0_multistart_jobs_start_from_their_table_rows(tmp_path):
     """
     sweep_dir = tmp_path / "LHS_Z0_PIPELINE_TEST"
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=lhs_seir_covid",
         f"ode_init.n_starts={N_STARTS}",
         f"hydra.sweep.dir={sweep_dir}",
@@ -125,7 +125,7 @@ def test_z0_multistart_jobs_start_from_their_table_rows(tmp_path):
         # silent
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
     ]
@@ -153,12 +153,12 @@ def test_z0_multistart_jobs_start_from_their_table_rows(tmp_path):
 @pytest.mark.integration
 def test_multistart_jobs_get_own_network(tmp_path):
     """
-    A multistart row is a new ODE start AND a new network initialisation: run_forecast builds
+    A multistart row is a new ODE start AND a new network initialisation: main.py builds
     each job with run_key(cfg), which folds the job's ode_init.row into experiments.seed.
 
     This tests that mechanism through the real pipeline (table -> job -> run_key -> build_model),
     not only run_key on its own (tests/test_ode_init.py) or build_model with a hand-made key
-    (tests/test_ode_start.py): if run_forecast.py went back to PRNGKey(experiments.seed), every
+    (tests/test_ode_start.py): if main.py went back to PRNGKey(experiments.seed), every
     job of a multistart would start from the same network and this test would fail.
 
     How the starting network is seen: the learning rate is 0, so the one training epoch moves
@@ -168,7 +168,7 @@ def test_multistart_jobs_get_own_network(tmp_path):
     """
     sweep_dir = tmp_path / "MULTISTART_NETWORK_TEST"
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         # SEIR with a z0 block: beta, gamma, sigma, E, I drawn by the hypercube, so the two
         # rows of the table differ, as in a real multistart
         "presets=lhs_seir_covid",
@@ -187,7 +187,7 @@ def test_multistart_jobs_get_own_network(tmp_path):
         # silent
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
     ]
@@ -220,6 +220,6 @@ def test_multistart_jobs_get_own_network(tmp_path):
     # each layer); a new initialisation changes all of them, but one differing array is enough
     # to show the jobs did not share a network
     assert any(not np.array_equal(w0, w1) for w0, w1 in zip(*networks)), (
-        "both multistart jobs started from the same network: run_forecast is not using "
+        "both multistart jobs started from the same network: main.py is not using "
         "run_key (each row's own key)"
     )

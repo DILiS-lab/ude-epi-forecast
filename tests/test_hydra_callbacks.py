@@ -12,10 +12,17 @@ Tests:
     test_same_ode_init_seed_same_table           - same seed same table, another seed another one
     test_no_samplable_parameter_raises           - a multistart with nothing to sample stops
     test_unknown_method_raises                   - a method the callback doesn't know stops
+    test_slurm_aggregation_command               - sbatch command: launcher's partition and
+                                                   account, the sweep's Python, the right
+                                                   aggregator, the callback's aggregate folder
+    test_slurm_sweep_submits_its_aggregation     - with the Slurm launcher on_multirun_end submits a
+                                                   job and doesn't aggregate itself; if sbatch
+                                                   fails it aggregates in place
 
 NOTE: @pytest.mark.parametrize(...) means run the following tests for each entry of (...)
 """
 import json
+import sys
 
 import numpy as np
 import pandas as pd
@@ -28,6 +35,7 @@ from src.models.model_utils.initialisation_samplers import (
     INITIAL_CONDITION_TARGET,
 )
 from src.models.model_utils.probability_distributions import LogUniform, Uniform
+from src.utils import hydra_callbacks
 from src.utils.hydra_callbacks import WriteOdeInitTable
 
 N_STARTS = 5
@@ -196,3 +204,63 @@ def test_unknown_method_raises(tmp_path):
     """
     with pytest.raises(SystemExit, match="Unknown"):
         WriteOdeInitTable().on_multirun_start(_config(tmp_path, method="multistart_sobol"))
+
+
+
+def _slurm_config(tmp_path, task=("experiments.train_end=15,29",)):
+    """The parts of a Slurm multirun's config the aggregation callback reads."""
+    return OmegaConf.create({"hydra": {
+        "sweep": {"dir": str(tmp_path)},
+        "sweeper": {"params": None},
+        "overrides": {"task": list(task)},
+        "launcher": {
+            "_target_": "hydra_plugins.hydra_submitit_launcher.submitit_launcher.SlurmLauncher",
+            "partition": "small",
+            "additional_parameters": {"account": "dilis"},
+        },
+    }})
+
+
+def test_slurm_aggregation_command(tmp_path):
+    """
+    The job aggregates on a compute node with the launcher's partition and account, the Python
+    that launched the sweep, the aggregator the sweep needs, and into the callback's folder.
+    """
+    out_dir = tmp_path / "aggregate_x"
+    command = hydra_callbacks.slurm_aggregation_command(
+        _slurm_config(tmp_path), tmp_path, out_dir, "horizon")
+
+    assert command[0] == "sbatch"
+    assert "--partition=small" in command and "--account=dilis" in command
+    assert f"--output={tmp_path / 'aggregate_%j.log'}" in command
+    job = command[command.index("--wrap") + 1]
+    assert f"{sys.executable} -m src.utils.hydra_aggregator {tmp_path}" in job
+    assert "--aggregator horizon" in job and f"--out-dir {out_dir}" in job
+
+
+def test_slurm_sweep_submits_its_aggregation(tmp_path, monkeypatch, capsys):
+    """
+    With the Slurm launcher, on_multirun_end submits the aggregation and does not aggregate
+    itself (this process is on the login node). If sbatch fails it aggregates in place, so the
+    sweep is never left unaggregated.
+    """
+    aggregated = []
+    monkeypatch.setattr(hydra_callbacks, "horizon_aggregator",
+                        lambda multirun_dir, out_dir: aggregated.append("horizon"))
+    monkeypatch.setattr(hydra_callbacks, "print_multirun_end", lambda result, t_start: None)
+
+    class Done:
+        stdout = "130700\n"
+
+    monkeypatch.setattr(hydra_callbacks.subprocess, "run", lambda *a, **k: Done())
+    hydra_callbacks.AutomatedMultirunAggregator().on_multirun_end(_slurm_config(tmp_path))
+    assert aggregated == []
+    assert "submitted to Slurm as job 130700" in capsys.readouterr().out
+
+    def refused(*a, **k):
+        raise hydra_callbacks.subprocess.CalledProcessError(1, "sbatch", stderr="invalid account")
+
+    monkeypatch.setattr(hydra_callbacks.subprocess, "run", refused)
+    hydra_callbacks.AutomatedMultirunAggregator().on_multirun_end(_slurm_config(tmp_path))
+    assert aggregated == ["horizon"]
+    assert "invalid account" in capsys.readouterr().out

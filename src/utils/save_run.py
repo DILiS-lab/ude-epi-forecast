@@ -1,5 +1,23 @@
 """
 Simple saving saving function
+
+What one run writes into its own folder (run_dir, made by Hydra):
+    run_info.json                  - what produced the run (git, versions, device, time),
+                                     plus link, start, status, error, resources (added by main.py)
+    uncommitted.diff               - local edits to tracked files at run time
+    <preset>_<model>_results.npz   - training history + chosen metrics and arrays
+    run_summary.csv                - one row: what ran, how it started, how it ended (its row of
+                                     sweep_summary.csv; written by hydra_aggregator.write_run_summary)
+    fail_traceback.log             - only if the run failed: the full traceback
+
+
+## List of functions (in file order)
+
+1) get_uncommitted_diff - save `git diff HEAD`
+2) get_run_info -  json: run info
+3) update_run_info - used for status, error, resources
+4) _standardise_name -
+5) save_run - writes <preset>_<model>_results.npz = history + analysis
 """
 # pylint: disable=trailing-whitespace
 from __future__ import annotations
@@ -11,6 +29,7 @@ from typing import Any
 from importlib.metadata import distributions
 import platform
 import datetime
+import json
 import numpy as np  # saving arrays to .npz
 from omegaconf import DictConfig
 import jax
@@ -51,7 +70,7 @@ def get_run_info() -> dict:
         branch              - current git branch ("" if detached)
         commit              - full ID of the checked-out commit
         uncommitted_changes - one `git status --porcelain` line per changed or
-                              untracked file, e.g. " M run_sweep.py"; [] if clean
+                              untracked file, e.g. " M main.py"; [] if clean
         device              - JAX device kind, e.g. "cpu"
         start_time          - time the run started, e.g. "2026-10-16T14:02:11"
         python              - Python version
@@ -70,7 +89,7 @@ def get_run_info() -> dict:
                                capture_output=True, text=True, check=False)
 
     # `git status --porcelain` prints one short line per changed or untracked file,
-    # e.g. " M run_sweep.py" (modified) or "?? prior_sweep.yaml" (untracked).
+    # e.g. " M main.py" (modified) or "?? prior_sweep.yaml" (untracked).
     # Nothing printed = the code is exactly the commit.
     status = subprocess.run(["git", "status", "--porcelain"],
                             capture_output=True, text=True, check=False)
@@ -117,6 +136,28 @@ def get_run_info() -> dict:
                 }
 
     return run_dict
+
+
+def update_run_info(run_dir: Path, **fields: Any) -> None:
+    """
+    Add or replace top-level fields in run_dir/run_info.json, keeping everything else.
+    Creates the file if the run failed before run_info.json was first written.
+
+    Args:
+        run_dir - the run's folder
+        fields - keys and values to set, e.g. resources={...} or status="failed"
+
+    Example:
+        update_run_info(run_dir, resources={"wall_time_s": 12.3})
+    """
+    info_path = Path(run_dir) / "run_info.json"
+    info: dict[str, Any] = {}
+    if info_path.exists():
+        with open(info_path, encoding="utf-8") as f:
+            info = json.load(f)
+    info.update(fields)
+    with open(info_path, "w", encoding="utf-8") as f:
+        json.dump(info, f, indent=2)
 
 
 
@@ -194,8 +235,10 @@ def save_run(*,
 
         # arrays
         "preds_raw",
-        "compartments_raw",
+        "compartments_raw",        # on the solver grid, against grid_ts_raw
         "ts_raw",
+        "grid_ts_raw",             # solver grid in days (compartments, corrections, preds_grid_raw)
+        "preds_grid_raw",          # prediction map on every grid day, for plots
         "y_raw",
         "ts_forecast_raw",
         "preds_std_raw",   # UQ: predictive std (only present when using a ProbabilisticReadout)

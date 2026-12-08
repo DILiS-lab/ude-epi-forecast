@@ -6,9 +6,9 @@
 #                             same key numbering, so each seed starts both from the same I0)
 #
 # Run with:
-#   uv run python run_sweep.py presets=z0_compare_sir --trajectory prior
-#   in parallel: add launchers=local_parallel before --trajectory
-# Plot: <aggregate dir>/plots/trajectory_by_prior.png, summary.csv has both per seed
+#   uv run python main.py presets=z0_compare_sir
+#   in parallel: add launchers=local_parallel
+# Plot: <aggregate dir>/plots/trajectory_comparison_prior.png, sweep_summary.csv has both per seed
 preset_name: z0_compare_sir
 
 defaults:

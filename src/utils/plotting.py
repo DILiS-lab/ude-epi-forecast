@@ -1,6 +1,7 @@
 """
 Plotting script
 """
+import json
 from pathlib import Path
 from typing import Any
 from datetime import datetime
@@ -200,7 +201,7 @@ def plot_compartments( ax,
     Plot of the latent states
     """
     mod_name = str(cfg.architecture.name).lower().replace(" ", "_")
-    ts = analysis["ts_raw"]
+    ts = analysis["grid_ts_raw"]     # compartments are on the solver grid
     zs = np.asarray(analysis["sol"].ys)
     time_label = make_time_label(getattr(cfg.data.time, "time_col", None))
 
@@ -234,7 +235,7 @@ def plot_compartments_normalised(
     Plot of the latent states scaled by the max
     """
     model_name = str(cfg.architecture.name).lower().replace(" ", "_")
-    ts = analysis["ts_raw"]
+    ts = analysis["grid_ts_raw"]     # compartments are on the solver grid
     zs = np.asarray(analysis["sol"].ys)
     time_label = make_time_label(getattr(cfg.data.time, "time_col", None))
 
@@ -472,7 +473,7 @@ def plot_compartments_renorm(ax_state,
     prior = getattr(model, "prior", None)
     labels = getattr(prior, "state_names", None)
 
-    ts = analysis["ts_raw"]
+    ts = analysis["grid_ts_raw"]     # compartments are on the solver grid
     sol = analysis["sol"]
     zs = sol["ys"] if isinstance(sol, dict) else sol.ys
 
@@ -528,7 +529,7 @@ def plot_correction_components(ax,
                 ha="center", va="center", transform=ax.transAxes)
         return
 
-    ts = np.asarray(analysis["ts_raw"])
+    ts = np.asarray(analysis["grid_ts_raw"])     # corrections are on the solver grid
     base = np.asarray(base_all)[:, column]
     correction = np.asarray(correction_all)[:, column]
     corrected = base + correction
@@ -599,85 +600,181 @@ def _save_panel(path, plot_fn, *args, **kwargs)-> None:
 
 
 #---------------------------------------------------#
-# Multistart: every start's trajectory, y-axis fixed to the data
+# Any sweep (e.g. an Optuna search): every run's trajectory, and its swept values vs its errors
 #---------------------------------------------------#
 
-def load_multistart_runs(sweep_dir: str | Path) -> list[dict[str, Any]]:
+def _override_value(value: str) -> Any:
     """
-    Read every finished job of a multistart straight from its run folder (not from an aggregate),
-    so it works whatever the aggregate's files are called.
+    Returns:
+        value - as a float if it is a number (e.g. "0.004"), otherwise the text unchanged
+
+    Args:
+        value - one override's value, as written on the command line
+    """
+    try:
+        return float(value)
+    except ValueError:
+        return value
+
+
+def load_sweep_runs(sweep_dir: str | Path) -> list[dict[str, Any]]:
+    """
+    Read every finished job of a sweep straight from its run folder (not from an aggregate):
+    what it was started with (its overrides) and what came out.
 
     Returns:
-        runs - one dict per finished job, sorted by table row:
-               {"row": the job's row of ode_init_<prior>.csv (its ode_init.row),
-                "ts": time points (days), "y_obs": observed data, "preds": the job's prediction,
-                "split_t": first forecast time point, nan if not saved}
+        runs - one dict per finished job, sorted by job number:
+               {"job": job number (the folder name),
+                "overrides": {key: value} from hydra_config/overrides.yaml, numbers as floats,
+                "ts", "y_obs", "preds": time points, observed data, the job's prediction,
+                "split_t": first forecast time point (nan if not saved),
+                "train_loss_final": last training loss (what an Optuna search minimises),
+                "forecast_rel_rmse": forecast-window error (nan if not saved)}
                Jobs without a results file (failed or killed) are left out.
 
     Args:
-        sweep_dir - the multirun folder, e.g. multirun/2026-11-07/18-04-49
+        sweep_dir - the multirun folder, e.g. multirun/2026-11-07/20-16-54
     """
     # imported here: load_run builds models, which plotting.py doesn't need otherwise
     from src.utils.load_run import load_hydra_run  # pylint: disable=import-outside-toplevel
 
     runs = []
-    for job_dir in sorted(Path(sweep_dir).iterdir()):
+    for job_dir in Path(sweep_dir).iterdir():
         if not (job_dir.is_dir() and job_dir.name.isdigit() and any(job_dir.glob("*_results.npz"))):
             continue
         run = load_hydra_run(job_dir)
         results = run.results
+        overrides = {}
+        for override in run.overrides:
+            key, _, value = override.lstrip("+~").partition("=")
+            overrides[key] = _override_value(value)
+
+        def scalar(key: str) -> float:
+            return float(results[key]) if key in results else float("nan")
+
+        info_path = job_dir / "run_info.json"
+        link = (json.loads(info_path.read_text(encoding="utf-8")).get("link", "unknown")
+                if info_path.exists() else "unknown")
+
         runs.append({
-            "row": int(run.cfg.ode_init.row),
+            "job": int(job_dir.name),
+            "link": link,
+            "overrides": overrides,
             "ts": np.asarray(results["ts_raw"]),
             "y_obs": np.asarray(results["y_raw"]),
             "preds": np.asarray(results["preds_raw"]),
-            "split_t": float(results["time/split_time"]) if "time/split_time" in results else float("nan"),
+            "split_t": scalar("time/split_time"),
+            "train_loss_final": float(np.asarray(results["train/loss"])[-1]),
+            "forecast_rel_rmse": scalar("forecast/rel_rmse"),
         })
-    return sorted(runs, key=lambda r: r["row"])
+    return sorted(runs, key=lambda r: r["job"])
 
 
-def plot_multistart_trajectories(runs: list[dict[str, Any]],
-                                 *,
-                                 data_factor: float = 1.5,
-                                 y_label: str = "observed",
-                                 show: bool = True,
-                                 save_path: str | Path | None = None) -> int:
+def _short_key(key: str) -> str:
     """
-    Observed data and every start's prediction, one line per row of the multistart table
-    (legend: "row k"). The y-axis is fixed to the data: 0 up to data_factor x the largest observed
-    value, so a start that blows up leaves the top of the plot instead of squashing the others
-    flat; the title says how many go above. Only the view changes, not the data.
-
     Returns:
-        n_above - number of starts whose prediction goes above the plotted range (or isn't finite)
+        short - a short label for an override key: a z0 entry by its compartment
+                (priors.z0.E.value -> E), otherwise its last part
+                (training.optimizer.learning_rate.init_value -> init_value -> learning_rate)
 
     Args:
-        runs        - from load_multistart_runs
+        key - an override key
+    """
+    parts = key.split(".")
+    if parts[-1] in ("value", "init_value") and len(parts) > 1:
+        return parts[-2]
+    return parts[-1]
+
+
+def swept_numeric_keys(runs: list[dict[str, Any]]) -> list[str]:
+    """
+    Returns:
+        keys - override keys that are numbers in every run and differ between runs, in the order
+               they first appear (e.g. the learning rate, E0, I0 of an Optuna search)
+
+    Args:
+        runs - from load_sweep_runs
+    """
+    keys = []
+    for run in runs:
+        for key in run["overrides"]:
+            if key not in keys:
+                keys.append(key)
+    return [key for key in keys
+            if all(isinstance(r["overrides"].get(key), float) for r in runs)
+            and len({r["overrides"][key] for r in runs}) > 1]
+
+
+def plot_sweep_trajectories(runs: list[dict[str, Any]],
+                            *,
+                            label_keys: list[str] | None = None,
+                            data_factor: float = 1.5,
+                            max_legend: int = 20,
+                            n_best: int = 5,
+                            y_label: str = "observed",
+                            show: bool = True,
+                            save_path: str | Path | None = None) -> int:
+    """
+    Observed data and every run's prediction, one line per run. Up to max_legend runs: one colour
+    each, all in the legend (job number and swept values). More runs: coloured by final training
+    loss (colour bar), only the n_best lowest-loss runs in the legend. The y-axis is fixed to the data: 0 up to data_factor x the largest observed value, so
+    a run that blows up leaves the top of the plot instead of squashing the others flat; the title
+    says how many go above. Only the view changes, not the data.
+
+    Returns:
+        n_above - number of runs whose prediction goes above the plotted range (or isn't finite)
+
+    Args:
+        runs        - from load_sweep_runs
+        label_keys  - override keys to show in the legend; None = swept_numeric_keys(runs)
         data_factor - top of the y-axis as a multiple of the largest observed value
+        max_legend  - up to this many runs, every run gets its own legend entry
+        n_best      - with more runs, how many lowest-loss runs are named in the legend
         y_label     - y-axis label
         show        - open the plot window
         save_path   - where to save the png; None = don't save
 
     Example:
-        runs = load_multistart_runs("multirun/2026-11-07/18-04-49")
-        plot_multistart_trajectories(runs, show=False, save_path="trajectories.png")
+        runs = load_sweep_runs("multirun/2026-11-07/20-16-54")
+        plot_sweep_trajectories(runs, show=False, save_path="trajectories.png")
     """
     if not runs:
         raise ValueError("no finished jobs to plot")
+    if label_keys is None:
+        label_keys = swept_numeric_keys(runs)
 
     ts, y_obs, split_t = runs[0]["ts"], runs[0]["y_obs"], runs[0]["split_t"]
     y_max = data_factor * float(np.nanmax(y_obs))
-    # a start counts as above the plot if any of its predictions is above y_max or not finite
+    # a run counts as above the plot if any of its predictions is above y_max or not finite
     n_above = sum(bool(np.any(~np.isfinite(r["preds"]) | (r["preds"] > y_max))) for r in runs)
 
     fig, ax = plt.subplots(figsize=(12, 4.5))
     ax.plot(ts, y_obs, color="black", linewidth=2.5, label="observed", zorder=5)
 
-    # one colour per start; tab20 repeats after 20 starts, the legend label tells them apart
-    colors = plt.get_cmap("tab20")
-    for i, run in enumerate(runs):
-        ax.plot(run["ts"], run["preds"], color=colors(i % 20), linewidth=1.2, linestyle="--",
-                label=f"row {run['row']}")
+    def label(run: dict[str, Any]) -> str:
+        # "job 3  (learning_rate=0.0044, E=44.5)": a z0 entry's value is named by its compartment
+        values = ", ".join(f"{_short_key(key)}={run['overrides'][key]:.3g}" for key in label_keys)
+        return f"job {run['job']}" + (f"  ({values})" if values else "")
+
+    if len(runs) <= max_legend:
+        # few runs: one colour each, every run in the legend
+        colors = plt.get_cmap("tab20")
+        for i, run in enumerate(runs):
+            ax.plot(run["ts"], run["preds"], color=colors(i % 20), linewidth=1.2, linestyle="--",
+                    label=label(run))
+    else:
+        # many runs: colour by final training loss (colour bar); only the best few in the legend
+        loss = np.log10([r["train_loss_final"] for r in runs])
+        norm = plt.Normalize(np.nanmin(loss), np.nanmax(loss))
+        cmap = plt.get_cmap("viridis_r")
+        best = set(np.argsort(loss)[:n_best].tolist())
+        for i in np.argsort(-loss):          # worst first, best drawn on top
+            run = runs[i]
+            ax.plot(run["ts"], run["preds"], color=cmap(norm(loss[i])), linestyle="--",
+                    linewidth=1.8 if i in best else 0.9, alpha=1.0 if i in best else 0.6,
+                    label=("best: " + label(run)) if i in best else None)
+        fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), ax=ax, pad=0.01,
+                     label="log10 final training loss")
 
     if np.isfinite(split_t):
         ax.axvline(split_t, color="black", linestyle=":", linewidth=1.8, label="forecast start")
@@ -685,16 +782,18 @@ def plot_multistart_trajectories(runs: list[dict[str, Any]],
         ax.axvspan(split_t, ts[-1], alpha=0.05, color="orange")
 
     ax.set_ylim(min(0.0, float(np.nanmin(y_obs))), y_max)
-    title = f"Multistart: observed vs each start's prediction (y-axis up to {data_factor:g}x the data)"
+    title = f"Sweep: observed vs each run's prediction (y-axis up to {data_factor:g}x the data)"
     if n_above:
-        title += f" — {n_above} of {len(runs)} starts go above the plot"
+        title += f" — {n_above} of {len(runs)} runs go above the plot"
     ax.set_title(title)
     ax.set_xlabel("Day")
     ax.set_ylabel(y_label)
     ax.grid(alpha=0.3)
-    # legend outside on the right, more columns for many starts
-    ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1.0),
-              ncol=1 + (len(runs) + 1) // 25)
+    # legend outside on the right, more columns for many runs
+    if len(runs) <= max_legend:
+        ax.legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1.0))
+    else:
+        ax.legend(fontsize=7, loc="upper right")
     fig.tight_layout()
 
     if save_path is not None:
@@ -704,6 +803,63 @@ def plot_multistart_trajectories(runs: list[dict[str, Any]],
     else:
         plt.close(fig)
     return n_above
+
+
+def plot_sweep_parcoords(runs: list[dict[str, Any]],
+                         *,
+                         keys: list[str] | None = None,
+                         color: str = "train_loss_final",
+                         save_path: str | Path | None = None,
+                         show: bool = False) -> Path | None:
+    """
+    Parallel coordinates of a sweep: one line per run, crossing its swept values and ending at its
+    final training loss and forecast error, coloured by `color`. Interactive (plotly html):
+    dragging along an axis keeps only the runs in that range, e.g. select low losses to see
+    which learning rates / starts they came from. Swept values that are all positive and span
+    more than a factor 10 are on log10 axes, as are both errors.
+
+    Returns:
+        save_path - the html written (None if not saved)
+
+    Args:
+        runs      - from load_sweep_runs
+        keys      - override keys to draw as axes; None = swept_numeric_keys(runs)
+        color     - "train_loss_final" (what an Optuna search minimises) or "forecast_rel_rmse"
+        save_path - where to write the html; None = don't save
+        show      - open it in the browser
+    """
+    import plotly.graph_objects as go   # pylint: disable=import-outside-toplevel
+
+    if not runs:
+        raise ValueError("no finished jobs to plot")
+    if keys is None:
+        keys = swept_numeric_keys(runs)
+
+    dimensions = []
+    for key in keys:
+        values = np.array([r["overrides"][key] for r in runs])
+        log = bool(np.all(values > 0) and values.max() / values.min() > 10)
+        short = _short_key(key)
+        dimensions.append(dict(label=f"log10 {short}" if log else short,
+                               values=np.log10(values) if log else values))
+    errors = {name: np.log10(np.array([r[name] for r in runs]))
+              for name in ("train_loss_final", "forecast_rel_rmse")}
+    for name, values in errors.items():
+        dimensions.append(dict(label=f"log10 {name}", values=values))
+
+    fig = go.Figure(go.Parcoords(
+        line=dict(color=errors[color], colorscale="Viridis_r", showscale=True,
+                  colorbar=dict(title=f"log10 {color}")),
+        dimensions=dimensions,
+    ))
+    fig.update_layout(title=f"Sweep: {len(runs)} runs, swept values vs errors "
+                            f"(drag on an axis to select)")
+    if save_path is not None:
+        save_path = Path(save_path)
+        fig.write_html(str(save_path))
+    if show:
+        fig.show()
+    return save_path
 
 
 def _latest_multirun(root: str | Path = "multirun") -> Path:
@@ -724,21 +880,29 @@ def _latest_multirun(root: str | Path = "multirun") -> Path:
 
 
 if __name__ == "__main__":
-    # Plot every start of a multistart, y-axis fixed to the data; saved into the sweep folder.
+    # Plots of a sweep, saved into its folder: every run's trajectory (y-axis fixed to the data)
+    # and parallel coordinates (swept values vs final training loss and forecast error).
     #   uv run python -m src.utils.plotting                       (the latest multirun)
-    #   uv run python -m src.utils.plotting multirun/2026-11-07/18-04-49
+    #   uv run python -m src.utils.plotting multirun/2026-11-07/20-16-54
     #   uv run python -m src.utils.plotting --data-factor 3       (taller y-axis)
     import argparse
-    parser = argparse.ArgumentParser(description="Plot every start of a multistart.")
+    parser = argparse.ArgumentParser(description="Plot every run of a sweep.")
     parser.add_argument("sweep_dir", nargs="?", default=None,
                         help="multirun folder; default: the latest under multirun/")
     parser.add_argument("--data-factor", type=float, default=1.5,
                         help="top of the y-axis as a multiple of the largest observed value")
-    parser.add_argument("--show", action="store_true", help="also open the plot window")
+    parser.add_argument("--show", action="store_true", help="also open the plots")
     args = parser.parse_args()
 
     sweep = Path(args.sweep_dir) if args.sweep_dir else _latest_multirun()
-    out = sweep / "multistart_trajectories_data_range.png"
-    above = plot_multistart_trajectories(load_multistart_runs(sweep), data_factor=args.data_factor,
-                                         show=args.show, save_path=out)
-    print(f"saved {out}  ({above} starts above the plot)")
+    sweep_runs = load_sweep_runs(sweep)
+    # the UDE link in the file names, e.g. sweep_parcoords_expm1.html, so runs with different
+    # links can be told apart ("mixed" if the sweep's runs used different links)
+    links = {r["link"] for r in sweep_runs}
+    tag = links.pop() if len(links) == 1 else "mixed"
+    trajectories = sweep / f"sweep_trajectories_data_range_{tag}.png"
+    above = plot_sweep_trajectories(sweep_runs, data_factor=args.data_factor, show=args.show,
+                                    save_path=trajectories)
+    parcoords = plot_sweep_parcoords(sweep_runs, save_path=sweep / f"sweep_parcoords_{tag}.html",
+                                     show=args.show)
+    print(f"saved {trajectories}  ({above} runs above the plot)\nsaved {parcoords}")
