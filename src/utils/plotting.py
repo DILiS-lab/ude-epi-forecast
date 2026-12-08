@@ -201,7 +201,7 @@ def plot_compartments( ax,
     Plot of the latent states
     """
     mod_name = str(cfg.architecture.name).lower().replace(" ", "_")
-    ts = analysis["ts_raw"]
+    ts = analysis["grid_ts_raw"]     # compartments are on the solver grid
     zs = np.asarray(analysis["sol"].ys)
     time_label = make_time_label(getattr(cfg.data.time, "time_col", None))
 
@@ -235,7 +235,7 @@ def plot_compartments_normalised(
     Plot of the latent states scaled by the max
     """
     model_name = str(cfg.architecture.name).lower().replace(" ", "_")
-    ts = analysis["ts_raw"]
+    ts = analysis["grid_ts_raw"]     # compartments are on the solver grid
     zs = np.asarray(analysis["sol"].ys)
     time_label = make_time_label(getattr(cfg.data.time, "time_col", None))
 
@@ -473,7 +473,7 @@ def plot_compartments_renorm(ax_state,
     prior = getattr(model, "prior", None)
     labels = getattr(prior, "state_names", None)
 
-    ts = analysis["ts_raw"]
+    ts = analysis["grid_ts_raw"]     # compartments are on the solver grid
     sol = analysis["sol"]
     zs = sol["ys"] if isinstance(sol, dict) else sol.ys
 
@@ -529,7 +529,7 @@ def plot_correction_components(ax,
                 ha="center", va="center", transform=ax.transAxes)
         return
 
-    ts = np.asarray(analysis["ts_raw"])
+    ts = np.asarray(analysis["grid_ts_raw"])     # corrections are on the solver grid
     base = np.asarray(base_all)[:, column]
     correction = np.asarray(correction_all)[:, column]
     corrected = base + correction

@@ -39,7 +39,7 @@ import pytest
 from hydra import compose, initialize_config_dir
 from hydra.utils import instantiate
 
-import run_forecast  # noqa: F401  # registers the OmegaConf resolvers a real run uses
+import main  # noqa: F401  # registers the OmegaConf resolvers a real run uses
 from src.data import load_preprocess, build_exp_data
 from src.models.model_utils.prediction_maps import (
     PredictDerivSum, PredictFlow, PredictPriorFlow, PredictState)
@@ -48,7 +48,7 @@ CONFIG_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "conf
 
 
 def build_sir_model(architecture: str):
-    """SIR model as run_forecast.py builds it, with time scaling on (t_scale > 1)."""
+    """SIR model as main.py builds it, with time scaling on (t_scale > 1)."""
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         cfg = compose(config_name="config", overrides=[
             f"architecture={architecture}",
@@ -101,7 +101,7 @@ def test_flow_prediction_is_incidence_per_day(architecture, prediction):
 
 
 def build_seir_model(architecture: str):
-    """SEIR model as run_forecast.py builds it, with time scaling on (t_scale > 1)."""
+    """SEIR model as main.py builds it, with time scaling on (t_scale > 1)."""
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         cfg = compose(config_name="config", overrides=[
             f"architecture={architecture}",
@@ -153,7 +153,7 @@ def test_seir_new_cases_flow_is_per_day(architecture, prediction):
 
 
 def build_sir_pure_prior(time_scaling: str):
-    """Pure SIR prior (no NN) as run_forecast.py builds it, with the given time scaling."""
+    """Pure SIR prior (no NN) as main.py builds it, with the given time scaling."""
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         cfg = compose(config_name="config", overrides=[
             "architecture=pure_prior",
@@ -250,7 +250,7 @@ def test_deriv_sum_is_per_day():
 
 
 def build_seir_pure_prior():
-    """Pure SEIR prior (no NN) as run_forecast.py builds it, with time scaling on."""
+    """Pure SEIR prior (no NN) as main.py builds it, with time scaling on."""
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         cfg = compose(config_name="config", overrides=[
             "architecture=pure_prior",

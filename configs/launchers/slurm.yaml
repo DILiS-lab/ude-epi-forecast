@@ -7,7 +7,7 @@ experiments:
   mlflow:
     enabled: false
   plotting:
-    master_panel: false
+    master_panel: true
     show: false
     save_individual: false
 
@@ -24,7 +24,6 @@ hydra:
     additional_parameters:
       account: dilis
     setup:
-      - source /data/scratch/mc7316fu/neural_ode/.venv/bin/activate
       - export JAX_PLATFORMS=cpu
       - export XLA_FLAGS="--xla_cpu_multi_thread_eigen=true"
       - export MPLBACKEND=Agg
