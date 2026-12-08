@@ -1098,7 +1098,7 @@ class AggregateResult:
     arrays: dict[str, np.ndarray]
 
 
-# what aggregate_multirun keeps by default 
+# what aggregate_multirun keeps by default
 DEFAULT_ARRAYS: list[str] = [
     "ts_raw",
     "y_raw",
