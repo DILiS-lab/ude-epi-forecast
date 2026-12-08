@@ -4,7 +4,7 @@ Full pipeline test for the multistarts (random and Latin hypercube).
     multistart on SIR -> the callback writes ode_init_sir.csv -> every job trains 1 epoch
     -> each job's model started from its row of the table
 
-Runs run_forecast.py for real (subprocess, as tests/test_full_pipeline.py does): a 2-start
+Runs main.py for real (subprocess, as tests/test_full_pipeline.py does): a 2-start
 multirun into pytest's tmp_path. The model's start is what the built model holds before training,
 recorded in each job's run_info.json under "start"; comparing it with the table checks the whole
 chain (table -> build_ode_init -> build_model -> UDE prior), not the table against itself.
@@ -47,7 +47,7 @@ def test_lhs_jobs_start_from_their_table_rows(tmp_path, method):
     """
     sweep_dir = tmp_path / "LHS_PIPELINE_TEST"
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=basic_run",
         "priors=sir",
         # sir.yaml has no start_dist; give beta and gamma one, inside their bounds
@@ -67,7 +67,7 @@ def test_lhs_jobs_start_from_their_table_rows(tmp_path, method):
         # silent
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
     ]
@@ -106,7 +106,7 @@ def test_z0_multistart_jobs_start_from_their_table_rows(tmp_path):
     """
     sweep_dir = tmp_path / "LHS_Z0_PIPELINE_TEST"
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=lhs_seir_covid",
         f"ode_init.n_starts={N_STARTS}",
         f"hydra.sweep.dir={sweep_dir}",
@@ -119,7 +119,7 @@ def test_z0_multistart_jobs_start_from_their_table_rows(tmp_path):
         # silent
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
     ]

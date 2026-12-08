@@ -247,16 +247,23 @@ def load_aggregated(aggregate_dir: str | Path,
 
     Our aggregrate function generates;
 
-    1) summary.csv - scalers
+    1) sweep_summary.csv - scalers
     2) arrays.npz
+
+    Returns:
+        summary_df - sweep_summary.csv, one row per completed run
+        arrays - arrays.npz as {key: array}; {} if the folder has no arrays.npz
+
+    Args:
+        aggregate_dir - an aggregate folder, e.g. multirun/<date>/<time>/aggregate_<name>_<date>/
     """
     aggregate_dir = Path(aggregate_dir).expanduser().resolve()
 
-    summary_path = aggregate_dir / "summary.csv"
+    summary_path = aggregate_dir / "sweep_summary.csv"
     arrays_path = aggregate_dir/ "arrays.npz"
 
     if not summary_path.exists():
-        raise FileNotFoundError(f"Missing summary.csv: {summary_path}")
+        raise FileNotFoundError(f"Missing sweep_summary.csv: {summary_path}")
 
     summary_df = pd.read_csv(summary_path)
 
@@ -268,7 +275,7 @@ def load_aggregated(aggregate_dir: str | Path,
 
     else:
         print(f"No arrays.npz found at: {arrays_path}")
-        print("Loaded summary.csv only.")
+        print("Loaded sweep_summary.csv only.")
 
     return summary_df, arrays
 

@@ -1,5 +1,5 @@
 # SEIR prior, new z0 path (old path: priors=seir)
-#   uv run run_forecast.py priors=seir_z0_covid_de_wave1
+#   uv run python main.py priors=seir_z0_covid_de_wave1
 #
 # z0 block, in people: S = N - E - I - R, E and I trainable in (1, 10% of N), R = 0
 # E, I start from a draw like the old seir_random_uniform: 1/2 to 2 x the first observation
