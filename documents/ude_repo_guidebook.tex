@@ -2015,6 +2015,9 @@ uncorrected (\texttt{correction\_traj}), along the solution; their sum is the co
  The master diagnostic panel to
 \texttt{plots/}, the metrics and arrays to a \texttt{.npz} file via
 \texttt{save\_run}, and, if enabled, the same summaries to W\&B and MLflow.
+Each run also writes \texttt{run\_summary.csv} (its one-row summary) and records in
+\texttt{run\_info.json} whether it completed or failed; a failed run keeps its traceback in
+\texttt{fail\_traceback.log}.
 Single runs are written to \texttt{outputs/}, sweeps to \texttt{multirun/};
 neither is tracked by Git.
 %
@@ -2238,6 +2241,9 @@ forecasting path depends on either.
 \item \texttt{run\_logging} --- W\&B and MLflow logging
 \item \texttt{save\_run}, \texttt{load\_run} --- writing and reading the \texttt{.npz} results
 \item \texttt{hydra\_aggregator} --- aggregation across a local Hydra multirun
+\item \texttt{hydra\_callbacks} --- aggregates every multirun when it ends; writes the multistart
+      start table
+\item \texttt{track\_resources} --- wall time, CPU time and peak memory of a run
 \item \texttt{printing\_reporting} --- terminal reporting
 \end{itemize}
 
@@ -2246,7 +2252,7 @@ Run the suite with
 \begin{lstlisting}
 uv run pytest tests/ -q
 \end{lstlisting}
-The integration test is marked, so \texttt{-m "not integration"} skips the slow one.
+The integration tests are marked, so \texttt{-m "not integration"} skips the slow ones.
 \subsection{Implementation}
 \label{sec:implementation}
 In this section we will discuss how we implemented UDEs.
@@ -2777,7 +2783,7 @@ python main.py -m experiments.seed=0,1,2 architecture.mlp.width_size=32,64,128
 \end{lstlisting}
 This launches $3 \times 3 = 9$ runs, one per combination.
 Each run is saved to a separate subdirectory under \texttt{multirun/}.
-Results can then be aggregated using \texttt{src/utils/hydra\_aggregator.py}.
+Every multirun is aggregated automatically after its last job (see Aggregation below).
 There are also prepared multiruns, which carry their own sweeper block so that no \texttt{-m}
 flag or command-line sweep is needed. For example \texttt{smoke\_ude\_interactions.yaml} sweeps the
 architecture as a config group, one run per named construction, each with its
@@ -2796,6 +2802,40 @@ uv run python main.py presets=smoke_ude_interactions
 Hydra multirun can also be parallelised
 \begin{lstlisting}
 	OMP_NUM_THREADS=4 uv run python main.py presets=rolling_origin hydra/launcher=joblib hydra.launcher.n_jobs=3
+\end{lstlisting}
+
+\paragraph{Aggregation.}
+Every multirun is aggregated after its last job, with no extra command. For example
+\begin{lstlisting}
+uv run python main.py presets=smoke_ude_interactions
+\end{lstlisting}
+runs five jobs and then writes the aggregate folder
+\begin{lstlisting}
+multirun/<date>/<time>/aggregate_<preset>_<data>_<DD_MM_YYYY>/
+\end{lstlisting}
+(here \texttt{<preset>} is \texttt{smoke\_ude\_interactions} and \texttt{<data>} is
+\texttt{covid\_counts\_max}), containing
+\begin{enumerate}[nosep]
+  \item \texttt{sweep\_summary.csv} --- one row per completed run: its settings, metrics,
+        start values and final training loss
+  \item \texttt{sweep\_status.csv} --- every launched run with its status (completed, failed,
+        killed) and error
+  \item \texttt{arrays.npz} --- predictions and training curves, one row per completed run
+  \item \texttt{plots/} --- comparison plots for each swept setting; for a rolling-origin
+        sweep also one set per cut-off
+  \item \texttt{sweep.log} --- every run's \texttt{run.log}
+\end{enumerate}
+A sweep over \texttt{experiments.train\_end} (rolling origin) also writes
+\texttt{rolling\_origin\_summary.csv} and \texttt{predictions\_grid.csv}.
+After a Slurm timeout the automatic step does not run; aggregate by hand with
+\begin{lstlisting}
+uv run python -m src.utils.hydra_aggregator <multirun folder>
+\end{lstlisting}
+Each run's own plots stay in its run folder; the aggregation does not copy them, which keeps
+the aggregate folder small to download. To gather them in one place, one folder per plot,
+call \texttt{copy\_plots} from \texttt{src.utils.hydra\_aggregator}:
+\begin{lstlisting}
+copy_plots("<multirun folder>")   # -> aggregate_.../plots/runs/<plot>/run_<n>.png
 \end{lstlisting}
 
 \paragraph{Weights \& Biases sweeps.}
