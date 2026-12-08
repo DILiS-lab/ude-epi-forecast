@@ -24,6 +24,23 @@ def _require_array(
     return np.asarray(arrays[key])
 
 
+
+def _grid_times(arrays: dict[str, np.ndarray]) -> np.ndarray:
+    """
+    Time axis of the grid arrays (compartments_raw, correction_traj, base_values_traj).
+
+    Args:
+        arrays - aggregated or per-run arrays
+
+    Returns:
+        ts - grid_ts_raw; ts_raw for runs saved before the solver grid existed, when
+             these arrays were still on the observation days
+    """
+    if "grid_ts_raw" in arrays:
+        return np.asarray(arrays["grid_ts_raw"])
+    return _require_array(arrays, "ts_raw")
+
+
 def plot_train_loss_ensemble(
         arrays: dict[str, np.ndarray],
         show: bool = True,
@@ -619,7 +636,7 @@ def plot_latent_states_ensemble(
     Renormalisation is per-run per-compartment (matches plot_compartments_renorm).
     """
     comps = _require_array(arrays, "compartments_raw")
-    ts    = _require_array(arrays, "ts_raw")
+    ts    = _grid_times(arrays)
 
     if comps.ndim == 2:
         comps = comps[None]
@@ -670,7 +687,7 @@ def plot_correction_ensemble(
     correction_active_idx: (n_active,) — which flow each column corresponds to.
     """
     corr = _require_array(arrays, "correction_traj")
-    ts   = _require_array(arrays, "ts_raw")
+    ts   = _grid_times(arrays)
 
     if corr.ndim == 2:
         corr = corr[None]
@@ -724,7 +741,7 @@ def plot_correction_vs_base(
     """
     corr = _require_array(arrays, "correction_traj")
     base = _require_array(arrays, "base_values_traj")
-    ts   = _require_array(arrays, "ts_raw")
+    ts   = _grid_times(arrays)
 
     if corr.ndim == 2:
         corr = corr[None]
@@ -1105,7 +1122,7 @@ def plot_correction_vs_base_by_origin(
         if label is None and "correction_labels" in arrays:
             label = str(np.asarray(arrays["correction_labels"]).ravel()[0])
         runs.append({
-            "ts":     np.asarray(arrays["ts_raw"]),
+            "ts":     _grid_times(arrays),
             "corr":   np.asarray(arrays["correction_traj"])[:, 0],
             "base":   np.asarray(arrays["base_values_traj"])[:, 0],
             "origin": float(arrays.get("time/split_time", arrays.get("num_train", 0))),
