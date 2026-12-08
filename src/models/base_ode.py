@@ -92,7 +92,7 @@ class BaseODE(eqx.Module):
                 autonomous: bool = False,
                 transform_cfg: Optional[DictConfig] = None,
                 key_pred: Optional[jax.Array] = None,
-
+                z0_start: dict[str, float] | None = None
                  ):
         """
             Builds the parts every model shares: solver, predictor, scalings, z0.
@@ -149,8 +149,8 @@ class BaseODE(eqx.Module):
         if z0_cfg is None and init_strategy is None:
             raise ValueError("no z0: give a z0 config block or init_strategy")
 
-        if z0_cfg is not None:
-            self._init_z0_params(z0_cfg, state_names, key_z0)
+        if z0_cfg is not None:  # new way
+            self._init_z0_params(z0_cfg, state_names, key_z0, z0_start)
         else:
             self.z0_params = None
             self.state_names = None
@@ -164,6 +164,7 @@ class BaseODE(eqx.Module):
                         z0_cfg: DictConfig,
                         state_names: Optional[tuple],
                         key_z0: jax.Array,
+                        z0_start : dict[str, float]| None = None,
                         ) -> None:
         """
         New z0 path: build one initial condition per compartment from the z0 config block
@@ -198,8 +199,16 @@ class BaseODE(eqx.Module):
                    if name in z0_cfg
                    and not issubclass(hydra.utils.get_class(z0_cfg[name]._target_), MassConservation)]
         keys = dict(zip(drawing, jax.random.split(key_z0, max(len(drawing), 1))))
-        self.z0_params = {name: hydra.utils.instantiate(entry, key=keys.get(name))
-                          for name, entry in z0_cfg.items()}
+
+        # the job's start from the multistart table, e.g. {"E": 21.3}; entries without one
+        # (and every entry in a single run) keep their yaml value; the config is never changed
+        if z0_start is None:
+            z0_start = {}
+        self.z0_params = {
+            name: hydra.utils.instantiate(entry, key=keys.get(name),
+                                          **({"value": z0_start[name]} if name in z0_start else {}))
+            for name, entry in z0_cfg.items()
+        }
         check_z0_config(self.z0_params, self.state_names, population)
 
         self.z0_free = None

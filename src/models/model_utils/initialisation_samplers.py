@@ -169,9 +169,12 @@ def latin_hyper_cube_init(key :jax.Array,
 
 # _target_ of a kinetic parameter block in a prior yaml
 KINETIC_PARAMETER_TARGET = "src.priors.kinetic_params.KineticParameter"
+INITIAL_CONDITION_TARGET = "src.models.model_utils.initial_integration_condition.IntegrationInitialCondition"
 
 
-def sampled_parameters(prior_cfg: Mapping[str, Any]) -> tuple[list[str], list[ProbabilityDistribution]]:
+def sampled_parameters(prior_cfg: Mapping[str, Any],
+                       z0_cfg: Mapping[str, Any] | None = None,       # default temporary for backwards compatability
+                        )   -> tuple[list[str], list[ProbabilityDistribution]]:
     """
     Which parameters a multistart initialisation samples = the columns of
     the sampler's table, in yaml order.
@@ -183,41 +186,91 @@ def sampled_parameters(prior_cfg: Mapping[str, Any]) -> tuple[list[str], list[Pr
 
     Args:
         prior_cfg  - the prior block of the config, cfg.priors.prior
+        z0_cfg     - the z0 block, cfg.priors.z0; None on the old z0 path (no z0 columns)
+
 
     Raises:
         ValueError- a para has random_init: true
-                - or a sampled para's start_dist reaches bounds (lower, upper)
+                - or a sampled obj start_dist reaches bounds (lower, upper)
     """
     names = [] # of samplable para
     dists = []
+
+    z0_names = []
+    z0_dists = []
+
+
 
     for name, block in prior_cfg.items():
         # only kinetic parameter blocks; skips the prior's own _target_ and _recursive_
         if not (isinstance(block, Mapping) and block.get("_target_") == KINETIC_PARAMETER_TARGET):
             continue
 
-        # random_init draws its own start inside KineticParameter and would overwrite ours
-        if block.get("random_init", False):
-            raise ValueError(
-                f"'{name}' has random_init: true, but the start is chosen by ode_init. "
-                f"Remove random_init, or use ode_init=fixed_initial_value."
-            )
+        # checked start distribution; None = no start_dist, not sampling
+        dist = _checked_start_dist(name, block)
+        if dist is not None:
+            names.append(name)
+            dists.append(dist)
 
-        if block.get("start_dist") is None:   # not sampling
-            continue
+    # None on the old z0 path (init_strategy + z0_constraint): no z0 columns
+    if z0_cfg is not None:
+        for z0_name, z0_block in z0_cfg.items():
+            # only IntegrationInitialCondition entries;
+            # we can uses MassConservation for one of the z0s (e.g. S0 with seir)
+            if not (isinstance(z0_block, Mapping) and z0_block.get("_target_") == INITIAL_CONDITION_TARGET):
+                continue
 
-        dist = probability_distribution_factory(block["start_dist"])
+            # column name z0.E: the table's name, and in the error messages
+            column = f"z0.{z0_name}"
 
-        # every start must lie strictly inside the bounds (KineticParameter checks the same, but
-        # only when each job builds its model; checking here stops a multistart before any job)
-        if not block.lower < dist.min_value < dist.max_value < block.upper:
-            raise ValueError(
-                f"'{name}': start_dist [{dist.min_value}, {dist.max_value}] must lie strictly "
-                f"inside its bounds ({block.lower}, {block.upper}). Narrow the start_dist or "
-                f"widen lower/upper."
-            )
+            # checked start distribution; None = no start_dist, not sampling
+            z0_dist = _checked_start_dist(column, z0_block)
+            if z0_dist is not None:
+                z0_names.append(column)
+                z0_dists.append(z0_dist)
 
-        names.append(name)
-        dists.append(dist)
+    # one table: kinetic columns first, then z0 columns
+    return names + z0_names, dists + z0_dists
 
-    return names, dists
+
+def _checked_start_dist(name: str,
+                        block: Mapping[str, Any]) -> ProbabilityDistribution | None:
+    """
+    Checks  -existence of start_dist
+            - well ordering of bounds
+
+    Returns:
+        dist - its start distribution (built from start_dist),
+               or None if it has no start_dist: not sampled, starts at its value
+
+    Args:
+        name  - the para's name as it shows in the table, e.g. beta or z0.E
+        block - its config block, e.g. cfg.priors.prior.beta or cfg.priors.z0.E
+
+    Raises:
+        ValueError - the para has random_init: true
+                   - or its start_dist reaches the bounds (lower, upper)
+    """
+    # random_init draws its own start inside the class and would overwrite ours
+    if block.get("random_init", False):
+        raise ValueError(
+            f"'{name}' has random_init: true, but the start is chosen by ode_init. "
+            f"Remove random_init, or use ode_init=fixed_initial_value."
+        )
+
+    # no start_dist = not sampling
+    if block.get("start_dist") is None:
+        return None
+
+    dist = probability_distribution_factory(block["start_dist"])
+
+    # every start must lie strictly inside the bounds (the class checks the same, but
+    # only when each job builds its model; checking here stops a multistart before any job)
+    if not block.lower < dist.min_value < dist.max_value < block.upper:
+        raise ValueError(
+            f"'{name}': start_dist [{dist.min_value}, {dist.max_value}] must lie strictly "
+            f"inside its bounds ({block.lower}, {block.upper}). Narrow the start_dist or "
+            f"widen lower/upper."
+        )
+
+    return dist
