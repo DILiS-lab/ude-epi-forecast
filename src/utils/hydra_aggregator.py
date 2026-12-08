@@ -539,7 +539,7 @@ def load_sweep(sweep_dir: str | Path) -> list[RunRecord]:
 
 # only want to store the chosen time series of the dataset once
 # for horizon scans we probably just want to store the boundary point/index
-STORE_ONCE_KEYS = {"ts_raw", "y_raw", "correction_active_idx"}
+STORE_ONCE_KEYS = {"ts_raw", "grid_ts_raw", "y_raw", "correction_active_idx"}
 # per-epoch arrays: runs that stopped early are shorter; padded with NaN at the end so they
 # stack (epoch 1 is column 0 for every run, matplotlib skips the NaN)
 NAN_PAD_KEYS = {"train/loss"}
@@ -1140,7 +1140,7 @@ class AggregateResult:
     arrays: dict[str, np.ndarray]
 
 
-# what aggregate_multirun keeps by default 
+# what aggregate_multirun keeps by default
 DEFAULT_ARRAYS: list[str] = [
     "ts_raw",
     "y_raw",
@@ -1472,7 +1472,17 @@ def aggregate_from_cli() -> AggregateResult:
         help="Which aggregator to call (default: horizon if experiments.train_end is swept).",
     )
 
+    # the aggregate folder the callback made at the start of the multirun (the Slurm job of
+    # on_multirun_end passes it); left out, the folder is named from the runs and today's date
+    parser.add_argument(
+        "--out-dir",
+        type=str,
+        default=None,
+        help="Aggregate folder to write into (default: aggregate_<preset>_<data>_<date>).",
+    )
+
     args = parser.parse_args()
+    out_dir = Path(args.out_dir) if args.out_dir else None
 
     # what the sweep varied, from the multirun's own config (preset and command-line sweeps);
     # an old sweep without multirun.yaml gets no comparison plots
@@ -1484,9 +1494,9 @@ def aggregate_from_cli() -> AggregateResult:
         aggregator = "horizon" if "experiments.train_end" in swept else "default"
 
     if aggregator == "horizon":
-        result = horizon_aggregator(args.multirun_dir)
+        result = horizon_aggregator(args.multirun_dir, out_dir=out_dir)
     else:
-        result = aggregate_multirun(args.multirun_dir)
+        result = aggregate_multirun(args.multirun_dir, out_dir=out_dir)
 
     # ensemble plots into plots/, as at the end of a multirun
     plot_aggregate(result, list(swept))
