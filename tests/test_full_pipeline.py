@@ -1,8 +1,8 @@
 ## test full pipeline works
-import json
 import subprocess
 from pathlib import Path
 import numpy as np
+import pandas as pd
 import pytest
 
 
@@ -197,21 +197,20 @@ def test_smoke_ude_interactions(tmp_path):
 
 
 @pytest.mark.integration
-def test_failed_run_is_recorded_not_raised(tmp_path):
+def test_multirun_with_a_failing_job_is_aggregated(tmp_path):
     """
-    A run that fails (here: its data file doesn't exist) must not crash the process, so a
-    multirun carries on. It records the failure instead: status "failed" and the error in
-    run_info.json, the full traceback in fail_traceback.log, a ✗ line in the terminal.
+    A 2-job multirun where job 1's data file is missing: the sweep still finishes, the callback
+    aggregates it, the completed job has its run_summary.csv and is the one row of
+    sweep_summary.csv, and sweep_status.csv lists both jobs with their status.
     """
-    run_dir = tmp_path / "FAILED_RUN"
+    sweep_dir = tmp_path / "SWEEP"
     repo_root = Path(__file__).resolve().parents[1]
     cmd = [
-        "uv", "run", "python", "main.py",
+        "uv", "run", "python", "main.py", "-m",
         "presets=testing",
         "data=covid_counts_max",
-        "data.path=data/does_not_exist.csv",
-        "hydra.mode=RUN",
-        f"hydra.run.dir={run_dir}",
+        "data.path=data/covid/small_covid_data.csv,data/does_not_exist.csv",
+        f"hydra.sweep.dir={sweep_dir}",
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
         "experiments.print_to_terminal=false",
@@ -219,11 +218,11 @@ def test_failed_run_is_recorded_not_raised(tmp_path):
     result = subprocess.run(cmd, cwd=repo_root, text=True, capture_output=True, check=False)
 
     assert result.returncode == 0
-    assert "✗ Run failed" in result.stdout
+    assert "Aggregation failed" not in result.stdout
 
-    run_info = json.loads((run_dir / "run_info.json").read_text())
-    assert run_info["status"] == "failed"
-    assert run_info["error"].startswith("FileNotFoundError")
-
-    traceback_text = (run_dir / "fail_traceback.log").read_text()
-    assert "Traceback" in traceback_text and "does_not_exist.csv" in traceback_text
+    aggregates = list(sweep_dir.glob("aggregate_*"))
+    assert len(aggregates) == 1
+    status = pd.read_csv(aggregates[0] / "sweep_status.csv").sort_values("run_num")
+    assert list(status["status"]) == ["completed", "failed"]
+    assert len(pd.read_csv(aggregates[0] / "sweep_summary.csv")) == 1
+    assert (sweep_dir / "0" / "run_summary.csv").exists()

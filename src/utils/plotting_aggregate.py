@@ -92,7 +92,7 @@ def plot_metric_hist(
     save_path: Optional[str | Path] = None,
 ) -> None:
     """
-    Histogram of one scalar metric from summary.csv.
+    Histogram of one scalar metric from sweep_summary.csv.
     """
     if metric_col not in summary_df.columns:
         raise KeyError(

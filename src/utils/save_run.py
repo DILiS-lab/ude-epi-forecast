@@ -6,6 +6,8 @@ What one run writes into its own folder (run_dir, made by Hydra):
                                      plus link, start, status, error, resources (added by main.py)
     uncommitted.diff               - local edits to tracked files at run time
     <preset>_<model>_results.npz   - training history + chosen metrics and arrays
+    run_summary.csv                - one row: what ran, how it started, how it ended (its row of
+                                     sweep_summary.csv; written by hydra_aggregator.write_run_summary)
     fail_traceback.log             - only if the run failed: the full traceback
 
 

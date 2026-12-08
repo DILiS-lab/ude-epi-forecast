@@ -21,6 +21,7 @@ Pipeline (run_experiment, called by main):
 # standard imports
 import sys
 import os
+import math
 import time
 import traceback
 #os.environ["JAX_DISABLE_JIT"] = "1"
@@ -33,12 +34,14 @@ from functools import partial
 import jax
 import hydra
 from hydra.core.hydra_config import HydraConfig
+from hydra.core.override_parser.overrides_parser import OverridesParser
 from omegaconf import DictConfig, OmegaConf
 # local
 from src.data import load_preprocess, build_exp_data
 from src.utils.post_run_analysis import build_run_analysis
 from src.utils.plotting import plot_master_panel
 from src.utils.save_run import save_run, get_run_info, get_uncommitted_diff, update_run_info
+from src.utils.hydra_aggregator import write_run_summary
 from src.utils.track_resources import resource_snapshot, calc_resources
 import src.utils.printing_reporting as pr
 import src.utils.run_logging as log
@@ -204,8 +207,33 @@ def run_experiment(cfg:DictConfig, run_dir: Path)->tuple[dict,dict]:
     return history, analysis
 
 
+def run_label() -> str:
+    """
+    "Run <job number>/<total>" for the finish line of a multirun job
 
+    The job number is Hydra's job.num (0-based, same as the run folder and run_num in
+    sweep_summary.csv). The total multiplies the number of values of each sweep in the
+    preset's hydra.sweeper.params; sweeps given on the command line aren't in there, so
+    the total misses them. Jobs run in parallel finish in any order, so this is which run
+    finished, not how many have.
 
+    Returns:
+        label - e.g. "Run 12/30  ", or "" in a single run (no job.num)
+
+    Example:
+        sweeper.params {train_end: 15,29,43,57,71, seed: 0,1,2}, job 12 -> "Run 12/15  "
+    """
+    try:
+        hydra_cfg = HydraConfig.get()
+        job_num = hydra_cfg.job.num
+        params = hydra_cfg.sweeper.params or {}
+        overrides = OverridesParser.create().parse_overrides(
+            [f"{key}={value}" for key, value in params.items()])
+        total = math.prod(len(list(o.sweep_string_iterator())) if o.is_sweep_override() else 1
+                          for o in overrides)
+        return f"Run {job_num}/{total}  "
+    except Exception:  # pylint: disable=broad-except
+        return ""
 
 
 @hydra.main(config_path = "configs", config_name = "config", version_base=None)
@@ -267,6 +295,8 @@ def main(cfg: DictConfig)->None:
 
         # write the results npz into run_dir; the aggregator reads it later
         save_run(cfg=cfg, history=history, analysis=analysis, run_dir=run_dir)
+        # this run's one-row summary (its row of sweep_summary.csv), next to its results
+        write_run_summary(run_dir)
 
         # after saving, so a crash while saving counts as failed
         update_run_info(run_dir, status="completed")
@@ -275,7 +305,7 @@ def main(cfg: DictConfig)->None:
         elapsed = time.time() - t_start
 
         sys.__stdout__.write(
-            f"\n✓ Run finished in {elapsed:.1f}s  |  {cfg.architecture.name} | "
+            f"\n{run_label()}✓ Run finished in {elapsed:.1f}s  |  {cfg.architecture.name} | "
             f"{cfg.data.name} | preset={preset_name}\n\n"
         )
     except Exception as e:  # pylint: disable=broad-except
