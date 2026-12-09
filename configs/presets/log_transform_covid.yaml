@@ -1,7 +1,7 @@
 # @package _global_
 # Does solving the ODE in log space help on COVID wave 1? Global log transform (LogTransform,
 # u = log z for every compartment) against no transform, everything else as the talk runs
-# (zib_talk_cutoffs_main.yaml: RKI data, 5 cut-offs, 3000 epochs, Latin hypercube starts).
+# (zib_talk_cutoffs_main.yaml: RKI data, 3000 epochs, Latin hypercube starts).
 #
 # One launch per prior (the table of starts belongs to one prior):
 #   allegro_run presets=log_transform_covid priors=sir_lit_z0_covid  launchers=slurm
@@ -10,11 +10,15 @@
 #   transform  no_transform, log (the only difference between the two arms)
 #   arms       pure_prior (does log space help the ODE fit itself?), process_perturbative,
 #              parameter_perturbative
-#   cut-offs   experiments.train_end = 15, 29, 43, 57, 71 (as the talk)
-#   starts     10 Latin hypercube starts (ode_init_seed 0: the same starts in both arms)
-#   seeds      0-2: the same (seed, row) is the same network with and without the log, so the
-#              two arms can be compared run by run (pure_prior has no network: its 3 seeds repeat)
-#   -> per prior: 2 transforms x 3 arms x 5 cut-offs x 3 seeds x 10 starts = 900 runs
+#   cut-offs   experiments.train_end = 29 (20 Mar, before the contact ban), 43 (ban in the
+#              training data), 57 (after the peak); the talk's 15 and 71 are left out
+#   starts     50 Latin hypercube starts (ode_init_seed 0: the same starts in both arms)
+#   seed       0 only: run_key gives every row its own network, so more rows means more starts
+#              and more networks; the same row is the same start and network with and without
+#              the log, so the two arms can be compared run by run
+#   -> per prior: 2 transforms x 3 arms x 3 cut-offs x 50 starts = 900 runs
+#   time       ~1 h for both priors together on allegro (28.11 talk launch: ~1700 runs/h across
+#              launches, training a median 24 s per run)
 #
 # R0 = 1 person in both arms (the talk runs use R0 = 0): in log space R0 = 0 starts u_R at
 # log(1e-8) = -18.4, du_R/dt = gamma I / R is ~1e8 times the other rates and the first solve
@@ -35,12 +39,12 @@ priors:
       value: 1
 
 ode_init:
-  n_starts: 10
+  n_starts: 50
 
 hydra:
   sweeper:
     params:
       +architecture/transforms: no_transform,log
       architecture: pure_prior,process_perturbative,parameter_perturbative
-      experiments.train_end: 15,29,43,57,71
+      experiments.train_end: 29,43,57
       experiments.seed: 0,1,2
