@@ -13,7 +13,7 @@
 # alpha_parameter). interaction_type is pinned to perturbative for all arms.
 #
 # Run with:
-#   uv run python run_forecast.py -m presets=nconservation
+#   uv run python main.py -m presets=nconservation
 # (repair arm: presets=nconservation_repair)
 
 preset_name: nconservation

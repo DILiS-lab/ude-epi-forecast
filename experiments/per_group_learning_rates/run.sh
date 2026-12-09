@@ -22,7 +22,7 @@ OUT="multirun/per_group_learning_rates/${STAMP}"
 
 for arm in ${ARMS}; do
   echo "$(date +%H:%M) arm ${arm} -> ${OUT}/${arm}"
-  uv run python run_forecast.py presets="per_group_lr_${arm}" \
+  uv run python main.py presets="per_group_lr_${arm}" \
     launchers=slurm \
     hydra.launcher.partition=small \
     hydra.launcher.timeout_min=20 \

@@ -28,8 +28,8 @@ import pytest
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
-# importing run_forecast registers the ${...} resolvers the configs use
-import run_forecast  # noqa: F401
+# importing main registers the ${...} resolvers the configs use
+import main  # noqa: F401
 from src.data import build_exp_data, load_preprocess
 from src.models.model_builder import build_model
 from src.training.optimizers import build_optimizer, param_group_labels
@@ -171,7 +171,7 @@ def test_schedule_interpolation_resolves():
 def test_pipeline_with_param_groups(tmp_path):
     run_dir = tmp_path / "PARAM_GROUPS"
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=basic_run", *UDE_Z0_BLOCK,
         "+training.param_groups.kinetic.learning_rate.init_value=0.05",
         "+training.param_groups.initial_values.learning_rate.init_value=0.05",

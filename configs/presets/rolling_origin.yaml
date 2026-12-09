@@ -38,7 +38,7 @@
 
 
 # Run with:
-#   uv run python run_forecast.py presets=rolling_origin_test
+#   uv run python main.py presets=rolling_origin_test
 
 
 preset_name: rolling_origin_test
@@ -91,8 +91,7 @@ experiments:
     master_panel: false
     show: false
     save_individual: false
-  print:
-    enabled: false
+  print_to_terminal: false   # sweep: output only in each run's run.log
 
 
   mlflow:

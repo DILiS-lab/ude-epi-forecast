@@ -219,6 +219,11 @@ class Solution(eqx.Module):
     # stands in for the diffrax solution: the regulariser only reads .ys
     ys: jnp.ndarray
 
+class GridInput(eqx.Module):
+    # the regulariser reads the compartments at the observation days (obs_end)
+    y: jnp.ndarray
+    obs_end: jnp.ndarray
+
 class SimplexModel(eqx.Module):
     # stands in for a compartment model: the regulariser only reads .N and calls .solve
     N: float
@@ -235,7 +240,22 @@ def test_compartment_simplex_zero_when_conserved():
     ys = jnp.asarray([[6.0, 3.0, 1.0],
                       [5.0, 4.0, 1.0]])
     model = SimplexModel(N=10.0, ys=ys)
-    loss = compartment_simplex_reg(model=model, model_input=BlankInput(y=jnp.zeros(2)))
+    loss = compartment_simplex_reg(model=model,
+                                   model_input=GridInput(y=jnp.zeros(2), obs_end=jnp.arange(2)))
+    assert float(loss) == 0.0
+
+
+def test_compartment_simplex_uses_observation_days_only():
+    """
+    the solution is on the solver grid; only the rows at obs_end count. The middle row
+    (an unobserved grid day) breaks the simplex, but is not an observation day
+    """
+    ys = jnp.asarray([[6.0, 3.0, 1.0],
+                      [9.0, 9.0, 9.0],
+                      [5.0, 4.0, 1.0]])
+    model = SimplexModel(N=10.0, ys=ys)
+    loss = compartment_simplex_reg(model=model,
+                                   model_input=GridInput(y=jnp.zeros(2), obs_end=jnp.array([0, 2])))
     assert float(loss) == 0.0
 
 
@@ -247,6 +267,7 @@ def test_compartment_simplex_known_value_when_violated():
     ys = jnp.asarray([[7.0, 3.0, 1.0],
                       [4.0, 4.0, 1.0]])
     model = SimplexModel(N=10.0, ys=ys)
-    loss = compartment_simplex_reg(model=model, model_input=BlankInput(y=jnp.zeros(2)))
+    loss = compartment_simplex_reg(model=model,
+                                   model_input=GridInput(y=jnp.zeros(2), obs_end=jnp.arange(2)))
     assert float(loss) > 0.0
     assert float(loss) == pytest.approx(0.01)
