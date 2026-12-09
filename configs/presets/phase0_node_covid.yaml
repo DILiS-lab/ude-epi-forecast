@@ -6,12 +6,12 @@
 #
 #   width          30, 60, 90
 #   depth          2, 3, 4
-#   learning rate  1e-3, 5e-3, 2e-2   network weights only
+#   learning rate  1e-3,2e-3,5e-3,1e-2,2e-2,5e-2  network weights only
 #   transform      no_transform, log
 #   activation     tanh, softplus, gelu, relu
 #   seed           0-4                the seed is the NODE's only multistart
 #   cut-off        experiments.train_end = 43 (3 Apr, contact ban in the training data)
-#   -> 3 x 3 x 3 x 2 x 4 x 5 = 1080 runs (2 batches)
+
 #
 # log for a NODE: MlpNode's vector field is not pushed forward (ude.py does that, mlp.py does
 # not), so the network outputs du/dt for u = log z directly, i.e. it learns the growth rate.
@@ -32,8 +32,8 @@ hydra:
     params:
       nn.width_size: 30,60,90
       nn.depth: 2,3,4
-      training.optimizer.learning_rate.init_value: 1e-3,5e-3,2e-2
+      training.optimizer.learning_rate.init_value: 1e-3,2e-3,5e-3,1e-2,2e-2,5e-2
       +architecture/transforms: no_transform,log
-      nn.activation.path: jax.nn.tanh,jax.nn.softplus,jax.nn.gelu,jax.nn.relu
+      nn.activation.path: jax.nn.tanh,jax.nn.softplus,jax.nn.relu
       experiments.train_end: 43
       experiments.seed: range(0, 5)
