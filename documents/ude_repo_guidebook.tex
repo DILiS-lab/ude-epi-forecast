@@ -1119,6 +1119,67 @@ days~36, 42 and 48.}
 \end{figure}
 \newpage
 
+\subsection{Choosing a subset of priors}
+\label{sec:prior_selection}
+
+Each prior in this section is built from a small set of structural features of its graph,
+listed in Table~\ref{tab:prior_features}. Infection $S \to I$ is common to all priors and is omitted.
+The features are
+\begin{enumerate}
+	\item recovery: infected individuals leave the infectious compartments,
+	\item immunity: recovered individuals enter $R$ and cannot be reinfected,
+	\item waning immunity: $R \to S$,
+	\item latent period: an exposed compartment $E$ before infectiousness,
+	\item asymptomatic infection: parallel compartments $I$ and $A$, split by $p$,
+	\item presymptomatic infection: an infectious compartment $P$ before the split.
+\end{enumerate}
+Recovery without immunity ($I \to S$, as in SIS and SEIS) means reinfection.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{} l c c c c c c c @{}}
+\toprule
+prior & recovery & immunity & \makecell{waning\\immunity} & \makecell{latent\\period} &
+\makecell{asymptomatic\\infection} & \makecell{presymptomatic\\infection} & chosen \\
+\midrule
+SI     &            &            &            &            &            &            &            \\
+SIS    & \checkmark &            &            &            &            &            &            \\
+SIR    & \checkmark & \checkmark &            &            &            &            & \checkmark \\
+SIRS   & \checkmark & \checkmark & \checkmark &            &            &            & \checkmark \\
+SEIR   & \checkmark & \checkmark &            & \checkmark &            &            & \checkmark \\
+SEIS   & \checkmark &            &            & \checkmark &            &            &            \\
+SEIRS  & \checkmark & \checkmark & \checkmark & \checkmark &            &            &            \\
+SIAR   & \checkmark & \checkmark &            &            & \checkmark &            &            \\
+SEIAR  & \checkmark & \checkmark &            & \checkmark & \checkmark &            & \checkmark \\
+SEPIAR & \checkmark & \checkmark &            & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}
+\caption{Structural features of the compartment priors.}
+\label{tab:prior_features}
+\end{table}
+Starting from SIR, each of the other four adds exactly one feature to a chosen prior
+
+\begin{enumerate}
+    \item SI has no recovery and adds no feature.
+    \item SIRS adds waning immunity to SIR
+    \item SEIR adds the latent period to SIR
+    \item SEIAR adds asymptomatic infection to SEIR
+    \item SEPIAR adds presymptomatic infection to SEIAR
+\end{enumerate}
+
+
+For every feature there is therefore a pair of chosen priors that differ only in that feature,
+and a difference in forecast within that pair can be attributed to it.
+Each dropped prior is covered by the chosen ones:
+SEIRS is SEIR with waning immunity, which SIRS isolates;
+SIAR is SIR with asymptomatic infection, which SEIAR isolates;
+SIS and SEIS have recovery without immunity, which is the limit of waning immunity as $\omega \to \infty$;
+
+
+We choose SIR, SIRS, SEIR, SEIAR and SEPIAR.
+\newpage
+
 
 
 
@@ -1447,26 +1508,27 @@ beta:
   value: 0.3
   start_dist: {dist_type: log_uniform, min_value: 0.1, max_value: 1.5}
 \end{lstlisting}
-	\item Choose the option and the number of starts, and run with \texttt{run\_sweep.py}, which also
-	      aggregates the jobs (\texttt{main.py} runs them but does not aggregate):
+	\item Choose the option and the number of starts, and run with \texttt{main.py}. The multistart
+	      \texttt{ode\_init} configs switch Hydra to multirun mode with one job per start, and every
+	      multirun is aggregated automatically:
 \begin{lstlisting}
-uv run python run_sweep.py presets=<p> ode_init=multistart_latin_hyper_cube
-    ode_init.n_starts=10 --trajectory ode_init_row
+uv run python main.py presets=<p> ode_init=multistart_latin_hyper_cube
+    ode_init.n_starts=10
 \end{lstlisting}
-	      The two presets do both steps; these are the commands we ran:
+	      The two presets do both steps:
 \begin{lstlisting}
 # SIR, synthetic data
-uv run python run_sweep.py presets=lhs_sir_synthetic --trajectory ode_init_row
+uv run python main.py presets=lhs_sir_synthetic
 # SEIR, covid data
-uv run python run_sweep.py presets=lhs_seir_covid --trajectory ode_init_row
+uv run python main.py presets=lhs_seir_covid
 # SEIR, covid data, with command-line overrides: 20 starts, another hypercube
-uv run python run_sweep.py presets=lhs_seir_covid ode_init.n_starts=20
-    ode_init.ode_init_seed=1 --trajectory ode_init_row
+uv run python main.py presets=lhs_seir_covid ode_init.n_starts=20
+    ode_init.ode_init_seed=1
 \end{lstlisting}
-	\item Read the results in the sweep folder (\texttt{multirun/<date>/<time>/}):
+	\item \sloppy Read the results in the sweep folder (\texttt{multirun/<date>/<time>\_<preset>/}):
 	      \texttt{ode\_init\_<prior>.csv} holds every run's start (row $k$ = job $k$),
-	      \texttt{summary.csv} in the aggregate folder has the column \texttt{ode\_init\_row}, and
-	      \texttt{plots/trajectory\_by\_ode\_init\_row.png} shows one prediction per start.
+	      \texttt{sweep\_summary.csv} in the aggregate folder has the column \texttt{ode\_init\_row}, and the plot\newline
+	      \texttt{plots/trajectory\_comparison\_ode\_init\_row.png} shows one prediction per start.
 \end{enumerate}
 Another hypercube: \texttt{ode\_init.ode\_init\_seed=1}. Rerun one start: \texttt{ode\_init.row=2}.
 
@@ -1485,8 +1547,9 @@ If any step fails, it stops the sweep before any job runs.
 
 \paragraph{Each run.} The job reads its row and passes it to the model; the config is not changed.
 \begin{lstlisting}
-ode_start = build_ode_init(cfg)          # this job's row; {} for fixed_initial_value
-model = build_model(cfg, exp_data=exp_data, key=key, ode_start=ode_start)
+kinetic_start, z0_start = build_ode_init(cfg)   # this job's row; {}, {} for fixed_initial_value
+model = build_model(cfg, exp_data=exp_data, key=key, z0_start=z0_start,
+                    kinetic_start=kinetic_start)
 \end{lstlisting}
 Example table, \texttt{ode\_init\_sir.csv}, four starts:
 \begin{lstlisting}
@@ -1754,7 +1817,7 @@ stages in order;
 \subsubsection{Stage 1: configurations}
 %
 %
-Hydra composes the seven configuration groups into a single \texttt{DictConfig}
+Hydra composes the nine configuration groups into a single \texttt{DictConfig}
 (Section~\ref{sec:configuration}). The resolved configuration is written to
 \texttt{hydra\_config/} inside the run directory, so every run records exactly
 what produced it. The seed is read here and used to create the single
@@ -1771,7 +1834,8 @@ what produced it. The seed is read here and used to create the single
 %
 %
 \texttt{load\_preprocess} (\texttt{src/data/preprocess.py}) reads the CSV and
-returns a \texttt{RawTimeSeries}. Time is from the column indices.
+returns a \texttt{RawTimeSeries}. Time is the integer column \texttt{time\_col} if one is given,
+otherwise the row index.
 
 
 The returned object holds three arrays: the time axis \texttt{ts\_raw}, the
@@ -1923,12 +1987,14 @@ values, shown in the plots, but no data and no place in the loss.}
 
 The model is built by \texttt{build\_model} (\texttt{src/models/model\_builder.py}), a separate
 module so that a saved run can rebuild the same model when it is loaded. First the run's ODE start
-is read: its row of the multistart table, or \texttt{\{\}} to keep the yaml values
+is read: its row of the multistart table, split into kinetic parameters and $z_0$, or
+\texttt{\{\}} for both to keep the yaml values
 (Section~\ref{sec:lhs_implementation}).
 
 \begin{lstlisting}
-ode_start = build_ode_init(cfg)
-model = build_model(cfg, exp_data=exp_data, key=key, ode_start=ode_start)
+kinetic_start, z0_start = build_ode_init(cfg)
+model = build_model(cfg, exp_data=exp_data, key=key, z0_start=z0_start,
+                    kinetic_start=kinetic_start)
 \end{lstlisting}
 
 \noindent
@@ -1943,17 +2009,26 @@ model = model_ctor(
     t_scale=float(exp_data.t_scale),
     target_scaler=exp_data.target_scaler,
     N_model=float(exp_data.N_scaled),
-    ode_start=ode_start,
+    kinetic_start=kinetic_start,
+    z0_start=z0_start,
 )
 \end{lstlisting}
 
 \noindent
 Construction assembles, in order: the solver and step-size controller; the
-trainable initial state \texttt{z0\_free}, seeded by the configured
-\texttt{init\_strategy}; the prediction map; the mechanistic prior, with its
-kinetic parameters starting from \texttt{ode\_start} where it gives a value and from their yaml
+initial state; the prediction map; the mechanistic prior, with its
+kinetic parameters starting from \texttt{kinetic\_start} where it gives a value and from their yaml
 \texttt{value} otherwise; and one NN per active correction. The final
 layer of each network is multiplied by $10^{-4}$, so training begins from the pure prior.
+The initial state is built in one of two ways, and a prior gives exactly one of them:
+\begin{enumerate}
+	\item a \texttt{z0} block with one entry per compartment, e.g.\ in
+	      \texttt{seir\_z0\_covid\_de\_wave1}, which \texttt{basic\_run} uses. Each entry becomes one of
+	      \texttt{z0\_params}, starting from \texttt{z0\_start} where it gives a value and from its yaml
+	      \texttt{value} or \texttt{start\_dist} otherwise;
+	\item the older \texttt{init\_strategy} with a \texttt{z0\_constraint}, which seeds the
+	      unconstrained \texttt{z0\_free}.
+\end{enumerate}
 
 The result is a single Equinox module. Every trainable quantity; nn
 weights, ode parameters, and the initial condition becomes a leaf of a single Equinox module.
@@ -2057,7 +2132,7 @@ configuration group:
 \textbf{Group} & \textbf{Selects} & \textbf{Example} \\
 \midrule
 \texttt{architecture}      & model architecture (UDE, MLP)            & \texttt{process\_perturbative} \\
-\texttt{priors}      & prior						& \texttt{seir\_constant} \\
+\texttt{priors}      & prior						& \texttt{seir\_z0\_covid\_de\_wave1} \\
 \texttt{data}        & choice of data, scaling and preprocessing                  & \texttt{early\_covid\_no\_scaling} \\
 \texttt{experiments} & forecasting setup, logging, W\&B, plotting          & \texttt{frac\_holdout} \\
 \texttt{solvers}     & ODE solver and step-size control                    & \texttt{tsit5} \\
@@ -2080,14 +2155,14 @@ preset_name: basic_run
 
 
 Here is an example preset using process correcting UDE with standard training on the
-COVID dataset (counts scaled using \texttt{MaxScaler}):
+COVID dataset (counts, not scaled: \texttt{y\_scaler: identity}):
 \begin{lstlisting}
 	# @package _global_
 	preset_name : basic_run
 
 	defaults:
 	  - /architecture: process_perturbative
-	  - /priors: seir_constant
+	  - /priors: seir_z0_covid_de_wave1
 	  - /data: early_covid_no_scaling
 	  - /experiments: frac_holdout
 	  - /solvers: tsit5
@@ -2110,7 +2185,7 @@ The configuration directory is structured as:
 \item \texttt{priors/} --- priors
 \item \texttt{solvers/} --- ODE solver configurations (e.g. Tsit5, step size control)
 \item \texttt{nn/} --- NN
-\item \texttt{ode\_init/} --- priors
+\item \texttt{ode\_init/} --- ODE start: fixed, or multistart (random or Latin hypercube)
 \item \texttt{training/} --- training strategies (optimisers, schedules, curriculum)
 \end{itemize}
 
@@ -2180,12 +2255,14 @@ src/
 \end{verbatim}
 
 \noindent
-Dependencies run in one direction only: \texttt{data} and \texttt{priors} import
-nothing else from \texttt{src/}, \texttt{models} builds on both, and
+Dependencies run in one direction only: \texttt{data} imports nothing else from \texttt{src/},
+\texttt{priors} imports only the probability distributions of \texttt{models.model\_utils}
+(for the start draws of the kinetic parameters), \texttt{models} builds on both, and
 \texttt{training} and \texttt{utils} sit on top. The one exception is inside
 \texttt{utils}, where \texttt{hydra\_aggregator} and \texttt{plotting\_aggregate} import each
-other, the cycle being broken by deferred imports inside function bodies. Nothing in the
-forecasting path depends on either.
+other, the cycle being broken by deferred imports inside function bodies. \texttt{main.py} uses
+\texttt{hydra\_aggregator} only to write each run's \texttt{run\_summary.csv}
+(\texttt{write\_run\_summary}); training and forecasting do not depend on either.
 
 \paragraph{\texttt{src/data/}}
 \label{sec:data_code}
@@ -2310,9 +2387,10 @@ All ODE models use the following \texttt{\_\_call\_\_} method
                  args: Optional[Any] = None,
                  ) -> Float[Array, "T"]:
         sol = self.solve(model_input=model_input, args=args)
-        ts = cast(Float[Array, "T"], sol.ts)
-        zs = cast(Float[Array, "T D"], sol.ys)
-        return self.prediction(ts, zs, args)
+        # prediction map once on the whole grid
+        # predict_obs only picks the observation days
+        preds_grid = self.prediction(sol.ts, sol.ys, args)
+        return self.predict_obs(preds_grid, model_input)
 \end{lstlisting}
 
 
@@ -2613,7 +2691,7 @@ There are three kinds:
 
 
 \subsubsection{Hyperparameters}
-These are set in configuration and held fixed for a run. Defaults below are in \texttt{configs/training/standard.yaml} and the UDE architecture configs.
+These are set in configuration and held fixed for a run. Defaults below are in \texttt{configs/training/standard.yaml}, \texttt{configs/nn/standard.yaml} and the UDE architecture configs.
 
 \begin{table}[H]
 \centering
@@ -2623,10 +2701,10 @@ These are set in configuration and held fixed for a run. Defaults below are in \
 \textbf{Hyperparameter} & \textbf{Set in} & \textbf{Standard usage} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Network}} \\
-\texttt{width\_size}        & \texttt{architecture}      & \texttt{64} \\
-\texttt{depth}              & \texttt{architecture}      & \texttt{2} \\
-\texttt{activation}         & \texttt{architecture}      & \texttt{jax.nn.tanh} \\
-\texttt{use\_final\_bias}   & \texttt{architecture}      & \texttt{false} \\
+\texttt{width\_size}        & \texttt{nn}                & \texttt{64} \\
+\texttt{depth}              & \texttt{nn}                & \texttt{2} \\
+\texttt{activation}         & \texttt{nn}                & \texttt{jax.nn.tanh} \\
+\texttt{use\_final\_bias}   & \texttt{nn}                & \texttt{false} \\
 \texttt{nn\_input\_mode}    & \texttt{architecture}      & \texttt{time} in the process constructions, else \texttt{full\_state} \\
 \texttt{autonomous}         & \texttt{architecture}      & \texttt{false} \\
 \midrule
@@ -2644,7 +2722,7 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 \texttt{max\_steps}         & \texttt{solvers}          & \texttt{100000} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Data}} \\
-\texttt{y\_scaler}          & \texttt{data}              & \texttt{none} in \texttt{early\_covid\_no\_scaling} \\
+\texttt{y\_scaler}          & \texttt{data}              & \texttt{identity} in \texttt{early\_covid\_no\_scaling} \\
 \texttt{observation\_space} & \texttt{data}              & counts \\
 \bottomrule
 \end{tabular}
@@ -2656,11 +2734,11 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 Most of these are plain scalars except
 \begin{itemize}
 	\item \texttt{loss} is a registry key (a string looked up in \texttt{LOSS\_REGISTRY})
-	\item \texttt{strategy} is a mapping carrying a \texttt{\_target\_} and \texttt{\_partial\_: true},
-instantiated by Hydra into a callable.
+	\item the training mode is not a key: curriculum training is switched on by the presence of a
+	      \texttt{curriculum} block, as in \texttt{configs/training/curriculum.yaml}.
 \end{itemize}
 
-The practical consequence is that a strategy is changed
+The practical consequence is that the training mode is changed
 by swapping the whole configuration group, \texttt{training=curriculum}, and not by overriding
 a single field.
 
@@ -2836,27 +2914,6 @@ the aggregate folder small to download. To gather them in one place, one folder 
 call \texttt{copy\_plots} from \texttt{src.utils.hydra\_aggregator}:
 \begin{lstlisting}
 copy_plots("<multirun folder>")   # -> aggregate_.../plots/runs/<plot>/run_<n>.png
-\end{lstlisting}
-
-\paragraph{Weights \& Biases sweeps.}
-For hyperparameter sweeps, \href{https://wandb.ai/}{W\&B} sweeps can be used.
-First, initialise a sweep from a configuration file in \texttt{wandb\_sweeps/}:
-\begin{lstlisting}
-wandb sweep wandb_sweeps/ude_seed_sweep.yaml
-\end{lstlisting}
-This registers the sweep on the W\&B server and returns a \texttt{SWEEP\_ID}.
-Then launch an agent to execute runs:
-\begin{lstlisting}
-wandb agent <ENTITY>/neural_ode/<SWEEP_ID>
-\end{lstlisting}
-Each agent pulls run configurations from the W\&B server and executes them sequentially,
-logging results back to the project dashboard.
-The agent can also be parallelised
-\begin{lstlisting}
-	for i in {1..3}; do
-	  OMP_NUM_THREADS=2 XLA_FLAGS="--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=2" \
-	  wandb agent mia-svartur235-freie-universit-t-berlin/neural_ode/bynxnzxr &
-	done
 \end{lstlisting}
 
 \subsection{How-to-guide for own data}
