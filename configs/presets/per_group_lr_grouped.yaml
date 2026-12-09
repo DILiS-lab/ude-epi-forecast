@@ -5,7 +5,7 @@
 # Each group keeps the same Adam and decay schedule (0.9995 per epoch); only the initial lr differs.
 #
 # On allegro:  bash experiments/per_group_learning_rates/run.sh
-# Locally, a few starts:  uv run python run_forecast.py presets=per_group_lr_grouped ode_init.n_starts=4
+# Locally, a few starts:  uv run python main.py presets=per_group_lr_grouped ode_init.n_starts=4
 preset_name: per_group_lr_grouped
 
 defaults:

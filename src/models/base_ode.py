@@ -96,8 +96,8 @@ class BaseODE(eqx.Module):
                 autonomous: bool = False,
                 transform_cfg: Optional[DictConfig] = None,
                 key_pred: Optional[jax.Array] = None,
-                noise: Optional[ObservationModel] = None,
                 z0_start: dict[str, float] | None = None,
+                noise: Optional[ObservationModel] = None,
                  ):
         """
             Builds the parts every model shares: solver, predictor, scalings, z0.

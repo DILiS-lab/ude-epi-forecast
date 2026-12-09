@@ -211,6 +211,8 @@ def end_active_runs() -> None:
     A package that was never imported can't have an active run, so this looks it up in
     sys.modules instead of importing it (which would cost the import time on every run).
     """
+    # a package that was never imported can't have an active run, so look it up in
+    # sys.modules instead of importing it (importing would cost the import time on every run)
     wandb = sys.modules.get("wandb")
     if wandb is not None and wandb.run is not None:
         wandb.finish()
