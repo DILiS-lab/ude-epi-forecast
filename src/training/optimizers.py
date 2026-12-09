@@ -5,6 +5,8 @@ The model's trainable arrays fall into groups that behave very differently:
     kinetic         - model.prior: the kinetic parameters' raw values (KineticParameter.raw)
     initial_values  - model.z0_params (z0 block, IntegrationInitialCondition.raw) or
                       model.z0_free (old z0 path)
+    noise           - model.noise: the observation model's parameters (issue #82; sigma, phi, s
+                      or a variance network)
     default         - everything else: network weights (nn_raw, nn), trainable readouts, ...
 
 Config:
@@ -38,6 +40,7 @@ FIELD_GROUPS = {
     "prior": "kinetic",
     "z0_params": "initial_values",
     "z0_free": "initial_values",
+    "noise": "noise",
 }
 GROUPS = (DEFAULT_GROUP, *dict.fromkeys(FIELD_GROUPS.values()))
 

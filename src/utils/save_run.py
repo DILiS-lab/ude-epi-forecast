@@ -241,7 +241,8 @@ def save_run(*,
         "preds_grid_raw",          # prediction map on every grid day, for plots
         "y_raw",
         "ts_forecast_raw",
-        "preds_std_raw",   # UQ: predictive std (only present when using a ProbabilisticReadout)
+        "preds_std_raw",   # UQ: predictive std from the observation model (noise=...)
+        "noise_family",    # observation model family ("none" without one), see observation_models.py
         "correction_traj",         # applied correction (corrected - base) at each active index;
                                    #   base_values_traj + correction_traj == the corrected object
         "correction_active_idx",   # which flows/params/derivs each correction column corresponds to

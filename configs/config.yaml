@@ -35,6 +35,7 @@
 defaults:
   - nn: standard
   - ode_init: fixed_initial_value
+  - noise: null            # observation model (configs/noise/); null = point prediction (mse, ...)
   - _self_
   - presets: basic_run
   - override hydra/job_logging: disabled  # run.log (written by main.py) is the only log file

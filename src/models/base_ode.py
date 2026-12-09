@@ -32,6 +32,7 @@ from src.models.model_utils.z0_constraints import z0_constraints_factory
 from src.models.model_utils.initial_integration_condition import (check_z0_config, assemble_z0,
                                                                     MassConservation)
 from src.models.model_utils.model_transform import ModelTransform
+from src.models.model_utils.observation_models import ObservationModel
 
 PredictorFn = Callable[..., Float[Array, "T"]]
 
@@ -76,6 +77,9 @@ class BaseODE(eqx.Module):
     z0_scale: Optional[float] = eqx.field(static=True)
     # optional latent-space transform
     transform: Optional[ModelTransform] = eqx.field(static=True)
+    # optional observation (noise) model p(y | prediction), trained with the obs_nll loss;
+    # None for point-prediction training (mse, ...). Trainable: its own optimizer group "noise"
+    noise: Optional[ObservationModel]
 
     def __init__(self,
                 integration: DictConfig,
@@ -92,7 +96,8 @@ class BaseODE(eqx.Module):
                 autonomous: bool = False,
                 transform_cfg: Optional[DictConfig] = None,
                 key_pred: Optional[jax.Array] = None,
-                z0_start: dict[str, float] | None = None
+                z0_start: dict[str, float] | None = None,
+                noise: Optional[ObservationModel] = None,
                  ):
         """
             Builds the parts every model shares: solver, predictor, scalings, z0.
@@ -116,7 +121,10 @@ class BaseODE(eqx.Module):
             key_pred      - JAX random key for the predictor, None if it has no parameters
             z0_cfg        - per-compartment z0 config block (new z0 path), None for the old path
             state_names   - compartment order of the prior, needed with z0_cfg
+            noise         - observation model (src/models/model_utils/observation_models.py),
+                            None for point-prediction training
         """
+        self.noise = noise
         self.autonomous = bool(autonomous)
         self.default_args = None
         self.predictor = hydra.utils.instantiate(prediction, key=key_pred)
@@ -320,10 +328,7 @@ class BaseODE(eqx.Module):
             zs_phys = zs
         else:
             zs_phys = jax.vmap(self.transform.decode)(zs)
-        preds = self.predictor(ts, zs_phys, self, args)
-        if isinstance(preds, tuple):
-            return preds   # UQ: preserve (mean, log_var) — don't collapse to array
-        return preds
+        return self.predictor(ts, zs_phys, self, args)
 
     def predict_obs(self,
                     preds_grid: Float[Array, "G"],
@@ -364,8 +369,7 @@ class BaseODE(eqx.Module):
             args - optional extra inputs for vector_field and the predictor
 
         Return:
-            prediction - predicted observations at the times of model_input, shape (T,),
-                         or (mean, log_var) for the heteroscedastic (UQ) predictor
+            prediction - predicted observations at the times of model_input, shape (T,)
         """
         sol = self.solve(model_input=model_input, args=args)
         # prediction map once on the whole grid
