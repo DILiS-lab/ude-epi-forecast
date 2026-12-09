@@ -198,6 +198,7 @@ def save_run(*,
         "train/mse",
         "train/mae",
         "train/rel_rmse",
+        "train/r2",
 
         # generalisation gap: train error / forecast error
         "generalisation/rmse",
