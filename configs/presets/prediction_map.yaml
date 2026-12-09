@@ -16,7 +16,7 @@
 # sigma and gamma separately; R0 = beta / gamma and the early growth rate they do.
 #
 # 12 runs. Run with:
-#   uv run python run_sweep.py presets=prediction_map
+#   uv run python main.py presets=prediction_map
 preset_name: prediction_map
 
 defaults:

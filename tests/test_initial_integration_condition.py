@@ -23,7 +23,7 @@ Numbers are SEIR-like, in people: E0 = 50 inside (lower, upper) = (1, 1e5).
 13. check_z0_mass_conservation raises for process and parameter corrections, skips derivative ones
 14. check_z0_mass_conservation passes float32 rounding at COVID's N = 8.3e7
 
-Part 2, in a built model: built from the real configs the way run_forecast.py builds a run.
+Part 2, in a built model: built from the real configs the way main.py builds a run.
   old path: init_strategy + z0_constraint      (priors=sir)
   new path: z0 config block                    (priors=sir_z0_new)
 Data: sir_synthetic (simbaML SIR, N = 1010, I0 = 10, max scaler), pure SIR ODE predicting I,
@@ -337,7 +337,7 @@ def build(overrides: list[str], seed: int = SEED):
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         cfg = compose("config", overrides=overrides)
     exp_data = build_exp_data(cfg, load_preprocess(cfg.data))
-    model = build_model(cfg, exp_data=exp_data, key=jax.random.PRNGKey(seed), ode_start={})
+    model = build_model(cfg, exp_data=exp_data, key=jax.random.PRNGKey(seed), kinetic_start={}, z0_start={})
     return model, exp_data
 
 
