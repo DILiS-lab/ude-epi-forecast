@@ -74,6 +74,7 @@ abstract = {The following techniques for uncertainty and sensitivity analysis ar
 }
 
 %  identifability , covid , MLE , network rather than mass action 
+% SIR, except pairwise network states [SI], [SS]
 @article{Kiss2023,
   title = {Towards Inferring Network Properties from Epidemic Data},
   volume = {86},
@@ -89,6 +90,7 @@ abstract = {The following techniques for uncertainty and sensitivity analysis ar
 }
 
 % arXiv only as of Sept 2026; v2 posted 30 June 2026
+% SIR, SIRS, SEIRS
 @misc{Su2026,
   title = {How (Not) to Hybridize Neural and Mechanistic Models for Epidemiological Forecasting},
   author = {Su, Yiqi and Lee, Ray and Cui, Jiaming and Ramakrishnan, Naren},
@@ -171,6 +173,7 @@ abstract = {We introduce physics-informed neural networks – neural networks th
       url={https://arxiv.org/abs/2202.02435},
 }
 
+% SIR, SEIRS
 @article{kalahasti2026foundation,
   title={Foundation models for time series forecasting and policy evaluation in infectious disease epidemics},
   author={Kalahasti, Suprabhath and Faucher, Benjamin and Wang, Boxuan and Ascione, Claudio and Carbajal, Ricardo and Enault, Maxime and Cassis, Christophe Vincent and Launay, Titouan and Guerrisi, Caroline and Bo{\"e}lle, Pierre-Yves and others},
@@ -241,6 +244,7 @@ abstract = {We introduce physics-informed neural networks – neural networks th
 
 
 
+% SIR, except infection-age rates in general (constant-rate special case is SIR)
 @article{Kermack1927,
     author = {Kermack, William Ogilvy and McKendrick, A. G.},
     title = {A contribution to the mathematical theory of epidemics},
@@ -268,6 +272,7 @@ abstract = {We introduce physics-informed neural networks – neural networks th
 
 
 ## PINN - SIR - NN
+% SIR
 @article{Rama2026,
 title = {Forecasting seasonal influenza epidemics with physics-informed neural networks},
 journal = {Epidemics},
@@ -304,6 +309,7 @@ abstract = {Accurate epidemic forecasting is critical for informing public healt
 }
 
 % SIRS 
+% SIRS
 @misc{Gaskin2026,
   title = {Towards a Unified Theory of Hybrid Neural Models},
   url = {http://dx.doi.org/10.21203/rs.3.rs-8661295/v1},
@@ -314,6 +320,7 @@ abstract = {Accurate epidemic forecasting is critical for informing public healt
   month = Jan
 }
 
+% SIR, except an extra mobility state
 @article{Kuwahara2024,
   title = {Predicting Covid-19 pandemic waves with biologically and behaviorally informed universal differential equations},
   volume = {10},
@@ -331,6 +338,7 @@ abstract = {Accurate epidemic forecasting is critical for informing public healt
 
 
 
+% SIR
 @article{Ma2026,
   title = {Integrating Kolmogorov-Arnold networks with ordinary differential equations for efficient,  interpretable,  and robust deep learning: Epidemiology of infectious diseases as a case study},
   volume = {11},
@@ -348,6 +356,7 @@ abstract = {Accurate epidemic forecasting is critical for informing public healt
 
 
 
+% SIR
 @inproceedings{Silvestri2023,
   title = {An Analysis of Universal Differential Equations for Data-Driven Discovery of Ordinary Differential Equations},
   author = {Silvestri, Mattia and Baldo, Federico and Misino, Eleonora and Lombardi, Michele},
@@ -360,6 +369,7 @@ abstract = {Accurate epidemic forecasting is critical for informing public healt
   url = {https://doi.org/10.1007/978-3-031-36027-5_27}
 }
 
+% SEIRS
 @article{Schmid2026,
   title = {Wastewater-informed neural compartmental model for long-horizon case number estimation},
   volume = {1},
@@ -376,6 +386,7 @@ abstract = {Accurate epidemic forecasting is critical for informing public healt
 
 
 
+% SIR
 @misc{https://doi.org/10.48550/arxiv.2310.16804,
   doi = {10.48550/ARXIV.2310.16804},
   url = {https://arxiv.org/abs/2310.16804},
@@ -387,6 +398,7 @@ abstract = {Accurate epidemic forecasting is critical for informing public healt
   copyright = {Creative Commons Attribution 4.0 International}
 }
 
+% SEIR
 @article{Schmid2025,
   title = {Assessment of uncertainty quantification in universal differential equations},
   volume = {383},
@@ -403,6 +415,7 @@ abstract = {Accurate epidemic forecasting is critical for informing public healt
 
 
 
+% SEPIAR, except symptomatic split into severe (hospitalised) and non-severe, plus a testing submodel
 @article{Subramanian_SEPIAR,
 author = {Rahul Subramanian  and Qixin He  and Mercedes Pascual },
 title = {Quantifying asymptomatic infection and transmission of COVID-19 in New York City using observed cases, serology, and testing capacity},
@@ -418,6 +431,7 @@ abstract = {As health officials face another wave of COVID-19, they require esti
 }
 
 % mathematics compartment models
+% SIR (Sec. 2.3); also MSEIR and SIR with births and deaths
 @article{MathematicsCompartmentModels,
 author = {Hethcote, Herbert W.},
 title = {The Mathematics of Infectious Diseases},
@@ -448,6 +462,7 @@ eprint = {https://doi.org/10.1137/S0036144500371907},
 
 
 % new cases \propto \sigma E  , given by k = sigma 
+% SEIR
 @article{Chowell2004Ebola,
   author  = {Chowell, G. and Hengartner, N. W. and Castillo-Chavez, C. and Fenimore, P. W. and Hyman, J. M.},
   title   = {The basic reproductive number of {Ebola} and the effects of public health measures: the cases of {Congo} and {Uganda}},
@@ -475,5 +490,16 @@ eprint = {https://doi.org/10.1137/S0036144500371907},
     eprint = {https://academic.oup.com/aje/article-pdf/167/7/775/17337686/kwm375.pdf},
 }
 
-
-
+% SEPIAR
+@article{Won2023,
+  title = {Estimating the instantaneous reproduction number ({$R_t$}) by using particle filter},
+  author = {Won, Yong Sul and Son, Woo-Sik and Choi, Sunhwa and Kim, Jong-Hoon},
+  journal = {Infectious Disease Modelling},
+  volume = {8},
+  number = {4},
+  pages = {1002--1014},
+  year = {2023},
+  publisher = {Elsevier BV},
+  doi = {10.1016/j.idm.2023.08.003},
+  url = {http://dx.doi.org/10.1016/j.idm.2023.08.003}
+}
