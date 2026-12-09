@@ -1,14 +1,13 @@
 """
 Functions for logging result on Weights and Biases and MLflow.
 """
+import sys
 from pathlib import Path
 from typing import Dict,Any
 from collections.abc import Mapping, Callable
 from jaxtyping import Array, Float
 import jax.numpy as jnp
 import numpy as np
-import wandb
-import mlflow
 from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig, OmegaConf
 import src.utils.printing_reporting as print_rep
@@ -110,6 +109,7 @@ def init_wandb(cfg: DictConfig) -> LogCallback:
     """
     Initialises a Weights and Biases run.
     """
+    import wandb
     cfg_dict : Any = OmegaConf.to_container(cfg, resolve=True)
     run_dir = str(HydraConfig.get().runtime.output_dir)
 
@@ -152,6 +152,7 @@ def log_run_wandb(*,
       - forecast line_series chart — single-run overlay of predicted vs observed
       - master_panel image if it exists on disk
     """
+    import wandb
     plots_dir = Path(plots_dir)
     model_name = str(cfg.architecture.name).lower().replace(" ", "_")
     master_path = plots_dir / f"master_panel_{model_name}.png"
@@ -201,9 +202,13 @@ def end_active_runs() -> None:
     left active by a failed job (init_wandb/init_mlflow ran but log_run_* did not)
     causes the next job's mlflow.start_run() to raise "Run ... is already active".
     """
-    if wandb.run is not None:
+    # a package that was never imported can't have an active run, so look it up in
+    # sys.modules instead of importing it (importing would cost the import time on every run)
+    wandb = sys.modules.get("wandb")
+    if wandb is not None and wandb.run is not None:
         wandb.finish()
-    if mlflow.active_run() is not None:
+    mlflow = sys.modules.get("mlflow")
+    if mlflow is not None and mlflow.active_run() is not None:
         mlflow.end_run()
 
 
@@ -212,7 +217,7 @@ def init_mlflow(cfg: DictConfig) -> LogCallback:
     Start an MLflow run, log the full Hydra config as params, return a log callback.
     The callback is called every epoch with a metrics dict and a step number.
     """
-
+    import mlflow
     # tracking URI points to the local mlflow.db (set in experiments config)
     mlflow.set_tracking_uri(str(cfg.experiments.mlflow.tracking_uri))
     # top-level group = preset; creates the experiment if it doesn't exist
@@ -253,6 +258,7 @@ def log_run_mlflow(*,
     Log post-training summary metrics and plot artifacts to the active MLflow run,
     then close the run.
     """
+    import mlflow
     plots_dir = Path(plots_dir)
     # log final scalar metrics (forecast RMSE, train RMSE, etc.) to the run summary
     # bools must be explicitly excluded
