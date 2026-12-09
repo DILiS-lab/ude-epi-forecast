@@ -68,22 +68,19 @@ def build_run_analysis(cfg: DictConfig,
     )
     grid_ts_raw = np.asarray(sol.ts) * exp_data.t_scale         # grid in days
 
-    # UQ branch: ProbabilisticReadout returns (mean, log_var)
-    if isinstance(raw_pred, tuple):
-        mean_pred, log_var = raw_pred
-        preds_raw = _to_observations_units(
-            target_scaler.inverse_transform(np.asarray(mean_pred)), cfg.data
-        )
+    preds_raw = _to_observations_units(
+        target_scaler.inverse_transform(np.asarray(raw_pred)), cfg.data
+    )
+
+    # observation model (configs/noise/): predictive std from p(y | prediction), raw units;
+    # None without one (point prediction)
+    preds_std_raw = None
+    noise = getattr(model, "noise", None)
+    noise_family = "none" if noise is None else noise.family
+    if noise is not None:
         preds_std_raw = _to_observations_units(
-            np.sqrt(np.exp(np.asarray(log_var)))
-            * float(getattr(target_scaler, "max_val", 1.0)),
-            cfg.data,
+            np.asarray(noise.std(raw_pred, target_scaler)), cfg.data
         )
-    else:
-        preds_raw = _to_observations_units(
-            target_scaler.inverse_transform(np.asarray(raw_pred)), cfg.data
-        )
-        preds_std_raw = None
 
 
 
@@ -193,6 +190,7 @@ def build_run_analysis(cfg: DictConfig,
         "meta/split_index": int(n_train - 1),
         "time/forecast_end": float(forecast_end),
         "time/split_time": float(split_time),
+        "noise_family": noise_family,
     }
 
     common.update({

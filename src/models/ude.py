@@ -123,7 +123,9 @@ class UDE(BaseODE):
         # compartment name -> start value (people), e.g. {"E": 21.3}, for the z0 entries (BaseODE);
         # None keeps the yaml values
         z0_start: dict[str, float] | None = None,      # None for the old path
-        z0_cfg: Optional[DictConfig] = None,):
+        z0_cfg: Optional[DictConfig] = None,
+        # observation model p(y | prediction), built by build_model from cfg.noise; None without one
+        noise: Optional[eqx.Module] = None,):
         key_model, key_z0, key_pred = jax.random.split(key, 3)
         key_nn, key_prior = jax.random.split(key_model, 2)
 
@@ -156,6 +158,7 @@ class UDE(BaseODE):
             z0_cfg=z0_cfg,
             z0_start=z0_start,
             state_names=prior.state_names,
+            noise=noise,
         )
         self.prior = prior
 

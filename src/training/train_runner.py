@@ -64,11 +64,18 @@ def training_runner(
         log_callback=None,
         checkpoint_callback = None,
         args:Optional[Any]= None,
+        num_epochs: Optional[int] = None,
+        epoch_offset: int = 0,
+        loss_name: Optional[str] = None,
 ) -> tuple[eqx.Module, dict[str, list[float]]]:
     """
     Runner script that has the possibility for;
     1) standard
     2) curriculum with optimizer reset
+
+    num_epochs, epoch_offset and loss_name are for a run split into phases (training.warmup,
+    src/training/train_orchestrator.py): this call's epochs (default training.num_epochs), the
+    number of epochs before it (so epochs count on across the phases), and the loss name printed.
     """
     train_cfg = cfg.training
     start_train_time = time.time()
@@ -80,7 +87,8 @@ def training_runner(
     patience_cfg = getattr(train_cfg, "patience", 5000)
     patience   = float("inf") if patience_cfg is None else int(patience_cfg)
     stage_tol  = float(getattr(train_cfg, "early_stop_tol", 1e-9))
-    num_epochs = int(train_cfg.num_epochs)
+    num_epochs = int(train_cfg.num_epochs if num_epochs is None else num_epochs)
+    loss_name = str(train_cfg.loss) if loss_name is None else loss_name
 
     train_total = int(model_input.ts.shape[0])
 
@@ -158,17 +166,19 @@ def training_runner(
     # The optimiser is reset at every stage boundary,
     # so if the amount of epochs is too few per stage, won't train well
 
-    global_epoch = 0
+    global_epoch = int(epoch_offset)
 
-    # print only if any epoch rows will ever print
+    # print only if any epoch rows will ever print. Compared with the run's total epochs, not
+    # this call's: rows print at global epochs, so a phase of a split run (training.warmup)
+    # shorter than print_every still prints its rows
     # (always printed when print_every is set; experiments.print_to_terminal decides whether
     # it also reaches the terminal or only run.log)
     should_print = (
         bool(train_cfg.print_every)
-        and int(train_cfg.print_every) < num_epochs
+        and int(train_cfg.print_every) < int(train_cfg.num_epochs)
     )
     if should_print:
-        pr.print_header(model, loss_name=str(train_cfg.loss))
+        pr.print_header(model, loss_name=loss_name)
 
 
 
@@ -252,7 +262,7 @@ def training_runner(
             # printing in terminal
             if should_print and global_epoch % int(train_cfg.print_every) == 0:
                 elapsed = time.time() - start_train_time
-                pr.print_update(model, epoch_metrics, elapsed, loss_name=str(train_cfg.loss))
+                pr.print_update(model, epoch_metrics, elapsed, loss_name=loss_name)
 
 
 

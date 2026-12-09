@@ -1,0 +1,36 @@
+# @package _global_
+
+# basic_run with an observation model and a warm-up (training.warmup, src/training/train_orchestrator.py):
+#   phase 1: fit the mean only with mse        (warmup.epochs of num_epochs)
+#   switch : set the noise parameter (phi) from the residuals of that fit, reset the optimizer
+#   phase 2: train everything with obs_nll     (the remaining epochs)
+#
+# Run with:
+# uv run python run_forecast.py presets=warmup_covid
+# Other likelihoods: noise=gaussian / gaussian_hetero / log_normal / poisson
+
+preset_name: warmup_covid
+
+defaults:
+  - /architecture: process_perturbative
+  - /priors: seir_z0_covid_de_wave1
+  - /data: early_covid_no_scaling
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - override /noise: negative_binomial   # case counts; must stay last in this list
+
+experiments:
+  wandb:
+    enabled: false
+  plotting:
+    master_panel: true
+    show: true
+
+training:
+  loss: obs_nll
+  warmup:
+    epochs: 2000            # of training.num_epochs (4000)
+    loss: mse
+    noise_init: residuals   # or config: keep phi_init from configs/noise/
