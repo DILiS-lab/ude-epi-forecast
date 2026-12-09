@@ -7,7 +7,7 @@
 # initial weights (seed = row).
 #
 # On allegro:  bash experiments/multistart_usefulness/run.sh
-# Locally, a few starts:  uv run python run_forecast.py presets=multistart_usefulness ode_init.n_starts=4
+# Locally, a few starts:  uv run python main.py presets=multistart_usefulness ode_init.n_starts=4
 preset_name: multistart_usefulness
 
 defaults:
