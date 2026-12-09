@@ -1,0 +1,46 @@
+# @package _global_
+# Does solving the ODE in log space help on COVID wave 1? Global log transform (LogTransform,
+# u = log z for every compartment) against no transform, everything else as the talk runs
+# (zib_talk_cutoffs_main.yaml: RKI data, 5 cut-offs, 3000 epochs, Latin hypercube starts).
+#
+# One launch per prior (the table of starts belongs to one prior):
+#   allegro_run presets=log_transform_covid priors=sir_lit_z0_covid  launchers=slurm
+#   allegro_run presets=log_transform_covid priors=seir_lit_z0_covid launchers=slurm
+#
+#   transform  no_transform, log (the only difference between the two arms)
+#   arms       pure_prior (does log space help the ODE fit itself?), process_perturbative,
+#              parameter_perturbative
+#   cut-offs   experiments.train_end = 15, 29, 43, 57, 71 (as the talk)
+#   starts     10 Latin hypercube starts (ode_init_seed 0: the same starts in both arms)
+#   seeds      0-2: the same (seed, row) is the same network with and without the log, so the
+#              two arms can be compared run by run (pure_prior has no network: its 3 seeds repeat)
+#   -> per prior: 2 transforms x 3 arms x 5 cut-offs x 3 seeds x 10 starts = 900 runs
+#
+# R0 = 1 person in both arms (the talk runs use R0 = 0): in log space R0 = 0 starts u_R at
+# log(1e-8) = -18.4, du_R/dt = gamma I / R is ~1e8 times the other rates and the first solve
+# hits max_steps (checked 9.12.2026). 1 person in 83 million does not change the epidemic.
+#
+# Questions: 1) faster / better training convergence (train/loss per epoch in the aggregate),
+# 2) forecast MAE / persistence MAE. The transform is in each run's overrides
+# (+architecture/transforms=log).
+preset_name: log_transform_covid
+
+defaults:
+  - /presets/zib_talk_cutoffs_main
+  - _self_
+
+priors:
+  z0:
+    R:
+      value: 1
+
+ode_init:
+  n_starts: 10
+
+hydra:
+  sweeper:
+    params:
+      +architecture/transforms: no_transform,log
+      architecture: pure_prior,process_perturbative,parameter_perturbative
+      experiments.train_end: 15,29,43,57,71
+      experiments.seed: 0,1,2
