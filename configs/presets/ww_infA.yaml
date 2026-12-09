@@ -6,7 +6,7 @@
 # observed through shedding: conc = rho * (E+I), rho learnable
 
 # Run with:
-# uv run python run_forecast.py presets=ww_infA
+# uv run python main.py presets=ww_infA
 
 preset_name: ww_infA
 

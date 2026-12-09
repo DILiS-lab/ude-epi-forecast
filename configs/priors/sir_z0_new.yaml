@@ -1,5 +1,5 @@
 # SIR prior, new z0 path (old path: priors=sir)
-#   uv run run_forecast.py priors=sir_z0_new data=sir_synthetic architecture=pure_prior_state
+#   uv run python main.py priors=sir_z0_new data=sir_synthetic architecture=pure_prior_state
 #
 # z0 block, in people: S = N - I - R, I trainable in (1, 10% of N), R = 0
 # I starts from a draw like the old sir_rand: 1/2 to 2 x the first observation

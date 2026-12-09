@@ -8,6 +8,7 @@ defaults:
   - /experiments: frac_holdout # forecast
   - /solvers: tsit5
   - /training: minimal_debug
+  - /launchers: local
 
 
 experiments:

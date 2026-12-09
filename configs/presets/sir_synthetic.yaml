@@ -8,7 +8,7 @@
 # does (PredictState, idx = priors.pred_state_index). For a UDE, swap its prediction map on
 # the command line (a yaml override would keep flow_index, which PredictState rejects):
 #
-#   uv run python run_forecast.py presets=sir_synthetic architecture=process_perturbative \
+#   uv run python main.py presets=sir_synthetic architecture=process_perturbative \
 #     architecture.model.prediction._target_=src.models.model_utils.prediction_maps.PredictState \
 #     '~architecture.model.prediction.flow_index' \
 #     +architecture.model.prediction.idx=1

@@ -11,7 +11,7 @@ Paths:
     prior config:    configs/priors/sir_synthetic.yaml
     data config:     configs/data/sir_synthetic.yaml
     dataset:         data/simbaml_synthetic/SIR_full_0.csv   (column Infected)
-    entry point:     run_forecast.py
+    entry point:     main.py
     prediction maps: src/models/model_utils/prediction_maps.py   (PredictState)
 
 With the true values the prior alone reproduces the data, so any misfit at the start comes
@@ -65,7 +65,7 @@ def test_exact_prior_starts_on_the_data(tmp_path, architecture, prediction_overr
     cmd = [
         # this will run in the command line, one run per architecture
         # that's what mark.parameterize does
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=sir_synthetic",
         f"architecture={architecture}",  # override the key with a value
         *prediction_overrides,
@@ -82,7 +82,7 @@ def test_exact_prior_starts_on_the_data(tmp_path, architecture, prediction_overr
         # silence all output
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
     ]

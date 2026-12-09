@@ -8,8 +8,8 @@
 
 # Can swap the entire setup from the command line:
 #
-# python run_forecast.py                          # uses presets/basic_run.yaml
-# python run_forecast.py presets=rolling_origin_test  # swaps in that preset
+# python main.py                          # uses presets/basic_run.yaml
+# python main.py presets=rolling_origin_test  # swaps in that preset
 #
 # How the composition works:
 #
@@ -20,10 +20,10 @@
 #                               "presets" is the config group (= the folder name).
 #                               "basic_run" is the value (= the yaml file to load).
 #
-#     - _self_               <- merges THIS file's own keys AFTER the preset.
-#                               Anything written directly below in this file
-#                               will override what the preset loaded.
-#                               Placing _self_ last means this file has final say.
+#     - _self_               <- merges THIS file's own keys BEFORE the preset.
+#                               What is written directly below in this file is a
+#                               default that a preset can override, e.g. a sweep
+#                               that adds the prior to its folder name.
 
 #     - nn: standard         <- correction-network capacity (width, depth,
 #                               activation, final bias). Composed here rather
@@ -36,11 +36,17 @@ defaults:
   - nn: standard
   - ode_init: fixed_initial_value
   - noise: null            # observation model (configs/noise/); null = point prediction (mse, ...)
-  - presets: basic_run
-  - override hydra/job_logging: disabled  # run.log (written by run_forecast.py) is the only log file
   - _self_
+  - presets: basic_run
+  - override hydra/job_logging: disabled  # run.log (written by main.py) is the only log file
 
 hydra:
   output_subdir: hydra_config
   run:
-    dir: outputs/${now:%Y-%m-%d}/${preset_name}_${now:%H-%M-%S}
+    dir: outputs/${now:%Y-%m-%d}/${now:%H-%M-%S-%f}_${preset_name}
+  sweep:
+    dir: multirun/${now:%Y-%m-%d}/${now:%H-%M-%S-%f}_${preset_name}
+
+  callbacks:
+    aggregate:
+      _target_: src.utils.hydra_callbacks.AutomatedMultirunAggregator

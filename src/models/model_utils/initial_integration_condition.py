@@ -51,7 +51,7 @@ in python (BaseODE does this; N = 1000 people, identity scaler so scale = 1)
     assemble_z0(z0, ("S", "I"), N=1000, scale=1.0)     # -> [970., 30.]
 
 Not allowed (each raises ValueError)
-    - no MassConservation, or two of them
+    - no MassConservation, or two initial conditions values declared as MassConservation
     - keys that don't match state_names, e.g. S0 or a missing R
     - trainable without lower / upper, or value on / outside (lower, upper)
     - largest possible values of the others summing to >= N
@@ -69,7 +69,8 @@ from src.models.model_utils.probability_distributions import (ProbabilityDistrib
 
 class MassConservation(eqx.Module):
     """
-    The initial condition determined from the rest by conservation of mass
+    This is for an initial value of a compartment which we use mass conservation
+        to determine using the other values
     """
     def __init__(self, key: Optional[jax.Array] = None):
         """
@@ -85,7 +86,7 @@ class MassConservation(eqx.Module):
 
         Args:
             N      - population (people)
-            others - the other initial conditions (people)
+            others - the other initial condition values
         """
         return N - jnp.sum(others)
 
@@ -303,10 +304,12 @@ def assemble_z0(z0: dict, state_names: tuple, N:float, scale: float)-> Float[Arr
         N - population in model units (N_model)
         scale - people -> model units, e.g. 1 / max_val for the max scaler
     """
-    # first pass: every compartment given in the z0 config block, remember which one is mass conservation
-    # isinstance is fine inside jit - it looks at the class, not the traced value
+    # first pass: every compartment given in the z0 config block,
+    # remember which one is mass conservation
+    mass_name = None  # stop a pylint warning
     values = {}
     for name in state_names:
+        # isinstance is fine inside jit - it looks at the class, not the traced value
         if isinstance(z0[name], MassConservation):
             mass_name = name
         else:

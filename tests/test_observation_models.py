@@ -24,8 +24,8 @@ import pytest
 from scipy import stats
 from hydra import compose, initialize_config_dir
 
-# importing run_forecast registers the ${...} resolvers the configs use
-import run_forecast  # noqa: F401
+# importing main registers the ${...} resolvers the configs use
+import main  # noqa: F401
 from src.data import build_exp_data, load_preprocess
 from src.data.data_scalings import IdentityScaler, MaxScaler
 from src.models.model_builder import build_model

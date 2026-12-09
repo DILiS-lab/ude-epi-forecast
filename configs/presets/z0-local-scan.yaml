@@ -5,7 +5,7 @@
 # E0 < I0 and E0 > I0. Seed fixed, so only z0 changes between runs (same NN init, same kinetic start).
 #
 # Run with:
-#   uv run python run_sweep.py presets=z0-local-scan launchers=local_parallel
+#   uv run python main.py presets=z0-local-scan launchers=local_parallel
 # summary.csv: one row per (E0, I0), the values are in the overrides column
 #
 # NOTE: uses whatever link ude_consistency.py has for process_perturbative (identity for these results)
