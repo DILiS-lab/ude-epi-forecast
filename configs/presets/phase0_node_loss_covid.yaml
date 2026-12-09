@@ -1,0 +1,41 @@
+# @package _global_
+# Phase 0 follow-up, pure NODE on COVID wave 1: MSE against log-MSE, and does the phase0 ranking
+# hold at other cut-offs? Everything else as phase0_node_covid.yaml (state-predicting NODE
+# mlp_state, RKI data scaled by its max, 3000 epochs, z0 learning rate 5e-2, horizon 14),
+# restricted to the region that fitted there (documents/mia_results/Phase_Zero_NODE.md).
+#
+#   loss           mse, log_mse   the question
+#   cut-off        experiments.train_end = 29 (20 Mar, before the contact ban), 43 (3 Apr, ban in
+#                  the training data), 57 (17 Apr, after the peak)
+#   activation     tanh, relu     softplus left out (1 % success in phase0)
+#   learning rate  1e-3,2e-3,5e-3 network weights only; >= 1e-2 left out (<= 29 % success)
+#   width          30, 60         90 left out (lowest success in phase0)
+#   depth          2, 3           4 left out (lowest success in phase0)
+#   transform      none           the log transform lost in phase0
+#   seed           0-4            the seed is the NODE's only multistart
+#   -> 2 x 3 x 2 x 3 x 2 x 2 x 5 = 720 runs
+#
+# log_mse takes log(pred + 1e-8); mlp_state's prediction y = z is not forced positive, so a run
+# whose prediction goes negative gets a NaN loss. Count those before reading the log_mse arm.
+#
+# Comparing the losses: the loss values are not comparable. Select by each run's own training
+# loss, compare on train R2 (counts) and forecast MAE / persistence MAE.
+#
+#   allegro_run presets=phase0_node_loss_covid launchers=slurm
+preset_name: phase0_node_loss_covid
+
+defaults:
+  - /presets/zib_talk_cutoffs_node
+  - _self_
+
+hydra:
+  sweeper:
+    max_batch_size: 1000
+    params:
+      training.loss: mse,log_mse
+      experiments.train_end: 29,43,57
+      nn.activation.path: jax.nn.tanh,jax.nn.relu
+      training.optimizer.learning_rate.init_value: 1e-3,2e-3,5e-3
+      nn.width_size: 30,60
+      nn.depth: 2,3
+      experiments.seed: range(0, 5)
