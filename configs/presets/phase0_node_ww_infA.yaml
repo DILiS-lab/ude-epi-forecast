@@ -1,0 +1,47 @@
+# @package _global_
+# Phase 0 on wastewater: the pure NODE on Influenza A concentrations (Fulton, WaterSCAN/CDC,
+# Sep 2022 - Feb 2023, 3 samples per week; Swenja's data, PR #69). Same grid as
+# phase0_node_loss_covid.yaml, so the two datasets can be compared setting by setting.
+#
+#   loss           mse, log_mse   concentrations span a factor of 30 (3078 to 95002)
+#   cut-off        experiments.train_end in days (date_diff, not sample index), all sample days:
+#                  44 (rise), 65 (peak, 9 Nov 2022), 93 (decline)
+#   horizon        14 days = 6 samples
+#   activation     tanh, relu
+#   learning rate  1e-3,2e-3,5e-3 network weights only
+#   width          30, 60
+#   depth          2, 3
+#   seed           0-4
+#   -> 2 x 3 x 2 x 3 x 2 x 2 x 5 = 720 runs
+#
+# Scaling as on COVID (covid_counts_max), not as in ww_infA.yaml: y divided by its max, time by
+# its max. With ww_infA's identity scaler the NN would have to output values around 30 000.
+#
+# log_mse takes log(pred + 1e-8); mlp_state's prediction is not forced positive, so a run whose
+# prediction goes negative gets a NaN loss. Count those before reading the log_mse arm.
+#
+#   allegro_run presets=phase0_node_ww_infA launchers=slurm
+preset_name: phase0_node_ww_infA
+
+defaults:
+  - /presets/zib_talk_cutoffs_node
+  - override /data: ww_infA
+  - _self_
+
+data:
+  time:
+    time_scaling: max
+  modelling_space:
+    y_scaler: max
+
+hydra:
+  sweeper:
+    max_batch_size: 1000
+    params:
+      training.loss: mse,log_mse
+      experiments.train_end: 44,65,93
+      nn.activation.path: jax.nn.tanh,jax.nn.relu
+      training.optimizer.learning_rate.init_value: 1e-3,2e-3,5e-3
+      nn.width_size: 30,60
+      nn.depth: 2,3
+      experiments.seed: range(0, 5)
