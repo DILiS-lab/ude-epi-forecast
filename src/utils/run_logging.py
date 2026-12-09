@@ -20,7 +20,7 @@ class Tee:
     """
     Splits writes across two streams simultaneously.
 
-    Used in run_forecast.py to redirect sys.stdout and sys.stderr so that
+    Used in main.py to redirect sys.stdout and sys.stderr so that
     terminal output is also captured in the Hydra run log file:
 
         sys.stdout = Tee(sys.__stdout__, log_file)

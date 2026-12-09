@@ -1,4 +1,4 @@
-program: run_forecast.py
+program: main.py
 method: grid
 
 command:
@@ -37,5 +37,5 @@ parameters:
   experiments.plotting.show:
     value: false
 
-  experiments.print.enabled:
+  experiments.print_to_terminal:
     value: false

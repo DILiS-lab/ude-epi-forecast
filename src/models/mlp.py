@@ -48,7 +48,8 @@ class MlpNode(BaseODE):
                 alpha_nn: float = 1.0,
                 autonomous: bool = False,
                 transform_cfg: Optional[DictConfig]= None,
-                ode_start: Optional[dict[str, float]] = None,
+                kinetic_start: dict[str, float] | None = None,
+                z0_start: dict[str, float] | None = None,
     ):
         """
         Build a Neural ODE: the base class (solver, z0, predictor), then the MLP
@@ -70,10 +71,10 @@ class MlpNode(BaseODE):
             alpha_nn      - scale of the MLP output
             autonomous    - true: MLP sees z only; false: MLP sees (t, z)
             transform_cfg - optional latent-space transform (not data transformation)
-            ode_start     - unused, build_model passes it to every model
+            kinetic_start - unused, build_model passes it to every model
+            z0_start      - unused, build_model passes it to every model
         """
-
-        del ode_start
+        del kinetic_start , z0_start
         # no ODE prior on MLP: nothing to start (build_model passes it to every model)
         # for UDE see ude.py
 
