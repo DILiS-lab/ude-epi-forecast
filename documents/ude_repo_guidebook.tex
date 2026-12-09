@@ -60,9 +60,44 @@
 \usepackage{graphicx}
 \graphicspath{{figures/}}
 \usepackage{hyperref}
+\usepackage{csquotes}
 % \everymath{\displaystyle}
 
 \newcommand\nn{\nonumber}
+
+% \lhsgrid[seed]{K}: Latin hypercube of K starts for two parameters (beta, gamma), K >= 2.
+% Column i gets row perm(i), a random shuffle; each start sits at a random spot inside its cell.
+% The seed fixes the picture, so it is the same on every compile.
+\newcommand{\lhsgrid}[2][1]{%
+  \pgfmathsetseed{#1}%
+  % perm = (1, 2, ..., K), then shuffle it (Fisher-Yates)
+  \foreach \i in {1,...,#2} {\expandafter\xdef\csname lhsperm\i\endcsname{\i}}%
+  \foreach \i in {#2,...,2} {%
+    \pgfmathrandominteger{\j}{1}{\i}%
+    \edef\lhsa{\csname lhsperm\i\endcsname}%
+    \edef\lhsb{\csname lhsperm\j\endcsname}%
+    \expandafter\xdef\csname lhsperm\i\endcsname{\lhsb}%
+    \expandafter\xdef\csname lhsperm\j\endcsname{\lhsa}%
+  }%
+  \begin{tikzpicture}[x=4cm, y=4cm]
+    \foreach \k in {0,...,#2} {
+      \draw[gray!40] (\k/#2,0) -- (\k/#2,1);
+      \draw[gray!40] (0,\k/#2) -- (1,\k/#2);
+    }
+    \draw[thick] (0,0) rectangle (1,1);
+    \node[below=14pt] at (0.5,0) {$(\gamma)_{i}$};
+    \node[left=14pt]  at (0,0.5) {$(\beta)_{i}$};
+    \node[below=2pt, font=\scriptsize] at (0,0) {$\gamma_{min}$};
+    \node[below=2pt, font=\scriptsize] at (1,0) {$\gamma_{max}$};
+    \node[left=2pt,  font=\scriptsize] at (0,0) {$\beta_{min}$};
+    \node[left=2pt,  font=\scriptsize] at (0,1) {$\beta_{max}$};
+    \foreach \i in {1,...,#2} {
+      \pgfmathsetmacro{\ux}{(\i - 1 + 0.15 + 0.7*rnd)/#2}
+      \pgfmathsetmacro{\uy}{(\csname lhsperm\i\endcsname - 1 + 0.15 + 0.7*rnd)/#2}
+      \fill[blue!70!black] (\ux,\uy) circle (2.5pt);
+    }
+  \end{tikzpicture}%
+}
 
 % \begin{claim} ... \end{claim} — statement set in italic, numbered per section.
 \theoremstyle{plain}
@@ -426,7 +461,7 @@ Derivatives:
 \label{sec:prior_sirs}
 State $z = (S,I,R)$. Like SIR, but protection wears off over time and people return to susceptible, allowing repeated waves rather than a single one. SIR model with waning immunity: the recovered compartment drains
 back into $S$ at rate $\omega(t)$, so $R$ is no longer absorbing and the model admits
-endemic behaviour. This model has been studied in e.g. \cite{Gaskin2026}. 
+endemic behaviour. This model has been studied in e.g. \cite{Gaskin2026}.
 
 
 \begin{figure}[H]
@@ -697,7 +732,7 @@ $E$ and $I$ settle at non-zero endemic levels ($I^{*} = 267$).
 
 \subsection{SEIR}
 \label{sec:prior_seir}
-State $z = (S,E,I,R)$. Adds a delay between catching it and becoming infectious before permanent protection, which slows and shifts the peak compared with SIR. A latent compartment $E$ combined with permanent immunity. 
+State $z = (S,E,I,R)$. Adds a delay between catching it and becoming infectious before permanent protection, which slows and shifts the peak compared with SIR. A latent compartment $E$ combined with permanent immunity.
 This model has been studied in e.g. \cite{Chowell2004Ebola,MathematicsCompartmentModels}
 \begin{figure}[h]
 \centering
@@ -1082,9 +1117,503 @@ The four-stage cascade $E \to P \to (I,A)$ is visible as a sequence of peaks nea
 days~36, 42 and 48.}
 \label{fig:sepiar_dynamics}
 \end{figure}
+\newpage
+
+
+
+
+\section{Multistart Initialisation of ODE kinetic parameters}
+\label{sec:initialisation}
+% reduce bias ( cherry picked starting point)
+ODEs, in particular initial value problems (IVPs), take a point in the configuration space and a rule (differential equation) that governs how it evolves in time~\eqref{eq:ivp_solution}.
+By the configuration space we mean a choice of each kinetic parameter of the model and a choice of $z_{0}$, initial point.
+We will focus on kinetic parameters for now and return to $z_{0}$ later.
+At the moment we have basically two initialisation schemes
+\begin{equation}
+	\text{random: } \lambda^{(k)} = C^{-1}\big(U^{(k)}\big), \quad U^{(k)} \sim \mathcal{U}(0,1) \text{ i.i.d.}
+	\qquad\qquad
+	\text{fixed: } \lambda^{(k)} = \lambda_0 \ \forall k .
+\end{equation}
+However if one wants to benchmark, as we do, the usefulness of UDEs for epidemiology then finding a perfect initial configuration is a huge bias.
+Then we have essentially two schemes;
+\begin{enumerate}
+	\item we scan the parameter space for good initialisation configurations,
+	\item we start with several configurations, distributed in some way probabilistically.
+\end{enumerate}
+To prevent the optimiser landing in trivial solutions we implement bounds which are physically motivated (see Section~\ref{kinetic_para_values}) , e.g. for SIR;
+\begin{align*}
+	& (\beta)_{i} \in [\beta_{min} , \beta_{max}] \\
+	& (\gamma)_{i} \in [\gamma_{min} , \gamma_{max}] \\
+\end{align*}
+Here we will discuss how to implement multistart initialisation, in particular latin hyper cube ~\cite{Philipps2025,McKay1979,latin_hypercube_uncertainity} and independently random chosen initialisation.
+We will want to draw our configurations from standaard probability distributions such as
+\begin{align}
+	& \lambda \sim \text{Uniform}(\lambda_{\min}, \lambda_{\max}) , \\
+	& \lambda \sim \text{LogUniform}(\lambda_{\min}, \lambda_{\max}) , \\
+	& \lambda \sim \text{Normal}(\mu, \sigma) \ \text{bounded within } I .
+	\label{eq:pdist}
+\end{align}
+
+
+\subsection{Latin hypercube initialisation}
+\label{sec:latin}
+Here we will discuss the latin hyper cube initialisation, introduced in ~\cite{McKay1979}, and applied to UDEs in ~\cite{Philipps2025}.
+The core idea is to start several runs, each with different values of the kinetic parameters.
+We sample each kinetic parameter from a probability distribution, which we divide into $K$ bins,
+and choose $K$ configurations from the Cartesian product of the bins such that every bin of every
+parameter is used exactly once.
+
+We want to initialise a kinetic parameter $\lambda$ several times from within
+$I := [\lambda_{\min}, \lambda_{\max}]$, we fix start distribution on $I$,
+with cumulative distribution function $C: I \rightarrow [0,1]$ .
+We divide $I$ into $K$ disjoint bins denoted by $I_j$, of equal probability under the distribution,
+$P(\lambda \in I_j) = 1/K$,
+\begin{equation}
+	I_{j} = \big[\, C^{-1}\big(\tfrac{j}{K}\big) ,\; C^{-1}\big(\tfrac{j+1}{K}\big) \big) \, ,
+	\qquad j = 0, \dots, K-1 ,
+\end{equation}
+where $C^{-1}$ turns a number $u \in [0,1)$ into a value of $\lambda$, such that equal steps in $u$
+are equal steps in probability.
+Inside each bin a start is drawn from the same distribution restricted to, i.e. $P(I_j)$.
+
+For the uniform distribution $C^{-1}(u) = \lambda_{\min} + (\lambda_{\max} - \lambda_{\min})\,u$,
+so the bins are equally spaced, with width $\delta_I = (\lambda_{\max} - \lambda_{\min})/K$,
+\begin{equation}
+	I_{j} = \big[\, \lambda_{\min} + j\,\delta_I ,\; \lambda_{\min} + (j+1)\,\delta_I \big) ,
+\end{equation}
+with the last one closed, $I_{K-1} = [\lambda_{\max} - \delta_I, \lambda_{\max}]$.
+For the log-uniform $C^{-1}(u) = \lambda_{\min} (\lambda_{\max}/\lambda_{\min})^{u}$, so the bins are
+equally spaced in $\log \lambda$.
+
+So every bin of every parameter is used exactly once, and which bins are paired is random,
+see Figure~\ref{fig:lhs}.
+With few runs this covers each parameter's range evenly, where random draws can bunch up.
+
+In general, writing $i_\lambda(k)$ for entry $k$ of the shuffled index of $\lambda$, with runs and
+bins counted from 0 as in the code ($k, j = 0, \dots, K-1$),
+let $u^(k)$  is the k'th run's position in the image of $C$
+\begin{equation}
+	\lambda^{(k)} = C^{-1}\big( u_\lambda^{(k)} \big) \, , \qquad
+	u_\lambda^{(k)} = \frac{i_\lambda(k) + U_\lambda^{(k)}}{K} \, , \qquad
+	U_\lambda^{(k)} \sim \text{Uniform}(0,1) \ \text{i.i.d.} ,
+\end{equation}
+where $u_\lambda^{(k)} \in [0,1)$ is the position of run $k$ on the probability scale:
+$i_\lambda(k)/K$ is the left edge of its bin, and $U_\lambda^{(k)}$ places it inside.
+Figure~\ref{fig:lhs} shows the points $u^{(k)}$.
+
+Inside its bin $I_j = [a_j, b_j)$ the value is drawn from the restricted distribution; for the
+uniform case $\lambda = a_j + U\,(b_j - a_j)$ with $U \sim \text{Uniform}(0,1)$.
+
+\begin{figure}[H]
+\centering
+\lhsgrid{5}
+\caption{Latin hypercube sampling of $K = 5$ starts for two parameters. Each axis is cut into
+$K$ slices of equal probability, and every row and every column holds exactly one start.}
+\label{fig:lhs}
+\end{figure}
+
+\paragraph{Example SIR, $K=3$, uniform}
+For uniform distributions on $\beta \in [0.3, 0.9]$ and
+$\gamma \in [0.10, 0.25]$, the bins are
+\begin{align*}
+	I_{\beta,0} &= [0.3, 0.5) \, , & I_{\beta,1} &= [0.5, 0.7) \, , & I_{\beta,2} &= [0.7, 0.9] \, , \\
+	I_{\gamma,0} &= [0.10, 0.15) \, , & I_{\gamma,1} &= [0.15, 0.20) \, , & I_{\gamma,2} &= [0.20, 0.25] \, .
+\end{align*}
+Now that we have the bins, we shuffle the bin indices for each kinetic parameter, i.e.
+\begin{align*}
+	i_{\beta} = (0,1,2)  &\longrightarrow  i_{\beta} = (1,2,0) \, , \\
+	i_{\gamma} = (0,1,2)  &\longrightarrow  i_{\gamma} = (2,0,1) \, .
+\end{align*}
+Run $k$ then takes entry $k$ of each shuffled index.
+With $i_\beta = (1,2,0)$ and $i_\gamma = (2,0,1)$, and one draw inside each bin, the three runs
+start from
+\begin{align*}
+	k = 0 &: \quad (\beta, \gamma) = (0.58, \, 0.22) \, , \\
+	k = 1 &: \quad (\beta, \gamma) = (0.83, \, 0.12) \, , \\
+	k = 2 &: \quad (\beta, \gamma) = (0.41, \, 0.17) \, .
+\end{align*}
+Each bin of $\beta$ and each bin of $\gamma$ appears exactly once.
+
+\paragraph{Example, SIR, $K = 4$, log-uniform}
+Take the \texttt{covid\_like} ranges \\ (\texttt{documents/parameter\_ranges/kinetic\_parameter\_ranges.md}),
+$\beta \sim \text{LogUniform}(0.15, 1.5)$ and $\gamma \sim \text{LogUniform}(0.10, 0.25)$, so the bins
+are equally spaced in $\log$,
+\begin{align*}
+	I_{\beta} &: \ [0.150, 0.267),\ [0.267, 0.474),\ [0.474, 0.844),\ [0.844, 1.500] , \\
+	I_{\gamma} &: \ [0.100, 0.126),\ [0.126, 0.158),\ [0.158, 0.199),\ [0.199, 0.250] .
+\end{align*}
+\textbf{1. The shuffles, made once.} Each parameter gets its own random order of the bins,
+\begin{equation*}
+	i_\beta = (0, 2, 1, 3) \, , \qquad i_\gamma = (0, 3, 1, 2) \, .
+\end{equation*}
+These two shuffles are the same for all four runs. If each run made its own shuffle, two runs
+could land in the same bin of $\beta$ and another bin would never be used.
+
+\textbf{2. Each run reads its own position.} Run $k$ takes entry $k$ of each shuffle.
+
+\textbf{3. A point inside the bin.} $U_\lambda^{(k)}$ places the run inside its bin,
+$u_\lambda^{(k)} = (i_\lambda(k) + U_\lambda^{(k)})/K$, and $C^{-1}$ maps it to a value:
+\begin{center}
+\begin{tabular}{c|ccc|ccc}
+	run $k$ & $i_\beta(k)$ & $u_\beta^{(k)}$ & $\beta^{(k)}$ & $i_\gamma(k)$ & $u_\gamma^{(k)}$ & $\gamma^{(k)}$ \\
+	\hline
+	0 & 0 & $(0 + 0.283)/4 = 0.071$ & 0.177 & 0 & $(0 + 0.579)/4 = 0.145$ & 0.114 \\
+	1 & 2 & $(2 + 0.104)/4 = 0.526$ & 0.504 & 3 & $(3 + 0.091)/4 = 0.773$ & 0.203 \\
+	2 & 1 & $(1 + 0.228)/4 = 0.307$ & 0.304 & 1 & $(1 + 0.752)/4 = 0.438$ & 0.149 \\
+	3 & 3 & $(3 + 0.633)/4 = 0.908$ & 1.214 & 2 & $(2 + 0.952)/4 = 0.738$ & 0.197 \\
+\end{tabular}
+\end{center}
+Each run's $\beta^{(k)}$ lies in bin $i_\beta(k)$ and its $\gamma^{(k)}$ in bin $i_\gamma(k)$; over
+the four runs every individual bin is used exactly once.
+
+In the code (Section~\ref{sec:lhs_keys}), the four runs share one table of starts, made from
+\texttt{ode\_init\_seed}, and run $k$ reads row $k$.
+
+So, for multistart implementation we need the following
+\begin{enumerate}
+	\item one method for the whole sweep: \texttt{fixed\_initial\_value}, \texttt{multistart\_random} or
+	      \texttt{multistart\_latin\_hyper\_cube} (\texttt{ode\_init} config group),
+	\item for the multistart methods, a start distribution (\texttt{start\_dist}) for each kinetic
+	      parameter that is sampled; the others start at their configured \texttt{value},
+	\item one \texttt{ode\_init\_seed} for the whole study, which gives the whole table of starts;
+	      each run reads its row, \texttt{ode\_init.row},
+	\item a sampler that builds that table, once, before the runs (a Hydra callback),
+	\item a step in \texttt{main.py} that passes the run's row to \texttt{build\_model};
+	      the config is not changed.
+\end{enumerate}
+
+
+\subsubsection{Multistart: seeds and keys for Latin hypercube starts}
+\label{sec:lhs_keys}
+A multistart runs the same model setup from several starts: each start is its own run, which builds
+and trains its own Equinox model.
+With a Latin hypercube (LHS) the range of each sampled parameter is cut into \texttt{n\_starts}
+bins of equal probability, and every bin is used by exactly one start.
+The starts therefore form one table, with one row per run and one column per sampled parameter, and each run reads its own row.
+
+The whole table comes from one integer, \texttt{ode\_init\_seed}, and is fully reproducible.
+Besides \texttt{ode\_init\_seed}, a run only needs its \texttt{row}, an index into the table; nothing random comes from it.
+\paragraph{Key splitting.}
+The seed becomes one key, which is split into keys that each have one job. The shuffle keys, one
+per parameter, decide which bin each run takes. The \emph{jitter} of a start is its position inside
+its bin, a number in $[0,1)$: jitter 0 puts the start on the left edge of the bin, jitter close to 1
+on its right edge. It is $U_\lambda^{(k)}$ above. The \emph{jitter key} is the key from which the jitters of all starts are drawn.
+\begin{lstlisting}[columns=fixed]
+ode_init_seed
+ `-- key = PRNGKey(ode_init_seed)          only split
+      |-- perm_key                       only split, one key per parameter
+      |    |-- beta_key   -> permutation(beta_key, n_starts)    beta's bins
+      |    `-- gamma_key  -> permutation(gamma_key, n_starts)   gamma's bins
+      `-- jitter_key      -> uniform(jitter_key, (n_starts, n_params))
+\end{lstlisting}
+Each key is either split or used for exactly one draw.
+\begin{itemize}
+	\item \textbf{One shuffle key per parameter.} With one shared shuffle, every row would take the
+	same bin for every parameter: low $\beta$ always with low $\gamma$, high with high.
+	\item \textbf{One jitter draw for the whole table.} A single \texttt{uniform} call of shape
+	\texttt{(n\_starts, n\_params)} gives every cell its own independent number.
+	\item \textbf{No key per start.} The starts are not independent: a bin taken by one run is no
+	longer available to another. That coupling sits in the per-parameter shuffles, so the keys go
+	per parameter.
+\end{itemize}
+
+\paragraph{Example.}
+SIR: $\beta$ and $\gamma$, each with a uniform \texttt{start\_dist} on $[0,1]$, \texttt{n\_starts} $= 4$
+and \texttt{ode\_init\_seed} $= 1$ (numbers computed with JAX 0.9.2). With four starts, $[0,1]$ is cut
+into four bins, Table~\ref{tab:lhs_bins}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} l c c c c @{}}
+\toprule
+\textbf{bin}   & 0            & 1               & 2               & 3 \\
+\midrule
+\textbf{range} & $[0, 0.25)$  & $[0.25, 0.5)$   & $[0.5, 0.75)$   & $[0.75, 1)$ \\
+\bottomrule
+\end{tabular}
+\caption{The four bins of $[0,1]$ for \texttt{n\_starts} $= 4$.}
+\label{tab:lhs_bins}
+\end{table}
+
+Each parameter's key shuffles the bin numbers $0, \dots, 3$, Table~\ref{tab:lhs_shuffled}. Each
+column uses every bin exactly once; this is the Latin hypercube.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} c c c @{}}
+\toprule
+\textbf{run} & \textbf{$\beta$ bin} & \textbf{$\gamma$ bin} \\
+\midrule
+0 & 2 & 1 \\
+1 & 1 & 2 \\
+2 & 3 & 3 \\
+3 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Bins after shuffling, one shuffle per parameter (\texttt{ode\_init\_seed} $= 1$).}
+\label{tab:lhs_shuffled}
+\end{table}
+
+The jitter key places each start inside its bin, Table~\ref{tab:lhs_jitter}, and
+\begin{equation*}
+	u = \frac{\text{bin} + \text{jitter}}{\texttt{n\_starts}},
+\end{equation*}
+e.g.\ run 0, $\beta$: $u = (2 + 0.404)/4 = 0.601$. The start is $C^{-1}(u)$ of the parameter's
+\texttt{start\_dist} (\texttt{from\_unit}); for a uniform
+distribution on $[0,1]$ this is $u$ itself.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} c c c @{}}
+\toprule
+\textbf{run} & \textbf{$\beta$ jitter} & \textbf{$\gamma$ jitter} \\
+\midrule
+0 & 0.404 & 0.549 \\
+1 & 0.223 & 0.176 \\
+2 & 0.882 & 0.566 \\
+3 & 0.102 & 0.071 \\
+\bottomrule
+\end{tabular}
+\caption{Jitter, one \texttt{uniform} draw of shape $(4, 2)$ from \texttt{jitter\_key}.}
+\label{tab:lhs_jitter}
+\end{table}
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} c c c @{}}
+\toprule
+\textbf{run (row)} & \textbf{$\beta$} & \textbf{$\gamma$} \\
+\midrule
+0 & 0.601 & 0.387 \\
+1 & 0.306 & 0.544 \\
+2 & 0.970 & 0.892 \\
+3 & 0.026 & 0.018 \\
+\bottomrule
+\end{tabular}
+\caption{The table of starts for \texttt{ode\_init\_seed} $= 1$.}
+\label{tab:lhs_starts}
+\end{table}
+
+Hydra launches four jobs, all with \texttt{ode\_init\_seed} $= 1$, and each is given its row of
+Table~\ref{tab:lhs_starts}:
+\begin{lstlisting}[columns=fixed]
+job 0: row 0 -> beta 0.601, gamma 0.387
+job 1: row 1 -> beta 0.306, gamma 0.544
+job 2: row 2 -> beta 0.970, gamma 0.892
+job 3: row 3 -> beta 0.026, gamma 0.018
+\end{lstlisting}
+A different \texttt{ode\_init\_seed} changes every key in the tree and so the whole table; with
+\texttt{ode\_init\_seed} $= 2$, run 0 starts at $\beta = 0.249$, $\gamma = 0.877$.
+Changing \texttt{n\_starts} also gives a new design.
+
+
+\subsubsection{Implementation of the multistart}
+\label{sec:lhs_implementation}
+The start of a run is chosen in the config group \texttt{ode\_init}:
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} l l l @{}}
+\toprule
+\textbf{Option} & \textbf{Runs} & \textbf{Start} \\
+\midrule
+\texttt{fixed\_initial\_value} (default) & 1                  & each parameter's \texttt{value} \\
+\texttt{multistart\_random}              & \texttt{n\_starts} & independent random draws \\
+\texttt{multistart\_latin\_hyper\_cube}  & \texttt{n\_starts} & Latin hypercube \\
+\bottomrule
+\end{tabular}
+\caption{The options of the \texttt{ode\_init} config group.}
+\label{tab:ode_init_options}
+\end{table}
+
+Sampled are the parameters with a \texttt{start\_dist}, trainable or not; the others start at
+their \texttt{value}. A multistart runs one job per row of a table of starts.
+
+\paragraph{How to run a Latin hypercube multistart.}
+\begin{enumerate}
+	\item Give each parameter to sample a \texttt{start\_dist} in the prior yaml (or in a preset),
+	      strictly inside its bounds:
+\begin{lstlisting}
+beta:
+  _target_: src.priors.kinetic_params.KineticParameter
+  lower: 0.05
+  upper: 2.0
+  trainable: true
+  value: 0.3
+  start_dist: {dist_type: log_uniform, min_value: 0.1, max_value: 1.5}
+\end{lstlisting}
+	\item Choose the option and the number of starts, and run with \texttt{run\_sweep.py}, which also
+	      aggregates the jobs (\texttt{main.py} runs them but does not aggregate):
+\begin{lstlisting}
+uv run python run_sweep.py presets=<p> ode_init=multistart_latin_hyper_cube
+    ode_init.n_starts=10 --trajectory ode_init_row
+\end{lstlisting}
+	      The two presets do both steps; these are the commands we ran:
+\begin{lstlisting}
+# SIR, synthetic data
+uv run python run_sweep.py presets=lhs_sir_synthetic --trajectory ode_init_row
+# SEIR, covid data
+uv run python run_sweep.py presets=lhs_seir_covid --trajectory ode_init_row
+# SEIR, covid data, with command-line overrides: 20 starts, another hypercube
+uv run python run_sweep.py presets=lhs_seir_covid ode_init.n_starts=20
+    ode_init.ode_init_seed=1 --trajectory ode_init_row
+\end{lstlisting}
+	\item Read the results in the sweep folder (\texttt{multirun/<date>/<time>/}):
+	      \texttt{ode\_init\_<prior>.csv} holds every run's start (row $k$ = job $k$),
+	      \texttt{summary.csv} in the aggregate folder has the column \texttt{ode\_init\_row}, and
+	      \texttt{plots/trajectory\_by\_ode\_init\_row.png} shows one prediction per start.
+\end{enumerate}
+Another hypercube: \texttt{ode\_init.ode\_init\_seed=1}. Rerun one start: \texttt{ode\_init.row=2}.
+
+\paragraph{Hydra callbacks.} A callback is a class whose methods Hydra calls at fixed moments of a
+run (\url{https://hydra.cc/docs/experimental/callbacks/}). We made one callback,
+\texttt{WriteOdeInitTable} (\texttt{src/utils/hydra\_callbacks.py}). It runs once, before the jobs
+of a multistart, and does:
+\begin{enumerate}
+	\item find the sweep folder,
+	\item pick the parameters to sample,
+	\item draw the table of starts from \texttt{ode\_init\_seed},
+	\item turn the table into parameter values,
+	\item write \texttt{ode\_init\_<prior>.csv} and \texttt{.json} into the sweep folder.
+\end{enumerate}
+If any step fails, it stops the sweep before any job runs.
+
+\paragraph{Each run.} The job reads its row and passes it to the model; the config is not changed.
+\begin{lstlisting}
+ode_start = build_ode_init(cfg)          # this job's row; {} for fixed_initial_value
+model = build_model(cfg, exp_data=exp_data, key=key, ode_start=ode_start)
+\end{lstlisting}
+Example table, \texttt{ode\_init\_sir.csv}, four starts:
+\begin{lstlisting}
+row,beta,gamma
+0,0.051337548,0.4039506
+1,0.21318074,0.12963921
+2,0.38086423,0.055342674
+3,0.8614491,0.30627695
+\end{lstlisting}
+
+
+\subsection{Random initialisation}
+\label{sec:random_init}
+The simplest alternative is to draw each start independently from the same start distribution,
+\begin{equation}
+	\lambda^{(k)} = C^{-1}\big( U^{(k)} \big) \, , \qquad U^{(k)} \sim \text{Uniform}(0,1) \ \text{i.i.d.} ,
+\end{equation}
+for each kinetic parameter and each run $k = 0, \dots, K-1$. There are no bins, and the runs do not
+need to know about each other. Every start follows the start distribution, as for the Latin
+hypercube, but nothing guarantees that the range is covered: with few runs the starts can bunch
+up and leave parts of $I$ untried. For large $K$ the two methods give similar coverage.
+
+
+
+
+% --- MAP section commented out (not implemented yet); uncomment to restore ---
+% \subsection{MAP}
+% \label{sec:map}
+% % dist on kinetic <-> prior
+% Once we have chosen a start distribution (e.g.\ log-uniform or uniform) for each kinetic parameter
+% (e.g.\ $\beta$) for the Latin hypercube, we already have a distribution that says which values of the kinetic parameter are
+% plausible:
+% in essence our belief about the permissible values of the parameter.
+% The same kind of distribution can also act as a prior on the parameter, which adds a penalty term to the loss.
+
+% % bayes -> products of probs
+% By Bayes' theorem, the probability of the kinetic parameters $\lambda$ given the data $y$, the posterior, is
+% \begin{equation}
+% 	p(\lambda \mid y) = \frac{p(y \mid \lambda)\, p(\lambda)}{p(y)} \propto p(y \mid \lambda)\, p(\lambda) \, ,
+% 	\label{eq:bayes}
+% \end{equation}
+% where
+% \begin{itemize}
+% 	\item $p(y \mid \lambda)$ is the likelihood, how well $\lambda$ explains the data,
+% 	\item $p(\lambda)$ is the prior
+% 	\footnote{Not to be confused with prior in the sense of mechanistic ODE for our UDE.}, what we believe about $\lambda$ before seeing the data, e.g.\ from the
+% literature (Section~\ref{kinetic_para_values}),
+% 	\item $p(y)$ is the evidence, which does not depend on $\lambda$.
+% \end{itemize}
+
+
+% % MLE vs MAP
+% Training without a prior maximises the likelihood alone (maximum likelihood estimation, MLE).
+% The maximum a posteriori (MAP) estimate maximises the posterior instead, i.e.\ by
+% Equation~\eqref{eq:bayes} the product of likelihood and prior: the value that both fits the data
+% well and is plausible a priori.
+% i.e. sufficiently
+% \begin{itemize}
+% 	\item MLE - maximises the likelihood
+% 	\item MAP - maximises the posterior
+% \end{itemize}
+
+% % -log: prod -> sum =  -> loss + penalty
+% Taking acting on the product of probabilities with a $-\log$ function, turns the product into a sum, and with the loss as the negative log-likelihood,
+% \begin{equation}
+% 	\mathcal{L} = -\log p(y \mid \lambda) \, .
+% \end{equation}
+% So we can write
+% \begin{equation}
+% 	\lambda_{\mathrm{MAP}} = \operatorname*{arg\,max}_{\lambda}\, p(\lambda \mid y)
+% 	= \operatorname*{arg\,min}_{\lambda} \big[ \mathcal{L}(\lambda) - \log p(\lambda) \big] \, .
+% 	\label{eq:map}
+% \end{equation}
+
+% % why a penalty ; flat vs peaked
+% The second term is small where the prior is high and large where it is low, so implausible values
+% are penalised, while the data can still overrule the prior. A flat prior adds nothing beyond the
+% bounds, so MAP needs a peaked one, e.g.\ log-normal centred on the literature values.
+% Priors on the mechanistic parameters are also used in~\cite{Philipps2025}.
+
+% % MAP gives us (UDEs): interpretability
+% For UDEs MAP matters because the NN can compensate for implausible kinetic parameters, i.e. we could have a poor value of $\beta$, but we have a NN compensating for this poor value.
+% MLE alone cannot tell a wrong $\beta$ with a large NN correction from the right $\beta$ with a small one.
+% The prior keeps the mechanistic part interpretable, and comparing MLE and MAP fits over the same
+% Latin hypercube starts shows how much the data alone determine a kinetic parameter $\lambda$.
+
+
 
 
 \newpage
+
+\section{Kinetic Parameter Physical values}
+\label{kinetic_para_values}
+
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{} l l l l l >{\raggedright\arraybackslash}p{3.0cm} @{}}
+\toprule
+\textbf{Parameter} & \textbf{Distribution} & \textbf{COVID-like start} & \textbf{Broad start} & \textbf{Hard bounds} & \textbf{Basis} \\
+\midrule
+$\sigma$   & log-uniform              & 0.17 -- 0.45           & 0.08 -- 2.5            & 0.02 -- 5.0    & infectiousness starts 2.3\,d before symptom onset \\
+$\gamma$   & log-uniform              & 0.10 -- 0.25           & 0.07 -- 0.85           & 0.02 -- 2.0    & culturable virus $\leq$ 9\,d; direct influenza infectious period \\
+$\gamma_A$ & ratio $\times\,\gamma$   & 0.8 -- 1.8             & 0.8 -- 1.8             & 0.02 -- 2.0    & faster clearance in 5 of 6 studies \\
+$\kappa$   & log-uniform              & 0.25 -- 1.0            & 0.20 -- 5.0            & 0.05 -- 10.0   & presymptomatic period $\approx$ 2\,d mean \\
+$\omega$   & log-uniform              & $3\times10^{-4}$ -- $4\times10^{-3}$ & $10^{-5}$ -- $10^{-2}$ & $10^{-6}$ -- $5\times10^{-2}$ & protection at 4, 40 and 80 weeks \\
+$p$        & uniform                  & 0.65 -- 0.92           & 0.30 -- 0.98           & 0.05 -- 0.99   & stated 80\% (75--83\%) \\
+$\beta$    & \textbf{derived}         & $r + \gamma$           & $r + \gamma$           & 0.005 -- 50.0  & early growth rate $r$ \\
+$\beta_A$  & ratio $\times\,\beta_I$  & 0.11 -- 0.95           & 0.11 -- 0.95           & 0.001 -- 10.0  & relative SAR 0.32, prediction interval \\
+$\beta_P$  & ratio $\times\,\beta_I$  & 0.5 -- 2.0             & 0.5 -- 2.0             & 0.001 -- 10.0  & relative SAR 1.00 \\
+\bottomrule
+\end{tabular}
+\caption{Start ranges and hard bounds for the kinetic parameters, from
+\texttt{documents/parameter\_ranges/kinetic\_parameter\_ranges.md}. Rates are per day; $p$ is the
+fraction of infections that become symptomatic (\texttt{prob\_symptom} in the configs). For the ratio
+rows the ranges are for the ratio, not the parameter. $\beta = r + \gamma$ is the SIR form; for SEIR,
+$\beta = (r + \sigma)(r + \gamma)/\sigma$. SAR: secondary attack rate.}
+\label{tab:kinetic_ranges}
+\end{table}
+
+
+
+\newpage
+
 
 \section{Repository guide}
 \label{sec:repo}
@@ -1292,9 +1821,9 @@ The resulting \texttt{ExpData} holds three \texttt{SeriesData} windows ---
 training, forecast, and their concatenation --- together with the split masks,
 the fitted scaler, the raw arrays, and the two scale constants. \texttt{SeriesData}
 holds the observations $(\texttt{ts},\texttt{y})$ and the solver grid they sit on
-(next paragraph), and is the only data container a model ever sees.
+(Section~\ref{sec:solver_grid}), and is the only data container a model ever sees.
 
-\paragraph{Observation times and the solver grid.}
+\subsubsection{Observation times and the solver grid}\label{sec:solver_grid}
 Data are not always daily: the wastewater series \texttt{ww\_infA} is sampled on
 Monday, Tuesday and Wednesday only. Some prediction maps also need the trajectory on
 days without data (a shedding kernel, a 7-day sum). So the ODE is not saved at the
@@ -1306,13 +1835,12 @@ observation days.
       days (default $1$). All three windows share the same start.
 \item \texttt{make\_series\_data} (\texttt{src/data/data\_structures.py}) stores the
       grid as \texttt{grid\_ts} and, for each observation, its grid position
-      \texttt{obs\_end} (and \texttt{obs\_start}, equal to \texttt{obs\_end} for
-      observations at a single time). An observation time that is not on the grid
-      raises an error.
+      \texttt{obs\_end}. An observation time that is not on the grid raises an error.
 \item \texttt{BaseODE.solve} saves the solution at every grid point;
-      \texttt{BaseODE.predict\_obs} applies the prediction map on the whole grid and
-      keeps the values at \texttt{obs\_end}. Training and the post-run analysis both
-      use \texttt{predict\_obs}, so the loss and the reported metrics see the same values.
+      \texttt{BaseODE.prediction} applies the prediction map once on the whole grid
+      (\texttt{preds\_grid}), and \texttt{BaseODE.predict\_obs} keeps the values at
+      \texttt{obs\_end}. Training and the post-run analysis both use these two steps,
+      so the loss and the reported metrics see the same values.
 \item The post-run analysis keeps the predictions at the observation days
       (\texttt{preds\_raw}, against \texttt{ts\_raw}) for the metrics, and the
       compartments, corrections and per-day prediction on the grid
@@ -1323,6 +1851,49 @@ Saving at more points does not change the solver's steps (they follow the error
 tolerance), so for daily data without gaps the grid is the observation days and the
 results are exactly the old ones. Times are in days throughout; the grid in model time
 is $\texttt{grid\_ts} = \text{days}/t_{\mathrm{scale}}$.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1.15cm, y=1cm, font=\small,
+  obs/.style={circle, fill=black, inner sep=1.6pt},
+  grid/.style={circle, draw=black, fill=white, inner sep=1.6pt},
+  pick/.style={-{Stealth[length=2mm]}, thick}]
+  % row labels
+  \node[anchor=east] at (-0.6, 3) {days};
+  \node[anchor=east] at (-0.6, 2) {observed $y$};
+  \node[anchor=east] at (-0.6, 1) {\texttt{preds\_grid}};
+  \node[anchor=east] at (-0.6, 0) {\texttt{predict\_obs}};
+  % day axis
+  \draw[->] (-0.4, 3) -- (9.5, 3);
+  \foreach \d in {0,...,9} {
+    \draw (\d, 3.08) -- (\d, 2.92);
+    \node[above] at (\d, 3.08) {\d};
+  }
+  % observed y (Mon/Tue/Wed)
+  \foreach \d/\v in {0/11, 1/12, 2/15, 7/35, 8/44, 9/50} {
+    \node[obs] at (\d, 2) {};
+    \node[above=1pt] at (\d, 2.05) {\v};
+  }
+  \foreach \d in {3,...,6} \node[gray] at (\d, 2) {--};
+  % solver grid: prediction on every day
+  \draw[gray!60] (0, 1) -- (9, 1);
+  \foreach \d/\v in {0/10, 1/12, 2/14.5, 3/17.5, 4/21, 5/25, 6/30, 7/36, 8/43, 9/51.5} {
+    \node[grid] at (\d, 1) {};
+    \node[below=2pt, gray!70!black] at (\d, 0.95) {\footnotesize \v};
+  }
+  % predict_obs: keep obs_end only
+  \foreach \d/\v in {0/10, 1/12, 2/14.5, 7/36, 8/43, 9/51.5} {
+    \draw[pick] (\d, 0.55) -- (\d, 0.22);
+    \node[obs, fill=blue!70!black] at (\d, 0) {};
+    \node[below=2pt, blue!70!black] at (\d, -0.05) {\footnotesize \v};
+  }
+  \foreach \d in {3,...,6} \node[gray] at (\d, 0) {$\times$};
+\end{tikzpicture}
+\caption{The example of Table~\ref{tab:grid_example}. \texttt{preds\_grid} is the
+prediction on every grid day; \texttt{predict\_obs} keeps the days in
+$\texttt{obs\_end}=[0,1,2,7,8,9]$, and the loss compares these with the observed $y$.}
+\label{fig:grid_example}
+\end{figure}
 
 \begin{table}[H]
 \centering
@@ -1350,8 +1921,19 @@ values, shown in the plots, but no data and no place in the loss.}
 %
 
 
-The architecture config is instantiated as a partial object and then called with
-the four runtime quantities that only exist once the data is prepared:
+The model is built by \texttt{build\_model} (\texttt{src/models/model\_builder.py}), a separate
+module so that a saved run can rebuild the same model when it is loaded. First the run's ODE start
+is read: its row of the multistart table, or \texttt{\{\}} to keep the yaml values
+(Section~\ref{sec:lhs_implementation}).
+
+\begin{lstlisting}
+ode_start = build_ode_init(cfg)
+model = build_model(cfg, exp_data=exp_data, key=key, ode_start=ode_start)
+\end{lstlisting}
+
+\noindent
+Inside, the architecture config is instantiated as a partial object and then called with the
+runtime quantities that only exist once the data is prepared:
 
 \begin{lstlisting}
 model_ctor = instantiate(cfg.architecture.model, _partial_=True)
@@ -1361,6 +1943,7 @@ model = model_ctor(
     t_scale=float(exp_data.t_scale),
     target_scaler=exp_data.target_scaler,
     N_model=float(exp_data.N_scaled),
+    ode_start=ode_start,
 )
 \end{lstlisting}
 
@@ -1368,7 +1951,8 @@ model = model_ctor(
 Construction assembles, in order: the solver and step-size controller; the
 trainable initial state \texttt{z0\_free}, seeded by the configured
 \texttt{init\_strategy}; the prediction map; the mechanistic prior, with its
-kinetic parameters; and one NN per active correction. The final
+kinetic parameters starting from \texttt{ode\_start} where it gives a value and from their yaml
+\texttt{value} otherwise; and one NN per active correction. The final
 layer of each network is multiplied by $10^{-4}$, so training begins from the pure prior.
 
 The result is a single Equinox module. Every trainable quantity; nn
@@ -1461,8 +2045,6 @@ The experiment pipeline follows a configuration-driven multi layer design:
 Each layer is modular and controlled entirely via configuration, allowing
 experiments to be modified without changing source code.
 
-The easiest point of entry is with presets in \texttt{configs/presets}, which are designed to be a full compilation
-
 \paragraph{Presets.}
 A preset defines a complete experiment by selecting one option from each
 configuration group:
@@ -1481,12 +2063,14 @@ configuration group:
 \texttt{solvers}     & ODE solver and step-size control                    & \texttt{tsit5} \\
 \texttt{training}    & optimiser, schedule, strategy              & \texttt{standard} \\
 \texttt{launchers}   & local vs.\ Slurm execution                          & \texttt{local} \\
+\texttt{nn}   & size of NN                     & \texttt{standard} \\
+\texttt{ode\_init}   & ODE start, fixed or multistart                          & \texttt{fixed\_initial\_value} \\
 \bottomrule
 \end{tabular}
 \caption{Hydra configuration groups selected by a preset.}
 \label{tab:preset_groups}
 \end{table}
-
+The configuration group \texttt{nn} is specified in the defaults in \texttt{config.yaml} .
 
 Each preset must include a global identifier and a preset\_name:
 \begin{lstlisting}
@@ -1525,22 +2109,24 @@ The configuration directory is structured as:
 \item \texttt{presets/} --- predefined experiment combinations (model + data + solver + training)
 \item \texttt{priors/} --- priors
 \item \texttt{solvers/} --- ODE solver configurations (e.g. Tsit5, step size control)
+\item \texttt{nn/} --- NN
+\item \texttt{ode\_init/} --- priors
 \item \texttt{training/} --- training strategies (optimisers, schedules, curriculum)
 \end{itemize}
 
 
 
-We can pull values from other config files. For example the ode parameter $N$, which is the population of a chosen country, is set once in the data configuration file as \texttt{population}, and is needed again by the model. Rather than repeating the number, the architecture configuration file interpolates it:
+We can pull values from other config files. For example $N$, which is the population, is set in the data configuration file as \texttt{population}, and is needed by the model. Rather than repeating the number, the architecture configuration file pulls it:
 \begin{lstlisting}
 N_model: ${data.population}
 \end{lstlisting}
-This means that upon full compilation of the primary config file, the value for $N$ is pulled from the data config file. The same interpolation is used by all five architecture configurations. Note that the data configs also use it internally, so that \texttt{modelling\_space.N} is itself defined as \texttt{\$\{data.population\}}.
+Note that the data configs also use it internally, so that \texttt{modelling\_space.N} is itself defined as \texttt{\$\{data.population\}}.
 
 
 
 
 
-  \subsubsection{Instantiation}       % _target_, get_method, ${...}
+ \subsubsection{Instantiation}       % _target_, get_method, ${...}
 
   Hydra constructs objects dynamically from configuration files via the \texttt{\_target\_} field, which specifies a Python class or callable to instantiate.
 
@@ -1643,8 +2229,7 @@ forecasting path depends on either.
 \item \texttt{train\_step} --- single JIT-compiled optimisation step
 \item \texttt{training\_utils} --- checkpointing, diagnostics, parameter norms
 \item \texttt{loss\_functions} --- the loss registry: MSE, MAE, RMSE, relative RMSE, NLL,
-      MAPE, Poisson NLL, log MSE, and the compartment-simplex regulariser
-      (Section~\ref{sec:parameters_and_choices}), together with \texttt{CombinedLoss} for
+      MAPE, Poisson NLL, log MSE, and the compartment-simplex regulariser, together with \texttt{CombinedLoss} for
       weighted sums of them
 \end{itemize}
 
@@ -1673,12 +2258,6 @@ The integration tests are marked, so \texttt{-m "not integration"} skips the slo
 In this section we will discuss how we implemented UDEs.
 
 
-\
-
-
-
-
-
 
 \subsubsection{Model structure}
 \label{sec:repo_model}
@@ -1688,19 +2267,30 @@ The NN in these files has no final activation; the construction's link is applie
 We construct our differential equations using \href{https://docs.kidger.site/equinox/}{Equinox} and solve using \href{https://docs.kidger.site/diffrax/}{Diffrax}.
 Many components (e.g. NN, prior, solver, prediction) are instantiated via \href{https://hydra.cc/}{Hydra},
 allowing models to be reconfigured without modifying source code.
-The connection between NN and ODE is controlled by coefficients $\alpha$, each prior config file contains, e.g. in the case of SEIR
-\begin{lstlisting}
-	alpha_derivs:    [1, 0, 0, 0]   # correct dS (incidence-driven)
-	alpha_process:   [1, 0, 0]      # correct incidence flow only
-	alpha_parameter: [1, 0, 0]      # beta
-	alpha_zero:      [0, 0, 0]
-\end{lstlisting}
+The connection between NN and ODE is controlled by coefficients $\alpha$, each prior config file contains, e.g. in the case of SIR
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{} l l l l l @{}}
+\toprule
+\textbf{UDE level} & \textbf{Config key} & \textbf{One entry per} & \textbf{SIR entries} & \textbf{Example} \\
+\midrule
+derivative & \texttt{alpha\_derivs}    & compartment       & $S, I, R$            & \texttt{[1, 0, 0]}: corrects $\dot S$ \\
+process    & \texttt{alpha\_process}   & flow              & incidence, recovery  & \texttt{[1, 0]}: corrects incidence \\
+parameter  & \texttt{alpha\_parameter} & kinetic parameter & $\beta, \gamma$      & \texttt{[1, 0]}: corrects $\beta$ \\
+pure prior & \texttt{alpha\_zero}      & ---               & ---                  & \texttt{[0, 0]}: no correction \\
+\bottomrule
+\end{tabular}
+\caption{The \texttt{alpha} vectors of a prior yaml (SIR), a value of $1$ switches on an NN correction for that entry.}
+\label{tab:alpha_vectors}
+\end{table}
+
 Then in the UDE config file we choose which \texttt{alpha} to call
 for example for a process correcting UDE
 \begin{lstlisting}
 	  alpha: ${priors.alpha_process}   # length = flow_dim
 \end{lstlisting}
-If one wanted to make a pure prior ode ( not a UDE) one can use \texttt{ude.py} but with
+If one wanted to make a pure ODE (not a UDE) one can use \texttt{ude.py} but with
 \begin{lstlisting}
 	  alpha: ${priors.alpha_zero}
 \end{lstlisting}
@@ -1708,11 +2298,10 @@ in the config file, see \texttt{pure\_prior.yaml}.
 
 \paragraph{Base classes}
 We make frequent use of base classes e.g. \texttt{base\_ode}, \texttt{PredictionMap}, \texttt{CompartmentModelBase}.
-All ODEs inherit from \texttt{base\_ode}
-, which handles
+All ODEs inherit from \texttt{base\_ode}, which handles
 numerical integration, scaling, and the solve--prediction map interface.
 
-All models use the following \texttt{\_\_call\_\_} method, which is in \texttt{base\_ode}.
+All ODE models use the following \texttt{\_\_call\_\_} method
 \begin{lstlisting}
     @eqx.filter_jit
     def __call__(self,
@@ -1726,34 +2315,31 @@ All models use the following \texttt{\_\_call\_\_} method, which is in \texttt{b
         return self.prediction(ts, zs, args)
 \end{lstlisting}
 
-These base classes are used to reduce unnecessary repetition.
 
 \paragraph{Prediction maps}
 We train models to predict certain quantities (modalities). We do not observe the latent
-compartments of the ODE (e.g.\ $S$, $E$, $I$), and instead we have maps relating the latent
+compartments of the ODE, and instead we have maps relating the latent
 space to our observed space. All models first solve for a latent trajectory
 \(\,z(t)\,\), and then apply a prediction map $P$ to obtain our prediction $\hat y$ for the observed quantity:
 \[
 P : \mathcal{Z} \to \mathcal{Y} \, , \qquad \hat y(t) = P\big(z(t)\big) \, .
 \]
-For example, for the new cases modality we can use the incidence, $P(z) = \beta S I / N$ or  
+For example, for the new cases modality we can use the incidence, $P(z) = \beta S I / N$ or
 $\sigma E$~\cite{Chowell2004Ebola}.
 In our implementation, each prediction map is a subclass of \texttt{PredictionMap} and can be found in \\ \texttt{src/models/model\_utils/prediction\_maps}. Five are implemented, each returning a single series $\hat y(t)$:
 \begin{itemize}
 \item \texttt{PredictState(idx)} --- read one compartment straight off the trajectory,
       $\hat y(t) = z_{\texttt{idx}}(t)$.
 \item \texttt{PredictDerivSum(start, end)} --- sum a contiguous block of the vector field,
-      $\hat y(t) = \sum_{i=\texttt{start}}^{\texttt{end}-1} \dot z_{i}(t)$; for SEIR,
-      \texttt{start=2, end=4} gives an approximate formula for new cases.
+      $\hat y(t) = \sum_{i=\texttt{start}}^{\texttt{end}-1} \dot z_{i}(t)$.
 \item \texttt{PredictReadout(readout\_cfg)} --- a learned map from the whole latent state,
       $\hat y(t) = \mathrm{softplus}\!\left(g_\psi(z(t))\right)$, with the softplus applied
       only when \texttt{positivity} is set.
 \item \texttt{PredictPriorFlow(flow\_index)} --- one flow of the \emph{uncorrected} prior,
-      $\hat y(t) = f^{(i)}(t,z)$; used by \texttt{pure\_prior} and by any
-      non-UDE model.
+      $\hat y(t) = f^{(i)}(t,z)$.
+
 \item \texttt{PredictFlow(flow\_index)} --- the same flow after the network has modified it,
-      $\hat y(t) = \tilde f^{(i)}_\theta(t,z)$. This is the usual choice
-      for a UDE, and it requires the model to expose \texttt{modulated\_flows}.
+      $\hat y(t) = \tilde f^{(i)}_\theta(t,z)$.
 \end{itemize}
 
 \noindent
@@ -1790,9 +2376,7 @@ All priors all have two key methods;
 This allows easy integration in UDEs. All priors also expose metadata such
 as compartment names via \texttt{state\_names}, which enables automated
 labelling in plots.
-All kinetic parameters are Equinox modules built from
-\newline \texttt{src/priors/kinetic\_params.py}, whose
-parameterisation (fixed vs. trainable within bounds) is selected in the prior configuration file.
+
 
 The choice of prior is made in the preset group  and then this line of code in \texttt{ude.py} is all we need to make a UDE
 
@@ -1805,22 +2389,73 @@ The choice of prior is made in the preset group  and then this line of code in \
 \end{lstlisting}
 
 
-\subsubsection{Initial condition and initialisation}
-\label{sec:z0_implementation}
-Solving the ODE, Eq.~\eqref{eq:ivp_solution}, requires an initial condition $z_0$. It is not known
-from the data, so it is trainable: initialisation supplies a first guess, and training updates it
-together with the other parameters. Because of mass conservation, $\mathbf{1}^{\top} z_0 = N$, not
-every compartment needs to be specified. For an early epidemic
-we set the initial value of the recovered compartment to $R_0 = 0$.
-For models with a recovered compartment, the initial state is split as
+\subsubsection{Kinetic parameter initialisation and parameterisation}
+\label{sec:kinetic_para_init}
+All kinetic parameters are Equinox modules built from
+\newline \texttt{src/priors/kinetic\_params.py}, whose
+parameterisation (fixed vs. trainable within bounds) is selected in the prior configuration file.
+There are two initialisation (initial values wrt training) parameterisations for the value of each kinetic parameter
+\begin{enumerate}
+	\item \text{Fixed}: a value is supplied by the config,
+	\item \text{Probabilistic} initial value is drawn from a probability distribution in \newline \texttt{src/models/model\_utils/probability\_distributions.py}.
+\end{enumerate}
+In either of these cases the kinetic parameter can be trainable or not via a Boolean flag: \texttt{trainable:} in the config file.
+Every kinetic parameter needs bounds \texttt{lower} $<$ \texttt{upper}, trainable or not: they keep a trained
+value inside (\texttt{lower}, \texttt{upper}), and they are also the range a parameter-level UDE correction stays in
+(Section~\ref{sec:named_constructions}). E.g.\ for the probability of developing symptoms in \texttt{sepiar.yaml} (see Section~\ref{sec:prior_sepiar} for details on SEPIAR)
+\begin{lstlisting}
+    prob_symptom:
+       _target_: src.priors.kinetic_params.KineticParameter
+       value: 0.5
+       lower: 0.0
+       upper: 1.0
+       trainable: true
+\end{lstlisting}
+A trainable parameter $\eta$ is trained through an unbounded number $r$ (\texttt{raw}), mapped into
+its bounds with the logistic sigmoid $\sigma$:
 \[
- z_0 = (S_0,\ \mathfrak{z}_0,\ R_0),
+ \eta = \eta_{\min} + (\eta_{\max} - \eta_{\min})\,\sigma(r), \qquad
+ r_0 = \operatorname{logit}\!\left(\frac{\eta_0 - \eta_{\min}}{\eta_{\max} - \eta_{\min}}\right),
 \]
-where $\mathfrak{z}_0 \in \mathbb{R}^{k}$ are the compartments set at initialisation, listed per prior in
-Table~\ref{tab:z0_compartments}. $R_0$ is set directly to $0$, and $S_0$ is fixed by mass
-conservation, $S_0 = N - \mathbf{1}^{\top}\mathfrak{z}_0 - R_0$. The constructors set all of the
-initial values that are not fixed in this way, e.g.\ $E_0$ and $I_0$ for SEIR, and these are the
-ones that are trained. Two pieces of code build $z_0$:
+with $(\eta_{\min}, \eta_{\max})$ = (\texttt{lower}, \texttt{upper}) and $\eta_0$ the start. A fixed
+start of a trainable parameter must therefore lie strictly inside the bounds,
+\texttt{lower} $<$ \texttt{value} $<$ \texttt{upper}; on a bound the logit is infinite.
+
+For a probabilistic initialisation of a kinetic parameter, set \texttt{random\_init: true} and supply a \texttt{start\_dist}, which must lie strictly inside the bounds:
+\begin{lstlisting}
+    beta:
+       _target_: src.priors.kinetic_params.KineticParameter
+       value: 0.25
+       lower: 0.05
+       upper: 2.0
+       trainable: true
+       random_init: true
+       start_dist:
+          dist_type: log_uniform   # uniform | log_uniform | log_normal
+          min_value: 0.15
+          max_value: 0.3
+\end{lstlisting}
+The start is $\eta_0 = C^{-1}(u)$, where $u \sim \mathcal{U}[0,1)$ is sampled with the parameter's key (from the run seed) and $C^{-1}$ is the inverse Cumulative Distribution Function (CDF) of the distribution on $[\texttt{min\_value}, \texttt{max\_value})$ (\texttt{from\_unit}).
+Every $u$ maps inside the interval; a different seed gives a different $u$ and so a different start.
+
+In a multistart (Section~\ref{sec:lhs_implementation}) the start comes from the table of starts
+instead and replaces \texttt{value}; it cannot be combined with \texttt{random\_init: true}.
+
+
+\subsubsection{Integration initial condition and initialisation}
+\label{sec:z0_implementation}
+Solving the ODE, Eq.~\eqref{eq:ivp_solution}, requires an initial condition $z_0$. Its compartments fall into three groups:
+\begin{enumerate}
+\item \textbf{Trainable}: the compartments $\mathfrak{z}_0 \in \mathbb{R}^{k}$ listed per prior in
+      Table~\ref{tab:z0_compartments}, e.g.\ $E_0$ and $I_0$ for SEIR. Initialisation gives a first
+      guess and training updates them together with the other parameters.
+\item \textbf{Fixed}: set once and not trained, e.g.\ $R_0 = 0$ for an early epidemic in a prior
+      with a recovered compartment.
+\item \textbf{Determined by mass conservation}: since $\mathbf{1}^{\top} z_0 = N$,
+      $S_0 = N - \mathbf{1}^{\top}\mathfrak{z}_0 - R_0$.
+\end{enumerate}
+For a prior with a recovered compartment $z_0 = (S_0,\ \mathfrak{z}_0,\ R_0)$, otherwise
+$z_0 = (S_0,\ \mathfrak{z}_0)$. Two pieces of code build $z_0$:
 \begin{itemize}
 \item \textbf{Initialisation} (\texttt{init\_strategy}, \texttt{src/models/model\_utils/initial\_conditions.py})
       sets the starting values of $\mathfrak{z}_0$, either from the first observation or at random. It runs
@@ -1944,34 +2579,15 @@ Whether the quantity carries physical meaning splits them into four cases:
       epochs, solver tolerances, \texttt{dt0}, scaling of dataset.
 \end{itemize}
 
-\noindent
-
-
-But it is a bit subtle, $\beta$ is a trained physical parameter when its \texttt{KineticParameter}
-is configured with \texttt{trainable: true}, and a configured physical one when \texttt{trainable: false}.
-
-The configured half subdivides further into three tiers:
-\begin{itemize}
-\item \textbf{Structural} --- prior, correction target, $z_0$ constraint.
-      These are epidemiological claims, so they should be selected and justified.
-
-\item \textbf{Optimisation} --- learning rate, epochs, patience, loss, strategy. The only
-      tier where sweeping is uncontroversial.
-
-\item \textbf{Numerical} --- solver tolerances, \texttt{dt0}, \texttt{max\_steps}.
-
-\end{itemize}
-
 \subsubsection{Trainable parameters}
 Every trainable quantity is a leaf of the single Equinox module built in
-Stage~3 (Section~\ref{sec:anatomy}). 
+Stage~3 (Section~\ref{sec:anatomy}).
 There are three kinds:
 \begin{itemize}
 \item \textbf{Neural network weights} --- one network per active correction index.
 \item \textbf{Kinetic parameters} --- the mechanistic rates, e.g.\ $\beta$, $\sigma$,
       $\gamma$. These are Equinox modules in their own right
-      (\texttt{src/priors/kinetic\_params.py}), so a rate may be constant or time-varying
-      depending on the parameterisation chosen in the prior config.
+      (\texttt{src/priors/kinetic\_params.py}), may be set for each kinetic parameer,
 \item \textbf{The initial condition} --- stored as the unconstrained \texttt{z0\_free} and
       mapped to a valid state $z_0$ by the configured \texttt{z0\_constraint}.
 \end{itemize}
@@ -1979,8 +2595,7 @@ There are three kinds:
 
 
 \subsubsection{Hyperparameters}
-These are set in configuration and held fixed for a run. Defaults below are the
-values in \texttt{configs/training/standard.yaml} and the UDE architecture configs.
+These are set in configuration and held fixed for a run. Defaults below are in \texttt{configs/training/standard.yaml} and the UDE architecture configs.
 
 \begin{table}[H]
 \centering
@@ -2042,25 +2657,9 @@ the top level of \texttt{tsit5.yaml}. Likewise \texttt{y\_scaler} and
 \noindent
 \paragraph{Experiment-specific overrides.}
 Table~\ref{tab:hyperparameters} gives the shipped defaults.
-A preset overrides them, so the table is not always a description of what a particular run used.
 To see what a preset resolved
 to, ask it with \texttt{-{}-cfg job} (Section~\ref{sec:getting_started}).
 
-The shipped defaults are shared across every experiment and are retuned from time to
-time. An experiment that inherits a value picks up the new one, so its published numbers can
-stop reproducing without anything in its own configuration having changed. This happened to
-the N-conservation experiment: it inherited the learning rate and the epoch count, both were
-later retuned, and all of its UDE arms collapsed to the predict-zero solution. To avoid
-this, pin every quantity a reported result depends on inside the preset instead of
-inheriting it. \texttt{configs/presets/nconservation.yaml} shows what that involves.
-
-\noindent
-Results from that experiment are therefore not directly comparable with a
-\texttt{basic\_run} baseline without accounting for changes.
-
-One value is not a configuration field but matters as much as any of them: the final layer of
-every correction network is multiplied by $10^{-4}$ at construction, so training begins from
-the pure prior rather than from a random perturbation of it.
 
 \subsubsection{What each knob can be}
 Several hyperparameters select from a registry, so the available options are fixed in code
@@ -2086,73 +2685,33 @@ rather than open-ended:
       \texttt{minmax}, \texttt{standard}, \texttt{log\_standard}, \texttt{identity}.
 \item \textbf{$z_0$ constraint} (\texttt{src/models/model\_utils/z0\_constraints.py}) ---
       \texttt{positive}, \texttt{compartment\_flow\_early}, \texttt{no\_recovered\_compartment},
-      \texttt{identity}.
 \item \textbf{$z_0$ initialisation} (\texttt{src/models/model\_utils/initial\_conditions.py})
       --- fifteen strategies, split between data-derived (\texttt{sir\_data},
       \texttt{seir\_data}, \texttt{seiar\_syn\_data}, \ldots) and random
       (\texttt{si\_rand}, \texttt{sir\_rand}, \texttt{seir\_random\_normal}, \ldots).
 \item \textbf{Kinetic parameterisation} (\texttt{src/priors/kinetic\_params.py}) ---
       a single \texttt{KineticParameter} class, fixed or trainable within bounds
-      (\texttt{trainable: true/false}), with optional random initialisation
-      (\texttt{random\_init}) for ensembles.
+      (\texttt{trainable: true/false}); an optional \texttt{start\_dist} says where plausible
+      starts lie, and \texttt{random\_init: true} draws a single run's start from it.
+\item \textbf{ODE initialisation} (\texttt{configs/ode\_init/},
+      \texttt{src/models/model\_utils/ode\_init.py}) --- \texttt{fixed\_initial\_value} (default),
+      \texttt{multistart\_random}, \texttt{multistart\_latin\_hyper\_cube}
+      (Section~\ref{sec:lhs_implementation}).
 \end{itemize}
 
 \subsubsection{Choices made, and why}
+
+\paragraph{Repo proof of concept.}
+Hyperparameter tuning on selected data sets, to check that the pipeline fits and to choose the
+settings used afterwards.
+
+\paragraph{Benchmarking choices.}
 The table below records the configuration actually used for the reported experiments,
 together with the reason where one was given. It records what was done in these
 experiments, and other settings may suit other data.
 
-\begin{table}[H]
-\centering
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{@{} l l p{7.4cm} @{}}
-\toprule
-\textbf{Choice} & \textbf{Value} & \textbf{Reason} \\
-\midrule
-Correction target & kinetic parameter
-  & The network corrects $\beta(t)$ rather than a flow or the assembled derivative. \\
-Target scaling & \texttt{max}
-  & maybe better fitting . \\
-Latent transform & none
-  & With \texttt{y\_scaler: max} the latent state already lives in the scaled observation
-    space, so a separate log transform was not seen as adding anything on top. \\
-Loss & \texttt{mse}
-  & Best in practice so far. \texttt{nll} is parked for a later uncertainty-focused run,
-    not rejected. \\
-Training strategy & \texttt{standard}
-  & \texttt{curriculum} is held as a stability rescue if \texttt{standard} diverges, not
-    used as a first choice. \\
-Network depth & \texttt{2}
-  & The shipped default in the UDE architecture configs; \texttt{mlp.yaml} uses \texttt{3}.
-    Needs another sweep. \\
-$\beta$ parameterisation & \texttt{KineticParameter(trainable: true)}
-  & Bounded through a sigmoid transform. \\
-Split mode & \texttt{forecast}
-  & Fixed training window and fixed horizon, rather than a fractional holdout. \\
-\bottomrule
-\end{tabular}
-\caption{Configuration choices and their stated reasons.}
-\label{tab:config_choices}
-\end{table}
-
-
-\subsubsection{Open decisions}
-These are recorded as open rather than settled:
-\begin{itemize}
-\item \textbf{$z_0$ initialisation.} Leaning towards data-derived seeding from the first
-      observation over the current per-prior mix, but not finalised. Note that \texttt{si}
-      and \texttt{sis} have no data-derived initialiser, so a uniform policy would need one
-      added or an explicit fallback.
-\item \textbf{Loss.} Whether an uncertainty-aware run should use \texttt{nll} in place of
-      \texttt{mse}.
-\end{itemize}
-
-\paragraph{Settled since.} Kinetic parameter initialisation, previously open (should trainable
-parameters expose an \texttt{init\_scale} knob, and which parameterisation should own it) is now
-resolved: every \texttt{KineticParameter} starts deterministically at its configured \texttt{value}
-by default (inverted through the sigmoid transform), with an explicit \texttt{random\_init} flag
-to instead draw the starting value uniformly over \texttt{[lower, upper]} when ensemble diversity
-across seeds is wanted.
+% TODO: fill in the table just before the benchmarking runs
+% (columns: Choice, Value, Reason; label tab:config_choices).
 
 \subsection{Running experiments}
 \label{sec:running_experiments}
@@ -2194,7 +2753,7 @@ or
 \begin{lstlisting}
 uv run python main.py presets=basic_run training=curriculum
 \end{lstlisting}
-or to manually turn off the time scaling 
+or to manually turn off the time scaling
 \begin{lstlisting}
 uv run python main.py presets=basic_run data.time.time_scaling=none
 \end{lstlisting}
@@ -2293,8 +2852,90 @@ The agent can also be parallelised
 	done
 \end{lstlisting}
 
+\subsection{How-to-guide for own data}
+\label{sec:how-to-guide}
+
+This section shows an example of using the repository with a new dataset. It is meant to guide through the necessary steps from adding the data to defining a preset.
+
+In the following we assume the repository is already cloned and the base forecast is running and producing results.
+
+\subsubsection{Adding your own data}
+
+The datasets live in \texttt{data/} and are expected to be in long-format with a header line.
+There should be a measurement column. Here we added Inflenza A wastewater data for Fulton county 2022/23\footnote{retrieved from \href{https://data.cdc.gov/Public-Health-Surveillance/CDC-Wastewater-Data-for-Influenza-A/ymmh-divb/about_data}{Data.CDC.gov}}, which contains somewhat daily concentration values in genome copies/g dry sludge. The sampling took place on monday, tuesday and wednesday. The wastewater treatment plant serves roughly 98 percent of the population of Fulton, so we used population census data of Fulton to estimate N.
+More information about this and other datasets can be found at \texttt{data/README.md}.
+
+Originally the data was given with dates, but the date column is expected to be in date differences so a third column was added. The first six lines (including the header) are given in Table \ref{tab:wastewater-head}.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{rrr}
+\toprule
+\texttt{date} & \texttt{conc} & \texttt{date\_diff} \\
+\midrule
+2022-09-05 &  3309.96277 & 0 \\
+2022-09-06 &  5748.89990 & 1 \\
+2022-09-07 &  3115.33610 & 2 \\
+2022-09-12 &  5983.02743 & 7 \\
+2022-09-13 & 10704.72993 & 8 \\
+\bottomrule
+\end{tabular}
+\caption{First five rows of \texttt{wastewater\_infA\_fulton.csv}.}
+\label{tab:wastewater-head}
+\end{table}
 
 
+\subsubsection{Adding or Choosing configs}
+For building and running a model with the newly added data we have to make different choices. The choices are set in configs. We can either select one of those if they fit our purposes or define new ones. (See Section~\eqref{sec:configuration} for more information on the config setup.)
+
+For the wastewater dataset we defined four new configs:
+\begin{itemize}
+    \item \texttt{configs/data/ww\_infA.yaml}
+    \item \texttt{configs/priors/seirs\_ww\_infA.yaml}
+    \item \texttt{configs/architecture/process\_perturb\_ww.yaml}
+    \item \texttt{configs/presets/ww\_infA.yaml}
+\end{itemize}
+
+With those configs we have defined a full experiment setup for the wastewater Influenza A (Fulton) dataset. We chose an SEIRS prior with fixed $\sigma$, $\gamma$ and $\omega$. (See \eqref{sec:prior_seirs} for more details on SEIRS.) The $\beta(t)$ is trainable and gets corrected via process pertubation on incidence flow. The wastewater data is measured in genome copy concentrations, to model that data modality effectively we define a new prediction map between the observations and the model state. Genome copies enter the wastewater through a process called \enquote{Shedding} and we made the following assumption to model that:
+$$conc = \rho \cdot (E+I)$$,
+where $\rho$ is the shedding rate for one person.
+The preset can be run with:
+\begin{lstlisting}
+    uv run python main.py presets=ww_infA
+\end{lstlisting}
+
+In the following we will look more closely into the different config files, related choices and how they assemble to produce a complete preset experiment.
+
+\subsubsection{Data config}
+This config describes how the dataset should be preprocessed and defines metadata.
+We defined the dataset path, measurement column (conc), time column (date\_diff), population (190 000), observation\_space (counts) and y\_scaler (identity).
+The population is later needed for initial guesses of the compartments for the mechanistic model.
+
+\subsubsection{Prior config}
+In this config we provide the necessary information regarding the prior. We define the number of compartments, kinetic parameters (transition rates between compartments), their initialization as well as the prediction map and what to correct through the NN part. How the prior is corrected is set in the architecture config.
+For this dataset we decided on an SEIRS prior, which seems fitting since influenza is a seasonal disease and immunity is waining after about a year.
+
+The initial values for the compartments ($z_0$) are determined through the init strategy and the z0 constraint (Section~\eqref{sec:z0_implementation}). We chose $E_0$, $I_0$ and $R_0$ to be free parameters, which means that they are trainable. They are initialized as a small fraction of N. To maintain mass conservation $S_0$ is set through the \texttt{mass\_conservation\_on\_S0} constraint.
+
+Following Schmid et al.\cite{Schmid2026} we chose $\beta$ to be a trainable kinetic parameter, whereas $\sigma, \gamma$ and $\omega$ are fixed to values corresponding to influenza infection dynamics in literature\cite{Carrat2008kineticParametersInfA}.
+(Making $\beta$ trainable and correct for it at the same time looses identifiability, but our main goal with this experiment was to see how we can use wastewater data in this framework. The trainable $\rho$, explained later, also adds to that.)
+
+The prediction map defines how the output of the UDE model is mapped to the measured observations in the given dataset.
+One could map to flows (e.g. incidence) or to latent states, such as I (number of infected people).
+Since wastewater data is a proxy for the number of infected persons, we decided on mapping to the shedding compartments ($E$ and $I$) and scaling that by a trainable shedding rate $\rho$. Summing the predicted states of $E$ and $I$ gave an estimate for the amount of people that can shed viral RNA into wastewater. Since wastewater was a new data modality the new prediction map \texttt{PredictShedding} was implemented in \texttt{src/models/model-utils/prediction\_maps.py}.
+
+The shedding compartments and an intial guess for $\rho$ are given in the config. It seems reasonable to initialize $\rho$ based on the first observations in connection with the initial guesses of the shedding compartments.
+
+\subsubsection{Architecture config}
+The prior configs defines necessary information for the ODE part of the UDE. In the architecture config the UDE model is defined. We have to decide how the ODE is corrected (construction), depending on that the corresponging entry in the prior config is read (e.g. process\_perturbative $\rightarrow$ alpha\_process). Similarly the prediction map that should be used is stated here.
+
+\subsubsection{Preset config}
+To bring all the different configs together and define one consistent run for the wastewater influenza dataset and the model choices we made along the way, we assembled a preset config. Apart from the choice of data config, prior config and architecture config, a complete specification is determined also by the choice of training config (standard), experiment config (frac\_holdout), ode solver (tsit5) and launcher (local), as is described in Section~\eqref{sec:configuration}.
+
+It is also possible to override config parameters. For example: We chose the standard training config but overwritten the loss function (from mse to log\_mse) and learning rate (from 2e-2 to 5e-3) parameter.
+
+\clearpage
 \bibliography{node.bib}
 
 
@@ -2317,5 +2958,3 @@ The agent can also be parallelised
 
 
 \end{document}
-
-

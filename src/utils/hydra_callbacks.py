@@ -330,6 +330,17 @@ class AutomatedMultirunAggregator(Callback):
 
         multirun_dir = Path(config.hydra.sweep.dir)
 
+        # Stop if the sweep folder already holds numbered run folders (0/, 1/, ...) from an
+        # earlier sweep: this sweep would overwrite them and the aggregate would mix both.
+        # Only a fixed hydra.sweep.dir can cause this; the default folder is timestamped.
+        # Check run folders, not folder existence: WriteOdeInitTable creates the folder first.
+        # sys.exit, not raise: Hydra turns callback exceptions into warnings and carries on.
+        old_runs = [p for p in multirun_dir.glob("*") if p.is_dir() and p.name.isdigit()]
+        if old_runs:
+            sys.exit(f"✗ {multirun_dir} already holds {len(old_runs)} run folders from an earlier sweep.\n"
+                     f"  Stopped: this sweep would overwrite them and the aggregate would mix both sweeps.\n"
+                     f"  Fix: remove the fixed hydra.sweep.dir from the preset, or move/delete the folder.")
+
         # 1) make the name for the folder
         new_dir_name = aggregate_name_from_config(config)
 

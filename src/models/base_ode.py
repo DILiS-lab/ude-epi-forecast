@@ -5,10 +5,17 @@ Holds shared infrastructure (solver, predictor, time/population scalings,
 constraints) and trainable initial integation condition.
 Optional latent transform.
 Subclassses implement vector_field().
+
+
+solve	run the ODE	z0 → states on every grid day
+prediction	map states to what is measured	states → daily predictions
+predict_obs	pick what was observed	daily predictions → observation days
+__call__	chain the three, used in training	data window → observation-day predictions
+
 """
 # pylint: disable=trailing-whitespace
 # pylint: disable=unused-argument
-from typing import Any, Optional, cast
+from typing import Any, Optional
 from abc import abstractmethod
 from collections.abc import Callable
 from omegaconf import DictConfig, OmegaConf
@@ -302,10 +309,10 @@ class BaseODE(eqx.Module):
         return sol
 
     def prediction(self,
-                   ts: Float[Array, "T"],
-                   zs: Float[Array, "T D"],
+                   ts: Float[Array, "G"],
+                   zs: Float[Array, "G D"],
                    args: Optional[Any] = None,
-                   ) -> Float[Array, "T"]:
+                   ) -> Float[Array, "G"]:
         """
         Optional latent transform then calls the predictor.
 
@@ -324,22 +331,19 @@ class BaseODE(eqx.Module):
         return self.predictor(ts, zs_phys, self, args)
 
     def predict_obs(self,
-                    sol: dfx.Solution,
+                    preds_grid: Float[Array, "G"],
                     model_input: SeriesData,
-                    args: Optional[Any] = None,
                     ) -> Float[Array, "T"]:
         """
-        Predictions at the observation days: the map on the whole grid, then read off
-        at each observation's grid position.
+        Reads the grid predictions off at the observation days.
 
-        The one place that turns a grid solution into observation-day predictions;
+        The one place that turns grid predictions into observation-day predictions;
         __call__ (training) and the post-run analysis both use it, so the loss and the
         saved metrics see the same values.
 
         Args:
-            sol         - solution from solve on model_input's grid
+            preds_grid  - prediction on every grid day, from prediction(sol.ts, sol.ys)
             model_input - data window; its obs_end picks the observation days
-            args        - optional extra inputs for the predictor
 
         Returns:
             preds - predictions at the observation days, shape (T,),
@@ -348,9 +352,6 @@ class BaseODE(eqx.Module):
         Example:
             grid days 0..9, obs_end = [0, 1, 2, 7, 8, 9] -> preds_grid[[0, 1, 2, 7, 8, 9]]
         """
-        ts = cast(Float[Array, "G"], sol.ts)
-        zs = cast(Float[Array, "G D"], sol.ys)
-        preds_grid = self.prediction(ts, zs, args)
         # tree.map so the UQ pair (mean, log_var) is selected the same way
         return jax.tree.map(lambda a: a[model_input.obs_end], preds_grid)
 
@@ -371,4 +372,7 @@ class BaseODE(eqx.Module):
             prediction - predicted observations at the times of model_input, shape (T,)
         """
         sol = self.solve(model_input=model_input, args=args)
-        return self.predict_obs(sol, model_input, args)
+        # prediction map once on the whole grid
+        # predict_obs only picks the observation days
+        preds_grid = self.prediction(sol.ts, sol.ys, args)
+        return self.predict_obs(preds_grid, model_input)

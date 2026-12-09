@@ -153,7 +153,7 @@ def test_z0_multistart_jobs_start_from_their_table_rows(tmp_path):
 @pytest.mark.integration
 def test_multistart_jobs_get_own_network(tmp_path):
     """
-    A multistart row is a new ODE start AND a new network initialisation: run_forecast builds
+    A multistart row is a new ODE start AND a new network initialisation: main.py builds
     each job with run_key(cfg), which folds the job's ode_init.row into experiments.seed.
 
     This tests that mechanism through the real pipeline (table -> job -> run_key -> build_model),

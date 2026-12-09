@@ -45,6 +45,8 @@ hydra:
   # time first, so folders sort in launch order
   run:
     dir: outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}_${preset_name}
+  sweep:
+    dir: multirun/${now:%Y-%m-%d}/${now:%H-%M-%S}_${preset_name}
 
   callbacks:
     aggregate:

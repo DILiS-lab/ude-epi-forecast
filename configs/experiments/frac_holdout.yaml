@@ -30,5 +30,5 @@ print_to_terminal: true   # false = a run's output goes only to its run.log (e.g
 
 
 plotting:
-  master_panel : false
+  master_panel : true
   show: true

@@ -7,7 +7,7 @@ experiments:
   mlflow:
     enabled: false
   plotting:
-    master_panel: false
+    master_panel: true
     show: false
 
 hydra:

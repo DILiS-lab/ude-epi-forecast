@@ -1141,7 +1141,7 @@ class AggregateResult:
     arrays: dict[str, np.ndarray]
 
 
-# what aggregate_multirun keeps by default 
+# what aggregate_multirun keeps by default
 DEFAULT_ARRAYS: list[str] = [
     "ts_raw",
     "grid_ts_raw",          # time axis of compartments and corrections
