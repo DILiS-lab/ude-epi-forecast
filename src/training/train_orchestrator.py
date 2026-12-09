@@ -8,6 +8,20 @@ train_orchestrator
 training_runner
     -> runs stage and epoch loops
     -> calls train_step
+
+Optional two-phase training, with an observation model (noise=...) and obs_nll in training.loss:
+
+    training:
+      warmup:
+        epochs: 2500          # phase 1: fit the mean only, with `loss`; part of num_epochs
+        loss: mse             # any mean-only loss from the registry (mse, log_mse, ...)
+        noise_init: residuals # at the switch: residuals (fit the noise parameters to the
+                              # warm-up's residuals) or config (keep their config init)
+
+Phase 2 trains everything with training.loss for the remaining num_epochs - epochs. At the switch
+the optimizer state is reset, which also restarts the learning-rate schedules. During phase 1 the
+noise parameters get no gradient, so Adam leaves them unchanged. Epochs count on across the
+phases; train/loss switches from the warm-up loss to training.loss at epoch `epochs`.
 """
 # Responsibilities:
 # - takes training factory outputs to runtime data
@@ -57,17 +71,23 @@ def train_orchestrator(
 
     start_time = time.time()
 
-    model, history = training_runner(
-        model=model,
-        model_input=model_input,
-        cfg=cfg,
-        opt_state=opt_state,
-        optimizer=optimizer,
-        loss_fn=loss_fn,
-        log_callback=log_callback,
-        checkpoint_callback = checkpoint_callback,
-        args=args,
-    )
+    warmup = OmegaConf.select(cfg, "training.warmup", default=None)
+    if warmup is None:
+        model, history = training_runner(
+            model=model,
+            model_input=model_input,
+            cfg=cfg,
+            opt_state=opt_state,
+            optimizer=optimizer,
+            loss_fn=loss_fn,
+            log_callback=log_callback,
+            checkpoint_callback = checkpoint_callback,
+            args=args,
+        )
+    else:
+        model, history = _train_with_warmup(
+            cfg, warmup, model, model_input, optimizer, opt_state, loss_fn,
+            log_callback=log_callback, checkpoint_callback=checkpoint_callback, args=args)
 
     # finalize training
     tot_time = time.time() - start_time
@@ -79,4 +99,76 @@ def train_orchestrator(
         print(f"Final training loss: {float(loss_history[-1]):.5f} ({loss_name})")
 
     print()
+    return model, history
+
+
+def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, loss_fn, *,
+                       log_callback, checkpoint_callback, args):
+    """
+    Two phases: the mean only with warmup.loss, then everything with training.loss
+    (see module docstring).
+
+    Returns:
+        model   - the trained model
+        history - as training_runner, concatenated over the phases, plus train/warmup_epochs
+
+    Args:
+        cfg                 - full config
+        warmup              - the training.warmup block (epochs, loss, noise_init)
+        model               - model with an observation model (model.noise)
+        model_input         - training data
+        optimizer           - built optimizer; its state is reset at the switch
+        opt_state           - optimizer state for phase 1
+        loss_fn             - the phase-2 loss, built from training.loss (contains obs_nll)
+        log_callback        - passed to training_runner
+        checkpoint_callback - passed to training_runner
+        args                - optional extra model inputs, passed to training_runner
+
+    Raises:
+        ValueError - no observation model, epochs outside (0, num_epochs), an obs_nll warm-up
+                     loss, or an unknown noise_init
+    """
+    num_epochs = int(cfg.training.num_epochs)
+    n_warm = int(warmup.epochs)
+    warm_loss = str(warmup.loss)
+    noise_init = str(warmup.get("noise_init", "residuals"))
+    # train_orchestrator has already checked that training.loss contains obs_nll when
+    # there is an observation model
+    if getattr(model, "noise", None) is None:
+        raise ValueError("training.warmup needs an observation model (noise=...)")
+    if not 0 < n_warm < num_epochs:
+        raise ValueError(f"training.warmup.epochs={n_warm} must be in (0, num_epochs={num_epochs})")
+    if warm_loss.lower() == "obs_nll":
+        raise ValueError("training.warmup.loss must fit the mean only, not obs_nll")
+    if noise_init not in ("residuals", "config"):
+        raise ValueError(f"training.warmup.noise_init: residuals or config, got {noise_init}")
+
+    print(f"Warm-up: {n_warm} epochs of {warm_loss}, then {num_epochs - n_warm} of "
+          f"{cfg.training.loss} (optimizer reset; noise from {noise_init})")
+    model, history = training_runner(
+        model=model, model_input=model_input, cfg=cfg, opt_state=opt_state, optimizer=optimizer,
+        loss_fn=loss_factory(warm_loss), log_callback=log_callback,
+        checkpoint_callback=checkpoint_callback, args=args,
+        num_epochs=n_warm, loss_name=warm_loss)
+
+    if noise_init == "residuals":
+        preds = model(model_input=model_input, args=args)
+        noise = model.noise.init_from_residuals(preds, model_input.y, model.target_scaler)
+        model = eqx.tree_at(lambda m: m.noise, model, noise)
+        print("Noise from the warm-up residuals: " + ", ".join(
+            f"{k} = {float(v):.4g}" for k, v in noise.scalar_params().items()))
+
+    # fresh optimizer state: Adam's moments and the learning-rate schedules start over
+    opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
+    model, history2 = training_runner(
+        model=model, model_input=model_input, cfg=cfg, opt_state=opt_state, optimizer=optimizer,
+        loss_fn=loss_fn, log_callback=log_callback, checkpoint_callback=checkpoint_callback,
+        args=args, num_epochs=num_epochs - n_warm, epoch_offset=n_warm)
+
+    history.pop("train/final_epoch", None)
+    final_epoch = history2.pop("train/final_epoch")
+    for k, v in history2.items():
+        history.setdefault(k, []).extend(v)
+    history["train/final_epoch"] = final_epoch
+    history["train/warmup_epochs"] = n_warm
     return model, history
