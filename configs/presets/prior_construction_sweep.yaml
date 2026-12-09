@@ -62,7 +62,7 @@ hydra:
   # run back to back, and with only preset + time in the name they share one folder and overwrite
   # each other's runs (happened 26.11.2026)
   sweep:
-    dir: multirun/${now:%Y-%m-%d}/${now:%H-%M-%S}_${preset_name}_${hydra.runtime.choices.priors}
+    dir: multirun/${now:%Y-%m-%d}/${now:%H-%M-%S-%f}_${preset_name}_${hydra.runtime.choices.priors}
   sweeper:
     params:
       architecture: pure_prior,process_perturbative,process_replacement,parameter_perturbative,parameter_additive,derivative_additive

@@ -48,8 +48,6 @@ experiments:
 
 hydra:
   mode: MULTIRUN
-  sweep:
-    dir: multirun/${now:%Y-%m-%d}/${preset_name}_${now:%H-%M-%S}
   sweeper:
     max_batch_size: 1000
     params:
