@@ -15,10 +15,11 @@ training_runner
 from __future__ import annotations
 import time
 from typing import Optional, Any
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 import hydra
 import equinox as eqx
 # local imports
+from src.training.optimizers import build_optimizer, describe_optimizer
 from src.training.train_runner import training_runner
 from src.training.loss_functions import loss_factory
 from src.data.data_structures import SeriesData
@@ -42,8 +43,12 @@ def train_orchestrator(
         loss_fn = loss_factory(loss_cfg)
     else:
         loss_fn = hydra.utils.instantiate(loss_cfg)
-    optimizer = hydra.utils.instantiate(cfg.training.optimizer)
+    # one optimizer, or one per parameter group with training.param_groups (src/training/optimizers.py)
+    optimizer = build_optimizer(cfg.training)
     opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
+    if OmegaConf.select(cfg, "training.param_groups", default=None):
+        print("Optimizer per parameter group:")
+        print(describe_optimizer(cfg.training))
 
     start_time = time.time()
 

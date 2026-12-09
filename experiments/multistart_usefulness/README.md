@@ -76,3 +76,9 @@ What the numbers show:
 2. **The starting `beta` mostly decides whether a start succeeds.** The median starting `beta` is 0.18 for good starts and 3.7 for failed ones, and 93 % of the failed starts begin with `beta` above 1.
 3. **The parameters hardly move during training.** `beta`, `gamma`, `sigma`, E0 and I0 end up only 2–4 % (median) away from where they started, so the network absorbs most of the fit. Issue #84 (separate learning rates per parameter group) follows up on this.
 4. **Good fits are not necessarily good forecasts.** Nine in ten good starts end with almost the same training loss (1.4e-3 to 1.8e-3), but their forecast errors spread widely (relative RMSE 0.53–1.01).
+
+## Per-group learning rates
+
+The comparison of one learning rate vs per-group learning rates for the kinetic parameters and
+initial values (issue #84; earlier in this folder as `kp5e-2_iv5e-2/`) is now its own experiment:
+`experiments/per_group_learning_rates/`.

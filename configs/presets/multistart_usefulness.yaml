@@ -7,7 +7,7 @@
 # initial weights (seed = row).
 #
 # On allegro:  bash experiments/multistart_usefulness/run.sh
-# Locally, a few starts:  uv run python run_forecast.py presets=multistart_usefulness ode_init.n_starts=4
+# Locally, a few starts:  uv run python main.py presets=multistart_usefulness ode_init.n_starts=4
 preset_name: multistart_usefulness
 
 defaults:
@@ -21,7 +21,7 @@ defaults:
 
 experiments:
   train_end: 30        # train on days 0-30 (peak is day 25)
-  horizon: 69          # forecast days 31-99
+  horizon: ${sub:99,${experiments.train_end}}  # forecast up to day 99 (69 days for train_end 30)
   seed: ${ode_init.row}  # each start its own seed: E0/I0 draw and network weights differ per start
   wandb:
     enabled: false

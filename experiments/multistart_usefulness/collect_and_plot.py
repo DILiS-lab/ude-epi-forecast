@@ -3,9 +3,10 @@ Collect the multistart usefulness runs and make the figures (README.md in this f
 
     uv run python experiments/multistart_usefulness/collect_and_plot.py              # latest sweep
     uv run python experiments/multistart_usefulness/collect_and_plot.py <sweep_dir>
+    uv run python experiments/multistart_usefulness/collect_and_plot.py <sweep_dir> <out_dir>
 
 Reads <sweep_dir>/ode_init_*.csv (the starts) and <sweep_dir>/<row>/*_results.npz (one per start).
-Writes into experiments/multistart_usefulness/:
+Writes into <out_dir> (default: experiments/multistart_usefulness/):
     results_summary.csv                one row per start: starts, fitted values, losses, group
     figures/fig1_final_loss.png        distribution of final training losses, by group
     figures/fig2_best_of_n.png         P(best of N starts succeeds) vs N
@@ -260,7 +261,11 @@ def fig6_beta_t(df: pd.DataFrame, arrays: dict) -> None:
 
 
 def main() -> None:
+    global OUT, FIG
     sweep = Path(sys.argv[1]) if len(sys.argv) > 1 else latest_sweep()
+    if len(sys.argv) > 2:
+        OUT = Path(sys.argv[2]).resolve()
+        FIG = OUT / "figures"
     FIG.mkdir(parents=True, exist_ok=True)
     df, arrays = load_runs(sweep)
     df.to_csv(OUT / "results_summary.csv")
