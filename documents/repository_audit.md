@@ -130,7 +130,7 @@ ude-epidemiology/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/             ← bug_report, feature_request, methodological_question, task
 │   ├── pull_request_template.md    ← Changes / Type of Change / Motivation / Testing sections
-│   └── workflows/tests.yaml        ← pytest on PRs and pushes to main (skips test_full_pipeline.py)
+│   └── workflows/tests.yaml        ← pytest on PRs and pushes to main (whole suite, pytest-xdist)
 │
 ├── notebooks/
 │   ├── data_analysis.ipynb
@@ -264,8 +264,12 @@ python main.py [overrides]
   │  defaults:                           │
   │    - nn: standard                    │
   │    - ode_init: fixed_initial_value   │
+  │    - _self_   (defaults the preset   │
+  │               can override)          │
   │    - presets: basic_run  ──────────┐ │
-  │    - _self_              (wins)    │ │
+  │    - override hydra/job_logging:   │ │
+  │        disabled                    │ │
+  │  hydra.callbacks.aggregate         │ │
   └──────────────────────────────────────┘
                                         │
                          configs/presets/basic_run.yaml
@@ -295,6 +299,7 @@ Key Hydra instantiation points:
 | `train_orchestrator.py` | `cfg.training.optimizer` → `optax.adam(...)`                                  |
 | `ude.py`                | `prior_cfg` → `PriorSeir` or other compartment model; each `ode_start` value passed as an override (config unchanged) |
 | Hydra (multistart options) | `hydra.callbacks.ode_init_table` → `WriteOdeInitTable`, once before the jobs |
+| Hydra (`config.yaml`, every run) | `hydra.callbacks.aggregate` → `AutomatedMultirunAggregator`; acts only in a multirun |
 | `base_ode.py`           | `integration.solver` → `dfx.Tsit5()`                                          |
 | `base_ode.py`           | `integration.stepsize_controller` → `dfx.PIDController`                       |
 
@@ -309,6 +314,7 @@ main()  [hydra.main]
   ├── Tee(stdout → run.log, line-buffered; the only log file, Hydra's job_logging is disabled in config.yaml)
   ├── run_info.json  (get_run_info: environment info not in the config; status "running")
   ├── run_experiment(cfg)   (steps 1-6 below)
+  ├── save_run(cfg, history, analysis) → *.npz
   ├── write_run_summary → run_summary.csv; run_info.json status "completed"
   ├── on an exception: status "failed" + error, fail_traceback.log (never re-raised)
   └── always: run_info.json resources (wall/CPU time, peak memory)
@@ -339,9 +345,9 @@ After the last job of a multirun: AutomatedMultirunAggregator.on_multirun_end
         │        instantiate(cfg.architecture.model, _partial_=True)(
         │            key, model_input, t_scale, target_scaler, N_model, ode_start)
         │        → UDE.__init__
-        │            ├── BaseODE.__init__ (solver, z0, predictor, transform)
-        │            ├── hydra.instantiate(prior_cfg) → PriorSeir
+        │            ├── hydra.instantiate(prior_cfg) → PriorSeir  (first: BaseODE needs prior.state_names)
         │            │     └── instantiate_kinetic for each β, γ, σ
+        │            ├── BaseODE.__init__ (solver, z0, predictor, transform)
         │            ├── nn_raw = tuple(MLP instances)
         │            └── links = one (link, link_inv) per corrected index
         │                 └── scale_final_layer_weights(nn, 1e-4)
@@ -381,10 +387,9 @@ After the last job of a multirun: AutomatedMultirunAggregator.on_multirun_end
         │        └── model diagnostics (vector field norms, simplex violations)
         │
         ├── 6. OUTPUT
-        │      plot_master_panel(…) → plots/master_panel_*.png
-        │      log_run_wandb(wandb_store, plots_dir)
-        │      log_run_mlflow(wandb_store, plots_dir)
-        │      save_run(cfg, history, analysis) → *.npz
+        │      [if experiments.plotting.master_panel] plot_master_panel(…) → plots/master_panel_*.png
+        │      [if experiments.wandb.enabled]  log_run_wandb(wandb_store, plots_dir)
+        │      [if experiments.mlflow.enabled] log_run_mlflow(wandb_store, plots_dir)
         │
         └── return history, analysis
 ```
@@ -399,7 +404,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   │       ODETerm(self.vector_field),  solver=Tsit5,
   │       t0=grid_ts[0], t1=grid_ts[-1], dt0, y0=z0, saveat=grid_ts,
   │       stepsize_controller=PIDController,
-  │       adjoint=DirectAdjoint)
+  │       adjoint=RecursiveCheckpointAdjoint)
   │       │
   │       └── vector_field(t, z)  [called at every internal solver step]
   │               transform.decode(z) → z_phys  [if log transform active]
@@ -409,7 +414,8 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   │                         autonomous=True  → z
   │                         "time"           → [t]
   │                         "full_state"     → [t, z]
-  │                         "subset"         → [t, z[state_indices]]
+  │                         "normalized_state" → [t, z/N]
+  │                         "fourier_time"   → Fourier features of t
   │                       nn_outs = tuple(squeeze(nn_i(x)) for nn_i in nn_raw)
   │                     ┌── if interaction_level in ("process", "parameter"):
   │                     │     mod = modulated_processes(t, z)

@@ -999,7 +999,8 @@ State $z = (S,E,P,I,A,R)$. Adds a stage where people are already spreading it be
 the symptomatic/asymptomatic split: $E$ is infected but not yet infectious, whereas $P$
 already transmits. All three of $P$, $I$ and $A$ contribute to transmission with separate
 rates, and the split into $I$ and $A$ occurs on leaving $P$ at rate $\kappa(t)$.
-This model has been studied in~\cite{Subramanian_SEPIAR}.
+This model is a simplification of the model in~\cite{Subramanian_SEPIAR}, which also splits
+symptomatic infections into severe (hospitalised) and non-severe compartments and adds a testing submodel.
 
 This model has parameters, $\kappa(t)$ and $p(t)$, which each enter more than one flow, so this is an
 example where parameter-correcting and process-correcting UDE constructions are not
