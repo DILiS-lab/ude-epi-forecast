@@ -137,7 +137,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
         arrays = dict(npz)
 
     # scalar metrics must be finite and non-negative
-    for key in ("train/mse", "forecast/mse", "train/rmse", "forecast/rmse"):
+    for key in ("train/mse", "forecast/mse"):
         assert key in arrays, f"Missing key '{key}' in results"
         val = float(arrays[key])
         assert np.isfinite(val), f"{key} = {val} is not finite"

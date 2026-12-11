@@ -646,20 +646,9 @@ def print_final_diags(model: Any,
     print()
 
 
-    #----------------------------------------------------#
-    # Infection peak — training vs forecast side by side
-    #----------------------------------------------------#
+
     label = analysis["col"].replace("_", " ")
 
-    def _peak_lines(prefix: str) -> tuple[str, str, str]:
-        diff_mag = float(analysis.get(f"{prefix}/diff_mag", float("nan")))
-        rel_diff = float(analysis.get(f"{prefix}/rel_diff", float("nan")))
-        diff_idx = int(analysis.get(f"{prefix}/diff_idx", 0))
-        timing   = "late" if diff_idx > 0 else "early" if diff_idx < 0 else "on-time"
-        line1 = f"Peak diff      = {diff_mag:.1f} [{label}]"
-        line2 = f"Relative error = {rel_diff * 100:.1f} %"
-        line3 = f"Timing         = {abs(diff_idx)} [idx] {timing}"
-        return line1, line2, line3
 
     def _scalar_lines(prefix: str) -> list[str]:
         metric_order = ["mse", "mae", "rmse", "rel_rmse"]
@@ -687,18 +676,6 @@ def print_final_diags(model: Any,
         print(sep)
         print()
 
-    tr_peak = list(_peak_lines("train_peak"))
-    fc_peak = list(_peak_lines("forecast_peak"))
-    tr_obs_mag = float(analysis.get("train_peak/obs_mag",    float("nan")))
-    fc_obs_mag = float(analysis.get("forecast_peak/obs_mag", float("nan")))
-    if np.isnan(tr_obs_mag) or np.isnan(fc_obs_mag):
-        peak_loc = ""
-    elif tr_obs_mag >= fc_obs_mag:
-        peak_loc = "  (peak in training)"
-    else:
-        peak_loc = "  (peak in forecast)"
-    _two_col_block(f"Infection peak analysis of data and predictions{peak_loc}",
-                   tr_peak, fc_peak)
 
     #----------------------------------------------------#
     #  Scalar error metrics — training vs forecast
