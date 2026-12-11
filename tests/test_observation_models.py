@@ -43,6 +43,7 @@ from src.models.model_utils.observation_models import (
 from src.training.optimizers import param_group_labels
 import src.training.train_orchestrator as orch
 from src.training.train_orchestrator import train_orchestrator
+import src.utils.printing_reporting as pr
 
 CONFIG_DIR = str(Path(__file__).resolve().parents[1] / "configs")
 KEY = jax.random.PRNGKey(0)
@@ -243,6 +244,30 @@ def test_warmup_two_phases(noise, monkeypatch):
     assert history["train/epoch"] == list(range(6))
     assert history["train/final_epoch"] == 5 and history["train/warmup_epochs"] == 3
     assert all(np.isfinite(history["train/loss"]))
+
+
+def test_warmup_report_and_log_callback(tmp_path):
+    """
+    The run report has one table per phase, each under its own loss, with a row every
+    print_every epochs; log_callback gets every epoch of both phases, counting on.
+    """
+    cfg, exp_data, model = _setup(_warmup_overrides() + ["training.print_every=2"])
+    steps = []
+    model, history = train_orchestrator(
+        cfg=cfg, model_input=exp_data.training, model=model,
+        log_callback=lambda row, step=None: steps.append((step, row["train/epoch"])))
+    assert steps == [(e, e) for e in range(6)]
+
+    path = tmp_path / "run_report.txt"
+    assert pr.write_run_report(path, cfg=cfg, model=model, history=history, train_seconds=1.0)
+    text = path.read_text()
+    assert "Phase 1 of 2, warm-up: mse, epochs 0 to 2" in text
+    assert "Phase 2 of 2: obs_nll, epochs 3 to 5" in text
+    # warm-up rows: epochs 0 and 2, with an RMSE column; phase 2 rows: epoch 4, no RMSE
+    rows = [line.split("|") for line in text.splitlines()
+            if "|" in line and line.split("|")[0].strip().isdigit()]
+    assert [int(r[0]) for r in rows] == [0, 2, 4]
+    assert len(rows[0]) == len(rows[2]) + 1
 
 
 def test_warmup_noise_init_config_keeps_noise(monkeypatch):
