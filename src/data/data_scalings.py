@@ -4,6 +4,7 @@ Collection of scaling objects for preprocessing data
 from __future__ import annotations
 from typing import Self
 from abc import abstractmethod
+import dataclasses
 import numpy as np
 import jax.numpy as jnp
 import equinox as eqx
@@ -12,13 +13,30 @@ class DataScaler(eqx.Module):
     """
     Base structure
     """
-    # Identity-based hash/eq so DataScaler can be stored as eqx.field(static=True).
-    # JAX requires static fields to be hashable: same object → reuse trace, new object → retrace.
+    # Value-based hash/eq so DataScaler can be stored as eqx.field(static=True): JAX requires
+    # static fields to be hashable, and two scalers fitted to the same data (e.g. one per start
+    # of a multistart, each building its own) must compare equal, or every start would trace
+    # and compile its training again. Fields are floats, None or numpy arrays.
+    def _key(self) -> tuple:
+        """
+        Returns:
+            key - the class and every field; an array as (shape, dtype, bytes)
+        """
+        out: list = [type(self).__qualname__]
+        for f in dataclasses.fields(self):
+            v = getattr(self, f.name)
+            if hasattr(v, "__array__"):
+                a = np.asarray(v)
+                out.append((f.name, a.shape, str(a.dtype), a.tobytes()))
+            else:
+                out.append((f.name, v))
+        return tuple(out)
+
     def __hash__(self) -> int:
-        return id(self)
+        return hash(self._key())
 
     def __eq__(self, other: object) -> bool:
-        return self is other
+        return isinstance(other, DataScaler) and self._key() == other._key()
 
     @classmethod
     @abstractmethod
