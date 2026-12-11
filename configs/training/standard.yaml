@@ -4,8 +4,6 @@ name: standard
 
 num_epochs : 4000
 print_every: 1000
-patience : 1000
-early_stop_tol : 1e-7
 
 loss: mse
 

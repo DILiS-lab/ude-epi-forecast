@@ -14,8 +14,7 @@ in the training config:
       `start_fraction` and `step_fraction` of the training window rounded
       to whole points, so one config transfers across dataset lengths
     - the optimiser state is reset at each stage boundary
-    - a stage ends early once the loss has not improved for `patience` epochs,
-      or spends its whole share when `patience: null`
+    - every stage spends its whole share of num_epochs
 
 Stage
     outer curriculum loop
@@ -81,11 +80,6 @@ def training_runner(
     history: dict[str, list[float]] = {}
 
     # global parameters
-    # patience counts non-improving epochs WITHIN a stage; `patience: null` disables
-    # early stopping, so every stage spends its whole share of num_epochs
-    patience_cfg = getattr(train_cfg, "patience", 5000)
-    patience   = float("inf") if patience_cfg is None else int(patience_cfg)
-    stage_tol  = float(getattr(train_cfg, "early_stop_tol", 1e-9))
     num_epochs = int(train_cfg.num_epochs if num_epochs is None else num_epochs)
     loss_name = str(train_cfg.loss) if loss_name is None else loss_name
 
@@ -198,14 +192,6 @@ def training_runner(
             stage_input = slice_window(model_input, slice(0, n_stage_cap))
 
 
-        #-------------------------------#
-        # initialise early stopping
-        #-------------------------------#
-        # early stopping within a stage
-        stage_best_loss   = float("inf")
-        stage_no_improve  = 0
-
-
         #--------------------------------------#
         #  Epoch Loop
         #--------------------------------------#
@@ -241,20 +227,6 @@ def training_runner(
                 epoch_metrics["train/stage"]     = int(stage_id)
                 epoch_metrics["train/stage_cap"] = int(n_stage_cap)
 
-            # early stopping / loss plateau tracking
-            train_loss_epoch = float(epoch_metrics["train/loss"])
-
-
-            #-------------------------------------#
-            # Early stopping & advancement counters
-            #-------------------------------------#
-            # stage advancement
-            if train_loss_epoch  < stage_best_loss - stage_tol:
-                stage_best_loss  = train_loss_epoch
-                stage_no_improve = 0
-            else:
-                stage_no_improve +=1
-
             # Append left to the right
             tu.append_to_store(epoch_metrics, history)
 
@@ -273,12 +245,6 @@ def training_runner(
 
             # total number of completed epochs
             global_epoch += 1
-
-            #--------------------------------------#
-            # Early stopping condition
-            #--------------------------------------#
-            if stage_no_improve >= patience:
-                break
 
     history["train/final_epoch"] = global_epoch - 1
     return model, history

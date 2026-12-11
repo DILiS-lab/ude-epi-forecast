@@ -4,8 +4,6 @@ name: minimal_debug
 
 num_epochs : 100
 print_every: 200
-patience: 1000
-early_stop_tol : 1e-9
 
 loss: mse
 

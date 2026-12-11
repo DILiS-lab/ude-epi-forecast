@@ -31,7 +31,6 @@ def test_forecast_pipeline_(tmp_path):
 
         # Make training tiny.
         "training.num_epochs=10",
-        "training.patience=100",
         "training.print_every=999999",
 
         # Make the run silent.
@@ -100,7 +99,6 @@ def test_testing_preset_outputs_finite_values(tmp_path):
 
         # 5 epochs is enough to check the pipeline runs without NaNs
         "training.num_epochs=5",
-        "training.patience=100",
         "training.print_every=999999",
 
         # silence all output and external services
@@ -164,7 +162,6 @@ def test_smoke_ude_interactions(tmp_path):
 
         # tiny training
         "training.num_epochs=5",
-        "training.patience=100",
         "training.print_every=999999",
 
         # silence external services

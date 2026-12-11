@@ -55,7 +55,7 @@ def _run_basic_pipeline(run_dir,test_seed)-> dict[str, np.ndarray]:
         "hydra.mode=RUN",
         f"hydra.run.dir={run_dir}",  # f:= replace with input
         # minimal training
-        "training.num_epochs=5", "training.patience=10", "training.print_every=10",
+        "training.num_epochs=5", "training.print_every=10",
         # logging and plotting
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
