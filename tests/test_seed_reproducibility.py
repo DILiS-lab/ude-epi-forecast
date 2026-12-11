@@ -31,7 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 def _run_basic_pipeline(run_dir,test_seed)-> dict[str, np.ndarray]:
     """
-    Run run_forecast.py on basic_run (5 epochs, silent) into run_dir,
+    Run main.py on basic_run (5 epochs, silent) into run_dir,
     and return the saved results as a dict of arrays.
 
 
@@ -48,7 +48,7 @@ def _run_basic_pipeline(run_dir,test_seed)-> dict[str, np.ndarray]:
     # commands for CLI run of full pipeline with overrides (turn off logging,plotting)
     # run_dir is the temproary dir that pytest makes
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=basic_run",
         "architecture=process_perturbative", # different seeds needs it to be a UDE
         # not multirun
@@ -59,7 +59,7 @@ def _run_basic_pipeline(run_dir,test_seed)-> dict[str, np.ndarray]:
         # logging and plotting
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
         # fixed seed, going to try on two seeds just to increase rigour

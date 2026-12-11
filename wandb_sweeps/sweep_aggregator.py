@@ -16,7 +16,7 @@ def sweep_aggregator(
     out_csv: str = "sweep_summary.csv",
 ) -> pd.DataFrame:
     """
-    takes in 
+    takes in
     """
     api = wandb.Api()
 

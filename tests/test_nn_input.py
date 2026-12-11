@@ -121,7 +121,7 @@ def test_resolver_refuses_fourier_time_without_periods():
 
 def test_fourier_time_model_builds_and_its_network_runs():
     """
-    Built from a real architecture config, as run_forecast.py builds it. The MLP's
+    Built from a real architecture config, as main.py builds it. The MLP's
     in_size comes from the resolver and the input from make_nn_input; if the two
     disagree, the network's first layer fails on the matrix shapes.
     """
@@ -134,7 +134,7 @@ def test_fourier_time_model_builds_and_its_network_runs():
             # "+" because periods is not a key in the architecture config
             f"+architecture.model.periods={list(PERIODS)}",
         ])
-    # load the data and build the model exactly as run_forecast.py does
+    # load the data and build the model exactly as main.py does
     exp_data = build_exp_data(cfg, load_preprocess(cfg.data))
     model = instantiate(cfg.architecture.model, _partial_=True)(
         key=KEY,
