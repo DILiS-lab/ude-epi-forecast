@@ -383,7 +383,7 @@ Assembly map $F = B f$, columns ordered as the processes are listed above:
 
 \subsection{SIR}
 \label{sec:ode_sir}
-State $z = (S,I,R)$. Recovery grants permanent protection, so $R$ only fills up: the outbreak burns through susceptibles once and then ends for good. Recovery confers permanent immunity: $R$ is an absorbing compartment. This model has been studied in many papers, e.g. \cite{MathematicsCompartmentModels,Huang2025}
+State $z = (S,I,R)$. Recovery grants permanent protection, so $R$ only fills up: the outbreak burns through susceptibles once and then ends for good. Recovery confers permanent immunity: $R$ is an absorbing compartment. This model has been studied in many papers, e.g. \cite{MathematicsCompartmentModels,Huang2025,Ma2026,Silvestri2023,Su2026,kalahasti2026foundation}
 
 
 
@@ -465,7 +465,7 @@ Derivatives:
 \label{sec:ode_sirs}
 State $z = (S,I,R)$. Like SIR, but protection wears off over time and people return to susceptible, allowing repeated waves rather than a single one. SIR model with waning immunity: the recovered compartment drains
 back into $S$ at rate $\omega$, so $R$ is no longer absorbing and the model admits
-endemic behaviour. This model has been studied in~\cite{Gaskin2026}.
+endemic behaviour. This model has been studied in~\cite{Gaskin2026,Su2026}.
 
 
 \begin{figure}[H]
@@ -737,7 +737,7 @@ $E$ and $I$ settle at non-zero endemic levels ($I^{*} = 267$).
 \subsection{SEIR}
 \label{sec:ode_seir}
 State $z = (S,E,I,R)$. Adds a delay between catching it and becoming infectious before permanent protection, which slows and shifts the peak compared with SIR. A latent compartment $E$ combined with permanent immunity.
-This model has been studied in e.g. \cite{Chowell2004Ebola,MathematicsCompartmentModels}
+This model has been studied in e.g. \cite{Chowell2004Ebola,MathematicsCompartmentModels,Schmid2025}
 \begin{figure}[h]
 \centering
 
@@ -810,6 +810,7 @@ infected peak from day~20 to day~47.}
 \label{sec:ode_seirs}
 State $z = (S,E,I,R)$. SEIR plus fading protection, so it can produce repeated waves separated by the incubation delay. The SEIR model with waning immunity, combining the latent compartment
 of SEIR with the $R \to S$ process of SIRS.
+This model has been studied in e.g.~\cite{Schmid2026,Su2026,kalahasti2026foundation}.
 \begin{figure}[h]
 \centering
 
@@ -1003,7 +1004,7 @@ State $z = (S,E,P,I,A,R)$. Adds a stage where people are already spreading it be
 the symptomatic/asymptomatic split: $E$ is infected but not yet infectious, whereas $P$
 already transmits. All three of $P$, $I$ and $A$ contribute to transmission with separate
 rates, and the split into $I$ and $A$ occurs on leaving $P$ at rate $\kappa$.
-This model is a simplification of the model in~\cite{Subramanian_SEPIAR}, which also splits
+This model is used in~\cite{Won2023}, and it is a simplification of the model in~\cite{Subramanian_SEPIAR}, which also splits
 symptomatic infections into severe (hospitalised) and non-severe compartments and adds a testing submodel.
 
 This model has parameters, $\kappa$ and $p$, which each enter more than one flow, so this is an
