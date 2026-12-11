@@ -78,8 +78,8 @@
 
 \begin{abstract}
 Universal differential equations (UDEs) couple neural networks to a mechanistic model.
-For compartment models in epidemiology we ask where the network can enter (a kinetic parameter, a process,
-or a derivative) and how (additively, multiplicatively) while preserving integral epidemiological properties.
+For compartment models in epidemiology we ask where the network can enter (kinetic parameters, processes,
+derivatives) and how (additively, multiplicatively) while preserving necessary epidemiological properties.
 \end{abstract}
 
 \tableofcontents
@@ -94,28 +94,18 @@ Compartment models are ordinary differential equations (ODE), which models how p
 For further details on compartment models, see the repositories' UDE Guidebook.
 
 
-Our central aim here will be justify the validity of our ``Named Constructions'', which is our finite taxonomy of consistent ways
+Our central aim here will be justify our ``Named Constructions'', which is our finite taxonomy of consistent ways
 to couple neural networks to an ODE.
-We will address this under a ``where'' and ``how'' paradigm.
-We will show there are essentially five consistent fully consistent architectures
-
-\begin{enumerate}
-	\item perturbative parameter
-	\item additive parameter
-	\item perturbative process
-	\item replacement process
-	\item additive derivative
-\end{enumerate}
+We will address this under a ``where'' and ``how'' paradigm and show there are three consistent architectures.
 
 
 
 
 \begin{figure}
-	\includegraphics[width=\linewidth]{mia_results/zib_talk/figures/where_how_grid_gen.pdf}
-	\caption{Named constructions. Additive derivative is kept only as a comparison. Replacement is also missing.}
+	\includegraphics[width=\linewidth]{mia_results/zib_talk/figures/where_how_grid_blank.pdf}
+	\caption{Naive design space: where $\times$ how.}
+	\label{fig:constructions}
 \end{figure}
-
-
 
 
 
@@ -141,82 +131,69 @@ We can also view compartment models as a directed graph $G = (V,E)$ with $|V|=n$
 We now make some minor observations and establish notation.
 
 
-\begin{claim}[Conserved quantity]
-\label{claim:conserved}
-Let $G$ be a connected graph associated with an ODE.
-Then $\text{ker}(B^{T}) = \text{span}\{\mathbf{1}\}$ and
-$\text{dim}(\text{ker}(B)) = m - n + 1$. In particular, the only linear function of $z$ that is conserved for
-every process vector $f$ is, up to scale, the total population $N = \sum_i z_i$.
-\end{claim}
-\begin{proof}
-The assembly matrix $B$ has one $+1$ and one $-1$ in each column, therefore the column sums vanish,
-\begin{equation}
-	\mathbf{1}^{T} B = 0 \implies \mathbf{1} \in \text{ker}(B^{T}) \, ,
-\end{equation}
-where $B^{T}$ is the adjoint matrix of $B$.
-By $\text{ker}(B^{T})$ we denote the left nullspace of $B$, which is a subspace of $\mathbb{R}^{n}$,  and $\mathbf{1}$ is really working as a summation operator, since
-\begin{equation}
-	\mathbf{1}^{T} v = \sum_i v_i
-\end{equation}
-The nullspace of $B$ and $B^{T}$ live in different spaces and play different roles. In the state space we have
-\begin{equation}
-	\text{ker}(B^{T}) \subseteq \mathbb{R}^{n} \, , \qquad \text{dim}(\text{ker}(B^{T})) = n - \text{rank}(B) \, ,
-\end{equation}
-whereas in the process space we have
-\begin{equation}
-	\text{ker}(B) \subseteq \mathbb{R}^{m} \, , \qquad \text{dim}(\text{ker}(B)) = m - \text{rank}(B) \, .
-\end{equation}
-For a connected graph $\text{rank}(B) = n-1$ (a standard fact about the incidence matrix of a connected graph), and hence
-\begin{equation}
-	\text{dim}(\text{ker}(B^{T})) = 1 \, , \qquad \& \qquad \text{dim}(\text{ker}(B)) = m - n + 1 \, .
-\end{equation}
-So, $\text{ker}(B^{T}) = \text{span}\{\mathbf{1}\}$, since $\mathbf{1}$ lies in the one dimensional space $\text{ker}(B^{T})$.
-A linear function $a^{T}z$ is conserved for every $f$ if and only if $a^{T}Bf = 0$ for all $f$, that is $a \in \text{ker}(B^{T})$, so $a$ is a multiple of $\mathbf{1}$, and from which it follows that the unique linear conserved quantity is the total population $N$.
-\end{proof}
-
-Compartment models have a mass conservation: $\sum_{i=1}^{n} z_{i} = N$,
-this means the total population is conserved.
 
 
 
-The epidemiological properties we believe are necessary are
+
+\subsection{``Where'' and ``How'' possible UDEs}
+% choice of target
+% choice of link function
+There are several ways to couple neural networks to an ODE, we have the
+\paragraph{``\textit{where}''}:
 \begin{enumerate}
-	\item ODE recovery, there must be a simple limit from the UDE to the ODE
-	\item total population must be conserved
-	\item the process or flow of people from one compartment to the next must be non-negative
-	\item the kinetic parameters or rates must be strictly positive
+	\item parameters  $\lambda$ ,
+	\item processes   $f $ ,
+	\item derivatives  $ \dot I  $ ,
+\end{enumerate}
+and the
+\paragraph{``\textit{how}''}:
+\begin{enumerate}
+	\item additive;  $ \lambda_{\text{eff}} = \lambda + u_{\theta} $ ,
+	\item replacement; $ \lambda_{\text{eff}} = u_{\theta} $ ,
+	\item gating; $ \lambda_{\text{eff}} = \lambda \cdot u_{\theta} $ ,
+	\item perturbative; $ \lambda_{\text{eff}}  = (1 + u_{\theta}) \lambda $ .
+\end{enumerate}
+This leads to twelve possible constructions of UDEs with just one neural network.
+
+
+\subsection{Epidemiological properties}
+
+The epidemiological properties we believe that are necessary to preserve
+\begin{enumerate}[label=\textbf{R\arabic*} --, ref=R\arabic*, leftmargin=*]
+	\item \label{req:conservation} total population must be conserved
+	\item \label{req:recovery} ODE recovery, there must be a simple limit from the UDE to the ODE
+	\item \label{req:process} the process from one compartment to the next must be non-negative
+	\item \label{req:rate} the kinetic parameters must be strictly positive
+\label{eq:physical_constraints}
 \end{enumerate}
 
 
+For the different UDE targets there are physical constraints.
 
 
-\section{``Where''}
-% choice of target
-There are several ways to couple a neural network to an ODE, and the different ``wheres'' of correction (parameter, process, derivative) have physical properties that must be preserved.
-For the different UDE targets we we have the physical constraints.
-Explicitly, if we define $\mathcal{O}$ as the operator that couples the NN and the chosen object to correct;
-
-\begin{align}
-	& \text{Im}(\tilde{\dot{z}}) = \text{Im}(\mathcal{O}(dC)) = \mathbb{R} \\
-	& \text{Im}(\tilde{f}) = \text{Im}(\mathcal{O}(f)) \subseteq \mathbb{R}_{\geq 0} \\
-	& \text{Im}(\tilde{\lambda}) = \text{Im}(\mathcal{O}(\lambda)) \subseteq \mathbb{R}_{> 0}
-	\label{eq:physical_constraints}
-\end{align}
 We note that for process correcting UDEs in early outbreak we may have $R \simeq 0$, and hence for models such as SIRS the process $\omega R \simeq 0 $
 
 
-In what follows we shall denote by $u_{\theta}$ the output of a neural network, we use $x$ to denote the physical quantity being corrected, i.e. $x$ could be $\beta$ or $dS/dt$ etc, and we will use $\tilde{x}$ for the corrected quantity, i.e. the image of the physical quantity combined with the neural network correction.
+In what follows we shall denote by $u_{\theta}$ the output of a neural network. Our neural networks use $tanh$ as the activation function
+in the hidden layers so the output of the neural network is given by
+\begin{equation}
+	u_{\theta} = w \cdot l + b \, ,
+\end{equation}
+where $l \in [-1 , 1]$ .
+
+We use $x$ to denote the mechanistic quantity being corrected and we will use $\tilde{x}$ for the corrected quantity, i.e. the image of the physical quantity combined with the neural network correction.
 
 
 
-\section{``How''}
-% choice of link function
+
+% \section{Replacement UDE constructions}
+% One natural canditate for ``how'' is to simply replace the targeted quantity in the ODE with a neural network.
 
 
 
-\subsection{Equivalence of gating and perturbative interaction}
+\section{Equivalence of gating and perturbative interaction}
 \label{sec:EquivGatingPertub}
-We will focus on the following two interactions and we aim to show that we do not need to compare these interactions as an axis but in fact they are equivalent.
+We will show that gating and perturbative interactions are not distinct.
 We first define
 \begin{equation}
 	\mathcal{U} = \{ \, u_{\theta} \, | \, \theta \in \Theta \, \} \, ,
@@ -241,9 +218,6 @@ For parameter correcting UDEs, we have $x > 0$, so multiplicative by $x \cdot $ 
 	\label{eq:IntervalEquivalence}
 \end{equation}
 where the right hand side is pointwise addition of a constant function on a set of functions.
-
-
-
 However for process UDEs, we can have $x \approx 0$, due to a compartment $z \approx 0$ we have at that point
 \begin{equation}
 	\mathcal{G}\restriction_{x=0}(u) = 0 \, , \qquad \mathcal{P}\restriction_{x=0}(u) = 0 \, , \qquad \forall u \in \mathcal{U} \, ,
@@ -310,7 +284,7 @@ is a set of function who are affine with intercept at $1$, and therefore are not
 
 
 
-\paragraph{Derivative level UDE. }
+
 \begin{claim}[Derivative level]
 \label{claim:deriv_level}
 At the derivative level, $\text{Im}(\mathcal{P}) = \text{Im}(\mathcal{G})$ is again equivalent to Equation~\eqref{eq:IntervalEquivalence}.
@@ -450,7 +424,9 @@ hence, both are bounded below and therefore neither can be equal to $\mathbb{R}$
 
 
 
-\section{Mass conservation in derivative corrections}
+
+
+\section{Mass conservation in derivative UDEs}
 \label{sec:MassCons}
 In this section we will focus on derivative correcting UDEs.
 Let $u_{\theta} \in \mathbb{R}^{n}$ be the vector of corrections.
@@ -689,7 +665,7 @@ So, given this information what are the good design structures we want?
 	\item \textbf{ODE recovery.} \\
 	we must have a "easy" to arrive at limit to pure ODE: $u_{\theta}= 0 \implies \tilde{F}=F$,
 	\item \textbf{Physical constraints.} \\
-	 must preserve the physical constraints; $lambda >0$ , $f \geq 0$, $\dot{z} \in \mathbb{R}$, $N$ constant,
+	 must preserve the physical constraints; $\lambda >0$ , $f \geq 0$, $\dot{z} \in \mathbb{R}$, $N$ constant,
 	% \item
 	\item \textbf{Graph compatibility.} \\
 for derivative corrections we must have $\tilde{\dot{z}} \in \text{Im}(B)$s
@@ -712,7 +688,7 @@ It seems that $expm1$ is the best choice since it allows for both amplification 
 
 
 
-Our table of reasonable interactions
+Our table of named constructions
 \begin{center}
 \begin{tabular}{|c|c|c|c|c|}
 	\hline
@@ -733,6 +709,26 @@ Our table of reasonable interactions
 \end{center}
 Our analysis in Section~\eqref{sec:MassCons}, shows that if a derivative correction is to be considered at all, it must be additive
 Note (*): for parameter corrections the clipping is unnecessary, since each kinetic parameter has a lower and upper bound $(\eta_{\min}, \eta_{\max})$ and the link can map onto that open interval. For (process, additive) a link would need $\mathcal{L}^{-1}(f)$, which diverges as $f \to 0$, so we reject that construction. Replacement at the process level only needs a non-negative output.
+
+\begin{claim}[No additive process correction]
+\label{claim:no_proc_add}
+Let $\mathcal{L} : \mathbb{R} \to \mathbb{R}$ be any link, and consider the additive process correction $\tilde{f} = f + \mathcal{L}(u_{\theta})$.
+There is no $\mathcal{L}$ such that both
+\begin{enumerate}
+	\item (non-negativity) $\tilde{f} \geq 0$ for every process value $f \geq 0$ and every $u_{\theta} \in \mathbb{R}$, and
+	\item (two-sided) the correction can decrease the process, i.e.\ $\mathcal{L}(u) < 0$ for some $u \in \mathbb{R}$.
+\end{enumerate}
+The chart form $\tilde{f} = \mathcal{L}\big(\mathcal{L}^{-1}(f) + u_{\theta}\big)$ with $\mathcal{L} : \mathbb{R} \to (0, \infty)$ is not defined at $f = 0$.
+\end{claim}
+\begin{proof}
+Processes reach $f = 0$, for example $\omega R = 0$ while $R = 0$ early in an outbreak.
+At $f = 0$ non-negativity gives $\tilde{f} = \mathcal{L}(u) \geq 0$ for every $u$, so $\mathcal{L} \geq 0$ on $\mathbb{R}$, which contradicts the two-sided condition.
+For the chart form, $\mathcal{L}$ maps onto $(0, \infty)$, so $0$ is not in its image and $\mathcal{L}^{-1}(0)$ does not exist; for a continuous increasing $\mathcal{L}$, $\mathcal{L}^{-1}(f) \to -\infty$ as $f \to 0$.
+\end{proof}
+The multiplicative correction $\tilde{f} = f\, e^{u_{\theta}}$ satisfies both conditions: it is zero at $f = 0$, and $e^{u_{\theta}}$ takes values below and above $1$.
+Dropping the two-sided condition leaves one-sided links with $\mathcal{L} \geq 0$ and $\mathcal{L}(0) = 0$, such as $\operatorname{relu}$, which can only add to a process.
+Making the link depend on $f$, such as clipping $\max(f + u_{\theta}, 0)$, is no longer an additive correction and has zero gradient where it clips.
+
 \begin{claim}[Parameter replacement]
 \label{claim:param_replacement}
 Let $\mathcal{L} : \mathbb{R} \to (\eta_{\min}, \eta_{\max})$ be a bijective link, let the kinetic parameter $\eta \in (\eta_{\min}, \eta_{\max})$ be constant in time, and let the network have a trainable final bias and no final activation function.
@@ -808,7 +804,7 @@ This leaves us with;
 \label{fig:where_how_grid}
 \end{figure}
 
-\section{Inequivalence of parameter correcting and process correcting}
+\section{Inequivalence of parameter correcting and process correcting for some ODEs}
 
 
 
@@ -951,7 +947,40 @@ In Figure\ref{fig:siar_compartment_comb}, we graphically show the inequivalence 
 
 
 \appendix
-\section{Transformations of universal differential equations}
+
+
+\section{Glossary of symbols}
+\label{app:glossary}
+\begin{center}
+\begin{tabular}{@{} l l @{}}
+\toprule
+symbol & meaning \\
+\midrule
+$n$, $m$                       & number of compartments, number of processes \\
+$z \in \mathbb{R}^{n}$         & compartment state \\
+$f \in \mathbb{R}^{m}$         & processes (flows) \\
+$B$                            & assembly matrix, $n \times m$ \\
+$G = (V, E)$                   & graph of the compartment model \\
+$N$                            & total population, $\mathbf{1}^{T} z$ \\
+$\mathbf{1}$                   & vector of ones \\
+$u_{\theta}$                   & raw output of the neural network \\
+$\mathcal{U}$                  & set of functions the network can represent \\
+$l_{i-1}$, $w$, $b$            & last hidden layer, final weights, final bias \\
+$x$, $\tilde{x}$               & corrected object, before and after the correction \\
+$\mathcal{P}$, $\mathcal{G}$   & perturbative and gating interactions \\
+$\mathcal{F}$                  & final activation function \\
+$\mathcal{A}$                  & set of active corrections \\
+$\lambda$                      & force of infection; also the interpolation weight in Section~\ref{sec:AdditiveInterp} \\
+$\beta$, $\gamma$, $\omega$    & transmission, recovery and waning rates \\
+$p$                            & probability of a symptomatic infection \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+
+
+\section{Transformations of ODE state space}
 \label{sec:transformations}
 One of the challenges of UDEs on real life data is wildly varying scales. For example, population counts can vary from single digits to millions, this can lead to stiffness in ode solvers~\cite{suyong2021}.
 
@@ -1154,33 +1183,71 @@ returns their product and evaluate this combined method at $(t,z)$.
 
 
 
-\section{Glossary of symbols}
-\label{app:glossary}
-\begin{center}
-\begin{tabular}{@{} l l @{}}
+\section{Total Population is a conserved quantity}
+\begin{claim}[Total Population is Conserved and is the unique linear invariant]
+\label{claim:conserved}
+Let $G$ be a connected graph associated with an ODE.
+Then $\text{ker}(B^{T}) = \text{span}\{\mathbf{1}\}$ and
+$\text{dim}(\text{ker}(B)) = m - n + 1$. In particular, the only linear function of $z$ that is conserved for
+every process vector $f$ is, up to scale, the total population $N = \sum_i z_i$.
+\end{claim}
+
+\label{app:conserved_proof}
+\begin{proof}
+The assembly matrix $B$ has one $+1$ and one $-1$ in each column, therefore the column sums vanish,
+\begin{equation}
+	\mathbf{1}^{T} B = 0 \implies \mathbf{1} \in \text{ker}(B^{T}) \, ,
+\end{equation}
+where $B^{T}$ is the adjoint matrix of $B$.
+In the state space we have
+\begin{equation}
+	\text{ker}(B^{T}) \subseteq \mathbb{R}^{n} \, , \qquad \text{dim}(\text{ker}(B^{T})) = n - \text{rank}(B) \, ,
+\end{equation}
+whereas in the process space we have
+\begin{equation}
+	\text{ker}(B) \subseteq \mathbb{R}^{m} \, , \qquad \text{dim}(\text{ker}(B)) = m - \text{rank}(B) \, .
+\end{equation}
+For a connected graph $\text{rank}(B) = n-1$ (a standard fact about the incidence matrix of a connected graph), and hence
+\begin{equation}
+	\text{dim}(\text{ker}(B^{T})) = 1 \, , \qquad \& \qquad \text{dim}(\text{ker}(B)) = m - n + 1 \, .
+\end{equation}
+So, $\text{ker}(B^{T}) = \text{span}\{\mathbf{1}\}$, since $\mathbf{1}$ lies in the one dimensional space $\text{ker}(B^{T})$.
+A linear function $a^{T}z$ is conserved for every $f$ if and only if $a^{T}Bf = 0$ for all $f$, that is $a \in \text{ker}(B^{T})$, so $a$ is a multiple of $\mathbf{1}$, and from which it follows that the unique linear conserved quantity is the total population $N$.
+\end{proof}
+By $\text{ker}(B^{T})$ we denote the left nullspace of $B$, which is a subspace of $\mathbb{R}^{n}$,  and $\mathbf{1}$ is really working as a summation operator, since
+\begin{equation}
+	\mathbf{1}^{T} v = \sum_i v_i
+\end{equation}
+The nullspace of $B$ and $B^{T}$ live in different spaces and play different roles.
+
+\section{Named constructions in the code}
+\label{app:constructions}
+Each construction is a triple (level, $\odot$, $\mathcal{L}$): the level that is corrected, the binary coupling $\odot \in \{+, \times\}$, and the link $\mathcal{L}$ that sets the range of the correction.
+The parameter constructions add $u_{\theta}$ in a chart, $\tilde{\eta} = \mathcal{L}\big(\mathcal{L}^{-1}(\eta) + u_{\theta}\big)$, and the link maps onto the parameter's own bounds $(\eta_{\min}, \eta_{\max})$.
+The last column gives the form for $\eta_{\min} = 0$, $\eta_{\max} \to \infty$, which shows the coupling: the logit chart behaves like $\log$ (multiplicative), the softplus chart like the identity (additive).
+The code names are those in \texttt{ude\_consistency.py}.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llllllc@{}}
 \toprule
-symbol & meaning \\
+code name & level & $\odot$ & form & link $\mathcal{L}$ & range & unbounded limit \\
 \midrule
-$n$, $m$                       & number of compartments, number of processes \\
-$z \in \mathbb{R}^{n}$         & compartment state \\
-$f \in \mathbb{R}^{m}$         & processes (flows) \\
-$B$                            & assembly matrix, $n \times m$ \\
-$G = (V, E)$                   & graph of the compartment model \\
-$N$                            & total population, $\mathbf{1}^{T} z$ \\
-$\mathbf{1}$                   & vector of ones \\
-$u_{\theta}$                   & raw output of the neural network \\
-$\mathcal{U}$                  & set of functions the network can represent \\
-$l_{i-1}$, $w$, $b$            & last hidden layer, final weights, final bias \\
-$x$, $\tilde{x}$               & corrected object, before and after the correction \\
-$\mathcal{P}$, $\mathcal{G}$   & perturbative and gating interactions \\
-$\mathcal{F}$                  & final activation function \\
-$\mathcal{A}$                  & set of active corrections \\
-$\lambda$                      & force of infection; also the interpolation weight in Section~\ref{sec:AdditiveInterp} \\
-$\beta$, $\gamma$, $\omega$    & transmission, recovery and waning rates \\
-$p$                            & probability of a symptomatic infection \\
+\texttt{process\_perturbative}   & process    & $\times$ & $f\,(1 + \mathcal{L}(u_{\theta}))$ & $\operatorname{expm1}$ & $[0, \infty)$ & $f\,e^{u_{\theta}}$ \\
+\texttt{process\_replacement}    & process    & none     & $\mathcal{L}(u_{\theta})$ & softplus & $(0, \infty)$ & -- \\
+\texttt{parameter\_perturbative} & parameter  & $\times$ (chart) & $\mathcal{L}(\mathcal{L}^{-1}(\eta) + u_{\theta})$ & logit on $(\eta_{\min}, \eta_{\max})$ & $(\eta_{\min}, \eta_{\max})$ & $\eta\, e^{u_{\theta}}$ \\
+\texttt{parameter\_additive}     & parameter  & $+$ (chart) & $\mathcal{L}(\mathcal{L}^{-1}(\eta) + u_{\theta})$ & two-sided softplus & $(\eta_{\min}, \eta_{\max})$ & $\operatorname{sp}(\operatorname{sp}^{-1}(\eta) + u_{\theta})$ \\
+\texttt{derivative\_additive}    & derivative & $+$ & $\dot{z}_i + u_{\theta}$ & identity & $\mathbb{R}$ & -- \\
 \bottomrule
-\end{tabular}
-\end{center}
+\end{tabular}}
+\caption{The five named constructions. All except \texttt{process\_replacement} recover the ODE at $u_{\theta} = 0$. sp denotes softplus.}
+\label{tab:constructions_code}
+\end{table}
+
+
 
 \bibliography{node}
 
