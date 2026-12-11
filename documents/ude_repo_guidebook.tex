@@ -2080,6 +2080,7 @@ configuration group:
 \texttt{launchers}   & local vs.\ Slurm execution                          & \texttt{local} \\
 \texttt{nn}   & size of NN                     & \texttt{standard} \\
 \texttt{ode\_init}   & ODE start, fixed or multistart                          & \texttt{fixed\_initial\_value} \\
+\texttt{noise}       & observation (noise) model; \texttt{null} for point predictions & \texttt{gaussian} \\
 \bottomrule
 \end{tabular}
 \caption{Hydra configuration groups selected by a preset.}
@@ -2220,6 +2221,8 @@ other, the cycle being broken by deferred imports inside function bodies. \textt
 \item \texttt{ude} --- the config-driven UDE builder (Section~\ref{sec:repo_model})
 \item \texttt{mlp} --- plain NODE, for comparison against the UDEs
 \item \texttt{model\_utils/prediction\_maps} --- latent trajectory $\to$ observed quantity
+\item \texttt{model\_utils/observation\_models} --- observation (noise) models $p(y \mid \text{prediction})$:
+      Gaussian, heteroscedastic Gaussian, negative binomial, log-normal, Poisson
 \item \texttt{model\_utils/initial\_conditions} --- strategies for seeding \texttt{z0\_free}
 \item \texttt{model\_utils/z0\_constraints} --- maps unconstrained parameters to a valid $z_0$
 \item \texttt{model\_utils/ude\_consistency} --- the named constructions and their links
@@ -2244,6 +2247,7 @@ other, the cycle being broken by deferred imports inside function bodies. \textt
 \item \texttt{train\_orchestrator} --- assembles the runtime objects and calls the runner
 \item \texttt{train\_runner} --- the stage and epoch loops, logging, early stopping
 \item \texttt{train\_step} --- single JIT-compiled optimisation step
+\item \texttt{optimizers} --- builds the optimizer, with optional per-group settings (\texttt{param\_groups})
 \item \texttt{training\_utils} --- checkpointing, diagnostics, parameter norms
 \item \texttt{loss\_functions} --- the loss registry: MSE, MAE, RMSE, relative RMSE, NLL,
       MAPE, Poisson NLL, log MSE, and the compartment-simplex regulariser, together with \texttt{CombinedLoss} for
@@ -2600,7 +2604,7 @@ Whether the quantity carries physical meaning splits them into four cases:
 \subsubsection{Trainable parameters}
 Every trainable quantity is a leaf of the single Equinox module built in
 Stage~3 (Section~\ref{sec:anatomy}).
-There are three kinds:
+There are four kinds:
 \begin{itemize}
 \item \textbf{Neural network weights} --- one network per active correction index.
 \item \textbf{Kinetic parameters} --- the mechanistic rates, e.g.\ $\beta$, $\sigma$,
@@ -2608,7 +2612,15 @@ There are three kinds:
       (\texttt{src/priors/kinetic\_params.py}), may be set for each kinetic parameer,
 \item \textbf{The initial condition} --- stored as the unconstrained \texttt{z0\_free} and
       mapped to a valid state $z_0$ by the configured \texttt{z0\_constraint}.
+\item \textbf{Observation (noise) model parameters} --- e.g.\ $\sigma$ of the Gaussian or the
+      dispersion of the negative binomial (\texttt{src/models/model\_utils/observation\_models.py});
+      present only when a \texttt{noise} config is selected and trained with the \texttt{obs\_nll} loss.
 \end{itemize}
+Each kind can have its own optimizer settings through \texttt{training.param\_groups}
+(\texttt{src/training/optimizers.py}): the groups are \texttt{kinetic}, \texttt{initial\_values},
+\texttt{noise}, and \texttt{default} (network weights and everything else).
+Each group entry is merged over \texttt{training.optimizer}, so it lists only what differs,
+e.g.\ a different initial learning rate. Without \texttt{param\_groups} one optimizer updates everything.
 
 
 
@@ -2633,6 +2645,7 @@ These are set in configuration and held fixed for a run. Defaults below are in \
 \multicolumn{3}{@{}l}{\emph{Training}} \\
 \texttt{num\_epochs}        & \texttt{training}          & \texttt{4000} \\
 learning rate               & \texttt{training}          & \texttt{2e-2}, \texttt{exponential\_decay}, \texttt{decay\_rate 0.9995} \\
+\texttt{param\_groups}      & \texttt{training}          & absent (one optimizer); per group: \texttt{kinetic}, \texttt{initial\_values}, \texttt{noise} \\
 \texttt{patience}           & \texttt{training}          & \texttt{1000} \\
 \texttt{early\_stop\_tol}   & \texttt{training}          & \texttt{1e-7} \\
 \texttt{loss}               & \texttt{training}          & \texttt{mse} \\
