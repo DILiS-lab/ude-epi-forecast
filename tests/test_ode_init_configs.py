@@ -18,6 +18,7 @@ import os
 
 import pytest
 from hydra import compose, initialize_config_dir
+from omegaconf import OmegaConf
 
 # importing main registers the ${...} resolvers the configs use
 import main  # noqa: F401
@@ -75,9 +76,21 @@ def test_multistart_sweeps_one_job_per_start(option, n_starts):
 
     expected_n = cfg.ode_init.n_starts
     assert str(cfg.hydra.mode) == "RunMode.MULTIRUN"
-    # remove spaces so "range(0, 4)" and "range(0,4)" compare equal
+    # remove spaces so "range(0, 4)" and "range(0,4)" compare equal;
+    # the sweep steps by ode_init.rows_per_job, 1 by default: one job per start
     row_sweep = str(cfg.hydra.sweeper.params["ode_init.row"]).replace(" ", "")
-    assert row_sweep == f"range(0,{expected_n})"
+    assert row_sweep == f"range(0,{expected_n},{cfg.ode_init.rows_per_job})"
+    assert cfg.ode_init.rows_per_job == 1 and cfg.ode_init.workers == 1
+
+
+@pytest.mark.parametrize("option", MULTISTART_OPTIONS)
+def test_multistart_rows_per_job_steps_the_sweep(option):
+    """rows_per_job > 1: one job per block of rows, each job starting at its first row."""
+    cfg = _compose([f"ode_init={option}", "ode_init.n_starts=10", "ode_init.rows_per_job=4"])
+    row_sweep = str(cfg.hydra.sweeper.params["ode_init.row"]).replace(" ", "")
+    assert row_sweep == "range(0,10,4)"
+    # the job folder follows rows_per_job (resolver tested in test_chunked_runs.py)
+    assert "multistart_subdir" in OmegaConf.to_yaml(cfg.hydra.sweep, resolve=False)
 
 
 @pytest.mark.parametrize("option", SINGLE_RUN_OPTIONS)
