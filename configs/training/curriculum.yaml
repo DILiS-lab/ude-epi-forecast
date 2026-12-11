@@ -7,7 +7,6 @@ num_epochs: 6000   # TOTAL gradient steps, split evenly across stages
 print_every: 1000
 patience: null     # no early stopping; stages advance on their epoch share, not on plateau
 early_stop_tol: 1e-7
-checkpoint_every: 500
 
 loss: mse
 

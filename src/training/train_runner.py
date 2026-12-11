@@ -62,7 +62,6 @@ def training_runner(
         optimizer: optax.GradientTransformation,
         loss_fn: Callable[..., Float[Array, ""]],
         log_callback=None,
-        checkpoint_callback = None,
         args:Optional[Any]= None,
         num_epochs: Optional[int] = None,
         epoch_offset: int = 0,
@@ -274,15 +273,6 @@ def training_runner(
 
             # total number of completed epochs
             global_epoch += 1
-
-            #--------------------------------------#
-            # Checkpointing
-            # save a checkpoint, only the latest is kept
-            #--------------------------------------#
-            if checkpoint_callback and global_epoch % int(train_cfg.checkpoint_every) == 0:
-                checkpoint_callback(global_epoch, model, opt_state)
-
-
 
             #--------------------------------------#
             # Early stopping condition

@@ -45,7 +45,6 @@ def train_orchestrator(
     model: eqx.Module,
     *,
     log_callback=None,
-    checkpoint_callback = None,
     args: Optional[Any]= None,
     ):
     """
@@ -81,13 +80,12 @@ def train_orchestrator(
             optimizer=optimizer,
             loss_fn=loss_fn,
             log_callback=log_callback,
-            checkpoint_callback = checkpoint_callback,
             args=args,
         )
     else:
         model, history = _train_with_warmup(
             cfg, warmup, model, model_input, optimizer, opt_state, loss_fn,
-            log_callback=log_callback, checkpoint_callback=checkpoint_callback, args=args)
+            log_callback=log_callback, args=args)
 
     # finalize training
     tot_time = time.time() - start_time
@@ -103,7 +101,7 @@ def train_orchestrator(
 
 
 def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, loss_fn, *,
-                       log_callback, checkpoint_callback, args):
+                       log_callback, args):
     """
     Two phases: the mean only with warmup.loss, then everything with training.loss
     (see module docstring).
@@ -121,7 +119,6 @@ def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, lo
         opt_state           - optimizer state for phase 1
         loss_fn             - the phase-2 loss, built from training.loss (contains obs_nll)
         log_callback        - passed to training_runner
-        checkpoint_callback - passed to training_runner
         args                - optional extra model inputs, passed to training_runner
 
     Raises:
@@ -147,8 +144,7 @@ def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, lo
           f"{cfg.training.loss} (optimizer reset; noise from {noise_init})")
     model, history = training_runner(
         model=model, model_input=model_input, cfg=cfg, opt_state=opt_state, optimizer=optimizer,
-        loss_fn=loss_factory(warm_loss), log_callback=log_callback,
-        checkpoint_callback=checkpoint_callback, args=args,
+        loss_fn=loss_factory(warm_loss), log_callback=log_callback, args=args,
         num_epochs=n_warm, loss_name=warm_loss)
 
     if noise_init == "residuals":
@@ -162,7 +158,7 @@ def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, lo
     opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
     model, history2 = training_runner(
         model=model, model_input=model_input, cfg=cfg, opt_state=opt_state, optimizer=optimizer,
-        loss_fn=loss_fn, log_callback=log_callback, checkpoint_callback=checkpoint_callback,
+        loss_fn=loss_fn, log_callback=log_callback,
         args=args, num_epochs=num_epochs - n_warm, epoch_offset=n_warm)
 
     history.pop("train/final_epoch", None)
