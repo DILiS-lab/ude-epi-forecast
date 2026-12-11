@@ -541,9 +541,15 @@ def _run_chunk(cfg: DictConfig) -> None:
 
     def run_row(row: int) -> bool:
         row_dir = sweep_dir / str(row)
-        row_dir.mkdir(parents=True, exist_ok=True)
-        row_cfg = _row_config(cfg, row, chunk_dir, row_dir)
         t_row = time.time()
+        try:
+            row_dir.mkdir(parents=True, exist_ok=True)
+            row_cfg = _row_config(cfg, row, chunk_dir, row_dir)
+        except Exception as e:  # pylint: disable=broad-except
+            # like a failed run: recorded, and the chunk carries on with its other rows
+            print(f"row {row}: failed before it started: {type(e).__name__}: {e}")
+            traceback.print_exc()
+            return False
         ok = _run_one(row_cfg, row_dir, label=f"Row {row}/{n_starts}  ", records=records,
                       chunked=True)
         print(f"row {row}: {'completed' if ok else 'failed'} in {time.time() - t_row:.1f} s  ({row_dir})")
