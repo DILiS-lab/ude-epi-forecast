@@ -90,15 +90,6 @@ from omegaconf import OmegaConf, DictConfig
 from src.utils.load_run import _read_yaml, LoadedRun, load_hydra_run
 from src.utils.printing_reporting import print_multirun_end, sweep_values   # aggregate_from_cli
 from src.models.model_utils.ude_consistency import CONSTRUCTIONS
-from src.utils.plotting_aggregate import (
-    plot_latent_states_ensemble,
-    plot_correction_ensemble,
-    plot_comparisons_by_sweep,
-    plot_trajectory_comparison,
-    plot_agg_trajectory_comparison_data_range,
-    plot_training_curve_comparison,
-    SWEEP_KEY_TO_COLUMN,
-)
 
 
 # All scalar keys saved by save_run.py: the scalar columns of every run_summary.csv
@@ -1186,6 +1177,7 @@ def aggregate_records(
             into one folder. None (CLI, notebook) = make one here from the first
             completed run (aggregate_<preset>_<data>_<date>).
     """
+    from src.utils.plotting_aggregate import plot_latent_states_ensemble, plot_correction_ensemble  # lazy: matplotlib
     #-----------------------------------------------#
     # Decide what we want to store
     #-----------------------------------------------#
@@ -1370,6 +1362,9 @@ def plot_by_train_end(result: AggregateResult, swept_keys: list[str]) -> list[Pa
         zib_talk_cutoffs_node (train_end 15,29,43,57,71 x seed 0-149) -> 5 x 3 plots,
         e.g. loss_aggregated_seed_train_end_71.png with that cut-off's 150 loss curves
     """
+    from src.utils.plotting_aggregate import (
+        SWEEP_KEY_TO_COLUMN, plot_trajectory_comparison,
+        plot_agg_trajectory_comparison_data_range, plot_training_curve_comparison)  # lazy: matplotlib
     summary = result.summary
     if "train_end" not in summary.columns:
         return []
@@ -1428,6 +1423,7 @@ def plot_aggregate(result: AggregateResult, swept_keys: list[str]) -> None:
         result     - the AggregateResult
         swept_keys - what the multirun sweeps (sweep_values)
     """
+    from src.utils.plotting_aggregate import plot_comparisons_by_sweep  # lazy: matplotlib
     try:
         plot_comparisons_by_sweep(result, swept_keys)
     except Exception as e:  # pylint: disable=broad-except
