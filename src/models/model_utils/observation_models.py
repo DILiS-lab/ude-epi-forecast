@@ -53,7 +53,6 @@ from __future__ import annotations
 from abc import abstractmethod
 from typing import ClassVar, Optional
 import numpy as np
-from scipy import stats
 import jax
 import jax.numpy as jnp
 import equinox as eqx
@@ -259,6 +258,7 @@ class GaussianNoise(ObservationModel):
         return rng.normal(mu, np.asarray(self.std(mean, scaler)), size=(n, mu.size))
 
     def quantile(self, mean, scaler, q):
+        from scipy import stats  # lazy: ~0.5 s import, only needed here
         mu = np.asarray(scaler.inverse_transform(mean), dtype=np.float64)
         return stats.norm.ppf(q, mu, np.asarray(self.std(mean, scaler)))
 
@@ -326,6 +326,7 @@ class HeteroscedasticGaussianNoise(ObservationModel):
         return rng.normal(mu, np.asarray(self.std(mean, scaler)), size=(n, mu.size))
 
     def quantile(self, mean, scaler, q):
+        from scipy import stats  # lazy: ~0.5 s import, only needed here
         mu = np.asarray(scaler.inverse_transform(mean), dtype=np.float64)
         return stats.norm.ppf(q, mu, np.asarray(self.std(mean, scaler)))
 
@@ -390,6 +391,7 @@ class NegativeBinomialNoise(ObservationModel):
         return rng.poisson(rate).astype(np.float64)
 
     def quantile(self, mean, scaler, q):
+        from scipy import stats  # lazy: ~0.5 s import, only needed here
         # scipy: n = phi, p = phi / (phi + mu)
         mu, phi = _raw_mean(mean, scaler), float(self.phi())
         return stats.nbinom.ppf(q, phi, phi / (phi + mu))
@@ -446,6 +448,7 @@ class LogNormalNoise(ObservationModel):
         return rng.lognormal(np.log(mu) - 0.5 * s ** 2, s, size=(n, mu.size))
 
     def quantile(self, mean, scaler, q):
+        from scipy import stats  # lazy: ~0.5 s import, only needed here
         mu, s = _raw_mean(mean, scaler), float(self.s())
         return np.exp(np.log(mu) - 0.5 * s ** 2 + s * stats.norm.ppf(q))
 
@@ -485,4 +488,5 @@ class PoissonNoise(ObservationModel):
         return rng.poisson(mu, size=(n, mu.size)).astype(np.float64)
 
     def quantile(self, mean, scaler, q):
+        from scipy import stats  # lazy: ~0.5 s import, only needed here
         return stats.poisson.ppf(q, _raw_mean(mean, scaler))
