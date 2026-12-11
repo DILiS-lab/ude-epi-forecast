@@ -1,0 +1,34 @@
+# @package _global_
+# Is curriculum training useful? UDE arm, SEIR prior, log-MSE, with and without a curriculum:
+# 3 constructions x 5 cut-offs x 3 seeds x 1000 starts x 2 arms = 90000 runs (90 batches).
+#   arms      training.curriculum.start_fraction
+#               1.0 -> one stage on the full training window = plain training (the control)
+#               0.5 -> stages at 50, 70, 90, 100 % of the window (step 0.2), 750 epochs each,
+#                      optimizer reset at every stage boundary
+#             Both arms share the starts table, seeds, epochs (3000) and patience, so each
+#             (construction, cut-off, seed, row) is a paired comparison.
+#   loss      log_mse (as zib_logmse_ude_seir)
+#   starts    1000 Latin hypercube starts (ode_init_seed 0, one table for every cell)
+# Otherwise as zib_talk_cutoffs_ude_seir: COVID wave 1 (RKI Refdatum), rolling origin with
+# train_end 15, 29, 43, 57, 71 and horizon 14, NN input time.
+#
+#   allegro_run presets=zib_curriculum_ude_seir launchers=slurm
+preset_name: zib_curriculum_ude
+
+defaults:
+  - /presets/zib_talk_cutoffs_ude_seir
+  - _self_
+
+ode_init:
+  n_starts: 1000
+
+training:
+  loss: log_mse
+  curriculum:
+    start_fraction: 1.0     # overridden by the sweep below
+    step_fraction: 0.2
+
+hydra:
+  sweeper:
+    params:
+      training.curriculum.start_fraction: 1.0,0.5
