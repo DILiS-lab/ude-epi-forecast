@@ -24,7 +24,7 @@ def test_saved_model_reloads_to_the_same_predictions(tmp_path):
     run_dir = tmp_path / "RELOAD_TEST"
 
     cmd = [
-        "uv", "run", "python", "run_forecast.py",  # CLI commands
+        "uv", "run", "python", "main.py",  # CLI commands
         "presets=basic_run",
 
         # force Hydra run into pytest's temp directory
@@ -33,13 +33,12 @@ def test_saved_model_reloads_to_the_same_predictions(tmp_path):
 
         # tiny training
         "training.num_epochs=3",
-        "training.patience=4",
         "training.print_every=4",
 
         # silence all output and external services
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
     ]

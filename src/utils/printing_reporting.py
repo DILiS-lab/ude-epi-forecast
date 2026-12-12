@@ -3,16 +3,187 @@ Utility functions for printing and reporting to terminal
 """
 from typing import Any, cast
 from collections.abc import Mapping
+from datetime import datetime
+from pathlib import Path
 import math
+import time
 import traceback
 import numpy as np
 import jax
 from jaxtyping import Array
 import equinox as eqx
 from omegaconf import DictConfig
+from hydra.core.override_parser.overrides_parser import OverridesParser
+from hydra.core.override_parser.types import ValueType
+# local
 from src.data.data_structures import SeriesData
 from src.data.data_structures import ExpData
 from src.models.base_ode import BaseODE
+
+
+def printing_multirun_header(cfg: DictConfig, out_dir: Path) -> None:
+    """
+    Prints basic info
+    - number of runs
+    - what's being swept over
+    - make a box of what configs aren't in the sweep
+    ------- Fixed ---------
+    Data
+
+    Called once from the aggregation callback's on_multirun_start, before any job runs.
+
+    Returns:
+        None - prints to the terminal only
+
+    Args:
+        cfg - the multirun config the callback receives (with its hydra section)
+        out_dir - the aggregate folder the callback made, printed so it can be found
+            when quiet mode keeps each job's output out of the terminal
+    """
+    #----------------------------------------------------#
+    # Header for chosen run
+    #----------------------------------------------------#
+
+    sweep_dict = sweep_values(cfg)   # if in sweep_dict -> swept
+    # Optuna runs n_trials, whatever it searches; the basic sweeper runs every combination
+    n_trials = cfg.hydra.sweeper.get("n_trials")
+    num_runs = int(n_trials) if n_trials else math.prod(len(v) for v in sweep_dict.values())
+    choices = cfg.hydra.runtime.choices # all choices
+
+    preset = str(cfg.preset_name)
+
+    # (label shown, sweep key that would change this row, value in the base config)
+    # if its a config group you need choices[]
+    candidates = [
+        ("model",    "architecture",     str(cfg.architecture.name)),
+        # .get: some presets have no prior (e.g. testing, a pure MLP)
+        ("prior",    "priors",           choices.get("priors") or "none"),
+        ("data",     "data",             str(cfg.data.name)),
+        ("training", "training",         str(cfg.training.name)),
+        ("ode_init", "ode_init",         choices.get("ode_init") or "none"),
+        ("seed",     "experiments.seed", str(cfg.experiments.seed)),
+        ("launcher", "launchers",        choices["launchers"]),
+    ]
+    # a row is fixed when its sweep key is not swept
+    List_fixed = [(label, value) for label, sweep_key, value in candidates
+                  if sweep_key not in sweep_dict]
+    List_fixed.append(("preset", preset))
+
+    # Experiment tracking
+    wandb_on  = bool(getattr(getattr(cfg.experiments, "wandb",  None), "enabled", False))
+    mlflow_on = bool(getattr(getattr(cfg.experiments, "mlflow", None), "enabled", False))
+
+    # every swept value on one line, with the count; a long sweep wraps in the terminal
+    swept_rows = [(key, ", ".join(values) + ("  (range, Optuna picks)" if n_trials
+                                             else f"  ({len(values)} values)"))
+                  for key, values in sweep_dict.items()]
+
+    # box width from the fixed rows, so a long sweep doesn't stretch the dividers;
+    # labels from both sections so the colons line up
+    label_w = max(len(k) for k, _ in swept_rows + List_fixed)
+    col_w   = max(len(v) for _, v in List_fixed)
+    sep = "-" * (label_w + col_w + 5)
+
+    print()
+    print()
+    print(f"Multirun  ·  {num_runs} runs")
+    print(f"Sweep started at {datetime.now().strftime('%H.%M on %d.%m.%Y')}")
+    print(sep)
+    print(" Swept")
+    for key, val in swept_rows:
+        print(f"  {key:<{label_w}} : {val}")
+    print(sep)
+    print(" Fixed")
+    for key, val in List_fixed:
+        print(f"  {key:<{label_w}} : {val}")
+    print(sep)
+    print(" Experiment tracking")
+    print(f"  {'✓' if wandb_on  else '✗'} Weights & Biases logging")
+    print(f"  {'✓' if mlflow_on else '✗'} MLflow logging")
+    print(sep)
+    print(f"  folder : {out_dir}")
+    print()
+
+
+# known errors -> the short reason shown in the end box;
+# the full traceback stays in the run's fail_traceback.log
+SHORT_ERRORS = {
+    "maximum number of solver steps": "max_steps reached",
+}
+
+
+def short_error(error: str) -> str:
+    """
+    One-line reason for a failed run, for the end box of a multirun.
+
+    Returns:
+        reason - the short name from SHORT_ERRORS if the error contains one of its
+            patterns, else the error's first line ("" for no error)
+
+    Args:
+        error - the error message saved in the run's run_info.json
+
+    Example:
+        short_error("...EquinoxRuntimeError: The maximum number of solver steps was reached...")
+            -> "max_steps reached"
+        short_error("ValueError: boom")  -> "ValueError: boom"
+    """
+    for pattern, short in SHORT_ERRORS.items():
+        if pattern in error:
+            return short
+    return error.splitlines()[0] if error else ""
+
+
+def print_multirun_end(result: Any, t_start: float | None = None) -> None:
+    """
+    Closing box of a multirun, matching printing_multirun_header: when it finished, how many
+    runs completed, which did not (with their error), where the results are.
+    Each fact once; the aggregation itself prints nothing.
+
+    Returns:
+        None - prints only
+
+    Args:
+        result - the AggregateResult from aggregate_multirun / horizon_aggregator
+            (uses result.status and result.out_dir)
+        t_start - time.time() when the sweep started (the callback's self.t_start);
+            None when aggregating by hand later, then the title says "Aggregated at"
+    """
+    now = datetime.now().strftime("%H.%M on %d.%m.%Y")
+    if t_start is None:
+        title = f" Aggregated at {now}"
+    else:
+        title = f" Sweep finished at {now} (took {(time.time() - t_start) / 60:.1f} min)"
+
+    status = result.status
+    counts = status["status"].value_counts()
+    counts_text = ", ".join(f"{n} {name}" for name, n in counts.items())
+
+    rows = [("runs", f"{len(status)}  ({counts_text})")]
+
+    # every run that did not complete, by number, with a one-line reason: never silently dropped
+    not_completed = status[status["status"] != "completed"]
+    for i, (_, row) in enumerate(not_completed.iterrows()):
+        error = row["error"] if isinstance(row["error"], str) else ""
+        reason = short_error(error)
+        label = "not done" if i == 0 else ""
+        line = f"run {row['run_num']} {row['status']}"
+        rows.append((label, f"{line}: {reason}" if reason else line))
+
+    rows.append(("results", str(result.out_dir)))
+
+    # box as wide as the title; long values (errors, paths) just wrap in the terminal
+    label_w = max(len(label) for label, _ in rows)
+    sep = "-" * (len(title) + 2)
+    print()
+    print(sep)
+    print(title)
+    print(sep)
+    for label, value in rows:
+        print(f"  {label:<{label_w}} : {value}" if label else f"  {'':<{label_w}}   {value}")
+    print(sep)
+    print()
+
 
 def get_kinetic_parameter_names(model: BaseODE)->list[str]:
     """
@@ -234,15 +405,24 @@ def print_initial_diags(cfg: DictConfig,
         _hcfg      = HydraConfig.get()
         prior_name   = _hcfg.runtime.choices.get("priors", "")
         launcher_name = _hcfg.runtime.choices.get("launchers", "local")
+        nn_name       = _hcfg.runtime.choices.get("nn", "")
     except Exception:  # pylint: disable=broad-except
         prior_name    = ""
         launcher_name = "local"
+        nn_name       = ""
+    # observation model (configs/noise/): the built object knows its family, also without Hydra
+    noise = getattr(model, "noise", None)
+    noise_name = noise.family if noise is not None else "none (point prediction)"
     wandb_on  = bool(getattr(getattr(cfg.experiments, "wandb",  None), "enabled", False))
     mlflow_on = bool(getattr(getattr(cfg.experiments, "mlflow", None), "enabled", False))
     from datetime import date
     rows = [
         ("model",    model_name),
-        ("prior",    prior_name),
+        ("nn",       nn_name),
+        ("noise",    noise_name),
+        # only models with a mechanistic prior (UDE, pure prior); a preset still selects a
+        # prior group for the pure NN models (mlp), which never use it
+        *([("prior", prior_name)] if getattr(model, "prior", None) is not None else []),
         ("data",     data_name),
         ("training", training_name),
         ("launcher", launcher_name),
@@ -492,20 +672,9 @@ def print_final_diags(model: Any,
     print()
 
 
-    #----------------------------------------------------#
-    # Infection peak — training vs forecast side by side
-    #----------------------------------------------------#
+
     label = analysis["col"].replace("_", " ")
 
-    def _peak_lines(prefix: str) -> tuple[str, str, str]:
-        diff_mag = float(analysis.get(f"{prefix}/diff_mag", float("nan")))
-        rel_diff = float(analysis.get(f"{prefix}/rel_diff", float("nan")))
-        diff_idx = int(analysis.get(f"{prefix}/diff_idx", 0))
-        timing   = "late" if diff_idx > 0 else "early" if diff_idx < 0 else "on-time"
-        line1 = f"Peak diff      = {diff_mag:.1f} [{label}]"
-        line2 = f"Relative error = {rel_diff * 100:.1f} %"
-        line3 = f"Timing         = {abs(diff_idx)} [idx] {timing}"
-        return line1, line2, line3
 
     def _scalar_lines(prefix: str) -> list[str]:
         metric_order = ["mse", "mae", "rmse", "rel_rmse"]
@@ -533,18 +702,6 @@ def print_final_diags(model: Any,
         print(sep)
         print()
 
-    tr_peak = list(_peak_lines("train_peak"))
-    fc_peak = list(_peak_lines("forecast_peak"))
-    tr_obs_mag = float(analysis.get("train_peak/obs_mag",    float("nan")))
-    fc_obs_mag = float(analysis.get("forecast_peak/obs_mag", float("nan")))
-    if np.isnan(tr_obs_mag) or np.isnan(fc_obs_mag):
-        peak_loc = ""
-    elif tr_obs_mag >= fc_obs_mag:
-        peak_loc = "  (peak in training)"
-    else:
-        peak_loc = "  (peak in forecast)"
-    _two_col_block(f"Infection peak analysis of data and predictions{peak_loc}",
-                   tr_peak, fc_peak)
 
     #----------------------------------------------------#
     #  Scalar error metrics — training vs forecast
@@ -576,3 +733,44 @@ def count_params_per_obj(model: eqx.Module, attr:str) -> int:
     if not hasattr(model, attr):
         return 0
     return count_parameters(sub)
+
+
+def sweep_values(cfg: DictConfig) -> dict[str, list[str]]:
+    """
+    What this multirun sweeps over, read the same way Hydra's basic sweeper reads it.
+    made a checking script for it - scripts/check_sweep_vals.py
+
+    uv run python scripts/check_sweep_vals.py prior_sweep_incidence
+
+    prior_sweep_incidence
+    priors (6): ['sis', 'sir', 'sirs', 'seis', 'seir', 'seirs']
+    data.time.time_scaling (2): ['max', 'none']
+    runs: 12
+
+
+    Returns:
+        swept - {key: [values]} for every swept key, e.g. {"priors": ["si", "sis", "sir"]}.
+            The number of runs is the product of the list lengths. A sweep with no fixed list
+            of values (Optuna's interval(a, b)) gives its range as the one entry, e.g.
+            {"training.l2_weight": ["tag(log, interval(1e-5, 1e-1))"]}; Optuna picks the values.
+
+    Args:
+        cfg - the multirun config the callback receives (with its hydra section)
+    """
+    # sweeps written in the preset, under hydra.sweeper.params, e.g. priors: si,sis,sir
+    params = [f"{key}={value}" for key, value in (cfg.hydra.sweeper.params or {}).items()]
+    # overrides typed on the command line, e.g. training.seed=1,2
+    task = list(cfg.hydra.overrides.task)
+
+    swept = {}
+    for override in OverridesParser.create().parse_overrides(params + task):
+        if override.value_type == ValueType.INTERVAL_SWEEP:
+            # a range, not a list: can't be enumerated (Hydra raises), keep its text
+            swept[override.key_or_group] = [override.input_line.split("=", 1)[1]]
+        elif override.is_sweep_override():
+            swept[override.key_or_group] = list(override.sweep_string_iterator())
+        else:
+            # a single value given later replaces an earlier sweep of the same key, as in
+            # Hydra's basic sweeper (e.g. a preset sweeps priors, the command line says priors=sir)
+            swept.pop(override.key_or_group, None)
+    return swept

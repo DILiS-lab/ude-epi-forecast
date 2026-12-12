@@ -7,7 +7,7 @@
 # uncertain vs. known.
 #
 # Run with (aggregates automatically):
-#   uv run python run_sweep.py presets=trainable_param_scan_sepiar
+#   uv run python main.py presets=trainable_param_scan_sepiar
 preset_name: trainable_param_scan_sepiar
 
 defaults:

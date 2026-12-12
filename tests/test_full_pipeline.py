@@ -2,6 +2,7 @@
 import subprocess
 from pathlib import Path
 import numpy as np
+import pandas as pd
 import pytest
 
 
@@ -19,7 +20,7 @@ def test_forecast_pipeline_(tmp_path):
     # terminal command to run it
     # ultra stripped down
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
 
         # Use the real basic preset.
         "presets=basic_run",
@@ -30,16 +31,12 @@ def test_forecast_pipeline_(tmp_path):
 
         # Make training tiny.
         "training.num_epochs=10",
-        "training.patience=100",
         "training.print_every=999999",
-
-        # Checkpoint inside the 10 epochs, so the checkpoint wiring is exercised.
-        "training.checkpoint_every=5",
 
         # Make the run silent.
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
 
@@ -64,9 +61,8 @@ def test_forecast_pipeline_(tmp_path):
     result_files = list(run_dir.glob("*_results.npz"))
     assert len(result_files) == 1
 
-    # The trained model and a training checkpoint are saved (and no half-written .tmp is left)
+    # The trained model is saved (and no half-written .tmp is left)
     assert (run_dir / "model.eqx").exists()
-    assert (run_dir / "checkpoint.eqx").exists()
     assert not list(run_dir.glob("*.tmp"))
 
 
@@ -79,7 +75,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
     How this works
     --------------
     pytest's `tmp_path` fixture gives us a fresh temporary directory for each
-    test run.  We launch run_forecast.py as a subprocess (the same way you
+    test run.  We launch main.py as a subprocess (the same way you
     would from the terminal), passing Hydra overrides as command-line
     arguments to keep the run tiny and silent.  After it finishes we load the
     saved .npz file and inspect the arrays directly.
@@ -94,7 +90,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
     repo_root = Path(__file__).resolve().parents[1]
 
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=testing",
 
         # force a single Hydra run into pytest's temp directory
@@ -103,13 +99,12 @@ def test_testing_preset_outputs_finite_values(tmp_path):
 
         # 5 epochs is enough to check the pipeline runs without NaNs
         "training.num_epochs=5",
-        "training.patience=100",
         "training.print_every=999999",
 
         # silence all output and external services
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
         "experiments.plotting.master_panel=false",
         "experiments.plotting.show=false",
 
@@ -127,7 +122,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
     assert "✗ Run failed" not in result.stdout
     assert "✓ Run finished" in result.stdout
 
-    # run_forecast.py writes one <preset>_<model>_results.npz per run
+    # main.py writes one <preset>_<model>_results.npz per run
     result_files = list(run_dir.glob("*_results.npz"))
     assert len(result_files) == 1
 
@@ -136,7 +131,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
         arrays = dict(npz)
 
     # scalar metrics must be finite and non-negative
-    for key in ("train/mse", "forecast/mse", "train/rmse", "forecast/rmse"):
+    for key in ("train/mse", "forecast/mse"):
         assert key in arrays, f"Missing key '{key}' in results"
         val = float(arrays[key])
         assert np.isfinite(val), f"{key} = {val} is not finite"
@@ -159,7 +154,7 @@ def test_smoke_ude_interactions(tmp_path):
     repo_root = Path(__file__).resolve().parents[1]
 
     cmd = [
-        "uv", "run", "python", "run_forecast.py",
+        "uv", "run", "python", "main.py",
         "presets=smoke_ude_interactions",
 
         # redirect multirun output to pytest's tmp dir
@@ -167,12 +162,11 @@ def test_smoke_ude_interactions(tmp_path):
 
         # tiny training
         "training.num_epochs=5",
-        "training.patience=100",
         "training.print_every=999999",
 
         # silence external services
         "experiments.mlflow.enabled=false",
-        "experiments.print.enabled=false",
+        "experiments.print_to_terminal=false",
     ]
 
     result = subprocess.run(
@@ -193,3 +187,35 @@ def test_smoke_ude_interactions(tmp_path):
     assert n_finished == 5, (
         f"Expected 5 successful runs, got {n_finished}.\nSTDOUT:\n{result.stdout}"
     )
+
+
+@pytest.mark.integration
+def test_multirun_with_a_failing_job_is_aggregated(tmp_path):
+    """
+    A 2-job multirun where job 1's data file is missing: the sweep still finishes, the callback
+    aggregates it, the completed job has its run_summary.csv and is the one row of
+    sweep_summary.csv, and sweep_status.csv lists both jobs with their status.
+    """
+    sweep_dir = tmp_path / "SWEEP"
+    repo_root = Path(__file__).resolve().parents[1]
+    cmd = [
+        "uv", "run", "python", "main.py", "-m",
+        "presets=testing",
+        "data=covid_counts_max",
+        "data.path=data/covid/small_covid_data.csv,data/does_not_exist.csv",
+        f"hydra.sweep.dir={sweep_dir}",
+        "experiments.wandb.enabled=false",
+        "experiments.mlflow.enabled=false",
+        "experiments.print_to_terminal=false",
+    ]
+    result = subprocess.run(cmd, cwd=repo_root, text=True, capture_output=True, check=False)
+
+    assert result.returncode == 0
+    assert "Aggregation failed" not in result.stdout
+
+    aggregates = list(sweep_dir.glob("aggregate_*"))
+    assert len(aggregates) == 1
+    status = pd.read_csv(aggregates[0] / "sweep_status.csv").sort_values("run_num")
+    assert list(status["status"]) == ["completed", "failed"]
+    assert len(pd.read_csv(aggregates[0] / "sweep_summary.csv")) == 1
+    assert (sweep_dir / "0" / "run_summary.csv").exists()

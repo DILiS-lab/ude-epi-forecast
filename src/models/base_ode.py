@@ -5,10 +5,17 @@ Holds shared infrastructure (solver, predictor, time/population scalings,
 constraints) and trainable initial integation condition.
 Optional latent transform.
 Subclassses implement vector_field().
+
+
+solve	run the ODE	z0 → states on every grid day
+prediction	map states to what is measured	states → daily predictions
+predict_obs	pick what was observed	daily predictions → observation days
+__call__	chain the three, used in training	data window → observation-day predictions
+
 """
 # pylint: disable=trailing-whitespace
 # pylint: disable=unused-argument
-from typing import Any, Optional, cast
+from typing import Any, Optional
 from abc import abstractmethod
 from collections.abc import Callable
 from omegaconf import DictConfig, OmegaConf
@@ -25,6 +32,7 @@ from src.models.model_utils.z0_constraints import z0_constraints_factory
 from src.models.model_utils.initial_integration_condition import (check_z0_config, assemble_z0,
                                                                     MassConservation)
 from src.models.model_utils.model_transform import ModelTransform
+from src.models.model_utils.observation_models import ObservationModel
 
 PredictorFn = Callable[..., Float[Array, "T"]]
 
@@ -69,6 +77,9 @@ class BaseODE(eqx.Module):
     z0_scale: Optional[float] = eqx.field(static=True)
     # optional latent-space transform
     transform: Optional[ModelTransform] = eqx.field(static=True)
+    # optional observation (noise) model p(y | prediction), trained with the obs_nll loss;
+    # None for point-prediction training (mse, ...). Trainable: its own optimizer group "noise"
+    noise: Optional[ObservationModel]
 
     def __init__(self,
                 integration: DictConfig,
@@ -85,7 +96,8 @@ class BaseODE(eqx.Module):
                 autonomous: bool = False,
                 transform_cfg: Optional[DictConfig] = None,
                 key_pred: Optional[jax.Array] = None,
-
+                z0_start: dict[str, float] | None = None,
+                noise: Optional[ObservationModel] = None,
                  ):
         """
             Builds the parts every model shares: solver, predictor, scalings, z0.
@@ -109,7 +121,10 @@ class BaseODE(eqx.Module):
             key_pred      - JAX random key for the predictor, None if it has no parameters
             z0_cfg        - per-compartment z0 config block (new z0 path), None for the old path
             state_names   - compartment order of the prior, needed with z0_cfg
+            noise         - observation model (src/models/model_utils/observation_models.py),
+                            None for point-prediction training
         """
+        self.noise = noise
         self.autonomous = bool(autonomous)
         self.default_args = None
         self.predictor = hydra.utils.instantiate(prediction, key=key_pred)
@@ -142,8 +157,8 @@ class BaseODE(eqx.Module):
         if z0_cfg is None and init_strategy is None:
             raise ValueError("no z0: give a z0 config block or init_strategy")
 
-        if z0_cfg is not None:
-            self._init_z0_params(z0_cfg, state_names, key_z0)
+        if z0_cfg is not None:  # new way
+            self._init_z0_params(z0_cfg, state_names, key_z0, z0_start)
         else:
             self.z0_params = None
             self.state_names = None
@@ -157,6 +172,7 @@ class BaseODE(eqx.Module):
                         z0_cfg: DictConfig,
                         state_names: Optional[tuple],
                         key_z0: jax.Array,
+                        z0_start : dict[str, float]| None = None,
                         ) -> None:
         """
         New z0 path: build one initial condition per compartment from the z0 config block
@@ -191,8 +207,16 @@ class BaseODE(eqx.Module):
                    if name in z0_cfg
                    and not issubclass(hydra.utils.get_class(z0_cfg[name]._target_), MassConservation)]
         keys = dict(zip(drawing, jax.random.split(key_z0, max(len(drawing), 1))))
-        self.z0_params = {name: hydra.utils.instantiate(entry, key=keys.get(name))
-                          for name, entry in z0_cfg.items()}
+
+        # the job's start from the multistart table, e.g. {"E": 21.3}; entries without one
+        # (and every entry in a single run) keep their yaml value; the config is never changed
+        if z0_start is None:
+            z0_start = {}
+        self.z0_params = {
+            name: hydra.utils.instantiate(entry, key=keys.get(name),
+                                          **({"value": z0_start[name]} if name in z0_start else {}))
+            for name, entry in z0_cfg.items()
+        }
         check_z0_config(self.z0_params, self.state_names, population)
 
         self.z0_free = None
@@ -247,34 +271,37 @@ class BaseODE(eqx.Module):
               args: Optional[Any] = None,
               ) -> dfx.Solution:
         """
-        Returns a diffrax Solution object.
+        Returns a diffrax Solution object, saved on the window's solver grid.
 
+        The solve starts at grid_ts[0] (the first training observation, where z0 sits)
+        and saves at every grid point, including days without observations.
+        predict_obs reads the predictions off at the observation days.
 
         Args:
-            model_input - data window; only its times ts are used (save times)
+            model_input - data window; only its grid grid_ts is used (save times)
             args- optional extra inputs for vector_field, default_args if None
 
         Returns:
-            sol - Diffrax solution
+            sol - Diffrax solution, sol.ts = grid_ts, sol.ys shape (G, D)
 
 
         """
-        ts = model_input.ts
+        grid_ts = model_input.grid_ts
         if args is None:
             args = self.default_args
 
-        if ts.ndim == 2 and ts.shape[1] == 1:
-            ts = jnp.squeeze(ts, axis=1)
+        if grid_ts.ndim == 2 and grid_ts.shape[1] == 1:
+            grid_ts = jnp.squeeze(grid_ts, axis=1)
 
         sol = dfx.diffeqsolve(
             terms=dfx.ODETerm(self.vector_field),
             solver=self.solver,
-            t0=ts[0],
-            t1=ts[-1],
+            t0=grid_ts[0],
+            t1=grid_ts[-1],
             dt0=self.dt0,
             y0=self.z0,
             args=args,
-            saveat=dfx.SaveAt(ts=ts),
+            saveat=dfx.SaveAt(ts=grid_ts),
             stepsize_controller=self.step_control,
             adjoint=dfx.RecursiveCheckpointAdjoint(),  # used to be Direct adjoint
             max_steps=int(self.max_steps),
@@ -282,10 +309,10 @@ class BaseODE(eqx.Module):
         return sol
 
     def prediction(self,
-                   ts: Float[Array, "T"],
-                   zs: Float[Array, "T D"],
+                   ts: Float[Array, "G"],
+                   zs: Float[Array, "G D"],
                    args: Optional[Any] = None,
-                   ) -> Float[Array, "T"]:
+                   ) -> Float[Array, "G"]:
         """
         Optional latent transform then calls the predictor.
 
@@ -301,10 +328,32 @@ class BaseODE(eqx.Module):
             zs_phys = zs
         else:
             zs_phys = jax.vmap(self.transform.decode)(zs)
-        preds = self.predictor(ts, zs_phys, self, args)
-        if isinstance(preds, tuple):
-            return preds   # UQ: preserve (mean, log_var) — don't collapse to array
-        return preds
+        return self.predictor(ts, zs_phys, self, args)
+
+    def predict_obs(self,
+                    preds_grid: Float[Array, "G"],
+                    model_input: SeriesData,
+                    ) -> Float[Array, "T"]:
+        """
+        Reads the grid predictions off at the observation days.
+
+        The one place that turns grid predictions into observation-day predictions;
+        __call__ (training) and the post-run analysis both use it, so the loss and the
+        saved metrics see the same values.
+
+        Args:
+            preds_grid  - prediction on every grid day, from prediction(sol.ts, sol.ys)
+            model_input - data window; its obs_end picks the observation days
+
+        Returns:
+            preds - predictions at the observation days, shape (T,),
+                    or (mean, log_var) for the heteroscedastic (UQ) predictor
+
+        Example:
+            grid days 0..9, obs_end = [0, 1, 2, 7, 8, 9] -> preds_grid[[0, 1, 2, 7, 8, 9]]
+        """
+        # tree.map so the UQ pair (mean, log_var) is selected the same way
+        return jax.tree.map(lambda a: a[model_input.obs_end], preds_grid)
 
     @eqx.filter_jit
     def __call__(self,
@@ -316,14 +365,14 @@ class BaseODE(eqx.Module):
         output = pred(model(input))
 
         Args:
-            model_input - data window; only its times ts are used (save times)
+            model_input - data window; its grid is solved, its obs_end picks the days
             args - optional extra inputs for vector_field and the predictor
 
         Return:
-            prediction - predicted observations at the times of model_input, shape (T,),
-                         or (mean, log_var) for the heteroscedastic (UQ) predictor
+            prediction - predicted observations at the times of model_input, shape (T,)
         """
         sol = self.solve(model_input=model_input, args=args)
-        ts = cast(Float[Array, "T"], sol.ts)
-        zs = cast(Float[Array, "T D"], sol.ys)
-        return self.prediction(ts, zs, args)
+        # prediction map once on the whole grid
+        # predict_obs only picks the observation days
+        preds_grid = self.prediction(sol.ts, sol.ys, args)
+        return self.predict_obs(preds_grid, model_input)
