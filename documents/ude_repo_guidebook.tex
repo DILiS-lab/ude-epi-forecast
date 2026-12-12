@@ -1666,7 +1666,6 @@ $\alpha$         & Coupling coefficient, one entry per candidate object. An entr
 \multicolumn{3}{@{}l}{\emph{Transformations}} \\
 $c$              & Multiplicative data scale; $\tilde z = z/c$, $\tilde N = N/c$
   & the target scaler, e.g.\ \texttt{MaxScaler} \\
-$u$              & Log coordinates on the latent state, $u=\log z$ & \texttt{LogTransform} \\
 $t_{\mathrm{scale}}$ & Time scale used to normalise the solver's time axis
   & \texttt{t\_scale} \\
 \bottomrule
@@ -2207,7 +2206,6 @@ forecasting path depends on either.
 \item \texttt{model\_utils/ude\_consistency} --- the named constructions and their links
       (Section~\ref{sec:named_constructions})
 \item \texttt{model\_utils/nn\_utils} --- NN input construction, final-layer scaling
-\item \texttt{model\_utils/model\_transform} --- identity and log transforms of a model
 \item \texttt{model\_utils/model\_diagnostics} --- conservation checks, weight and sensitivity diagnostics
 \end{itemize}
 

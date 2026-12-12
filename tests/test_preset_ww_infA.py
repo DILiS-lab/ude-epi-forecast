@@ -56,7 +56,6 @@ def test_ww_prediction_is_rho_times_shedding_compartments():
     """In the built ww_infA model, the prediction from the solved trajectory equals
     rho * sum of the shedding compartments, and is finite and positive."""
     model, exp_data = build_ww_model()
-    assert model.transform is None   # sol.ys is then the physical state
 
     sol = model.solve(model_input=exp_data.training)
     predicted = model.prediction(sol.ts, sol.ys)
