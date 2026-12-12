@@ -2,7 +2,12 @@
 
 > Audit of the `ude-epidemiology` repository, first written 2026-07-01. Updated 2026-10-13 for
 > model saving/loading, `run_info.json`, the config-resolver move, new tests, GitHub templates and
-> the single `run.log`.
+> the single `run.log`. Updated 2026-10-23 for the multistart initialisation (`ode_init` config
+> group, samplers, `WriteOdeInitTable` callback, `build_ode_init` / `ode_start`), with a review of
+> the parts that had drifted (config tree, `basic_run` defaults, where the model is built, the
+> constructions module, the test list).
+> Updated 2026-11-06 for automatic multirun aggregation (#91: run status,
+> resource tracking, the aggregation callback, run and sweep summaries, comparison plots).
 
 ---
 
@@ -12,33 +17,41 @@
 
 ```
 ude-epidemiology/
-├── run_forecast.py            ← Primary entry point (Hydra @main); writes run.log, run_info.json,
-│                                model.eqx, checkpoint.eqx
-├── run_sweep.py               ← Multirun + auto-aggregate wrapper
+├── main.py                    ← Primary entry point (Hydra @main) for single runs and multiruns;
+│                                writes run.log, run_info.json (status, resources), run_summary.csv,
+│                                model.eqx, checkpoint.eqx; fail_traceback.log if the run failed
 │
 ├── configs/                   ← Hydra configuration tree
-│   ├── config.yaml            ← Root: delegates to preset
-│   ├── presets/               ← 17 end-to-end preset files
-│   ├── architecture/          ← Model architectures (7 variants + 2 transforms)
-│   ├── priors/                ← Compartment model configs (14 priors)
+│   ├── config.yaml            ← Root: defaults nn, ode_init, preset
+│   ├── nn/                    ← correction-network size (small, standard, large)
+│   ├── presets/               ← 27 end-to-end preset files (lhs_sir_synthetic, lhs_seir_covid: multistarts)
+│   ├── architecture/          ← Model architectures (11 variants + 2 transforms)
+│   ├── priors/                ← Compartment model configs (20 priors)
+│   ├── ode_init/              ← ODE start: fixed_initial_value (default), multistart_random,
+│   │                            multistart_latin_hyper_cube (one job per row; registers the callback)
 │   ├── training/              ← Optimizer / strategy configs
 │   ├── data/                  ← Dataset configs
 │   ├── experiments/           ← Experiment-mode configs (forecast, frac_holdout)
 │   ├── solvers/               ← ODE solver configs (tsit5)
-│   └── launchers/             ← local (sequential) / local_parallel / slurm
+│   ├── launchers/             ← local (sequential) / local_parallel / slurm
+│   └── scripts/               ← configs for scripts/ (gen_prior.yaml)
 │
 ├── src/
 │   ├── models/                ← Neural DE classes
 │   │   ├── base_ode.py        ← BaseODE(eqx.Module) — shared ODE infrastructure
 │   │   ├── ude.py             ← UDE — flow/deriv UDE with prior + NN correction
 │   │   ├── mlp.py             ← MlpNode — pure-MLP NODE baseline
-│   │   ├── model_builder.py   ← build_model(cfg, exp_data, key); used by run_forecast and load_model
+│   │   ├── model_builder.py   ← build_model(cfg, exp_data, key); used by main and load_model
 │   │   └── model_utils/
 │   │       ├── nn_utils.py            ← make_nn_input, scale_final_layer_weights
 │   │       ├── prediction_maps.py     ← PredictionMap subclasses
 │   │       ├── initial_conditions.py  ← z0 initialisers
 │   │       ├── z0_constraints.py      ← z0 constraint factories
-│   │       ├── ude_consistency.py     ← identifiability guard (trainable parameter + NN on it)
+│   │       ├── ude_consistency.py     ← named constructions (CONSTRUCTIONS), links (LINKS,
+│   │       │                            PARAMETER_LINKS), identifiability guard
+│   │       ├── probability_distributions.py ← start distributions (Uniform, LogUniform, LogNormal; from_unit)
+│   │       ├── initialisation_samplers.py   ← multistart samplers (Latin hypercube, random) + sampled_parameters
+│   │       ├── ode_init.py                  ← build_ode_init (a run's start), table of starts (csv + json)
 │   │       ├── model_transform.py     ← Log/identity latent transforms
 │   │       └── model_diagnostics.py   ← node/ude diagnostics, nn_input_sensitivity
 │   │
@@ -61,7 +74,7 @@ ude-epidemiology/
 │   │   ├── data_loader.py          ← run_preprocessing(), load_dataset() convenience fns
 │   │   ├── preprocess.py           ← load_preprocess (CSV → RawTimeSeries)
 │   │   ├── experiment_setup.py     ← build_exp_data (split + scale)
-│   │   ├── data_structures.py      ← RawTimeSeries, SeriesData, ExpData, SplittingStruct
+│   │   ├── data_structures.py      ← RawTimeSeries, SeriesData (ts, y + solver grid grid_ts, obs_end), make_series_data, ExpData, SplittingStruct
 │   │   ├── data_scalings.py        ← MaxScaler, StandardScaler, IdentityScaler, …
 │   │   └── __init__.py             ← Public API
 │   │
@@ -69,13 +82,18 @@ ude-epidemiology/
 │       ├── run_logging.py          ← W&B + MLflow init, epoch callbacks
 │       ├── post_run_analysis.py    ← build_run_analysis (metrics + diagnostics)
 │       ├── plotting.py             ← plot_master_panel
-│       ├── printing_reporting.py   ← Console diagnostics, parameter counts
-│       ├── save_run.py             ← save_run (.npz), get_run_info (run_info.json contents)
+│       ├── printing_reporting.py   ← Console diagnostics, parameter counts; sweep_values,
+│       │                              multirun header and end box
+│       ├── save_run.py             ← save_run (.npz), get_run_info, update_run_info (run_info.json)
+│       ├── track_resources.py      ← resource_snapshot, calc_resources (wall/CPU time, peak memory)
 │       ├── load_run.py             ← load_model(run_dir), load_hydra_run, load_aggregated,
 │       │                              list_multirun_trajectory_counts
 │       ├── config_resolvers.py     ← register_config_resolvers() (OmegaConf resolvers)
-│       ├── hydra_aggregator.py     ← aggregate_multirun, horizon_aggregator
-│       └── plotting_aggregate.py   ← Ensemble plots across sweep runs
+│       ├── hydra_callbacks.py      ← AutomatedMultirunAggregator (aggregates every multirun),
+│       │                              WriteOdeInitTable (multistart start table)
+│       ├── hydra_aggregator.py     ← aggregate_multirun, horizon_aggregator, write_run_summary;
+│       │                              writes sweep_summary.csv, sweep_status.csv, sweep.log
+│       └── plotting_aggregate.py   ← Ensemble plots; comparison plots per swept axis
 │
 ├── tests/
 │   ├── test_full_pipeline.py       ← Integration smoke tests (subprocess)
@@ -85,15 +103,24 @@ ude-epidemiology/
 │   ├── test_ude_consistency.py     ← Unit: identifiability guard
 │   ├── test_kinetic_params.py      ← Unit: kinetic parameter classes
 │   ├── test_training.py            ← Unit: loss functions
+│   ├── test_curriculum.py          ← Unit: curriculum training
 │   ├── test_prior_common.py        ← Unit: prior derivs interface (SIR)
 │   ├── test_sir.py                 ← Unit: SIR prior
 │   ├── test_scalers.py             ← Unit: scaler roundtrip
-│   ├── test_aggregation.py         ← Unit: aggregator helpers
+│   ├── test_aggregation.py         ← Unit: aggregator helpers, sweep_values, comparison plots,
+│   │                                   update_run_info, horizon_aggregator (fake run folders)
 │   ├── test_rhs_finiteness.py      ← Unit: prior rhs finiteness (SIR, SEIR)
 │   ├── test_ude_parameter_level.py ← Unit: UDE "parameter" level (round-trip, hand-computed
 │   │                                   corrections, gradient flow, both parameter constructions)
 │   ├── test_ude_constructions.py   ← Unit: named constructions (names, links, bounds, recovery at u=0)
-│   └── test_ude_correction_storage.py ← Unit: base_values_traj + correction_traj reproduce the vector field
+│   ├── test_ude_correction_storage.py ← Unit: base_values_traj + correction_traj reproduce the vector field
+│   ├── test_probability_distributions.py ← Unit: start distributions
+│   ├── test_multistart_samplers.py ← Unit: samplers (LHS bins, shapes, same key same table), sampled_parameters
+│   ├── test_ode_init_configs.py    ← Unit: ode_init options compose (default, method = file name, row sweep)
+│   ├── test_hydra_callbacks.py     ← Unit: WriteOdeInitTable writes the table; wrong setup stops the sweep
+│   ├── test_ode_init.py            ← Unit: the json's per-parameter start labels
+│   ├── test_seed_reproducibility.py ← Integration: same seed same results, different seed different
+│   └── test_latin_init_full_pipeline.py ← Integration: 2-start LHS on SIR; each job starts from its row
 │
 ├── scripts/
 │   ├── gen_synth_from_prior.py     ← Generate synthetic data from a prior
@@ -106,13 +133,14 @@ ude-epidemiology/
 │   └── workflows/tests.yaml        ← pytest on PRs and pushes to main (skips test_full_pipeline.py)
 │
 ├── notebooks/
-│   ├── introduction_to_framework.ipynb
+│   ├── data_analysis.ipynb
+│   ├── saving_loading.ipynb
 │   └── ude_analysis.ipynb
 │
 └── data/
     ├── covid/                      ← COVID-19 case data
-    ├── synthetic_seir/             ← Synthetic SEIR trajectories
-    └── simbaml_synthetic/          ← SimbaML synthetic data
+    ├── simbaml_synthetic/          ← SimbaML synthetic data (sir_synthetic: SIR_full_0.csv)
+    └── synth_from_this_repo/       ← Synthetic trajectories generated with scripts/gen_synth_from_prior.py
 ```
 
 ### Launcher Summary
@@ -125,12 +153,11 @@ ude-epidemiology/
 
 MLflow + SQLite deadlocks under concurrent writes; disabling it at the launcher level is the structural fix.
 
-### Entry Points
+### Entry Point
 
 | File                | Role                                                                              |
 | ------------------- | --------------------------------------------------------------------------------- |
-| `run_forecast.py` | Single or multi-run experiments via`@hydra.main`                                |
-| `run_sweep.py`    | Wraps`run_forecast.py` as a subprocess then auto-aggregates the multirun output |
+| `main.py`           | Single or multi-run experiments via `@hydra.main`; every multirun aggregated by a callback |
 
 ### Major Modules
 
@@ -150,7 +177,7 @@ MLflow + SQLite deadlocks under concurrent writes; disabling it at the launcher 
 ### Static Import Graph
 
 ```
-run_forecast.py
+main.py
 ├── src.data
 │   ├── preprocess          (load_preprocess → RawTimeSeries)
 │   ├── experiment_setup    (build_exp_data → ExpData)
@@ -165,6 +192,9 @@ run_forecast.py
 │   │   │   └── training_utils      (append_to_store)
 │   │   └── loss_functions          (loss_factory)
 │   └── training_utils              (save_model)
+│
+├── src.models.model_builder          (build_model)
+├── src.models.model_utils.ode_init   (build_ode_init, model_kinetic_start)
 │
 ├── src.models  (constructed via hydra.utils.instantiate)
 │   ├── base_ode.BaseODE        (solver, z0, transform, concrete solve/prediction)
@@ -196,8 +226,9 @@ eqx.Module
     │                   predictor, t_scale, N, target_scaler, constraints_fn, autonomous.
     │                   z0_free (trainable leaf), transform (static field), concrete z0
     │                   property (constraints → optional encode), concrete solve() via
-    │                   ODETerm(vector_field), concrete prediction() with optional
-    │                   transform decode. vector_field is abstract.
+    │                   ODETerm(vector_field) on the window's grid_ts, concrete prediction()
+    │                   with optional transform decode, predict_obs() (map on the grid, read
+    │                   off at obs_end). vector_field is abstract.
     │
     ├── UDE             Prior ODE + NN correction, configured by a named construction
     │                   (ude_consistency.CONSTRUCTIONS); u = raw NN output, no final activation:
@@ -206,6 +237,8 @@ eqx.Module
     │                     parameter_perturbative  L(L⁻¹(p)+α·u), logit link onto (lower, upper)
     │                     parameter_additive      L(L⁻¹(p)+α·u), two-sided softplus onto (lower, upper)
     │                     derivative_additive     dz/dt + α·u
+    │                   ode_start (build_ode_init): start values passed into the prior's
+    │                     instantiation as overrides; the config is not changed
     │                   interaction_level: "process" — corrects prior processes before assembly
     │                                     "deriv" — corrects assembled dz/dt directly
     │                                     "parameter" — corrects a kinetic rate (e.g. beta)
@@ -215,7 +248,7 @@ eqx.Module
     │                   per-level difference is what obj represents and how the corrected
     │                   result gets used afterward.
     │
-    └── MlpNode         Pure-MLP NODE baseline.
+    └── MlpNode         Pure-MLP NODE baseline (accepts ode_start and ignores it: no ODE prior).
 ```
 
 ---
@@ -223,30 +256,32 @@ eqx.Module
 ### Hydra Config Composition
 
 ```
-python run_forecast.py [overrides]
+python main.py [overrides]
          │
          ▼
   configs/config.yaml
   ┌──────────────────────────────────────┐
   │  defaults:                           │
+  │    - nn: standard                    │
+  │    - ode_init: fixed_initial_value   │
   │    - presets: basic_run  ──────────┐ │
   │    - _self_              (wins)    │ │
   └──────────────────────────────────────┘
                                         │
                          configs/presets/basic_run.yaml
-                         ┌────────────────────────────────────────┐
-                         │ defaults:                              │
-                         │   - /architecture: process_perturbative│
-                         │   - /priors:       seir               │
-                         │   - /data:         covid_counts_max   │
-                         │   - /experiments:  forecast           │
-                         │   - /solvers:      tsit5              │
-                         │   - /training:     standard           │
-                         │   - /launchers:    local              │
-                         └────────────────────────────────────────┘
+                         ┌──────────────────────────────────────────┐
+                         │ defaults:                                │
+                         │   - /architecture: process_perturbative  │
+                         │   - /priors:       seir                  │
+                         │   - /data:         early_covid_no_scaling│
+                         │   - /experiments:  frac_holdout          │
+                         │   - /solvers:      tsit5                 │
+                         │   - /training:     standard              │
+                         │   - /launchers:    local                 │
+                         └──────────────────────────────────────────┘
                                 │
                                 ▼ composed config keys:
-                         cfg.models   cfg.priors   cfg.data
+                         cfg.architecture  cfg.priors  cfg.data  cfg.nn  cfg.ode_init
                          cfg.training cfg.experiments
                          cfg.solvers  cfg.launchers
 ```
@@ -255,21 +290,34 @@ Key Hydra instantiation points:
 
 | Location                  | What is instantiated                                                               |
 | ------------------------- | ---------------------------------------------------------------------------------- |
-| `run_forecast.py`       | `cfg.architecture.model` → model class (partial, then called with runtime args) |
+| `model_builder.py` (`build_model`) | `cfg.architecture.model` → model class (partial, then called with runtime args and `ode_start`) |
 | `train_orchestrator.py` | `cfg.training.loss` → loss function or `CombinedLoss`                         |
 | `train_orchestrator.py` | `cfg.training.optimizer` → `optax.adam(...)`                                  |
-| `ude.py`                | `prior_cfg` → `PriorSeir` or other compartment model                          |
+| `ude.py`                | `prior_cfg` → `PriorSeir` or other compartment model; each `ode_start` value passed as an override (config unchanged) |
+| Hydra (multistart options) | `hydra.callbacks.ode_init_table` → `WriteOdeInitTable`, once before the jobs |
 | `base_ode.py`           | `integration.solver` → `dfx.Tsit5()`                                          |
 | `base_ode.py`           | `integration.stepsize_controller` → `dfx.PIDController`                       |
 
 ### Runtime Execution Flow
 
 ```
+[multistart only] WriteOdeInitTable.on_multirun_start → ode_init_<prior>.csv/.json in the sweep
+                  folder, once, before the jobs (a wrong setup stops the sweep here)
+
 main()  [hydra.main]
   │
   ├── Tee(stdout → run.log, line-buffered; the only log file, Hydra's job_logging is disabled in config.yaml)
-  ├── run_info.json  (get_run_info: environment info not in the config)
-  └── run_experiment(cfg)
+  ├── run_info.json  (get_run_info: environment info not in the config; status "running")
+  ├── run_experiment(cfg)   (steps 1-6 below)
+  ├── write_run_summary → run_summary.csv; run_info.json status "completed"
+  ├── on an exception: status "failed" + error, fail_traceback.log (never re-raised)
+  └── always: run_info.json resources (wall/CPU time, peak memory)
+
+After the last job of a multirun: AutomatedMultirunAggregator.on_multirun_end
+  → aggregate_multirun (or horizon_aggregator if experiments.train_end is swept)
+  → aggregate_<preset>_<data>_<date>/ (sweep_summary.csv, sweep_status.csv, arrays.npz, plots/, sweep.log)
+
+      run_experiment(cfg)
         │
         ├── 1. LOGGING INIT
         │      log.init_wandb(cfg) → wandb.run
@@ -286,8 +334,10 @@ main()  [hydra.main]
         │        → ExpData {training, forecast, full_window, …}
         │
         ├── 3. MODEL CONSTRUCTION
-        │      instantiate(cfg.architecture.model, _partial_=True)(
-        │          key, model_input, t_scale, target_scaler, N_model)
+        │      ode_start = build_ode_init(cfg)  → this job's row of the table; {} for a single run
+        │      build_model(cfg, exp_data, key, ode_start):
+        │        instantiate(cfg.architecture.model, _partial_=True)(
+        │            key, model_input, t_scale, target_scaler, N_model, ode_start)
         │        → UDE.__init__
         │            ├── BaseODE.__init__ (solver, z0, predictor, transform)
         │            ├── hydra.instantiate(prior_cfg) → PriorSeir
@@ -295,11 +345,12 @@ main()  [hydra.main]
         │            ├── nn_raw = tuple(MLP instances)
         │            └── links = one (link, link_inv) per corrected index
         │                 └── scale_final_layer_weights(nn, 1e-4)
+        │      run_info.json["start"] = the built model's kinetic parameters
         │
         ├── 4. TRAINING
         │      train_orchestrator(cfg, model_input, model, log_callback)
         │        ├── loss_fn  = loss_factory("mse") or instantiate(CombinedLoss)
-        │        ├── optimizer = optax.adam(exponential_decay)
+        │        ├── optimizer = instantiate(cfg.training.optimizer)
         │        ├── opt_state = optimizer.init(filter(model, is_array))
         │        └── training_runner(…)
         │              ├── Stage loop [curriculum: n_stage_cap ∈ [start_n…total]]
@@ -321,8 +372,10 @@ main()  [hydra.main]
         ├── 5. POST-TRAINING
         │      model.eqx (always saved; checkpoint.eqx written every training.checkpoint_every epochs)
         │      build_run_analysis(cfg, exp_data, model)
-        │        ├── model.solve(full_window) → sol
-        │        ├── model.prediction(sol.ts, sol.ys) → preds (inv-scaled)
+        │        ├── model.solve(full_window) → sol  (on the solver grid)
+        │        ├── model.predict_obs(sol, full_window) → preds_raw at the observation days (inv-scaled)
+        │        ├── model.prediction(sol.ts, sol.ys) → preds_grid_raw on every grid day (plots)
+        │        ├── grid_ts_raw = sol.ts * t_scale; compartments / corrections stay on the grid
         │        ├── scaler_performance (MSE/MAE/RMSE train + forecast)
         │        ├── peak_detection (timing and magnitude)
         │        └── model diagnostics (vector field norms, simplex violations)
@@ -344,7 +397,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   ├── solve(model_input)
   │     dfx.diffeqsolve(
   │       ODETerm(self.vector_field),  solver=Tsit5,
-  │       t0, t1, dt0, y0=z0, saveat=ts,
+  │       t0=grid_ts[0], t1=grid_ts[-1], dt0, y0=z0, saveat=grid_ts,
   │       stepsize_controller=PIDController,
   │       adjoint=DirectAdjoint)
   │       │
@@ -399,16 +452,15 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
                                             (uncorrected prior flow)
           PredictFlow                     → modulated_processes[:, flow_index]
                                             (NN-corrected flow)
-          HeteroscedasticReadout          → (learned mean, learned log_var) tuple
-          HeteroscedasticPriorFlow        → (uncorrected prior flow mean, log_var) tuple
-          HeteroscedasticFlow             → (modulated flow mean, log_var) tuple
+        noise (optional, configs/noise/, observation_models.py) →
+          p(y | prediction) around that mean: nll for obs_nll, std / quantile / sample after training
 ```
 
 ---
 
 ### Missing Tests
 
-**Total test suite: 218 tests across 14 files** (`tests/*.py`, collected 2026-10-13) — `test_aggregation.py` (5), `test_curriculum.py` (15), `test_full_pipeline.py` (3, integration/subprocess), `test_kinetic_params.py` (20), `test_load_model.py` (1, integration/subprocess), `test_prediction_map_units.py` (6), `test_prior_common.py` (50), `test_rhs_finiteness.py` (45), `test_scalers.py` (3), `test_sir.py` (4), `test_training.py` (2), `test_ude_consistency.py` (5), `test_ude_parameter_level.py` (10), `test_z0_initialisation.py` (49). CI (`.github/workflows/tests.yaml`) runs everything except `test_full_pipeline.py`.
+**Total test suite: 527 tests across 30 files** (`tests/*.py`, collected 2026-11-29) — `test_aggregation.py` (24), `test_curriculum.py` (15), `test_full_pipeline.py` (4, integration/subprocess), `test_hydra_callbacks.py` (6), `test_initial_integration_condition.py` (49), `test_kinetic_params.py` (32), `test_latin_init_full_pipeline.py` (2, integration/subprocess), `test_load_model.py` (1, integration/subprocess), `test_loss_functions.py` (34), `test_multistart_samplers.py` (21), `test_ode_init.py` (1), `test_ode_init_configs.py` (9), `test_ode_start.py` (1), `test_prediction_map_units.py` (15), `test_prediction_shedding.py` (11), `test_preprocess.py` (3), `test_preset_ww_infA.py` (3), `test_prior_common.py` (60), `test_probability_distributions.py` (9), `test_rhs_finiteness.py` (45), `test_run_info.py` (4), `test_scalers.py` (3), `test_seed_reproducibility.py` (3), `test_sir.py` (4), `test_sir_synthetic_data_fit.py` (5), `test_ude_consistency.py` (4), `test_ude_constructions.py` (74), `test_ude_correction_storage.py` (24), `test_ude_parameter_level.py` (8), `test_z0_initialisation.py` (53). CI (`.github/workflows/tests.yaml`) runs the whole suite, integration tests included.
 
 | Area                                                       | Status                                                                                                        |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -454,5 +506,7 @@ The system is generally well-designed for reproducibility:
 3. W&B logs the complete flat config dict; MLflow logs as params
 4. `.npz` local saves include the full training history and all analysis arrays
 5. Every run always saves `model.eqx` (final weights), `checkpoint.eqx` (latest `{epoch, model, opt_state}`, written via a temporary file so a crash mid-save keeps the old one) and `run_info.json`; `load_model(run_dir)` in `src/utils/load_run.py` rebuilds the model from the saved config via `build_model`. The `local_save` and `save_model` flags no longer exist
+
+6. A multistart writes `ode_init_<prior>.csv` (every run's kinetic start) and `.json` (method, `ode_init_seed`, `jax_version`, the u table) into the sweep folder; each run's `run_info.json` records the start its model actually used (`"start"`), and `summary.csv` has `ode_init_method`, `ode_init_seed`, `ode_init_row`
 
 **Gap**: there is no pinned environment alongside the SLURM configs. `uv.lock` covers local `.venv` runs; cluster jobs use `node_20_3.yml` (conda) which has no equivalent lock file. Cluster and local environments can diverge silently.
