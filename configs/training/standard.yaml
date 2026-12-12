@@ -4,9 +4,6 @@ name: standard
 
 num_epochs : 4000
 print_every: 1000
-patience : 1000
-early_stop_tol : 1e-7
-checkpoint_every: 500
 max_train_minutes: 30   # stop training after this long and keep the model so far; null = no limit
 
 loss: mse

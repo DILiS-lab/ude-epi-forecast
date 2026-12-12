@@ -96,13 +96,11 @@ from src.models.model_utils.ude_consistency import CONSTRUCTIONS
 # (write_run_summary); scalar_or_nan returns NaN for any key absent in a run.
 CORE_SCALARS: list[str] = [
     # forecast-window error
-    "forecast/rmse",
     "forecast/mse",
     "forecast/mae",
     "forecast/rel_rmse",
 
     # train-window error
-    "train/rmse",
     "train/mse",
     "train/mae",
     "train/rel_rmse",
@@ -365,7 +363,7 @@ def rolling_origin_summary(
         All metric names use underscores (e.g. "forecast_rel_rmse"), not slashes.
     """
     if metrics is None:
-        metrics = ["forecast_rmse", "forecast_rel_rmse", "forecast_mae"]
+        metrics = ["forecast_mse", "forecast_rel_rmse", "forecast_mae"]
 
     if group_cols:
         origin_df = horizon_df.groupby(group_cols)[metrics].agg(["mean", "std"])
@@ -745,7 +743,7 @@ def _parse_training_time(run_dir: Path, log_filename: str = "run.log") -> float:
 # one hydra run becomes one row in the aggregated dataframe
 # # The row contains two types of information:
 #   1. config metadata: model, prior, seed, loss, interaction type, etc.
-#   2. scalar outputs: forecast_rmse, forecast_rel_rmse, final epoch, etc.
+#   2. scalar outputs: forecast_mse, forecast_rel_rmse, final epoch, etc.
 
 
 def extract_scalar_row(

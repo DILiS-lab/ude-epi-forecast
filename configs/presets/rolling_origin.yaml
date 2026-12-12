@@ -103,7 +103,6 @@ experiments:
 
 training:
   num_epochs: 600
-  patience: ${training.num_epochs}  # disable early stopping
   print_every: 100
 
 

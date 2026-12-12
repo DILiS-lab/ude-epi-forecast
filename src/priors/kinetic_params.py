@@ -2,9 +2,9 @@
 We have the following  methods for initialising kinetic parameters in compartment models
     1. user chosen fixed constant from config
     2. random drawn from a specificed probability distribution
-Then with either initialisation the kinetic parameter can be trainable/not so;
+Fixed initialisation can be trainable or not; random initialisation is trainable only:
 (fixed,  trainable), (fixed,  non-trainable)
-(random, trainable), (random, non-trainable)
+(random, trainable)
 
 
 
@@ -95,9 +95,10 @@ class KineticParameter(eqx.Module):
         kinetic para choices=(initalisation, trainable)
 
         1) (random_init, trainable)
-        2) (random_init, non-trainable),
-        3) (deterministic, trainable),
-        4) (deterministic, non-trainable),
+        2) (deterministic, trainable),
+        3) (deterministic, non-trainable),
+        (random_init, non-trainable) raises: a fixed value that differs per start
+        is a static field, so every start would recompile
 
 
 
@@ -120,13 +121,16 @@ class KineticParameter(eqx.Module):
             upper       - upper bound; trainable always stays below
             trainable   - whether the optimiser updates the parameter
             random_init - start from start_dist instead of value; stored, so the run
-                          printout can say how the start was set
+                          printout can say how the start was set; needs trainable
             start_dist  - config block {dist_type, min_value, max_value}, or None;
                           must lie strictly inside (lower, upper)
         """
 
         if not random_init and value is None:
             raise ValueError("deterministic init needs value")
+
+        if random_init and not trainable:
+            raise ValueError("random_init=True needs trainable=True")
 
         if trainable and lower >= upper:
             raise ValueError(

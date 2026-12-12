@@ -10,7 +10,7 @@
 name: warmup_lognormal_l2
 
 defaults:
-  - standard      # epochs, patience, optimizer from standard.yaml
+  - standard      # epochs, optimizer from standard.yaml
   - _self_
 
 l2_weight: 1e-3          # L2 weight in both phases; one key, so a sweep can set it

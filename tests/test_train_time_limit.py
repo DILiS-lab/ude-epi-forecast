@@ -44,8 +44,6 @@ def make_input(n=N_POINTS):
 def run(**training_overrides):
     training = {
         "num_epochs": NUM_EPOCHS,
-        "patience": None,        # no early stopping: only the time limit can end the run early
-        "early_stop_tol": 1e-12,
         "loss": "mse",
         "print_every": 0,
         "diag_every": 0,

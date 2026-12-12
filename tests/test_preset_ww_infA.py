@@ -92,7 +92,6 @@ def test_ww_pipeline_runs_and_saves_master_panel(tmp_path):
         "hydra.mode=RUN",
         f"hydra.run.dir={run_dir}",
         "training.num_epochs=5",
-        "training.patience=100",
         "training.print_every=999999",
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",
