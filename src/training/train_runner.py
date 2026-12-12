@@ -48,6 +48,7 @@ from omegaconf import DictConfig, OmegaConf
 # import local files
 from src.data.data_structures import SeriesData, slice_window
 from src.training.train_step import train_step
+from src.training.loss_functions import rmse_loss
 from src.training import training_utils as tu
 import src.utils.printing_reporting as pr
 from src.utils import run_logging
@@ -81,7 +82,7 @@ def training_runner(
 
     # global parameters
     num_epochs = int(train_cfg.num_epochs if num_epochs is None else num_epochs)
-    loss_name = str(train_cfg.loss) if loss_name is None else loss_name
+    loss_name = train_cfg.loss if loss_name is None else loss_name
 
     train_total = int(model_input.ts.shape[0])
 
@@ -171,7 +172,9 @@ def training_runner(
         and int(train_cfg.print_every) < int(train_cfg.num_epochs)
     )
     if should_print:
-        pr.print_header(model, loss_name=loss_name)
+        print(f"Loss: {pr.loss_label(loss_name)}  |  "
+              f"prediction map: {type(model.predictor).__name__}")
+        pr.print_header(model, loss_name=pr.loss_label(loss_name, short=True))
 
 
 
@@ -233,7 +236,9 @@ def training_runner(
             # printing in terminal
             if should_print and global_epoch % int(train_cfg.print_every) == 0:
                 elapsed = time.time() - start_train_time
-                pr.print_update(model, epoch_metrics, elapsed, loss_name=loss_name)
+                # real RMSE of the predictions, print epochs only (one extra forward solve)
+                rmse = float(rmse_loss(model, stage_input, args))
+                pr.print_update(model, epoch_metrics, elapsed, rmse=rmse)
 
 
 
