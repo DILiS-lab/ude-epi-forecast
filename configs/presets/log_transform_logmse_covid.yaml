@@ -1,0 +1,36 @@
+# @package _global_
+# Does the log transform help the UDE once the loss is log-MSE and the learning rate is not 0.02?
+# The 9 Dec sweep (log_transform_covid, documents/mia_results/log_transform_9_12_26.md) ran at
+# lr 0.02 with MSE, where ~78 % of UDE runs collapsed to predict-zero in both arms.
+# As log_transform_covid (RKI data, 3000 epochs, Latin hypercube starts, R0 = 1 person), except:
+#
+#   loss       log_mse
+#   lr         1e-3, 5e-3, 2e-2 (network weights; 2e-2 links to the 9 Dec sweep)
+#   arms       process_perturbative, parameter_perturbative (UDEs only, no pure_prior)
+#   transform  no_transform, log
+#   cut-offs   experiments.train_end = 29, 43, 57
+#   starts     50 Latin hypercube starts (the same starts in both transform arms)
+#   seed       0 only, so every row is the same start and network with and without the log
+#   prior      SIR (sir_lit_z0_covid) only: the question is the transform, not the prior;
+#              the 9 Dec sweep has complete SIR results to compare with
+#   -> 2 transforms x 2 arms x 3 lr x 3 cut-offs x 50 starts = 1800 runs
+#
+#   allegro_run presets=log_transform_logmse_covid launchers=slurm
+preset_name: log_transform_logmse_covid
+
+defaults:
+  - /presets/log_transform_covid
+  - override /priors: sir_lit_z0_covid
+  - _self_
+
+training:
+  loss: log_mse
+
+hydra:
+  sweeper:
+    params:
+      +architecture/transforms: no_transform,log
+      architecture: process_perturbative,parameter_perturbative
+      training.optimizer.learning_rate.init_value: 1e-3,5e-3,2e-2
+      experiments.train_end: 29,43,57
+      experiments.seed: 0
