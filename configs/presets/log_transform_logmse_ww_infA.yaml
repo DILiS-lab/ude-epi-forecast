@@ -1,0 +1,47 @@
+# @package _global_
+# Does the log transform help the UDE on wastewater? The log_transform_logmse_covid sweep
+# (documents/mia_results/log_transform_logmse_12_12_26.md) on the Fulton influenza A data instead
+# of COVID. As ww_infA (SEIRS prior seirs_ww_infA, beta(t) = beta * exp(nn(t)) on the incidence
+# flow via process_perturb_ww, observed as rho * (E + I), log-MSE), except:
+#
+#   transform  no_transform, log
+#   lr         1e-3, 5e-3, 2e-2 (network weights)
+#   cut-offs   experiments.train_end = 44, 65, 93 (as phase0_node_ww_infA), horizon 14
+#   starts     seeds 0-49: the prior uses the old z0 path (init_strategy), so the Latin
+#              hypercube table does not apply; each seed draws its own network and z0 start,
+#              and the same seed is the same start and network with and without the log
+#   epochs     3000 (as the covid sweep)
+#   -> 2 transforms x 3 lr x 3 cut-offs x 50 seeds = 900 runs
+#
+#   allegro_run presets=log_transform_logmse_ww_infA launchers=slurm
+preset_name: log_transform_logmse_ww_infA
+
+defaults:
+  - /presets/ww_infA
+  - override /experiments: forecast
+  - _self_
+
+experiments:
+  train_start: 0
+  horizon: 14
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  print_to_terminal: false
+  plotting:
+    master_panel: true
+    show: false
+
+training:
+  num_epochs: 3000
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    max_batch_size: 1000
+    params:
+      +architecture/transforms: no_transform,log
+      training.optimizer.learning_rate.init_value: 1e-3,5e-3,2e-2
+      experiments.train_end: 44,65,93
+      experiments.seed: range(0, 50)
