@@ -3,7 +3,6 @@ Base class for all ODE/UDE models.
 
 Holds shared infrastructure (solver, predictor, time/population scalings,
 constraints) and trainable initial integation condition.
-Optional latent transform.
 Subclassses implement vector_field().
 
 
@@ -18,7 +17,7 @@ __call__	chain the three, used in training	data window → observation-day predi
 from typing import Any, Optional
 from abc import abstractmethod
 from collections.abc import Callable
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig
 import hydra
 import jax
 import jax.numpy as jnp
@@ -31,7 +30,6 @@ from src.data.data_scalings import DataScaler, IdentityScaler, MaxScaler
 from src.models.model_utils.z0_constraints import z0_constraints_factory
 from src.models.model_utils.initial_integration_condition import (check_z0_config, assemble_z0,
                                                                     MassConservation)
-from src.models.model_utils.model_transform import ModelTransform
 from src.models.model_utils.observation_models import ObservationModel
 
 PredictorFn = Callable[..., Float[Array, "T"]]
@@ -75,8 +73,6 @@ class BaseODE(eqx.Module):
     state_names: Optional[tuple] = eqx.field(static=True)
     # people -> model units, e.g. 1 / max_val for the max scaler
     z0_scale: Optional[float] = eqx.field(static=True)
-    # optional latent-space transform
-    transform: Optional[ModelTransform] = eqx.field(static=True)
     # optional observation (noise) model p(y | prediction), trained with the obs_nll loss;
     # None for point-prediction training (mse, ...). Trainable: its own optimizer group "noise"
     noise: Optional[ObservationModel]
@@ -94,7 +90,6 @@ class BaseODE(eqx.Module):
                 z0_cfg : Optional[DictConfig] = None,
                 state_names: Optional[tuple] = None,
                 autonomous: bool = False,
-                transform_cfg: Optional[DictConfig] = None,
                 key_pred: Optional[jax.Array] = None,
                 z0_start: dict[str, float] | None = None,
                 noise: Optional[ObservationModel] = None,
@@ -116,7 +111,6 @@ class BaseODE(eqx.Module):
             N_model       - population from config in model units ( acted on by target_scaler)
             target_scaler - scaler of the observations (input data y)
             autonomous    - true: MLP sees z only; false: MLP sees (t, z)
-            transform_cfg - optional latent-space transform (not data transformation)
             key_z0        - JAX random key for z0
             key_pred      - JAX random key for the predictor, None if it has no parameters
             z0_cfg        - per-compartment z0 config block (new z0 path), None for the old path
@@ -142,11 +136,6 @@ class BaseODE(eqx.Module):
         self.max_steps = int(integration.max_steps)
         self.solver = hydra.utils.instantiate(integration.solver)
         self.step_control = hydra.utils.instantiate(integration.stepsize_controller)
-
-        resolved = None
-        if transform_cfg is not None:
-            resolved = OmegaConf.to_container(transform_cfg, resolve=True)
-        self.transform = None if resolved is None else hydra.utils.instantiate(transform_cfg)
 
         # z0: exactly one of the two paths
         # new: z0 config block, one entry per compartment
@@ -223,28 +212,16 @@ class BaseODE(eqx.Module):
         self.constraints_fn = None
 
     @property
-    def z0_phys(self) -> Float[Array, "D"]:
+    def z0(self) -> Float[Array, "D"]:
         """
-        Initial state before any latent transform, from whichever z0 path is set
+        Initial state with constraints enforced, from whichever z0 path is set
 
         Returns:
-            z0_phys - initial state in model units, shape (D,)
+            z0 - initial state in model units, shape (D,)
         """
         if self.z0_params is not None:
             return assemble_z0(self.z0_params, self.state_names, self.N, self.z0_scale)
         return self.constraints_fn(self.z0_free, self.N, self.target_scaler)
-
-    @property
-    def z0(self) -> Float[Array, "D"]:
-        """Enforces constraints; encodes into latent space if a transform is configured.
-
-        Returns:
-            z0 - initial state in model units (latent if transform), shape (D,)
-        """
-        z0_phys = self.z0_phys
-        if self.transform is None:
-            return z0_phys
-        return self.transform.encode(z0_phys)
 
     @abstractmethod
     def vector_field(self,
@@ -314,7 +291,7 @@ class BaseODE(eqx.Module):
                    args: Optional[Any] = None,
                    ) -> Float[Array, "G"]:
         """
-        Optional latent transform then calls the predictor.
+        Calls the predictor on the solved states.
 
         Args:
             ts - time array
@@ -324,11 +301,7 @@ class BaseODE(eqx.Module):
         Returns:
             preds - Array of prediction
         """
-        if self.transform is None:
-            zs_phys = zs
-        else:
-            zs_phys = jax.vmap(self.transform.decode)(zs)
-        return self.predictor(ts, zs_phys, self, args)
+        return self.predictor(ts, zs, self, args)
 
     def predict_obs(self,
                     preds_grid: Float[Array, "G"],

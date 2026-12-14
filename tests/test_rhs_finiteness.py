@@ -262,7 +262,6 @@ def _make_solve_ready_ude(prior, z0, active_idx, construction):
         ("N", 1.0),
         ("t_scale", 1.0),
         ("target_scaler", IdentityScaler()),
-        ("transform", None),
         ("default_args", None),
         ("dt0", 0.1),
         ("max_steps", 100_000),

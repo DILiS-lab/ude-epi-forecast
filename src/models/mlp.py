@@ -46,7 +46,6 @@ class MlpNode(BaseODE):
                 target_scaler: DataScaler,
                 alpha_nn: float = 1.0,
                 autonomous: bool = False,
-                transform_cfg: Optional[DictConfig]= None,
                 kinetic_start: dict[str, float] | None = None,
                 z0_start: dict[str, float] | None = None,
                 noise: Optional[eqx.Module] = None,
@@ -70,7 +69,6 @@ class MlpNode(BaseODE):
             target_scaler - scaler of the observations (input data y)
             alpha_nn      - scale of the MLP output
             autonomous    - true: MLP sees z only; false: MLP sees (t, z)
-            transform_cfg - optional latent-space transform (not data transformation)
             kinetic_start - unused, build_model passes it to every model
             z0_start      - unused, build_model passes it to every model
         """
@@ -86,7 +84,6 @@ class MlpNode(BaseODE):
             integration=integration,
             prediction=prediction,
             autonomous=autonomous,
-            transform_cfg=transform_cfg,
             t_scale=t_scale,
             target_scaler=target_scaler,
             N_model=N_model,
