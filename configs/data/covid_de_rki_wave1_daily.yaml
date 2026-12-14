@@ -1,0 +1,39 @@
+# Germany, first COVID-19 wave, daily new cases by reporting date (Meldedatum), RKI
+# 2020-02-20 to 2020-05-29, every day incl. weekends (100 days; same dates as small_covid_data.csv)
+# A window on the full series data/rki_covid/rki_germany_daily_cases.csv (2020-01-02 onwards);
+# source and how it was built: data/README.md.
+# Weekends are real reported counts (lower on Sat/Sun, higher on Tue/Wed), not removed.
+#
+# uv run python run_forecast.py presets=basic_run data=covid_de_rki_wave1_daily
+
+#  Dataset
+name: covid_de_rki_wave1_daily
+path: data/rki_covid/rki_germany_daily_cases.csv
+
+col: "new_cases"
+
+
+# Window on the dataset (on the time axis; NOT the train/test split)
+window :
+  start : 49     # 2020-02-20
+  end   : 148    # 2020-05-29
+
+
+# Time axis: name of an integer time column, or null to use the row index
+time:
+  time_col: "date_diff"     # days since 2020-01-02
+  time_scaling: "max"
+
+
+# population needed for some priors
+population : 83166710
+
+
+modelling_space:
+  # type: counts /  fractions
+  observation_space : counts # counts versus fractions
+  population: ${data.population}
+
+  # observation scaling
+  # src.data.scalings.MaxScaler
+  y_scaler: identity
