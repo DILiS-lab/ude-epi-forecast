@@ -1,5 +1,57 @@
 # Metadata on datasets
 
+## phase0
+- simulated synthetic data
+- based on simulated curves with simbaML and postprocessing of simulated prediction maps
+
+### diph_ww_irregular_20002010.csv
+- simulated on SEIR
+- modality: wastewaster (LOD = 1 500)
+- time frequency: irregular, four samples in a week
+- population: 20 002 010
+
+### ebola_cases_daily_17501710.csv
+- simulated on SEIR
+- modality: new cases
+- time frequency: daily
+- population: 17 501 710
+
+### ebola_cases_monthly_17501710.csv
+- simulated on SEIR
+- modality: new cases
+- time frequency: monthly
+- population: 17 501 710
+
+### influenza_inpatients_weekly_60000000.csv
+- simulated on SEIRS
+- modality: inpatients
+- time frequency: weekly
+- population: 60 000 000
+
+### influenza_ww_regular_60000000.csv
+- simulated on SEIRS
+- modality: wastewater (LOD = 5 000 000)
+- time frequency: weekly on Mo and We
+- population: 60 000 000
+
+### rubella_cons_7dAvg_300015.csv
+- simulated on SEIR
+- modality: averaged consultation rates per 100 000
+- time frequency: weekly
+- population 300 015
+
+### scarlet_cases_weekly_6000000.csv
+- simulated on SIR
+- modality: cases
+- time frequency: weekly
+- population: 6 000 000
+
+### varicella_occupancy_7dAvg_400049.csv
+- simulated on SEIR
+- modality: averaged bed occupancy
+- time frequency: weekly
+- population: 400 049
+
 ## covid
 
 ## simbaml_synthetic
