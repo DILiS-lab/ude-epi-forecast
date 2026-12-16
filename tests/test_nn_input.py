@@ -7,6 +7,8 @@ Tests for nn_input_mode='fourier_time' (Fourier time features, Schmid et al. 202
    fourier_time config without periods.
 3. Built model: a config with fourier_time builds a UDE whose network accepts
    the input make_nn_input produces (resolver and input length agree).
+4. NODE: for each nn_input_mode (and autonomous) the MLP's in_size from the resolver
+   equals the length of the input it is given, and the vector field runs.
 
 NOTE: @pytest.mark.parametrize(...) means run the following test once for each entry of (...)
 """
@@ -21,6 +23,7 @@ from hydra.utils import instantiate
 from omegaconf import OmegaConf
 
 from src.data import load_preprocess, build_exp_data
+from src.models.model_builder import build_model
 from src.models.model_utils.nn_utils import make_nn_input
 from src.utils.config_resolvers import register_config_resolvers
 
@@ -155,3 +158,37 @@ def test_fourier_time_model_builds_and_its_network_runs():
     # run every correction network once; a shape mismatch would raise here
     outputs = model._nn_outputs(jnp.asarray(0.5), z)   # pylint: disable=protected-access
     assert all(jnp.isfinite(u) for u in outputs)
+
+
+# --- 4. NODE ---------------------------------------------------------------------
+
+# (overrides, expected input length): one state x, so full_state is [t, x] and autonomous is [x]
+NODE_MODES = [
+    (["architecture.model.nn_input_mode=time"],                   1),
+    (["architecture.model.nn_input_mode=full_state"],             2),
+    (["architecture.model.nn_input_mode=normalized_state"],       2),
+    (["architecture.model.nn_input_mode=fourier_time",
+      f"+architecture.model.periods={list(PERIODS)}"],           1 + 2 * len(PERIODS)),
+    (["architecture.model.autonomous=true"],                      1),
+]
+
+@pytest.mark.parametrize("overrides, length", NODE_MODES,
+                         ids=["time", "full_state", "normalized_state", "fourier_time", "autonomous"])
+def test_node_input_matches_its_in_size(overrides, length):
+    """
+    The MLP's in_size comes from the nn_in_size resolver and its input from make_nn_input
+    (MlpNode.nn_input); if the two disagree, the first layer fails on the matrix shapes.
+    """
+    register_config_resolvers()
+    with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
+        cfg = compose(config_name="config", overrides=[
+            "architecture=mlp", "data=covid_counts_max", *overrides])
+    exp_data = build_exp_data(cfg, load_preprocess(cfg.data))
+    model = build_model(cfg, exp_data=exp_data, key=KEY)
+
+    z = model.z0
+    x = model.nn_input(jnp.asarray(0.5), z)
+    assert x.shape == (length,) == (model.nn.in_size,)
+    # one derivative per state, finite
+    dzdt = model.vector_field(jnp.asarray(0.5), z)
+    assert dzdt.shape == z.shape and bool(jnp.all(jnp.isfinite(dzdt)))

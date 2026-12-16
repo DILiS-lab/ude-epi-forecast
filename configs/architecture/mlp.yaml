@@ -6,7 +6,12 @@ family: node
 mlp:
   _target_: equinox.nn.MLP
 
-  in_size: 2
+  # follows nn_input_mode (nn_in_size resolver, as for the UDEs); latent_dim = out_size,
+  # one derivative per state: e.g. full_state -> 1 + 1 = 2, time -> 1
+  in_size: ${nn_in_size:${architecture.model.autonomous},
+                        ${architecture.model.nn_input_mode},
+                        ${architecture.mlp.out_size},
+                        ${oc.select:architecture.model.periods,null}}
   out_size: 1
 
   # width_size: 64
@@ -41,12 +46,21 @@ model:
   autonomous: false   # non-autonomous scalar NODE: input = [t, x]
   integration: ${solvers}
 
-  init_strategy:
-    _target_: src.models.model_utils.initial_conditions.mlp_data
-    _partial_: true
 
-  z0_constraint : positive
-  # nn_input_mode: full_state
+  # first_obs = y[0] of the training data, in people (can be 0)
+  # x is a latent (readout below), so no bounds: x0 = scale * raw
+  # max_obs = the training max, in people: Adam moves raw by ~lr per step, so x0 moves
+  # ~lr * max_obs (110 people at lr 2e-2 on covid)
+  state_names: [x]
+  z0_cfg:
+    x:
+      _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+      value: first_obs
+      trainable: true
+      scale: max_obs
+  # MLP input: time, full_state (t and x), normalized_state or fourier_time (+architecture.model.periods)
+  # full_state passes x unscaled into the tanh layers: needs the max scaler, saturates on raw counts
+  nn_input_mode: full_state
 
   prediction:
     # _target_: src.models.model_utils.prediction_maps.PredictState
