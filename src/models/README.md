@@ -13,6 +13,8 @@ Mechanistic priors (SIR, SEIR, etc.) live in the separate `src/priors/` package.
 
 `build_model(cfg, exp_data, key)` turns a config, plus the values worked out from the data (time scale, scaler, N), into an untrained Equinox model. It is kept in its own module because we want to be able to load previously trained models: `main.py` calls it before training, and loading calls it to rebuild a model of exactly the same shape, then fills in the saved weights (`.eqx`). With one shared function, a saved model always fits the model it is loaded into.
 
+It also fills in the data keywords of a z0 block from the training data, in people: `value: first_obs` (y[0]) and `scale: max_obs` (the training max). NODE only.
+
 ## Design
 
 We utilise base classes to make the individual model scripts shorter and keep common features centralised in base classes
