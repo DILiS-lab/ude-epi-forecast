@@ -5,8 +5,10 @@ Options, configs/ode_init/, chosen by ode_init.method:
     fixed_initial_value          - one run; every kinetic para / z0 starts at its value (default)
     multistart_random            - n_starts runs; independent draws, one row per run
     multistart_latin_hyper_cube  - n_starts runs; Latin hypercube, one row per run
+    multistart_seeds             - n_starts runs; no table, the rows differ only in their run key
+                                   (models without an ODE prior, e.g. an LSTM ensemble)
 
-The record of the starts, written for every multistart:
+The record of the starts, written for every table multistart (not multistart_seeds):
     ode_init_<prior>.csv  - row, then every kinetic para, then every z0 entry as z0.<name>,
                             each in yaml order (numbers only)
     ode_init_<prior>.json - how the table was made: method, seed, per parameter why it starts
@@ -60,6 +62,8 @@ from src.models.model_utils.initial_integration_condition import IntegrationInit
 
 # the ode_init.method values that run one job per row of a table of starts
 MULTISTART_METHODS = ("multistart_random", "multistart_latin_hyper_cube")
+# the ode_init.method values that run one job per row without a table: rows differ only in their key
+SEED_METHODS = ("multistart_seeds",)
 
 # fixed number folded into a multistart's run key before the row; keeps run keys apart from
 # the starts-table keys (PRNGKey(ode_init_seed)) when experiments.seed == ode_init_seed
@@ -105,9 +109,11 @@ def build_ode_init(cfg: DictConfig) -> tuple[dict[str, float], dict[str, float]]
     """
     This run's ODE start, to pass to build_model as kinetic_start and z0_start.
 
-    multistart_*         - the job's row (ode_init.row) of the table the callback wrote into the
+    multistart_random / multistart_latin_hyper_cube
+                         - the job's row (ode_init.row) of the table the callback wrote into the
                            sweep folder: every kinetic parameter and every z0 entry
-    fixed_initial_value  - {}, {}: nothing to override, the model keeps the yaml values
+    fixed_initial_value, multistart_seeds
+                         - {}, {}: nothing to override, the model keeps the yaml values
 
     Returns:
         kinetic_start - kinetic parameter name -> start value, e.g. {"beta": 0.41}
@@ -118,7 +124,7 @@ def build_ode_init(cfg: DictConfig) -> tuple[dict[str, float], dict[str, float]]
         cfg - the run's config (a job's config, with its own ode_init.row)
     """
     method = cfg.ode_init.method
-    if method == "fixed_initial_value":
+    if method == "fixed_initial_value" or method in SEED_METHODS:
         return {}, {}
     if method not in MULTISTART_METHODS:
         raise ValueError(f"Unknown ode_init.method {method}")
@@ -157,7 +163,8 @@ def run_key(cfg: DictConfig) -> jax.Array:
 
     fixed_initial_value  - PRNGKey(experiments.seed)
     multistart_*         - a different key per row, so each start also gets its own network
-                           weights; reproducible from (experiments.seed, ode_init.row)
+                           weights; reproducible from (experiments.seed, ode_init.row).
+                           For multistart_seeds that is the only difference between rows
 
     Returns:
         key - the run's key
@@ -170,7 +177,7 @@ def run_key(cfg: DictConfig) -> jax.Array:
     method = OmegaConf.select(cfg, "ode_init.method", default="fixed_initial_value")
     if method == "fixed_initial_value":
         return key
-    if method not in MULTISTART_METHODS:
+    if method not in MULTISTART_METHODS + SEED_METHODS:
         raise ValueError(f"Unknown ode_init.method {method}")
 
     # fold_in(key, n) makes a new key from a key and an integer: same inputs, same key.

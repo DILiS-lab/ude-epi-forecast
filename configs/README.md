@@ -28,7 +28,11 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 
 ## Multistart: several starts per job
 
-A multistart (`ode_init=multistart_latin_hyper_cube` or `multistart_random`) sweeps `ode_init.row` over the table of starts. By default every start is its own job, with its own folder `<sweep>/<row>/`. Two keys let one job run several starts:
+A multistart (`ode_init=multistart_latin_hyper_cube` or `multistart_random`) sweeps `ode_init.row` over the table of starts. By default every start is its own job, with its own folder `<sweep>/<row>/`.
+
+`ode_init=multistart_seeds` sweeps the rows the same way, but without a table: the rows differ only in their random key (`run_key` folds the row into `experiments.seed`), so only the network's initial weights change. It is meant for models without an ODE prior, e.g. an ensemble of the LSTM baseline (`architecture=lstm`); with an ODE model the kinetic parameters and z0 keep their yaml values in every row.
+
+For all three, two keys let one job run several starts:
 
 - `ode_init.rows_per_job` (default 1): each job runs rows `row .. row + rows_per_job - 1`, so the sweep has `ceil(n_starts / rows_per_job)` jobs. The training is compiled once per job and reused by every row after the first.
 - `ode_init.workers` (default 1): the rows after the first run in this many threads. Needs `experiments.wandb.enabled=false`, `experiments.mlflow.enabled=false` and `experiments.plotting.master_panel=false` (not thread-safe); the run stops with an error otherwise.

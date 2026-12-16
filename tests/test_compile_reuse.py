@@ -15,6 +15,7 @@ traces and compiles its training again. These tests pin the pieces that used to 
     test_optimizer_cache                                          - same config, same object
     test_two_starts_have_equal_static_parts                       - whole models from build_model
     test_second_start_does_not_compile                            - counted with jax.monitoring
+    test_second_lstm_seed_does_not_compile                        - the LSTM baseline, two seeds
 """
 from pathlib import Path
 
@@ -208,4 +209,35 @@ def test_second_start_does_not_compile(setup):
         jax.monitoring.unregister_event_duration_listener(listener)
 
     second = compiled[compiled.index("--- start 1") + 1:]
+    assert not [name for name in second if "train_epochs" in name], second
+
+
+def test_second_lstm_seed_does_not_compile():
+    """The LSTM baseline: two seeds (multistart_seeds rows) share one compiled training program."""
+    with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
+        cfg = compose(config_name="config", overrides=[
+            "architecture=lstm", "noise=log_normal", "training.loss=obs_nll",
+            "training.num_epochs=4", "training.print_every=0"])
+    runs = []
+    for seed in (0, 1):
+        exp_data = build_exp_data(cfg, load_preprocess(cfg.data))
+        runs.append((build_model(cfg, exp_data=exp_data, key=jax.random.PRNGKey(seed)), exp_data))
+    assert _static(runs[0][0]) == _static(runs[1][0])
+
+    compiled = []
+
+    def listener(event, duration, **kw):
+        if event == "/jax/core/compile/backend_compile_duration":
+            compiled.append(str(kw.get("fun_name", "")))
+
+    jax.monitoring.register_event_duration_secs_listener(listener)
+    try:
+        for i, (model, exp_data) in enumerate(runs):
+            compiled.append(f"--- start {i}")
+            model.train(cfg, exp_data)
+    finally:
+        jax.monitoring.unregister_event_duration_listener(listener)
+
+    second = compiled[compiled.index("--- start 1") + 1:]
+    assert any("train_epochs" in name for name in compiled[:compiled.index("--- start 1")])
     assert not [name for name in second if "train_epochs" in name], second

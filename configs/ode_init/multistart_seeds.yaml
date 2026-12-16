@@ -1,0 +1,23 @@
+# @package _global_
+# multistart over seeds only: one run per row, every row the same config except its random key
+# (run_key folds the row into experiments.seed: the network's initial weights differ per row).
+# No table of starts: nothing in the ODE is drawn. Made for models without an ODE prior
+# (baselines, e.g. an LSTM ensemble); with an ODE model, the kinetic parameters and z0 keep their
+# yaml values in every row.
+# Runs several rows per job like the table multistarts (rows_per_job, workers; configs/README.md).
+ode_init:
+  method: multistart_seeds
+  n_starts: 4         # number of rows = number of runs
+  row: 0              # set per job by the sweep below (the job's first row)
+  rows_per_job: 1     # rows per job; >1 runs rows row .. row + rows_per_job - 1 in one process
+  workers: 1          # threads per job for those rows (needs W&B, MLflow and master_panel off)
+
+hydra:
+  mode: MULTIRUN
+  sweeper:
+    params:
+      ode_init.row: range(0, ${ode_init.n_starts}, ${ode_init.rows_per_job})
+  # one folder per job (0/, 1/, ...); with rows_per_job > 1 the job's folder is chunk_<job>/
+  # and each row still gets its own <sweep>/<row>/ (main.py)
+  sweep:
+    subdir: ${multistart_subdir:${ode_init.rows_per_job},${hydra.job.num}}
