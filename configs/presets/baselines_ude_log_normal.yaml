@@ -1,0 +1,35 @@
+# @package _global_
+# Baselines experiment (experiments/baselines/README.md), arm "ude_log_normal": the UDE the
+# baselines are compared with. per_group_lr_grouped (parameter-correcting SEIR UDE, beta(t)
+# corrected, COVID Germany wave 1, train days 0-30, forecast 31-99, 1000 Latin hypercube starts,
+# network lr 1e-3, kinetic parameters and initial values 5e-2, 5000 epochs) with the log-normal
+# observation model and its negative log-likelihood as the loss; noise parameters 1e-2.
+# The same setup as the log-normal arm of the deep-ensembles experiment.
+#
+# On allegro:  bash experiments/baselines/run.sh
+preset_name: baselines_ude_log_normal
+
+defaults:
+  - /presets/per_group_lr_grouped
+  - override /noise: log_normal
+  - _self_
+
+# E0 and I0 start from the Latin hypercube table, with beta, gamma and sigma: the multistart
+# refuses random_init on a z0 entry, because the table chooses the start
+priors:
+  z0:
+    E:
+      random_init: false
+    I:
+      random_init: false
+
+training:
+  loss: obs_nll
+  param_groups:
+    noise:
+      learning_rate:
+        init_value: 1e-2
+
+hydra:
+  sweep:
+    dir: multirun/baselines/ude_log_normal/${now:%Y-%m-%d_%H-%M-%S}

@@ -1,0 +1,36 @@
+# @package _global_
+# Baselines experiment (experiments/baselines/README.md), arm "persistence": the forecast is the
+# last training observation (day 30), flat. COVID Germany wave 1, train days 0-30, forecast
+# 31-99, the same split as the UDE arms. One run: nothing is random, nothing is trained.
+#
+# On allegro:  bash experiments/baselines/run.sh
+# Locally:     uv run python main.py presets=baselines_persistence
+preset_name: baselines_persistence
+
+defaults:
+  - /presets/basic_run
+  - override /architecture: persistence
+  - override /data: covid_counts_max          # max scaling, fitted on the training window
+  - override /experiments: forecast
+  - _self_
+
+experiments:
+  train_end: 30        # train on days 0-30 (peak is day 25)
+  horizon: ${sub:99,${experiments.train_end}}  # forecast up to day 99
+  seed: 0
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  plotting:
+    master_panel: true
+    show: false
+    save_individual: false
+
+training:
+  loss: mse            # the in-sample loss recorded as train/loss
+
+hydra:
+  mode: MULTIRUN       # one job, so it runs on Slurm like the other arms
+  sweep:
+    dir: multirun/baselines/persistence/${now:%Y-%m-%d_%H-%M-%S}
