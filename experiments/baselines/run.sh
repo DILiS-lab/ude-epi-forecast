@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Baselines experiment (experiments/baselines/README.md): persistence, five LSTM ensemble arms
-# (mse + four observation models) and the log-normal UDE, on allegro. 1000 members per ensemble.
+# Baselines experiment (experiments/baselines/README.md): persistence, three LSTM ensemble arms
+# (mse, negative binomial, log-normal) and the log-normal UDE, on allegro. 1000 members per ensemble.
 #
 # From your Mac:   ./scripts/sync_allegro.sh
 # Then on allegro, from the repo root (/data/scratch/$USER/ude-epi-forecast):
@@ -29,7 +29,7 @@ export PATH="$HOME/.local/bin:$PATH"   # uv's install dir; not on PATH in non-in
 mkdir -p logs
 
 REPO="$(pwd)"
-ARMS=${ARMS:-"persistence lstm_mse lstm_gaussian lstm_gaussian_hetero lstm_negative_binomial lstm_log_normal ude_log_normal"}
+ARMS=${ARMS:-"persistence lstm_mse lstm_negative_binomial lstm_log_normal ude_log_normal"}
 STAMP=${STAMP:-$(date +%Y-%m-%d_%H-%M-%S)}
 OUT="multirun/baselines/${STAMP}"
 ROWS_PER_JOB=${ROWS_PER_JOB:-125}   # 1000 members -> 8 jobs per arm

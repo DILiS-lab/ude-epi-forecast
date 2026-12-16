@@ -1,6 +1,6 @@
 # Baselines
 
-**Question (issue #1):** how do the UDE's forecasts compare with models that know nothing about epidemics? Two baselines: persistence (the forecast is the last observation, flat) and an LSTM ensemble, the LSTM trained with the same observation models as the UDE. The reference is the log-normal UDE ensemble of the deep-ensembles experiment, rerun here.
+**Question (issue #1):** how do the UDE's forecasts compare with models that know nothing about epidemics? Two baselines: persistence (the forecast is the last observation, flat) and an LSTM ensemble, trained with MSE and with two of the UDE's observation models (negative binomial, log-normal). The reference is the log-normal UDE ensemble of the deep-ensembles experiment, rerun here.
 
 ## Setup
 
@@ -29,8 +29,6 @@ The same data, split and training budget as the deep-ensembles experiment.
 | ------------------------ | ---------------------------------- | ----------- | ----------------------------- | --------- |
 | `persistence`            | `baselines_persistence`            | persistence | none (point prediction)       | – (in-sample MSE recorded) |
 | `lstm_mse`               | `baselines_lstm_mse`               | LSTM        | none (point prediction)       | MSE       |
-| `lstm_gaussian`          | `baselines_lstm_gaussian`          | LSTM        | N(μ, σ²)                      | `obs_nll` |
-| `lstm_gaussian_hetero`   | `baselines_lstm_gaussian_hetero`   | LSTM        | N(μ, σ(μ)²), σ = softplus(MLP(μ)) | `obs_nll` |
 | `lstm_negative_binomial` | `baselines_lstm_negative_binomial` | LSTM        | NB2 with mean μ, on counts    | `obs_nll` |
 | `lstm_log_normal`        | `baselines_lstm_log_normal`        | LSTM        | log y ~ N(log μ − s²/2, s²)   | `obs_nll` |
 | `ude_log_normal`         | `baselines_ude_log_normal`         | UDE         | log y ~ N(log μ − s²/2, s²)   | `obs_nll` |

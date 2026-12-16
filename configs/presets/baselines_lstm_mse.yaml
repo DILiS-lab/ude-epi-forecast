@@ -4,7 +4,7 @@
 # with MSE, point forecasts. COVID Germany wave 1, train days 0-30, forecast 31-99, the same
 # split and budget as the UDE arms (5000 epochs, Adam 1e-3, decay 0.9995 per epoch).
 # Members differ only in their initial weights (ode_init=multistart_seeds, seed = row).
-# The noise-model arms are baselines_lstm_{gaussian,gaussian_hetero,negative_binomial,log_normal}.yaml.
+# The noise-model arms are baselines_lstm_{negative_binomial,log_normal}.yaml.
 #
 # On allegro:  bash experiments/baselines/run.sh
 # Locally, a few members:  uv run python main.py presets=baselines_lstm_mse ode_init.n_starts=4
