@@ -202,7 +202,7 @@ def model_ode_start(model: eqx.Module) -> dict[str, float]:
         kinetic_start = {name: float(value) for name, value in prior.kinetic_parameters.items()}
 
     # z0 / initial conditions: initial value for each compartment, new z0 path only
-    # (model.z0_params is None on the old path, which the MlpNode always uses);
+    # (model.z0_params is None on the old path; the MlpNode's start is the column z0.x);
     # MassConservation (S) has no value of its own and no column
     initial_condition_start = {}
     if model.z0_params is not None:
