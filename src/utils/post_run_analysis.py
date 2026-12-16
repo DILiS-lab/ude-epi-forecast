@@ -1,7 +1,7 @@
 """
 Module to calculate useful quantities after training the model
 
-1) solve the trained model
+1) the trained model's forecast (model.forecast); ODE models are also solved for their compartments
 2) Infection peak on forecasting and trained
 3) counts the number of trainable parameters
 4) stores useful quantities into dictionaries
@@ -21,6 +21,7 @@ import numpy as np
 from src.utils.printing_reporting import count_parameters
 from src.data.data_structures import ExpData
 from src.data.preprocess import _to_observations_units
+from src.models.base_ode import BaseODE
 
 
 def build_run_analysis(cfg: DictConfig,
@@ -32,9 +33,9 @@ def build_run_analysis(cfg: DictConfig,
     ExpData.full_window defines the train+forecast window
     full window is in general smaller than the dataset
 
-    The model is solved on the full window's grid. Predictions for metrics are read off
-    at the observation days (model.predict_obs, the same function training uses);
-    compartments, corrections and the per-day prediction stay on the grid for plotting.
+    Predictions come from model.forecast(exp_data): at the observation days for the metrics,
+    and on the model's grid for plotting. A BaseODE model is also solved on the full window's
+    grid for its compartments and corrections (ODE only).
 
     Args:
         cfg      - full config
@@ -57,16 +58,17 @@ def build_run_analysis(cfg: DictConfig,
     full_input = exp_data.full_window
 
 
-    sol = model.solve(model_input=full_input)                  # on the grid
-    # prediction map once on the whole grid; predict_obs only picks the observation days
-    raw_pred_grid = model.prediction(sol.ts, sol.ys)           # every grid day
-    raw_pred = model.predict_obs(raw_pred_grid, full_input)    # at the observation days
+    # the model's own forecast (src/models/abstract_model.py), scaled:
+    # at the observation days, and on its grid (the solver grid for an ODE)
+    fc = model.forecast(exp_data)
+    raw_pred_grid = fc.grid                                    # every grid day
+    raw_pred = fc.obs                                          # at the observation days
     if isinstance(raw_pred_grid, tuple):
         raw_pred_grid = raw_pred_grid[0]                       # UQ: plot the mean
     preds_grid_raw = _to_observations_units(
         target_scaler.inverse_transform(np.asarray(raw_pred_grid)), cfg.data
     )
-    grid_ts_raw = np.asarray(sol.ts) * exp_data.t_scale         # grid in days
+    grid_ts_raw = np.asarray(fc.grid_ts) * exp_data.t_scale     # grid in days
 
     preds_raw = _to_observations_units(
         target_scaler.inverse_transform(np.asarray(raw_pred)), cfg.data
@@ -199,22 +201,30 @@ def build_run_analysis(cfg: DictConfig,
         "preds_raw": preds_raw,
         "grid_ts_raw": grid_ts_raw,
         "preds_grid_raw": preds_grid_raw,
-        "compartments_raw": _to_observations_units(
-            target_scaler.inverse_transform(np.asarray(sol.ys)), cfg.data
-            ),
     })
     if preds_std_raw is not None:
         common["preds_std_raw"] = np.asarray(preds_std_raw)
-    if hasattr(model, "evaluate_correction") and getattr(model, "active_idx", ()):
-        common["correction_traj"] = np.asarray(
-            model.evaluate_correction(sol.ts, sol.ys)
-        )
-        common["correction_active_idx"] = np.asarray(model.active_idx)
-    if hasattr(model, "evaluate_base_values") and getattr(model, "active_idx", ()):
-        common["base_values_traj"] = np.asarray(
-            model.evaluate_base_values(sol.ts, sol.ys)
-        )
-        common["correction_labels"] = np.array(model.correction_labels)
+
+    #----------------------------------------------------#
+    # ODE only: compartments, corrections, base values on the solver grid
+    # (the same solve forecast() did; models without an ODE have none of these)
+    #----------------------------------------------------#
+    sol = None
+    if isinstance(model, BaseODE):
+        sol = model.solve(model_input=full_input)
+        common["compartments_raw"] = _to_observations_units(
+            target_scaler.inverse_transform(np.asarray(sol.ys)), cfg.data
+            )
+        if hasattr(model, "evaluate_correction") and getattr(model, "active_idx", ()):
+            common["correction_traj"] = np.asarray(
+                model.evaluate_correction(sol.ts, sol.ys)
+            )
+            common["correction_active_idx"] = np.asarray(model.active_idx)
+        if hasattr(model, "evaluate_base_values") and getattr(model, "active_idx", ()):
+            common["base_values_traj"] = np.asarray(
+                model.evaluate_base_values(sol.ts, sol.ys)
+            )
+            common["correction_labels"] = np.array(model.correction_labels)
 
     # mutation on common if MaxScaler was used on the data space
     if hasattr(exp_data.target_scaler, "max_val"):

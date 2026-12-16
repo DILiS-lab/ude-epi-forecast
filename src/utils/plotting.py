@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
 from omegaconf import DictConfig
 import equinox as eqx
-from src.models.base_ode import BaseODE
+from src.models.abstract_model import AbstractModel
 from src.data.data_structures import ExpData
 
 plt.rcParams["axes.xmargin"] = 0.02
@@ -20,7 +20,7 @@ plt.rcParams["axes.ymargin"] = 0
 def plot_master_panel(*,
                     cfg: DictConfig,
                     exp_data: ExpData,
-                    model: BaseODE,
+                    model: AbstractModel,
                     history: dict[str, Any],
                     analysis: dict[str, Any],
                     plots_dir: Path,
