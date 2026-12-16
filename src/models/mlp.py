@@ -7,7 +7,7 @@ NN choices (width, depth, archoitecture, ...) in configs/architecture/mlp.yaml
 NOTE this module is designed to work MLPs not CNNs
 """
 # pylint: disable=trailing-whitespace
-from typing import Any, Optional
+from typing import Any
 from collections.abc import Callable
 import jax
 from jaxtyping import Float, Array
@@ -33,22 +33,32 @@ class MlpNode(BaseODE):
     # scaling for NN dynamics
     alpha_nn: float = eqx.field(static=True)
 
+    # which features the MLP sees (make_nn_input): 'time', 'full_state', 'normalized_state'
+    # or 'fourier_time'; ignored when autonomous
+    nn_input_mode: str = eqx.field(static=True)
+    # periods in days for nn_input_mode="fourier_time"; None otherwise
+    periods: tuple[float, ...] | None = eqx.field(static=True)
+
     def __init__(self,
                 nn_cfg: DictConfig,
                 integration: DictConfig,
                 prediction : DictConfig,
                 key: jax.Array,
                 model_input: SeriesData,
-                init_strategy: str,
-                z0_constraint: str,
                 t_scale: float,
                 N_model: float,
                 target_scaler: DataScaler,
+                init_strategy: str | None = None,
+                z0_constraint: str | None = None,
                 alpha_nn: float = 1.0,
                 autonomous: bool = False,
+                nn_input_mode: str = "full_state",
+                periods: tuple | None = None,
                 kinetic_start: dict[str, float] | None = None,
+                z0_cfg: DictConfig | None = None,
+                state_names: tuple | None = None,
                 z0_start: dict[str, float] | None = None,
-                noise: Optional[eqx.Module] = None,
+                noise: eqx.Module | None = None,
     ):
         """
         Build a Neural ODE: the base class (solver, z0, predictor), then the MLP
@@ -68,8 +78,13 @@ class MlpNode(BaseODE):
             N_model       - population from config in model units ( acted on by target_scaler)
             target_scaler - scaler of the observations (input data y)
             alpha_nn      - scale of the MLP output
-            autonomous    - true: MLP sees z only; false: MLP sees (t, z)
+            autonomous    - true: MLP sees z only; false: MLP sees the nn_input_mode features
+            nn_input_mode - 'time', 'full_state', 'normalized_state' or 'fourier_time'
+                            (see make_nn_input); in_size follows it via the nn_in_size resolver
+            periods       - periods in days, only for nn_input_mode='fourier_time'
             kinetic_start - unused, build_model passes it to every model
+            z0_cfg        - per-compartment z0 config block (new z0 path), None for the old path
+            state_names   - compartment order, needed with z0_cfg (a NODE has one: [x])
             z0_start      - unused, build_model passes it to every model
         """
         del kinetic_start , z0_start
@@ -92,22 +107,49 @@ class MlpNode(BaseODE):
             model_input=model_input,
             init_strategy=init_strategy,
             z0_constraint=z0_constraint,
+            z0_cfg=z0_cfg,
+            state_names=state_names,
             noise=noise,
         )
         # dynamics scale
         self.alpha_nn = float(alpha_nn)
+        self.nn_input_mode = str(nn_input_mode)
+        self.periods = None if periods is None else tuple(float(p) for p in periods)
         self.nn = hydra.utils.instantiate(nn_cfg, key=key_nn)
+
+    def nn_input(self,
+                 t: Float[Array, ""],
+                 z: Float[Array, "D"],
+                 ) -> Float[Array, "..."]:
+        """
+        The input vector the MLP sees at (t, z), as in UDE.nn_input
+
+        Returns:
+            nn_input - see make_nn_input for its length in each nn_input_mode
+
+        Args:
+            t - current model time (rescaled)
+            z - current state vector, shape (D,)
+        """
+        # t_scale and periods are only read in fourier_time mode
+        fourier = {}
+        if self.nn_input_mode == "fourier_time":
+            fourier = {"t_scale": self.t_scale, "periods": self.periods}
+        return make_nn_input(t, z, self.autonomous,
+                             nn_input_mode=self.nn_input_mode,
+                             N=self.N,
+                             **fourier)
 
     def vector_field(self,
                     t: Float[Array, ""],
                     z: Float[Array, "D"],
-                    args: Optional[Any] = None,
+                    args: Any | None = None,
                     ) -> Float[Array, "D"]:
         """
         Pure NODE (MLP) vector field
 
         Returns:
-            dzdt - alpha_nn * t_scale * NN(t, z), the derivative in scaled time tau
+            dzdt - alpha_nn * t_scale * NN(nn_input(t, z)), the derivative in scaled time tau
                    (the t_scale converts d/dt into d/dtau)
 
         Args:
@@ -115,7 +157,7 @@ class MlpNode(BaseODE):
             z    - state at time t
             args - unused, kept so every model has the same vector_field signature
         """
-        nn_in  = make_nn_input(t, z, self.autonomous)
+        nn_in  = self.nn_input(t, z)
         #nn_out = jnp.tanh(nn_out)
         nn_out = self.nn(nn_in)
         dzdt = self.alpha_nn * self.t_scale * nn_out
