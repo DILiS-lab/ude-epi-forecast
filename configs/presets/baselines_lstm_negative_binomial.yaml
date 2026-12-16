@@ -1,0 +1,24 @@
+# @package _global_
+# Baselines experiment (experiments/baselines/README.md), arm "lstm_negative_binomial": baselines_lstm_mse with
+# the negative_binomial observation model (configs/noise/negative_binomial.yaml) and its negative log-likelihood as the
+# training loss. The noise parameters get their own learning-rate group (1e-2, same Adam and
+# decay), as in the UDE arm.
+#
+# On allegro:  bash experiments/baselines/run.sh
+preset_name: baselines_lstm_negative_binomial
+
+defaults:
+  - /presets/baselines_lstm_mse
+  - override /noise: negative_binomial
+  - _self_
+
+training:
+  loss: obs_nll
+  param_groups:
+    noise:
+      learning_rate:
+        init_value: 1e-2
+
+hydra:
+  sweep:
+    dir: multirun/baselines/lstm_negative_binomial/${now:%Y-%m-%d_%H-%M-%S}
