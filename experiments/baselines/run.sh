@@ -12,10 +12,8 @@
 # The script exits non-zero if any arm fails.
 # Each Slurm job of an ensemble arm trains ROWS_PER_JOB members (ode_init.rows_per_job) on WORKERS
 # CPUs (ode_init.workers threads, hydra.launcher.cpus_per_task): it compiles once and trains the
-# rest with that program. TIMEOUT_MIN and MEM are per job: the UDE's values from the
-# deep-ensembles runs. The LSTM's cost per member is not measured yet: time a few first, e.g.
-#   ARMS="lstm_mse lstm_log_normal" bash experiments/baselines/run.sh ode_init.n_starts=32
-# and set TIMEOUT_MIN / MEM from the chunks' chunk_info.json (wall_time_s, peak_mem_mb).
+# rest with that program. TIMEOUT_MIN and MEM are per job. 15 min is enough for both models:
+# an LSTM member takes 5-8 s (a 125-member job 2-3 min, 2026-12-16), a UDE job ~3.5 min.
 # Persistence is one job of its own (no members, nothing trained), without the chunk settings.
 # Threads need the master panel off (not thread-safe); launchers=slurm turns it on.
 # Results: multirun/baselines/<stamp>/<arm>/{0..999}/ (one folder per member), plus
@@ -34,7 +32,7 @@ STAMP=${STAMP:-$(date +%Y-%m-%d_%H-%M-%S)}
 OUT="multirun/baselines/${STAMP}"
 ROWS_PER_JOB=${ROWS_PER_JOB:-125}   # 1000 members -> 8 jobs per arm
 WORKERS=${WORKERS:-8}
-TIMEOUT_MIN=${TIMEOUT_MIN:-15}      # per job; the UDE's ~3.5 min (deep ensembles), LSTM untimed
+TIMEOUT_MIN=${TIMEOUT_MIN:-15}      # per job; LSTM ~2-3 min, UDE ~3.5 min
 MEM=${MEM:-3G}                      # per job; the UDE's 125-member jobs
 PARALLEL=${PARALLEL:-1}
 SETUP="hydra.launcher.setup=['source ${REPO}/.venv/bin/activate','export JAX_PLATFORMS=cpu','export MPLBACKEND=Agg']"
