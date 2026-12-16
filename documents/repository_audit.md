@@ -223,7 +223,9 @@ main.py
 eqx.Module
 └── BaseODE             Shared ODE infrastructure: solver, step_control, dt0, max_steps,
     │                   predictor, t_scale, N, target_scaler, constraints_fn, autonomous.
-    │                   z0_free (trainable leaf), concrete z0 property (constraints),
+    │                   z0 from either the z0 config block (z0_params: one
+    │                   IntegrationInitialCondition or MassConservation per state) or the
+    │                   old path (z0_free + constraints); concrete z0 property,
     │                   concrete solve() via ODETerm(vector_field) on the window's grid_ts,
     │                   concrete prediction(), predict_obs() (map on the grid, read
     │                   off at obs_end). vector_field is abstract.
@@ -247,6 +249,9 @@ eqx.Module
     │                   result gets used afterward.
     │
     └── MlpNode         Pure-MLP NODE baseline (accepts ode_start and ignores it: no ODE prior).
+                        z0 block: x starts at y[0] (first_obs), trainable without bounds,
+                        x0 = scale * raw with scale = training max (max_obs).
+                        NN input chosen by nn_input_mode, as in the UDE.
 ```
 
 ---
