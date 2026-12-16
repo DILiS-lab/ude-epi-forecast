@@ -4,8 +4,8 @@ Tests for per-group optimizers (src/training/optimizers.py, issue #84).
 Tests:
     test_labels_new_z0_path                 - UDE with a z0 block: prior -> kinetic, z0_params ->
                                               initial_values, network -> default
-    test_labels_old_z0_path_and_mlp         - z0_free -> initial_values; MLP baseline: nn and
-                                              readout -> default
+    test_labels_old_z0_path_and_mlp         - z0_free -> initial_values; MLP baseline: z0_params['x'] ->
+                                              initial_values, nn and readout -> default
     test_no_param_groups_is_one_optimizer   - without param_groups: exactly the old optimizer
     test_group_learning_rates               - Adam's first step is lr * sign(grad), per group
     test_unlisted_group_uses_default        - a group missing from param_groups gets the default
@@ -98,10 +98,11 @@ def test_labels_old_z0_path_and_mlp():
     assert labels[".z0_free"] == "initial_values"
     assert labels[".prior.beta.raw"] == "kinetic"
 
+    # the MLP builds its z0 from the z0 block of mlp.yaml: one trainable entry x
     _, params = _model(["architecture=mlp", "priors=sir", "data=early_covid_no_scaling"])
     labels = _labels_by_path(params)
-    assert labels[".z0_free"] == "initial_values"
-    assert all(l == "default" for p, l in labels.items() if p != ".z0_free")
+    assert labels[".z0_params['x'].raw"] == "initial_values"
+    assert all(l == "default" for p, l in labels.items() if p != ".z0_params['x'].raw")
 
 
 def test_no_param_groups_is_one_optimizer():
