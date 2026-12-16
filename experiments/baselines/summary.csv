@@ -1,0 +1,7 @@
+arm,members,M,mae,rel_rmse,wis,crps,coverage_50,coverage_90
+persistence,selected,1,2465,1.534,2465,2465,0,0
+lstm_mse,selected,1000,2300,1.427,1538,1731,0.3478,0.8406
+lstm_negative_binomial,selected,1000,2761,1.663,1664,1876,0.2754,0.7826
+lstm_log_normal,selected,1000,2643,1.582,1597,1793,0.2609,0.8841
+ude_log_normal,selected,970,1419,1.101,404.2,431.3,0.7681,1
+ude_log_normal,all,1000,1485,1.139,414.8,435.4,0.8261,1
