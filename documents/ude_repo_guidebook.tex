@@ -117,7 +117,10 @@
 
 \section{Universal differential equations}
 \label{sec:ude}
-This repository implements universal differential equations (UDEs), a particular hybrid model, which combines compartment models, ordinary differential equations (ODEs) for epidemiology, and neural ordinary differential equations~\cite{chen2018neuralode,rackauckas2020ude}. They have already been applied in this setting, for example to COVID-19 case data with a behaviourally informed SIR prior~\cite{Kuwahara2024}, also in the case of wastewater epidemiology~\cite{Schmid2026}. This is in contrast to Physics Informed Neural Networks, wherein one encodes physical information in penalising terms in a loss function~\cite{Rama2026}.
+This repository implements universal differential equations (UDEs), a particular hybrid model,
+which combines ordinary differential equations (ODEs)
+and neural networks~\cite{rackauckas2020ude}.
+They have already been applied in this setting, for example to COVID-19 case data with a behaviourally informed SIR prior~\cite{Kuwahara2024}, also in the case of wastewater epidemiology~\cite{Schmid2026}. This is in contrast to Physics Informed Neural Networks, wherein one encodes physical information in penalising terms in a loss function~\cite{Rama2026}.
 
 For our ODEs we will focus on compartment models. A compartment model represents a population by a collection of ``compartments'' and the processes that transfer population between them.
 We denote the compartment state by $ z(t)\in\mathbb{R}^n$.
@@ -149,7 +152,8 @@ which the repository computes numerically with an ODE solver.
 
 \subsection{Taxonomy of UDE constructions}
 \label{sec:ude_taxonomy}
-In order to construct UDEs we have to think of where and how to connect a learned/data-driven component to our ODE. We restrict to one learned component to preserve identifiability.
+In order to construct UDEs we have to think of where and how to connect a learned/data-driven component to our ODE.
+We restrict to one learned component.
 There are essentially three places or \emph{levels} in a compartment model where we can introduce a learned component and then there are several ways to \emph{interact} the NN and ODE:
 Related work has also proposed a taxonomy of hybrid models, framed in terms of black-box and grey-box components~\cite{Gaskin2026}.
 
@@ -211,9 +215,9 @@ We restrict ourself to choosing to recover the ODE in the limit of no NN correct
 For the perturbative and additive constructions $u_\theta = 0$ returns the uncorrected object exactly. A replacement discards the prior object, so it does not recover the ODE; choosing it states that the process is unknown.
 
 \paragraph{Population conservation}
-An arbitrary derivative interaction can violate the mass conservation in the ODE model, and thus leading us to be modelling the wrong population.
+An arbitrary derivative interaction can violate the mass conservation, and thus modelling the wrong population.
 Process and parameter level corrections are assembled through $B$, so they conserve $N$ for any $u_\theta$.
-The derivative level is kept additive only, as the non-conservative option: choosing it states that population enters or leaves the system.
+The derivative level is kept additive only, as the non-conservative option.
 
 
 
@@ -269,10 +273,10 @@ The positivity of \texttt{process\_perturbative} holds at $\alpha = 1$, which ev
 \label{sec:priors}
 In this section we catalogue the mechanistic priors implemented in \texttt{src/priors/}, all of which descend from the compartmental treatment of epidemics introduced by Kermack and McKendrick~\cite{Kermack1927}, and developed further many works e.g.~\cite{MathematicsCompartmentModels}.
 Details of our implementation can be found in Section~\ref{sec:prior_implementation}.
-All of the graphs in this section were generated using \texttt{plot\_prior\_dynamics.py} in \texttt{scripts/}, and were produced with $N=500$.
+The graphs in this section were generated using \texttt{plot\_prior\_dynamics.py}, and were produced with $N=500$.
 
 \subsection{SI}
-\label{sec:prior_si}
+\label{sec:ode_si}
 State $z = (S,I)$. People catch the infection and never leave the infected state, so everyone ends up infected permanently. Eventually the whole
 population is eventually absorbed into $I$.
 \begin{figure}[H]
@@ -298,7 +302,7 @@ population is eventually absorbed into $I$.
 \includegraphics[width=0.7\linewidth]{si_compact.pdf}
 \end{minipage}
 \caption{The SI model. Left: compartment graph. Right: dynamics for $\beta = 0.5$,
-with $N = 500$ and a single index case. Infection is irreversible, so $I$ rises
+and a single index case. Infection is irreversible, so $I$ rises
 monotonically to $N$ and there is no peak.}
 \label{fig:si_compartment}
 \end{figure}
@@ -310,10 +314,10 @@ Processes:
 	\text{incidence} = \frac{\beta}{N} S I .
 \end{equation}
 Derivatives:
-\begin{align}
-	\dot{S} & = - \,\text{incidence},  &
-	\dot{I} & = \phantom{-} \text{incidence} .
-\end{align}
+\begin{equation}
+	\dot{S}  = - \,\text{incidence} , \qquad
+	\dot{I}  = \text{incidence} .
+\end{equation}
 Assembly map $F = B f$, columns ordered as the processes are listed above:
 \begin{equation}
 	B = \begin{pmatrix*}[r] -1 \\ 1 \end{pmatrix*} .
@@ -321,7 +325,7 @@ Assembly map $F = B f$, columns ordered as the processes are listed above:
 
 
 \subsection{SIS}
-\label{sec:prior_sis}
+\label{sec:ode_sis}
 State $z = (S,I)$. People recover but gain no protection, so they can catch it again and the infection can persist indefinitely instead of burning out. Recovery confers no immunity, so recovered individuals return directly to
 the susceptible compartment.
 
@@ -378,8 +382,8 @@ Assembly map $F = B f$, columns ordered as the processes are listed above:
 
 
 \subsection{SIR}
-\label{sec:prior_sir}
-State $z = (S,I,R)$. Recovery grants permanent protection, so $R$ only fills up: the outbreak burns through susceptibles once and then ends for good. Recovery confers permanent immunity: $R$ is an absorbing compartment. This model has been studied in many papers, e.g. \cite{MathematicsCompartmentModels,Huang2025}
+\label{sec:ode_sir}
+State $z = (S,I,R)$. Recovery grants permanent protection, so $R$ only fills up: the outbreak burns through susceptibles once and then ends for good. Recovery confers permanent immunity: $R$ is an absorbing compartment. This model has been studied in many papers, e.g. \cite{MathematicsCompartmentModels,Huang2025,Ma2026,Silvestri2023,Su2026,kalahasti2026foundation}
 
 
 
@@ -444,11 +448,11 @@ Assembly map $F = B f$, columns ordered as the flows are listed above:
 	B = \begin{pmatrix*}[r] -1 & 0 \\ 1 & -1 \\ 0 & 1 \end{pmatrix*} .
 \end{equation}
 Derivatives:
-\begin{align}
-	\dot{S} & = - \,\text{incidence} , \qquad \qquad
-	\dot{I}   = \phantom{-} \text{incidence} - \text{recovery} , \\
-	\dot{R} & = \phantom{-} \text{recovery} .
-\end{align}
+\begin{equation}
+	\dot{S} = - \,\text{incidence} , \qquad \qquad
+	\dot{I}   = \text{incidence} - \text{recovery} , \qquad \qquad
+	\dot{R}  = \text{recovery} .
+\end{equation}
 
 
 
@@ -458,10 +462,10 @@ Derivatives:
 
 
 \subsection{SIRS}
-\label{sec:prior_sirs}
+\label{sec:ode_sirs}
 State $z = (S,I,R)$. Like SIR, but protection wears off over time and people return to susceptible, allowing repeated waves rather than a single one. SIR model with waning immunity: the recovered compartment drains
-back into $S$ at rate $\omega(t)$, so $R$ is no longer absorbing and the model admits
-endemic behaviour. This model has been studied in e.g. \cite{Gaskin2026}.
+back into $S$ at rate $\omega$, so $R$ is no longer absorbing and the model admits
+endemic behaviour. This model has been studied in~\cite{Gaskin2026,Su2026}.
 
 
 \begin{figure}[H]
@@ -512,7 +516,7 @@ endemic behaviour. This model has been studied in e.g. \cite{Gaskin2026}.
 
 \caption{
 SIRS dynamics for $\beta = 0.5$, $\gamma = 0.1$, $\omega = 0.05$.
-The transmission and recovery rates are those of Figure~\ref{fig:sir_compartment_comb}, so the
+The transmission and recovery rates are those of Figure~\ref{fig:sir_compartment_comb}, the
 only change is waning immunity. This converts the burnout of SIR into a single overshoot
 followed by settling at the endemic level $I^{*} = 133$.
 }
@@ -535,23 +539,23 @@ Assembly map:
 	B = \begin{pmatrix*}[r] -1 & 1 & 0 \\ 1 & 0 & -1 \\ 0 & -1 & 1 \end{pmatrix*} .
 \end{equation}
 Derivatives:
-\begin{align}
-	\dot{S} & = - \,\text{incidence} + \text{waning} , \qquad \qquad
-	\dot{I}   = \phantom{-} \text{incidence} - \text{recovery} , \\
-	\dot{R} & = \phantom{-} \text{recovery}   - \text{waning} .
-\end{align}
+\begin{equation}
+	\dot{S}  = - \text{incidence} + \text{waning} , \qquad
+	\dot{I}   =  \text{incidence} - \text{recovery} ,  \qquad
+	\dot{R}  =  \text{recovery}   - \text{waning} .
+\end{equation}
 
 
 
 \subsection{SIAR}
-\label{sec:prior_siar}
+\label{sec:ode_siar}
 State $z = (S,I,A,R)$. Splits newly infected people into those who show symptoms and those who do not, with the two groups allowed to recover at different rates, and both ending permanently protected. Infections are split at the point of \emph{incidence} into a
-symptomatic class $I$ (with probability $p(t)$) and an asymptomatic class $A$, which
+symptomatic class $I$ (with probability $p$) and an asymptomatic class $A$, which
 transmit and recover at separate rates. This should be contrasted with SEIAR
-(Section~\ref{sec:prior_seiar}), where the split instead occurs on leaving the exposed
+(Section~\ref{sec:ode_seiar}), where the split instead occurs on leaving the exposed
 compartment.
 
-This model has parameters, $\beta_{I}(t)$, $\beta_{A}(t)$ and $p(t)$, which each enter more than one flow, so this is an
+This model has parameters, $\beta_{I}$, $\beta_{A}$ and $p$, which each enter more than one flow, so this is an
 example where parameter-correcting and process-correcting UDE constructions are not
 equivalent.
 
@@ -658,7 +662,7 @@ where $\text{incidence}_{\text{tot}} = \text{incidence}_{p} + \text{incidence}_{
 reassembled from the two returned flows.
 
 \subsection{SEIS}
-\label{sec:prior_seis}
+\label{sec:ode_seis}
 State $z = (S,E,I)$. Adds a delay between catching it and becoming infectious, and recovery gives no protection, so the infection can keep circulating. Compartment $E$ delays the onset of infectiousness, but
 recovery confers no immunity and returns individuals to $S$.
 
@@ -731,9 +735,9 @@ $E$ and $I$ settle at non-zero endemic levels ($I^{*} = 267$).
 
 
 \subsection{SEIR}
-\label{sec:prior_seir}
+\label{sec:ode_seir}
 State $z = (S,E,I,R)$. Adds a delay between catching it and becoming infectious before permanent protection, which slows and shifts the peak compared with SIR. A latent compartment $E$ combined with permanent immunity.
-This model has been studied in e.g. \cite{Chowell2004Ebola,MathematicsCompartmentModels}
+This model has been studied in e.g. \cite{Chowell2004Ebola,MathematicsCompartmentModels,Schmid2025}
 \begin{figure}[h]
 \centering
 
@@ -803,9 +807,10 @@ infected peak from day~20 to day~47.}
 
 
 \subsection{SEIRS}
-\label{sec:prior_seirs}
+\label{sec:ode_seirs}
 State $z = (S,E,I,R)$. SEIR plus fading protection, so it can produce repeated waves separated by the incubation delay. The SEIR model with waning immunity, combining the latent compartment
 of SEIR with the $R \to S$ process of SIRS.
+This model has been studied in e.g.~\cite{Schmid2026,Su2026,kalahasti2026foundation}.
 \begin{figure}[h]
 \centering
 
@@ -880,14 +885,14 @@ a delayed wave that overshoots and then settles at $I^{*} = 114$.}
 \end{figure}
 
 \subsection{SEIAR}
-\label{sec:prior_seiar}
+\label{sec:ode_seiar}
 State $z = (S,E,I,A,R)$. The same symptomatic/asymptomatic split as SIAR, but with an incubation delay before people become infectious. Individuals first enter a latent compartment $E$, and on leaving it
-become symptomatic with probability $p(t)$ and asymptomatic otherwise. Both infectious
+become symptomatic with probability $p$ and asymptomatic otherwise. Both infectious
 classes transmit, with separate transmission and recovery rates. Unlike SIAR
-(Section~\ref{sec:prior_siar}), the symptomatic/asymptomatic split occurs at
+(Section~\ref{sec:ode_siar}), the symptomatic/asymptomatic split occurs at
 \emph{incubation} rather than at incidence, so every new infection passes through $E$.
 
-This model has parameters, $\sigma(t)$ and $p(t)$, which each enter more than one flow, so this is an
+This model has parameters, $\sigma$ and $p$, which each enter more than one flow, so this is an
 example where parameter-correcting and process-correcting UDE constructions are not
 equivalent.
 
@@ -953,12 +958,12 @@ Writing the total incidence and the total incubation flow as
 	= \frac{\beta_{I}(t)}{N} S I + \frac{\beta_{A}(t)}{N} S A , \qquad
 	\text{incubation} = \sigma(t) E ,
 \end{equation}
-the remaining flows are
+the remaining processes are
 \begin{align}
 	\text{incubation}_{p}       & = p\,     \text{incubation} , &
 	\text{incubation}_{\bar{p}} & = (1-p)\, \text{incubation} , \\
 	\text{recovery}_{I}         & = \gamma_{I} I , &
-	\text{recovery}_{A}         & = \gamma_{A} A .
+	\text{recovery}_{A}         & = \gamma_{A} A  . \nn
 \end{align}
 Assembly map:
 \begin{equation}
@@ -994,14 +999,15 @@ through the latent compartment first.}
 \end{figure}
 
 \subsection{SEPIAR}
-\label{sec:prior_sepiar}
+\label{sec:ode_sepiar}
 State $z = (S,E,P,I,A,R)$. Adds a stage where people are already spreading it before symptoms appear, then splits into symptomatic and asymptomatic, both ending permanently protected. Includes a presymptomatic infectious compartment $P$ between compartment $E$ and
 the symptomatic/asymptomatic split: $E$ is infected but not yet infectious, whereas $P$
 already transmits. All three of $P$, $I$ and $A$ contribute to transmission with separate
-rates, and the split into $I$ and $A$ occurs on leaving $P$ at rate $\kappa(t)$.
-This model has been studied in~\cite{Subramanian_SEPIAR}.
+rates, and the split into $I$ and $A$ occurs on leaving $P$ at rate $\kappa$.
+This model is used in~\cite{Won2023}, and it is a simplification of the model in~\cite{Subramanian_SEPIAR}, which also splits
+symptomatic infections into severe (hospitalised) and non-severe compartments and adds a testing submodel.
 
-This model has parameters, $\kappa(t)$ and $p(t)$, which each enter more than one flow, so this is an
+This model has parameters, $\kappa$ and $p$, which each enter more than one flow, so this is an
 example where parameter-correcting and process-correcting UDE constructions are not
 equivalent.
 
@@ -1119,13 +1125,73 @@ days~36, 42 and 48.}
 \end{figure}
 \newpage
 
+\subsection{Choosing a subset of ODEs}
+\label{sec:ode_selection}
+
+Each ODE in this section is built from a small set of structural features of its graph,
+listed in Table~\ref{tab:ode_features}
+The features are
+\begin{enumerate}
+	\item clearance: infected individuals leave the infectious compartments,
+	\item immunity: recovered individuals enter $R$ and cannot be reinfected,
+	\item waning immunity: $R \to S$,
+	\item latent period: an exposed compartment $E$ before infectiousness,
+	\item asymptomatic infection: parallel compartments $I$ and $A$, split by $p$,
+	\item presymptomatic infection: an infectious compartment $P$ before the split.
+\end{enumerate}
+Clearance without immunity ($I \to S$, as in SIS and SEIS) means reinfection.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{} l c c c c c c c @{}}
+\toprule
+ODE & clearance & immunity & \makecell{waning\\immunity} & \makecell{latent\\period} &
+\makecell{asymptomatic\\infection} & \makecell{presymptomatic\\infection} & chosen \\
+\midrule
+SI     &            &            &            &            &            &            &            \\
+SIS    & \checkmark &            &            &            &            &            &            \\
+SIR    & \checkmark & \checkmark &            &            &            &            & \checkmark \\
+SIRS   & \checkmark & \checkmark & \checkmark &            &            &            & \checkmark \\
+SEIR   & \checkmark & \checkmark &            & \checkmark &            &            & \checkmark \\
+SEIS   & \checkmark &            &            & \checkmark &            &            &            \\
+SEIRS  & \checkmark & \checkmark & \checkmark & \checkmark &            &            &            \\
+SIAR   & \checkmark & \checkmark &            &            & \checkmark &            &            \\
+SEIAR  & \checkmark & \checkmark &            & \checkmark & \checkmark &            & \checkmark \\
+SEPIAR & \checkmark & \checkmark &            & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}
+\caption{Structural features of the compartment ODE.}
+\label{tab:ode_features}
+\end{table}
+Starting from SIR, each of the other four adds exactly one feature to a chosen ODE
+
+\begin{enumerate}
+    \item SI has no clearance and adds no feature.
+    \item SIRS adds waning immunity to SIR
+    \item SEIR adds the latent period to SIR
+    \item SEIAR adds asymptomatic infection to SEIR
+    \item SEPIAR adds presymptomatic infection to SEIAR
+\end{enumerate}
+
+
+For every feature there is therefore a pair of chosen ODEs that differ only in that feature.
+Each dropped ODE is covered by the chosen ones:
+SEIRS is SEIR with waning immunity, which SIRS isolates.
+SIAR is SIR with asymptomatic infection, which SEIAR isolates.
+SIS and SEIS have clearance without immunity, which is the limit of waning immunity as $\omega \to \infty$.
+
+
+We choose SIR, SIRS, SEIR, SEIAR and SEPIAR.
+\newpage
+
 
 
 
 \section{Multistart Initialisation of ODE kinetic parameters}
 \label{sec:initialisation}
 % reduce bias ( cherry picked starting point)
-ODEs, in particular initial value problems (IVPs), take a point in the configuration space and a rule (differential equation) that governs how it evolves in time~\eqref{eq:ivp_solution}.
+Initial value problems, take a point in the configuration space and a rule (differential equation) that governs how it evolves in time~\eqref{eq:ivp_solution}.
 By the configuration space we mean a choice of each kinetic parameter of the model and a choice of $z_{0}$, initial point.
 We will focus on kinetic parameters for now and return to $z_{0}$ later.
 At the moment we have basically two initialisation schemes
@@ -1140,17 +1206,16 @@ Then we have essentially two schemes;
 	\item we scan the parameter space for good initialisation configurations,
 	\item we start with several configurations, distributed in some way probabilistically.
 \end{enumerate}
-To prevent the optimiser landing in trivial solutions we implement bounds which are physically motivated (see Section~\ref{kinetic_para_values}) , e.g. for SIR;
-\begin{align*}
-	& (\beta)_{i} \in [\beta_{min} , \beta_{max}] \\
-	& (\gamma)_{i} \in [\gamma_{min} , \gamma_{max}] \\
-\end{align*}
+To prevent the optimiser landing in trivial solutions we implement bounds which are physically motivated (see Section~\ref{kinetic_para_values});
+\begin{equation*}
+	(\beta)_{i} \in [\beta_{min} , \beta_{max}]
+\end{equation*}
 Here we will discuss how to implement multistart initialisation, in particular latin hyper cube ~\cite{Philipps2025,McKay1979,latin_hypercube_uncertainity} and independently random chosen initialisation.
-We will want to draw our configurations from standaard probability distributions such as
+We will want to draw our configurations from standard probability distributions such as
 \begin{align}
 	& \lambda \sim \text{Uniform}(\lambda_{\min}, \lambda_{\max}) , \\
 	& \lambda \sim \text{LogUniform}(\lambda_{\min}, \lambda_{\max}) , \\
-	& \lambda \sim \text{Normal}(\mu, \sigma) \ \text{bounded within } I .
+	& \lambda \sim \text{Normal}(\mu, \sigma) \ \text{bounded within } I  \nn.
 	\label{eq:pdist}
 \end{align}
 
@@ -1436,7 +1501,7 @@ their \texttt{value}. A multistart runs one job per row of a table of starts.
 
 \paragraph{How to run a Latin hypercube multistart.}
 \begin{enumerate}
-	\item Give each parameter to sample a \texttt{start\_dist} in the prior yaml (or in a preset),
+	\item Give each parameter to sample a \texttt{start\_dist} in the ODE yaml (or in a preset),
 	      strictly inside its bounds:
 \begin{lstlisting}
 beta:
@@ -1447,26 +1512,27 @@ beta:
   value: 0.3
   start_dist: {dist_type: log_uniform, min_value: 0.1, max_value: 1.5}
 \end{lstlisting}
-	\item Choose the option and the number of starts, and run with \texttt{run\_sweep.py}, which also
-	      aggregates the jobs (\texttt{main.py} runs them but does not aggregate):
+	\item Choose the option and the number of starts, and run with \texttt{main.py}. The multistart
+	      \texttt{ode\_init} configs switch Hydra to multirun mode with one job per start, and every
+	      multirun is aggregated automatically:
 \begin{lstlisting}
-uv run python run_sweep.py presets=<p> ode_init=multistart_latin_hyper_cube
-    ode_init.n_starts=10 --trajectory ode_init_row
+uv run python main.py presets=<p> ode_init=multistart_latin_hyper_cube
+    ode_init.n_starts=10
 \end{lstlisting}
-	      The two presets do both steps; these are the commands we ran:
+	      The two presets do both steps:
 \begin{lstlisting}
 # SIR, synthetic data
-uv run python run_sweep.py presets=lhs_sir_synthetic --trajectory ode_init_row
+uv run python main.py presets=lhs_sir_synthetic
 # SEIR, covid data
-uv run python run_sweep.py presets=lhs_seir_covid --trajectory ode_init_row
+uv run python main.py presets=lhs_seir_covid
 # SEIR, covid data, with command-line overrides: 20 starts, another hypercube
-uv run python run_sweep.py presets=lhs_seir_covid ode_init.n_starts=20
-    ode_init.ode_init_seed=1 --trajectory ode_init_row
+uv run python main.py presets=lhs_seir_covid ode_init.n_starts=20
+    ode_init.ode_init_seed=1
 \end{lstlisting}
-	\item Read the results in the sweep folder (\texttt{multirun/<date>/<time>/}):
+	\item \sloppy Read the results in the sweep folder (\texttt{multirun/<date>/<time>\_<preset>/}):
 	      \texttt{ode\_init\_<prior>.csv} holds every run's start (row $k$ = job $k$),
-	      \texttt{summary.csv} in the aggregate folder has the column \texttt{ode\_init\_row}, and
-	      \texttt{plots/trajectory\_by\_ode\_init\_row.png} shows one prediction per start.
+	      \texttt{sweep\_summary.csv} in the aggregate folder has the column \texttt{ode\_init\_row}, and the plot\newline
+	      \texttt{plots/trajectory\_comparison\_ode\_init\_row.png} shows one prediction per start.
 \end{enumerate}
 Another hypercube: \texttt{ode\_init.ode\_init\_seed=1}. Rerun one start: \texttt{ode\_init.row=2}.
 
@@ -1485,8 +1551,9 @@ If any step fails, it stops the sweep before any job runs.
 
 \paragraph{Each run.} The job reads its row and passes it to the model; the config is not changed.
 \begin{lstlisting}
-ode_start = build_ode_init(cfg)          # this job's row; {} for fixed_initial_value
-model = build_model(cfg, exp_data=exp_data, key=key, ode_start=ode_start)
+kinetic_start, z0_start = build_ode_init(cfg)   # this job's row; {}, {} for fixed_initial_value
+model = build_model(cfg, exp_data=exp_data, key=key, z0_start=z0_start,
+                    kinetic_start=kinetic_start)
 \end{lstlisting}
 Example table, \texttt{ode\_init\_sir.csv}, four starts:
 \begin{lstlisting}
@@ -1508,70 +1575,6 @@ for each kinetic parameter and each run $k = 0, \dots, K-1$. There are no bins, 
 need to know about each other. Every start follows the start distribution, as for the Latin
 hypercube, but nothing guarantees that the range is covered: with few runs the starts can bunch
 up and leave parts of $I$ untried. For large $K$ the two methods give similar coverage.
-
-
-
-
-% --- MAP section commented out (not implemented yet); uncomment to restore ---
-% \subsection{MAP}
-% \label{sec:map}
-% % dist on kinetic <-> prior
-% Once we have chosen a start distribution (e.g.\ log-uniform or uniform) for each kinetic parameter
-% (e.g.\ $\beta$) for the Latin hypercube, we already have a distribution that says which values of the kinetic parameter are
-% plausible:
-% in essence our belief about the permissible values of the parameter.
-% The same kind of distribution can also act as a prior on the parameter, which adds a penalty term to the loss.
-
-% % bayes -> products of probs
-% By Bayes' theorem, the probability of the kinetic parameters $\lambda$ given the data $y$, the posterior, is
-% \begin{equation}
-% 	p(\lambda \mid y) = \frac{p(y \mid \lambda)\, p(\lambda)}{p(y)} \propto p(y \mid \lambda)\, p(\lambda) \, ,
-% 	\label{eq:bayes}
-% \end{equation}
-% where
-% \begin{itemize}
-% 	\item $p(y \mid \lambda)$ is the likelihood, how well $\lambda$ explains the data,
-% 	\item $p(\lambda)$ is the prior
-% 	\footnote{Not to be confused with prior in the sense of mechanistic ODE for our UDE.}, what we believe about $\lambda$ before seeing the data, e.g.\ from the
-% literature (Section~\ref{kinetic_para_values}),
-% 	\item $p(y)$ is the evidence, which does not depend on $\lambda$.
-% \end{itemize}
-
-
-% % MLE vs MAP
-% Training without a prior maximises the likelihood alone (maximum likelihood estimation, MLE).
-% The maximum a posteriori (MAP) estimate maximises the posterior instead, i.e.\ by
-% Equation~\eqref{eq:bayes} the product of likelihood and prior: the value that both fits the data
-% well and is plausible a priori.
-% i.e. sufficiently
-% \begin{itemize}
-% 	\item MLE - maximises the likelihood
-% 	\item MAP - maximises the posterior
-% \end{itemize}
-
-% % -log: prod -> sum =  -> loss + penalty
-% Taking acting on the product of probabilities with a $-\log$ function, turns the product into a sum, and with the loss as the negative log-likelihood,
-% \begin{equation}
-% 	\mathcal{L} = -\log p(y \mid \lambda) \, .
-% \end{equation}
-% So we can write
-% \begin{equation}
-% 	\lambda_{\mathrm{MAP}} = \operatorname*{arg\,max}_{\lambda}\, p(\lambda \mid y)
-% 	= \operatorname*{arg\,min}_{\lambda} \big[ \mathcal{L}(\lambda) - \log p(\lambda) \big] \, .
-% 	\label{eq:map}
-% \end{equation}
-
-% % why a penalty ; flat vs peaked
-% The second term is small where the prior is high and large where it is low, so implausible values
-% are penalised, while the data can still overrule the prior. A flat prior adds nothing beyond the
-% bounds, so MAP needs a peaked one, e.g.\ log-normal centred on the literature values.
-% Priors on the mechanistic parameters are also used in~\cite{Philipps2025}.
-
-% % MAP gives us (UDEs): interpretability
-% For UDEs MAP matters because the NN can compensate for implausible kinetic parameters, i.e. we could have a poor value of $\beta$, but we have a NN compensating for this poor value.
-% MLE alone cannot tell a wrong $\beta$ with a large NN correction from the right $\beta$ with a small one.
-% The prior keeps the mechanistic part interpretable, and comparing MLE and MAP fits over the same
-% Latin hypercube starts shows how much the data alone determine a kinetic parameter $\lambda$.
 
 
 
@@ -1753,7 +1756,7 @@ stages in order;
 \subsubsection{Stage 1: configurations}
 %
 %
-Hydra composes the seven configuration groups into a single \texttt{DictConfig}
+Hydra composes the nine configuration groups into a single \texttt{DictConfig}
 (Section~\ref{sec:configuration}). The resolved configuration is written to
 \texttt{hydra\_config/} inside the run directory, so every run records exactly
 what produced it. The seed is read here and used to create the single
@@ -1770,7 +1773,8 @@ what produced it. The seed is read here and used to create the single
 %
 %
 \texttt{load\_preprocess} (\texttt{src/data/preprocess.py}) reads the CSV and
-returns a \texttt{RawTimeSeries}. Time is from the column indices.
+returns a \texttt{RawTimeSeries}. Time is the integer column \texttt{time\_col} if one is given,
+otherwise the row index.
 
 
 The returned object holds three arrays: the time axis \texttt{ts\_raw}, the
@@ -1922,12 +1926,14 @@ values, shown in the plots, but no data and no place in the loss.}
 
 The model is built by \texttt{build\_model} (\texttt{src/models/model\_builder.py}), a separate
 module so that a saved run can rebuild the same model when it is loaded. First the run's ODE start
-is read: its row of the multistart table, or \texttt{\{\}} to keep the yaml values
+is read: its row of the multistart table, split into kinetic parameters and $z_0$, or
+\texttt{\{\}} for both to keep the yaml values
 (Section~\ref{sec:lhs_implementation}).
 
 \begin{lstlisting}
-ode_start = build_ode_init(cfg)
-model = build_model(cfg, exp_data=exp_data, key=key, ode_start=ode_start)
+kinetic_start, z0_start = build_ode_init(cfg)
+model = build_model(cfg, exp_data=exp_data, key=key, z0_start=z0_start,
+                    kinetic_start=kinetic_start)
 \end{lstlisting}
 
 \noindent
@@ -1942,17 +1948,26 @@ model = model_ctor(
     t_scale=float(exp_data.t_scale),
     target_scaler=exp_data.target_scaler,
     N_model=float(exp_data.N_scaled),
-    ode_start=ode_start,
+    kinetic_start=kinetic_start,
+    z0_start=z0_start,
 )
 \end{lstlisting}
 
 \noindent
 Construction assembles, in order: the solver and step-size controller; the
-trainable initial state \texttt{z0\_free}, seeded by the configured
-\texttt{init\_strategy}; the prediction map; the mechanistic prior, with its
-kinetic parameters starting from \texttt{ode\_start} where it gives a value and from their yaml
+initial state; the prediction map; the mechanistic ODE, with its
+kinetic parameters starting from \texttt{kinetic\_start} where it gives a value and from their yaml
 \texttt{value} otherwise; and one NN per active correction. The final
-layer of each network is multiplied by $10^{-4}$, so training begins from the pure prior.
+layer of each network is multiplied by $10^{-4}$, so training begins from the pure ODE.
+The initial state is built in one of two ways, and a ODE gives exactly one of them:
+\begin{enumerate}
+	\item a \texttt{z0} block with one entry per compartment, e.g.\ in
+	      \texttt{seir\_z0\_covid\_de\_wave1}, which \texttt{basic\_run} uses. Each entry becomes one of
+	      \texttt{z0\_params}, starting from \texttt{z0\_start} where it gives a value and from its yaml
+	      \texttt{value} or \texttt{start\_dist} otherwise;
+	\item the older \texttt{init\_strategy} with a \texttt{z0\_constraint}, which seeds the
+	      unconstrained \texttt{z0\_free}.
+\end{enumerate}
 
 The result is a single Equinox module. Every trainable quantity; nn
 weights, ode parameters, and the initial condition becomes a leaf of a single Equinox module.
@@ -2055,7 +2070,7 @@ configuration group:
 \textbf{Group} & \textbf{Selects} & \textbf{Example} \\
 \midrule
 \texttt{architecture}      & model architecture (UDE, MLP)            & \texttt{process\_perturbative} \\
-\texttt{priors}      & prior						& \texttt{seir\_constant} \\
+\texttt{priors}      & prior						& \texttt{seir\_z0\_covid\_de\_wave1} \\
 \texttt{data}        & choice of data, scaling and preprocessing                  & \texttt{early\_covid\_no\_scaling} \\
 \texttt{experiments} & forecasting setup, logging, W\&B, plotting          & \texttt{frac\_holdout} \\
 \texttt{solvers}     & ODE solver and step-size control                    & \texttt{tsit5} \\
@@ -2063,6 +2078,7 @@ configuration group:
 \texttt{launchers}   & local vs.\ Slurm execution                          & \texttt{local} \\
 \texttt{nn}   & size of NN                     & \texttt{standard} \\
 \texttt{ode\_init}   & ODE start, fixed or multistart                          & \texttt{fixed\_initial\_value} \\
+\texttt{noise}       & observation (noise) model; \texttt{null} for point predictions & \texttt{gaussian} \\
 \bottomrule
 \end{tabular}
 \caption{Hydra configuration groups selected by a preset.}
@@ -2078,14 +2094,14 @@ preset_name: basic_run
 
 
 Here is an example preset using process correcting UDE with standard training on the
-COVID dataset (counts scaled using \texttt{MaxScaler}):
+COVID dataset (counts, not scaled: \texttt{y\_scaler: identity}):
 \begin{lstlisting}
 	# @package _global_
 	preset_name : basic_run
 
 	defaults:
 	  - /architecture: process_perturbative
-	  - /priors: seir_constant
+	  - /priors: seir_z0_covid_de_wave1
 	  - /data: early_covid_no_scaling
 	  - /experiments: frac_holdout
 	  - /solvers: tsit5
@@ -2108,7 +2124,7 @@ The configuration directory is structured as:
 \item \texttt{priors/} --- priors
 \item \texttt{solvers/} --- ODE solver configurations (e.g. Tsit5, step size control)
 \item \texttt{nn/} --- NN
-\item \texttt{ode\_init/} --- priors
+\item \texttt{ode\_init/} --- ODE start: fixed, or multistart (random or Latin hypercube)
 \item \texttt{training/} --- training strategies (optimisers, schedules, curriculum)
 \end{itemize}
 
@@ -2178,12 +2194,14 @@ src/
 \end{verbatim}
 
 \noindent
-Dependencies run in one direction only: \texttt{data} and \texttt{priors} import
-nothing else from \texttt{src/}, \texttt{models} builds on both, and
+Dependencies run in one direction only: \texttt{data} imports nothing else from \texttt{src/},
+\texttt{priors} imports only the probability distributions of \texttt{models.model\_utils}
+(for the start draws of the kinetic parameters), \texttt{models} builds on both, and
 \texttt{training} and \texttt{utils} sit on top. The one exception is inside
 \texttt{utils}, where \texttt{hydra\_aggregator} and \texttt{plotting\_aggregate} import each
-other, the cycle being broken by deferred imports inside function bodies. Nothing in the
-forecasting path depends on either.
+other, the cycle being broken by deferred imports inside function bodies. \texttt{main.py} uses
+\texttt{hydra\_aggregator} only to write each run's \texttt{run\_summary.csv}
+(\texttt{write\_run\_summary}); training and forecasting do not depend on either.
 
 \paragraph{\texttt{src/data/}}
 \label{sec:data_code}
@@ -2201,6 +2219,8 @@ forecasting path depends on either.
 \item \texttt{ude} --- the config-driven UDE builder (Section~\ref{sec:repo_model})
 \item \texttt{mlp} --- plain NODE, for comparison against the UDEs
 \item \texttt{model\_utils/prediction\_maps} --- latent trajectory $\to$ observed quantity
+\item \texttt{model\_utils/observation\_models} --- observation (noise) models $p(y \mid \text{prediction})$:
+      Gaussian, heteroscedastic Gaussian, negative binomial, log-normal, Poisson
 \item \texttt{model\_utils/initial\_conditions} --- strategies for seeding \texttt{z0\_free}
 \item \texttt{model\_utils/z0\_constraints} --- maps unconstrained parameters to a valid $z_0$
 \item \texttt{model\_utils/ude\_consistency} --- the named constructions and their links
@@ -2224,6 +2244,7 @@ forecasting path depends on either.
 \item \texttt{train\_orchestrator} --- assembles the runtime objects and calls the runner
 \item \texttt{train\_runner} --- the stage and epoch loops, logging, early stopping
 \item \texttt{train\_step} --- single JIT-compiled optimisation step
+\item \texttt{optimizers} --- builds the optimizer, with optional per-group settings (\texttt{param\_groups})
 \item \texttt{training\_utils} --- checkpointing, diagnostics, parameter norms
 \item \texttt{loss\_functions} --- the loss registry: MSE, MAE, RMSE, relative RMSE, NLL,
       MAPE, Poisson NLL, log MSE, and the compartment-simplex regulariser, together with \texttt{CombinedLoss} for
@@ -2307,9 +2328,10 @@ All ODE models use the following \texttt{\_\_call\_\_} method
                  args: Optional[Any] = None,
                  ) -> Float[Array, "T"]:
         sol = self.solve(model_input=model_input, args=args)
-        ts = cast(Float[Array, "T"], sol.ts)
-        zs = cast(Float[Array, "T D"], sol.ys)
-        return self.prediction(ts, zs, args)
+        # prediction map once on the whole grid
+        # predict_obs only picks the observation days
+        preds_grid = self.prediction(sol.ts, sol.ys, args)
+        return self.predict_obs(preds_grid, model_input)
 \end{lstlisting}
 
 
@@ -2399,7 +2421,7 @@ There are two initialisation (initial values wrt training) parameterisations for
 In either of these cases the kinetic parameter can be trainable or not via a Boolean flag: \texttt{trainable:} in the config file.
 Every kinetic parameter needs bounds \texttt{lower} $<$ \texttt{upper}, trainable or not: they keep a trained
 value inside (\texttt{lower}, \texttt{upper}), and they are also the range a parameter-level UDE correction stays in
-(Section~\ref{sec:named_constructions}). E.g.\ for the probability of developing symptoms in \texttt{sepiar.yaml} (see Section~\ref{sec:prior_sepiar} for details on SEPIAR)
+(Section~\ref{sec:named_constructions}). E.g.\ for the probability of developing symptoms in \texttt{sepiar.yaml} (see Section~\ref{sec:ode_sepiar} for details on SEPIAR)
 \begin{lstlisting}
     prob_symptom:
        _target_: src.priors.kinetic_params.KineticParameter
@@ -2579,7 +2601,7 @@ Whether the quantity carries physical meaning splits them into four cases:
 \subsubsection{Trainable parameters}
 Every trainable quantity is a leaf of the single Equinox module built in
 Stage~3 (Section~\ref{sec:anatomy}).
-There are three kinds:
+There are four kinds:
 \begin{itemize}
 \item \textbf{Neural network weights} --- one network per active correction index.
 \item \textbf{Kinetic parameters} --- the mechanistic rates, e.g.\ $\beta$, $\sigma$,
@@ -2587,12 +2609,20 @@ There are three kinds:
       (\texttt{src/priors/kinetic\_params.py}), may be set for each kinetic parameer,
 \item \textbf{The initial condition} --- stored as the unconstrained \texttt{z0\_free} and
       mapped to a valid state $z_0$ by the configured \texttt{z0\_constraint}.
+\item \textbf{Observation (noise) model parameters} --- e.g.\ $\sigma$ of the Gaussian or the
+      dispersion of the negative binomial (\texttt{src/models/model\_utils/observation\_models.py});
+      present only when a \texttt{noise} config is selected and trained with the \texttt{obs\_nll} loss.
 \end{itemize}
+Each kind can have its own optimizer settings through \texttt{training.param\_groups}
+(\texttt{src/training/optimizers.py}): the groups are \texttt{kinetic}, \texttt{initial\_values},
+\texttt{noise}, and \texttt{default} (network weights and everything else).
+Each group entry is merged over \texttt{training.optimizer}, so it lists only what differs,
+e.g.\ a different initial learning rate. Without \texttt{param\_groups} one optimizer updates everything.
 
 
 
 \subsubsection{Hyperparameters}
-These are set in configuration and held fixed for a run. Defaults below are in \texttt{configs/training/standard.yaml} and the UDE architecture configs.
+These are set in configuration and held fixed for a run. Defaults below are in \texttt{configs/training/standard.yaml}, \texttt{configs/nn/standard.yaml} and the UDE architecture configs.
 
 \begin{table}[H]
 \centering
@@ -2602,16 +2632,17 @@ These are set in configuration and held fixed for a run. Defaults below are in \
 \textbf{Hyperparameter} & \textbf{Set in} & \textbf{Standard usage} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Network}} \\
-\texttt{width\_size}        & \texttt{architecture}      & \texttt{64} \\
-\texttt{depth}              & \texttt{architecture}      & \texttt{2} \\
-\texttt{activation}         & \texttt{architecture}      & \texttt{jax.nn.tanh} \\
-\texttt{use\_final\_bias}   & \texttt{architecture}      & \texttt{false} \\
+\texttt{width\_size}        & \texttt{nn}                & \texttt{64} \\
+\texttt{depth}              & \texttt{nn}                & \texttt{2} \\
+\texttt{activation}         & \texttt{nn}                & \texttt{jax.nn.tanh} \\
+\texttt{use\_final\_bias}   & \texttt{nn}                & \texttt{false} \\
 \texttt{nn\_input\_mode}    & \texttt{architecture}      & \texttt{time} in the process constructions, else \texttt{full\_state} \\
 \texttt{autonomous}         & \texttt{architecture}      & \texttt{false} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Training}} \\
 \texttt{num\_epochs}        & \texttt{training}          & \texttt{4000} \\
 learning rate               & \texttt{training}          & \texttt{2e-2}, \texttt{exponential\_decay}, \texttt{decay\_rate 0.9995} \\
+\texttt{param\_groups}      & \texttt{training}          & absent (one optimizer); per group: \texttt{kinetic}, \texttt{initial\_values}, \texttt{noise} \\
 \texttt{loss}               & \texttt{training}          & \texttt{mse} \\
 \texttt{curriculum}         & \texttt{training}          & absent (standard training) \\
 \texttt{warmup}             & \texttt{training}          & absent (no warm-up); set in \texttt{presets/warmup\_*} \\
@@ -2622,7 +2653,7 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 \texttt{max\_steps}         & \texttt{solvers}          & \texttt{100000} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Data}} \\
-\texttt{y\_scaler}          & \texttt{data}              & \texttt{none} in \texttt{early\_covid\_no\_scaling} \\
+\texttt{y\_scaler}          & \texttt{data}              & \texttt{identity} in \texttt{early\_covid\_no\_scaling} \\
 \texttt{observation\_space} & \texttt{data}              & counts \\
 \bottomrule
 \end{tabular}
@@ -2634,11 +2665,11 @@ learning rate               & \texttt{training}          & \texttt{2e-2}, \textt
 Most of these are plain scalars except
 \begin{itemize}
 	\item \texttt{loss} is a registry key (a string looked up in \texttt{LOSS\_REGISTRY})
-	\item \texttt{strategy} is a mapping carrying a \texttt{\_target\_} and \texttt{\_partial\_: true},
-instantiated by Hydra into a callable.
+	\item the training mode is not a key: curriculum training is switched on by the presence of a
+	      \texttt{curriculum} block, as in \texttt{configs/training/curriculum.yaml}.
 \end{itemize}
 
-The practical consequence is that a strategy is changed
+The practical consequence is that the training mode is changed
 by swapping the whole configuration group, \texttt{training=curriculum}, and not by overriding
 a single field.
 
@@ -2826,27 +2857,6 @@ call \texttt{copy\_plots} from \texttt{src.utils.hydra\_aggregator}:
 copy_plots("<multirun folder>")   # -> aggregate_.../plots/runs/<plot>/run_<n>.png
 \end{lstlisting}
 
-\paragraph{Weights \& Biases sweeps.}
-For hyperparameter sweeps, \href{https://wandb.ai/}{W\&B} sweeps can be used.
-First, initialise a sweep from a configuration file in \texttt{wandb\_sweeps/}:
-\begin{lstlisting}
-wandb sweep wandb_sweeps/ude_seed_sweep.yaml
-\end{lstlisting}
-This registers the sweep on the W\&B server and returns a \texttt{SWEEP\_ID}.
-Then launch an agent to execute runs:
-\begin{lstlisting}
-wandb agent <ENTITY>/neural_ode/<SWEEP_ID>
-\end{lstlisting}
-Each agent pulls run configurations from the W\&B server and executes them sequentially,
-logging results back to the project dashboard.
-The agent can also be parallelised
-\begin{lstlisting}
-	for i in {1..3}; do
-	  OMP_NUM_THREADS=2 XLA_FLAGS="--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=2" \
-	  wandb agent mia-svartur235-freie-universit-t-berlin/neural_ode/bynxnzxr &
-	done
-\end{lstlisting}
-
 \subsection{How-to-guide for own data}
 \label{sec:how-to-guide}
 
@@ -2892,7 +2902,7 @@ For the wastewater dataset we defined four new configs:
     \item \texttt{configs/presets/ww\_infA.yaml}
 \end{itemize}
 
-With those configs we have defined a full experiment setup for the wastewater Influenza A (Fulton) dataset. We chose an SEIRS prior with fixed $\sigma$, $\gamma$ and $\omega$. (See \eqref{sec:prior_seirs} for more details on SEIRS.) The $\beta(t)$ is trainable and gets corrected via process pertubation on incidence flow. The wastewater data is measured in genome copy concentrations, to model that data modality effectively we define a new prediction map between the observations and the model state. Genome copies enter the wastewater through a process called \enquote{Shedding} and we made the following assumption to model that:
+With those configs we have defined a full experiment setup for the wastewater Influenza A (Fulton) dataset. We chose an SEIRS prior with fixed $\sigma$, $\gamma$ and $\omega$. (See \eqref{sec:ode_seirs} for more details on SEIRS.) The $\beta(t)$ is trainable and gets corrected via process pertubation on incidence flow. The wastewater data is measured in genome copy concentrations, to model that data modality effectively we define a new prediction map between the observations and the model state. Genome copies enter the wastewater through a process called \enquote{Shedding} and we made the following assumption to model that:
 $$conc = \rho \cdot (E+I)$$,
 where $\rho$ is the shedding rate for one person.
 The preset can be run with:
