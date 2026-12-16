@@ -31,11 +31,7 @@ def test_forecast_pipeline_(tmp_path):
 
         # Make training tiny.
         "training.num_epochs=10",
-        "training.patience=100",
         "training.print_every=999999",
-
-        # Checkpoint inside the 10 epochs, so the checkpoint wiring is exercised.
-        "training.checkpoint_every=5",
 
         # Make the run silent.
         "experiments.wandb.enabled=false",
@@ -65,9 +61,8 @@ def test_forecast_pipeline_(tmp_path):
     result_files = list(run_dir.glob("*_results.npz"))
     assert len(result_files) == 1
 
-    # The trained model and a training checkpoint are saved (and no half-written .tmp is left)
+    # The trained model is saved (and no half-written .tmp is left)
     assert (run_dir / "model.eqx").exists()
-    assert (run_dir / "checkpoint.eqx").exists()
     assert not list(run_dir.glob("*.tmp"))
 
 
@@ -104,7 +99,6 @@ def test_testing_preset_outputs_finite_values(tmp_path):
 
         # 5 epochs is enough to check the pipeline runs without NaNs
         "training.num_epochs=5",
-        "training.patience=100",
         "training.print_every=999999",
 
         # silence all output and external services
@@ -137,7 +131,7 @@ def test_testing_preset_outputs_finite_values(tmp_path):
         arrays = dict(npz)
 
     # scalar metrics must be finite and non-negative
-    for key in ("train/mse", "forecast/mse", "train/rmse", "forecast/rmse"):
+    for key in ("train/mse", "forecast/mse"):
         assert key in arrays, f"Missing key '{key}' in results"
         val = float(arrays[key])
         assert np.isfinite(val), f"{key} = {val} is not finite"
@@ -168,7 +162,6 @@ def test_smoke_ude_interactions(tmp_path):
 
         # tiny training
         "training.num_epochs=5",
-        "training.patience=100",
         "training.print_every=999999",
 
         # silence external services

@@ -25,7 +25,7 @@ ude-epidemiology/
 │   ├── config.yaml            ← Root: defaults nn, ode_init, preset
 │   ├── nn/                    ← correction-network size (small, standard, large)
 │   ├── presets/               ← 27 end-to-end preset files (lhs_sir_synthetic, lhs_seir_covid: multistarts)
-│   ├── architecture/          ← Model architectures (11 variants + 2 transforms)
+│   ├── architecture/          ← Model architectures (11 variants)
 │   ├── priors/                ← Compartment model configs (20 priors)
 │   ├── ode_init/              ← ODE start: fixed_initial_value (default), multistart_random,
 │   │                            multistart_latin_hyper_cube (one job per row; registers the callback)
@@ -52,7 +52,6 @@ ude-epidemiology/
 │   │       ├── probability_distributions.py ← start distributions (Uniform, LogUniform, LogNormal; from_unit)
 │   │       ├── initialisation_samplers.py   ← multistart samplers (Latin hypercube, random) + sampled_parameters
 │   │       ├── ode_init.py                  ← build_ode_init (a run's start), table of starts (csv + json)
-│   │       ├── model_transform.py     ← Log/identity latent transforms
 │   │       └── model_diagnostics.py   ← node/ude diagnostics, nn_input_sensitivity
 │   │
 │   ├── priors/                ← Epidemiological compartment ODE priors
@@ -67,7 +66,8 @@ ude-epidemiology/
 │   │   ├── train_orchestrator.py   ← Builds components, calls runner
 │   │   ├── train_runner.py         ← Stage/epoch loop
 │   │   ├── train_step.py           ← @eqx.filter_jit gradient step
-│   │   ├── loss_functions.py       ← 9 loss fns + CombinedLoss
+│   │   ├── loss_functions.py       ← 9 loss fns, regularisers (l1, l2, deriv_nn), CombinedLoss,
+│   │   │                              startup check (count losses need counts)
 │   │   └── training_utils.py       ← Diagnostics, save_model, save_checkpoint (safe write), helpers
 │   │
 │   ├── data/
@@ -197,7 +197,7 @@ main.py
 ├── src.models.model_utils.ode_init   (build_ode_init, model_kinetic_start)
 │
 ├── src.models  (constructed via hydra.utils.instantiate)
-│   ├── base_ode.BaseODE        (solver, z0, transform, concrete solve/prediction)
+│   ├── base_ode.BaseODE        (solver, z0, concrete solve/prediction)
 │   │   ├── ude.UDE             (prior + NN correction, flow or deriv level)
 │   │   │   ├── model_utils.nn_utils.make_nn_input
 │   │   │   └── priors.*        (hydra-instantiated)
@@ -207,7 +207,6 @@ main.py
 │   └── model_utils/
 │       ├── nn_utils            (make_nn_input, scale_final_layer_weights)
 │       ├── z0_constraints      (factory → constraint callables)
-│       ├── model_transform     (log encode/decode)
 │       └── prediction_maps     (PredictionMap subclasses)
 │
 └── src.utils
@@ -224,10 +223,9 @@ main.py
 eqx.Module
 └── BaseODE             Shared ODE infrastructure: solver, step_control, dt0, max_steps,
     │                   predictor, t_scale, N, target_scaler, constraints_fn, autonomous.
-    │                   z0_free (trainable leaf), transform (static field), concrete z0
-    │                   property (constraints → optional encode), concrete solve() via
-    │                   ODETerm(vector_field) on the window's grid_ts, concrete prediction()
-    │                   with optional transform decode, predict_obs() (map on the grid, read
+    │                   z0_free (trainable leaf), concrete z0 property (constraints),
+    │                   concrete solve() via ODETerm(vector_field) on the window's grid_ts,
+    │                   concrete prediction(), predict_obs() (map on the grid, read
     │                   off at obs_end). vector_field is abstract.
     │
     ├── UDE             Prior ODE + NN correction, configured by a named construction
@@ -347,7 +345,7 @@ After the last job of a multirun: AutomatedMultirunAggregator.on_multirun_end
         │        → UDE.__init__
         │            ├── hydra.instantiate(prior_cfg) → PriorSeir  (first: BaseODE needs prior.state_names)
         │            │     └── instantiate_kinetic for each β, γ, σ
-        │            ├── BaseODE.__init__ (solver, z0, predictor, transform)
+        │            ├── BaseODE.__init__ (solver, z0, predictor)
         │            ├── nn_raw = tuple(MLP instances)
         │            └── links = one (link, link_inv) per corrected index
         │                 └── scale_final_layer_weights(nn, 1e-4)
@@ -356,6 +354,7 @@ After the last job of a multirun: AutomatedMultirunAggregator.on_multirun_end
         ├── 4. TRAINING
         │      train_orchestrator(cfg, model_input, model, log_callback)
         │        ├── loss_fn  = loss_factory("mse") or instantiate(CombinedLoss)
+        │        ├── check_counts_for_count_loss (startup)
         │        ├── optimizer = instantiate(cfg.training.optimizer)
         │        ├── opt_state = optimizer.init(filter(model, is_array))
         │        └── training_runner(…)
@@ -370,6 +369,7 @@ After the last job of a multirun: AutomatedMultirunAggregator.on_multirun_end
         │              │           │  apply_updates                      │
         │              │           └─────────────────────────────────────┘
         │              │           compute_metrics(epoch, loss, model)
+        │              │           [print epochs: rmse_loss → RMSE column]
         │              │           append_to_store(metrics, history)
         │              │           [log_callback(metrics, step=epoch)]
         │              │           [early stopping check]
@@ -407,8 +407,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   │       adjoint=RecursiveCheckpointAdjoint)
   │       │
   │       └── vector_field(t, z)  [called at every internal solver step]
-  │               transform.decode(z) → z_phys  [if log transform active]
-  │               └── physical_rhs(t, z_phys)
+  │               └── physical_rhs(t, z)
   │                     _nn_outputs(t, z):
   │                       x = make_nn_input(t, z, autonomous, nn_input_mode)
   │                         autonomous=True  → z
@@ -449,8 +448,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
                                          state name for deriv level, "process_i" for process level)
   │
   └── prediction(ts, zs)
-        transform.decode(zs) → zs_phys  [if transform active]
-        predictor(ts, zs_phys, model) →
+        predictor(ts, zs, model) →
           PredictState                    → zs[:, idx]
           PredictDerivSum                 → sum(dz[start:end])
           PredictReadout                  → softplus(readout_mlp(zs))

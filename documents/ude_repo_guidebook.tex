@@ -1669,7 +1669,6 @@ $\alpha$         & Coupling coefficient, one entry per candidate object. An entr
 \multicolumn{3}{@{}l}{\emph{Transformations}} \\
 $c$              & Multiplicative data scale; $\tilde z = z/c$, $\tilde N = N/c$
   & the target scaler, e.g.\ \texttt{MaxScaler} \\
-$u$              & Log coordinates on the latent state, $u=\log z$ & \texttt{LogTransform} \\
 $t_{\mathrm{scale}}$ & Time scale used to normalise the solver's time axis
   & \texttt{t\_scale} \\
 \bottomrule
@@ -1984,8 +1983,7 @@ Training is three nested pieces, in \texttt{src/training/}:
 	\item \texttt{train\_orchestrator} assembles the runtime objects; loss function,
 optimiser, and optimiser state,
 \item \texttt{train\_runner} controls the stage\footnote{for curriculum training} and epoch loops, as well as logging into \texttt{history},  forwards both to
-W\&B and MLflow if enabled, and stops early if the loss has not improved for
-\texttt{patience} epochs. It returns the trained model and \texttt{history}.
+W\&B and MLflow if enabled. It returns the trained model and \texttt{history}.
 \item \texttt{train\_step} is the \texttt{@eqx.filter\_jit} boundary of the training
 loop: it computes the loss and its gradient, and
 updates the model and optimiser state.
@@ -2228,7 +2226,6 @@ other, the cycle being broken by deferred imports inside function bodies. \textt
 \item \texttt{model\_utils/ude\_consistency} --- the named constructions and their links
       (Section~\ref{sec:named_constructions})
 \item \texttt{model\_utils/nn\_utils} --- NN input construction, final-layer scaling
-\item \texttt{model\_utils/model\_transform} --- identity and log transforms of a model
 \item \texttt{model\_utils/model\_diagnostics} --- conservation checks, weight and sensitivity diagnostics
 \end{itemize}
 
@@ -2646,8 +2643,6 @@ These are set in configuration and held fixed for a run. Defaults below are in \
 \texttt{num\_epochs}        & \texttt{training}          & \texttt{4000} \\
 learning rate               & \texttt{training}          & \texttt{2e-2}, \texttt{exponential\_decay}, \texttt{decay\_rate 0.9995} \\
 \texttt{param\_groups}      & \texttt{training}          & absent (one optimizer); per group: \texttt{kinetic}, \texttt{initial\_values}, \texttt{noise} \\
-\texttt{patience}           & \texttt{training}          & \texttt{1000} \\
-\texttt{early\_stop\_tol}   & \texttt{training}          & \texttt{1e-7} \\
 \texttt{loss}               & \texttt{training}          & \texttt{mse} \\
 \texttt{curriculum}         & \texttt{training}          & absent (standard training) \\
 \texttt{warmup}             & \texttt{training}          & absent (no warm-up); set in \texttt{presets/warmup\_*} \\

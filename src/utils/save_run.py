@@ -188,38 +188,14 @@ def save_run(*,
 
     keys_to_save = {
         # forecast-window error
-        "forecast/rmse",
         "forecast/mse",
         "forecast/mae",
         "forecast/rel_rmse",
 
         # train-window error
-        "train/rmse",
         "train/mse",
         "train/mae",
         "train/rel_rmse",
-
-        # generalisation gap: train error / forecast error
-        "generalisation/rmse",
-        "generalisation/mse",
-        "generalisation/mae",
-        "generalisation/rel_rmse",
-
-        # peak timing/magnitude: observed vs predicted
-        "train_peak/obs_idx",
-        "train_peak/pred_idx",
-        "train_peak/diff_idx",
-        "train_peak/obs_mag",
-        "train_peak/pred_mag",
-        "train_peak/diff_mag",
-        "train_peak/rel_diff",
-        "forecast_peak/obs_idx",
-        "forecast_peak/pred_idx",
-        "forecast_peak/diff_idx",
-        "forecast_peak/obs_mag",
-        "forecast_peak/pred_mag",
-        "forecast_peak/diff_mag",
-        "forecast_peak/rel_diff",
 
         # window/data sizing
         "window/training_length",

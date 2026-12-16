@@ -33,7 +33,6 @@ def test_saved_model_reloads_to_the_same_predictions(tmp_path):
 
         # tiny training
         "training.num_epochs=3",
-        "training.patience=4",
         "training.print_every=4",
 
         # silence all output and external services

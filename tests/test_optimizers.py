@@ -176,7 +176,7 @@ def test_pipeline_with_param_groups(tmp_path):
         "+training.param_groups.kinetic.learning_rate.init_value=0.05",
         "+training.param_groups.initial_values.learning_rate.init_value=0.05",
         "hydra.mode=RUN", f"hydra.run.dir={run_dir}",
-        "training.num_epochs=10", "training.patience=100", "training.print_every=999999",
+        "training.num_epochs=10", "training.print_every=999999",
         "experiments.wandb.enabled=false", "experiments.mlflow.enabled=false",
         "experiments.plotting.master_panel=false", "experiments.plotting.show=false",
     ]
