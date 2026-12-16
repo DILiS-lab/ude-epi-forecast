@@ -17,7 +17,7 @@ from omegaconf import OmegaConf
 # local
 from src.models.model_utils.initialisation_samplers import (KINETIC_PARAMETER_TARGET,
                                                             INITIAL_CONDITION_TARGET)
-from src.models.model_utils.ode_init import ode_init_info, run_key, RUN_KEY_SALT
+from src.models.model_utils.ode_init import build_ode_init, ode_init_info, run_key, RUN_KEY_SALT
 
 
 def _prior():
@@ -104,8 +104,14 @@ def test_run_key_per_multistart_row():
     np.testing.assert_array_equal(run_key(fixed), jax.random.PRNGKey(seed))
 
     salted = jax.random.fold_in(jax.random.PRNGKey(seed), RUN_KEY_SALT)
-    for row in (0, 1):
-        multistart = OmegaConf.create({"experiments": {"seed": seed},
-                                       "ode_init": {"method": "multistart_latin_hyper_cube",
-                                                    "row": row}})
-        np.testing.assert_array_equal(run_key(multistart), jax.random.fold_in(salted, row))
+    for method in ("multistart_latin_hyper_cube", "multistart_seeds"):
+        for row in (0, 1):
+            multistart = OmegaConf.create({"experiments": {"seed": seed},
+                                           "ode_init": {"method": method, "row": row}})
+            np.testing.assert_array_equal(run_key(multistart), jax.random.fold_in(salted, row))
+
+
+def test_seed_multistart_has_no_ode_start():
+    """multistart_seeds: no table; every row keeps the yaml values (only its key differs)."""
+    cfg = OmegaConf.create({"ode_init": {"method": "multistart_seeds", "row": 3}})
+    assert build_ode_init(cfg) == ({}, {})

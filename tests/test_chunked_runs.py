@@ -8,6 +8,8 @@ Several multistart rows per job (ode_init.rows_per_job > 1), optionally in threa
     test_thread_router_routes_per_thread         - each thread's prints reach its own stream
     test_chunked_sweep_matches_one_row_per_job   - 4 rows as 2 jobs x 2 rows x 2 workers give
                                                    the same results, status, run.log per row
+    test_chunked_lstm_seeds_match_one_row_per_job - the same for an LSTM seed ensemble
+                                                   (ode_init=multistart_seeds, no table)
 """
 import json
 import pickle
@@ -77,10 +79,17 @@ def test_thread_router_routes_per_thread():
     assert pickle.loads(pickle.dumps(router)).name == "stdout"
 
 
-def _sweep(sweep_dir, *extra):
+UDE_LHS = ("presets=lhs_seir_covid",)
+# the LSTM baseline as a seed ensemble (no table of starts)
+LSTM_SEEDS = ("architecture=lstm", "ode_init=multistart_seeds", "experiments=forecast",
+              "data=covid_counts_max", "experiments.train_end=30", "experiments.horizon=69",
+              "noise=log_normal", "training.loss=obs_nll")
+
+
+def _sweep(sweep_dir, *extra, base=UDE_LHS):
     repo_root = Path(__file__).resolve().parents[1]
     cmd = ["uv", "run", "python", "main.py", "-m",
-           "presets=lhs_seir_covid", "ode_init.n_starts=4",
+           *base, "ode_init.n_starts=4",
            "training.num_epochs=10", "training.print_every=5",
            f"hydra.sweep.dir={sweep_dir}",
            "experiments.wandb.enabled=false", "experiments.mlflow.enabled=false",
@@ -133,3 +142,27 @@ def test_chunked_sweep_matches_one_row_per_job(tmp_path):
         status = pd.read_csv(next(sweep.glob("aggregate_*")) / "sweep_status.csv")
         assert sorted(status["run_num"]) == [0, 1, 2, 3]
         assert set(status["status"]) == {"completed"}
+
+
+@pytest.mark.integration
+def test_chunked_lstm_seeds_match_one_row_per_job(tmp_path):
+    one, chunk = tmp_path / "one", tmp_path / "chunk"
+    _sweep(one, base=LSTM_SEEDS)
+    _sweep(chunk, "ode_init.rows_per_job=2", "ode_init.workers=2", base=LSTM_SEEDS)
+
+    for sweep in (one, chunk):
+        assert not list(sweep.glob("ode_init_*.csv"))           # no table of starts
+    preds = []
+    for row in range(4):
+        a = np.load(next((one / str(row)).glob("*_results.npz")))
+        b = np.load(next((chunk / str(row)).glob("*_results.npz")))
+        assert set(a.files) == set(b.files)
+        for key in a.files:
+            np.testing.assert_array_equal(a[key], b[key], err_msg=f"row {row}: {key}")
+        preds.append(a["preds_raw"])
+    # the rows really are different members (their keys differ)
+    assert not np.array_equal(preds[0], preds[1])
+
+    status = pd.read_csv(next(chunk.glob("aggregate_*")) / "sweep_status.csv")
+    assert sorted(status["run_num"]) == [0, 1, 2, 3]
+    assert set(status["status"]) == {"completed"}

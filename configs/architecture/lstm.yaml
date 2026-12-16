@@ -1,0 +1,19 @@
+# LSTM baseline (src/models/baselines/lstm.py): stacked LSTM cells, input (previous scaled
+# observation, model time of the day predicted), linear readout through softplus (> 0).
+# Trained with teacher forcing (one step ahead) by the same training loop as the UDEs;
+# the forecast rolls out on its own predicted mean. Takes any observation model (noise=...)
+# with training.loss=obs_nll. Its size lives here, not in the nn group (that one sizes the
+# UDE correction networks).
+
+name: lstm
+family: baseline
+
+lstm:
+  hidden_size: 32     # units per LSTM layer
+  num_layers: 2       # stacked LSTM cells
+
+model:
+  _target_: src.models.baselines.lstm.LSTM
+  _recursive_: false
+  hidden_size: ${architecture.lstm.hidden_size}
+  num_layers: ${architecture.lstm.num_layers}
