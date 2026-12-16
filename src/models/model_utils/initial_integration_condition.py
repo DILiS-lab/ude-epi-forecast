@@ -342,7 +342,7 @@ def check_z0_mass_conservation(z0: Float[Array, "D"],
         None - raises ValueError if sum(z0) is not N within rtol
 
     Args:
-        z0                - initial state before any latent transform, model units
+        z0                - initial state, model units
         N                 - population, model units
         interaction_level - "process", "parameter" or "deriv" (construction_factory)
         rtol              - relative tolerance on sum(z0) = N
