@@ -51,26 +51,26 @@ Each ensemble job trains 125 members on 8 CPUs (8 jobs per arm), with 15 min and
 
 ## Results
 
-Run on allegro on 2026-12-16 (`multirun/baselines/2026-12-16_baselines`, commit `61195dc`): every member of every arm completed. With 125 members per job on 8 CPUs the LSTM arms took about 4 minutes and the UDE arm 8, queueing included. Analysis: `uv run python experiments/baselines/analyze.py` (method in its docstring), which writes `summary.csv`, `horizon.csv`, `results_<arm>.csv` and `figures/`.
+Run on allegro on 2026-12-16 (`multirun/baselines/2026-12-16_baselines_rerun`, commit `fe892de`): every member of every arm completed. With 125 members per job on 8 CPUs the whole run took 8 minutes, queueing included. Analysis: `uv run python experiments/baselines/analyze.py` (method in its docstring), which writes `summary.csv`, `horizon.csv`, `results_<arm>.csv` and `figures/`.
 
-**Members.** Two member sets per arm: *selected* (training MSE < 1e-2 in max-scaled units, the deep-ensembles rule) and *all*. They differ only for the UDE (970 of 1000 selected). Every LSTM member passes the rule, because its training MSE is one step ahead with teacher forcing and close to 0, so it does not separate good from bad LSTM members.
+**Members.** Two member sets per arm: *selected* (training MSE < 1e-2 in max-scaled units, the deep-ensembles rule) and *all*. They differ only for the UDE (969 of 1000 selected). Every LSTM member passes the rule, because its training MSE is one step ahead with teacher forcing and close to 0, so it does not separate good from bad LSTM members.
 
 **Scores (forecast days 31–99, lower is better):**
 
 | ensemble                       | M    | WIS  | CRPS | MAE of mean | rel. RMSE of mean | coverage 50 % | coverage 90 % |
 | ------------------------------ | ---- | ---- | ---- | ----------- | ----------------- | ------------- | ------------- |
 | persistence                    | 1    | 2465 | 2465 | 2465        | 1.53              | 0             | 0             |
-| LSTM, MSE                      | 1000 | 1538 | 1731 | 2300        | 1.43              | 0.35          | 0.84          |
+| LSTM, MSE                      | 1000 | 1537 | 1731 | 2300        | 1.43              | 0.35          | 0.84          |
 | LSTM, negative binomial        | 1000 | 1664 | 1876 | 2761        | 1.66              | 0.28          | 0.78          |
-| LSTM, log-normal               | 1000 | 1597 | 1793 | 2643        | 1.58              | 0.26          | 0.88          |
-| UDE, log-normal (selected)     | 970  | 404  | 431  | 1419        | 1.10              | 0.77          | 1.00          |
-| UDE, log-normal (all)          | 1000 | 415  | 435  | 1485        | 1.14              | 0.83          | 1.00          |
+| LSTM, log-normal               | 1000 | 1598 | 1793 | 2644        | 1.58              | 0.26          | 0.88          |
+| UDE, log-normal (selected)     | 969  | 404  | 431  | 1422        | 1.10              | 0.77          | 1.00          |
+| UDE, log-normal (all)          | 1000 | 414  | 435  | 1481        | 1.14              | 0.83          | 1.00          |
 
 WIS, CRPS and MAE are in cases per day. Rel. RMSE is RMSE / mean of the data, as the pipeline's `forecast/rel_rmse`. Persistence is a point forecast, so its WIS and CRPS equal its absolute error.
 
 ![scores](figures/fig3_scores.png)
 
-**The UDE forecasts much better than both baselines in distribution:** WIS 404, against 1538–1664 for the LSTM arms and 2465 for persistence. Selected or all members makes little difference (404 vs 415).
+**The UDE forecasts much better than both baselines in distribution:** WIS 404, against 1537–1664 for the LSTM arms and 2465 for persistence. Selected or all members makes little difference (404 vs 414).
 
 **The LSTM is no better than persistence as a point forecast.**
 - Its ensemble mean has a rel. RMSE of 1.43–1.66, against 1.53 for persistence.
@@ -93,6 +93,6 @@ WIS, CRPS and MAE are in cases per day. Rel. RMSE is RMSE / mean of the data, as
 
 ![intervals](figures/fig2_intervals.png)
 
-**Persistence wins the first two weeks.** The data stay near the day-30 level until about day 45. Averaged over leads 1–7 and 8–14, persistence's absolute error is about 290 cases/day, against 485 and 1245 for the UDE and 4059 and 2722 for the MSE LSTM. From lead 15 on it falls behind both (leads 15–28: persistence 1729, UDE 551, MSE LSTM 1127). The UDE's WIS stays about 300 cases/day from lead 20 to 69 (fig. 5).
+**Persistence wins the first two weeks.** The data stay near the day-30 level until about day 45. Averaged over leads 1–7 and 8–14, persistence's absolute error is about 290 cases/day, against 486 and 1245 for the UDE and 4060 and 2723 for the MSE LSTM. From lead 15 on it falls behind both (leads 15–28: persistence 1729, UDE 550, MSE LSTM 1127). The UDE's WIS stays about 300 cases/day from lead 20 to 69 (fig. 5).
 
 ![horizon](figures/fig5_horizon.png)
