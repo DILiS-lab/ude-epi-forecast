@@ -11,6 +11,8 @@ solve	run the ODE	z0 → states on every grid day
 prediction	map states to what is measured	states → daily predictions
 predict_obs	pick what was observed	daily predictions → observation days
 __call__	chain the three, used in training	data window → observation-day predictions
+train	train_orchestrator on the training window (AbstractModel)
+forecast	solve + prediction + predict_obs on the full window (AbstractModel)
 
 """
 # pylint: disable=trailing-whitespace
@@ -26,18 +28,19 @@ from jaxtyping import Float, Array
 import diffrax as dfx
 import equinox as eqx
 # local imports
-from src.data.data_structures import SeriesData
+from src.data.data_structures import ExpData, SeriesData
 from src.data.data_scalings import DataScaler, IdentityScaler, MaxScaler
 from src.models.model_utils.z0_constraints import z0_constraints_factory
 from src.models.model_utils.initial_integration_condition import (check_z0_config, assemble_z0,
                                                                     MassConservation)
 from src.models.model_utils.model_transform import ModelTransform
 from src.models.model_utils.observation_models import ObservationModel
+from src.models.abstract_model import AbstractModel, Forecast
 
 PredictorFn = Callable[..., Float[Array, "T"]]
 
 
-class BaseODE(eqx.Module):
+class BaseODE(AbstractModel):
     """
     Base class for ODE/UDE models: solver infrastructure, trainable z0_free,
     Subclass and implement vector_field().
@@ -376,3 +379,45 @@ class BaseODE(eqx.Module):
         # predict_obs only picks the observation days
         preds_grid = self.prediction(sol.ts, sol.ys, args)
         return self.predict_obs(preds_grid, model_input)
+
+    def train(self,
+              cfg: DictConfig,
+              exp_data: ExpData,
+              *,
+              log_callback: Optional[Callable] = None,
+              ) -> tuple["BaseODE", dict[str, Any]]:
+        """
+        Trains on the training window with train_orchestrator (gradient descent, cfg.training).
+
+        Args:
+            cfg          - full config
+            exp_data     - ExpData from build_exp_data; trains on exp_data.training
+            log_callback - optional per-epoch logger, called as (row, step)
+
+        Returns:
+            model   - trained model
+            history - per-epoch columns (train/loss, train/rmse, model/..., ...)
+        """
+        # imported here: src.training imports src.utils, which imports this module
+        from src.training.train_orchestrator import train_orchestrator  # pylint: disable=import-outside-toplevel
+        return train_orchestrator(cfg=cfg,
+                                  model_input=exp_data.training,
+                                  model=self,
+                                  log_callback=log_callback)
+
+    def forecast(self, exp_data: ExpData) -> Forecast:
+        """
+        Solves on the full window's grid (train + forecast), applies the prediction map once on
+        the whole grid and reads it off at the observation days (predict_obs, as in training).
+
+        Args:
+            exp_data - ExpData from build_exp_data
+
+        Returns:
+            forecast - Forecast(obs: observation days, grid_ts: solver grid, grid: every grid day)
+        """
+        full_input = exp_data.full_window
+        sol = self.solve(model_input=full_input)
+        preds_grid = self.prediction(sol.ts, sol.ys)
+        preds = self.predict_obs(preds_grid, full_input)
+        return Forecast(obs=preds, grid_ts=sol.ts, grid=preds_grid)
