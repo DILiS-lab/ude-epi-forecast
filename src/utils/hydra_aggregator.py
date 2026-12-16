@@ -786,7 +786,9 @@ def extract_scalar_row(
         "preset_name": str(_select(cfg, "preset_name")),
         "model": str(_select(cfg, "architecture.name", default=(choices or {}).get("architecture", "none"))),
         "model_family": str(_select(cfg, "architecture.family")),
-        "prior": str(_select(cfg, "priors.name", default=(choices or {}).get("priors", "none"))),
+        # a baseline (family: baseline) has no ODE prior, though the preset still composes one
+        "prior": ("none" if str(_select(cfg, "architecture.family")) == "baseline"
+                  else str(_select(cfg, "priors.name", default=(choices or {}).get("priors", "none")))),
         "data": str(_select(cfg, "data.name")),
         "y_scaler": str(_select(cfg, "data.modelling_space.y_scaler")),
         "training": str(_select(cfg, "training.name")),

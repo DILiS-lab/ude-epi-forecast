@@ -1,0 +1,11 @@
+# Persistence baseline (src/models/baselines/persistence.py): the forecast is the last training
+# observation, flat; in sample each day is predicted by the day before. Nothing is trained:
+# train/loss is one entry, training.loss on the in-sample (lag-1) predictions.
+# No observation model (noise must stay null): point forecasts only.
+
+name: persistence
+family: baseline
+
+model:
+  _target_: src.models.baselines.persistence.Persistence
+  _recursive_: false
