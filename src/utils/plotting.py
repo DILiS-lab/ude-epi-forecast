@@ -11,6 +11,7 @@ from matplotlib.gridspec import GridSpec
 from omegaconf import DictConfig
 import equinox as eqx
 from src.models.abstract_model import AbstractModel
+from src.models.base_ode import BaseODE
 from src.data.data_structures import ExpData
 
 plt.rcParams["axes.xmargin"] = 0.02
@@ -36,6 +37,10 @@ def plot_master_panel(*,
     model_name   = str(cfg.architecture.name).lower()
     model_family = str(cfg.architecture.family).lower()
     run_time = datetime.now().strftime("%d-%m-%Y")
+    # models without an ODE (baselines) have no compartments or corrections: they get the
+    # MLP-NODE's layout (dataset subsets, residuals, test fit)
+    no_compartments = model_name == "mlp" or not isinstance(model, BaseODE)
+    no_corrections = model_family in ("mlp", "node") or not isinstance(model, BaseODE)
 
     fig = plt.figure(figsize=(11, 9))
     gs = GridSpec(3, 2, figure=fig, height_ratios=[1.35, 1, 1])
@@ -75,7 +80,7 @@ def plot_master_panel(*,
     #----------------------------------------#
     # 3) State trajectories
     #----------------------------------------#
-    if model_name == "mlp":
+    if no_compartments:
         plot_dataset_subsets(ax_three, cfg, exp_data)
     else:
         #plot_compartments_normalised(ax_state, cfg,model,analysis)
@@ -90,7 +95,7 @@ def plot_master_panel(*,
     # 4)
     #----------------------------------------#
 
-    if model_family in ("mlp","node"):
+    if no_corrections:
         plot_residual(ax_four, analysis)
     else:
         perturbative = getattr(model, "interaction_type", None) == "perturbative"
@@ -105,7 +110,7 @@ def plot_master_panel(*,
     # 5) residual (test fit for the MLP)
     #----------------------------------------#
 
-    if model_name == "mlp":
+    if no_compartments:
         plot_test_fit(
             ax_five,
             cfg,
@@ -370,8 +375,9 @@ def plot_test_fit(ax_fit,
         linestyle="--",
         linewidth=2.5,)
 
-    if hasattr(model.predictor, "plot_label"):
-        pred_label = model.predictor.plot_label(model)
+    predictor = getattr(model, "predictor", None)     # a baseline has none
+    if hasattr(predictor, "plot_label"):
+        pred_label = predictor.plot_label(model)
         pred_str = f"[{pred_label}]"
     else:
         pred_str= "Prediction"
@@ -395,7 +401,10 @@ def plot_training_loss(ax,
         losses = np.asarray(history["train/loss"])
 
     use_log_loss = True
-    if losses is not None and losses.size > 1:
+    if losses is not None and losses.size == 1:
+        # a model without training (persistence): its one in-sample loss as a point
+        ax.plot([0], losses, marker="o", linestyle="none")
+    elif losses is not None and losses.size > 1:
         use_log_loss = (
         np.all(losses > 0.0)
         and np.nanmax(losses) / np.nanmin(losses) > 10.0
