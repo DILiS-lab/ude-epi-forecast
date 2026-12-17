@@ -27,6 +27,7 @@ link(link_inv(p) + alpha * u) with a link built from that parameter's own
 - parameter_additive      two-sided softplus,  L + softplus(x) - softplus(x - (U - L))
 With L = 0 and U -> inf they reduce to p * exp(u) and softplus(softplus_inv(p) + u).
 """
+import dataclasses
 import jax
 import jax.numpy as jnp
 
@@ -50,6 +51,47 @@ def softplus_inv(y):
     return y + jnp.log(-jnp.expm1(-y))
 
 
+@dataclasses.dataclass(frozen=True)
+class _BoundedLink:
+    """
+    A link (or its inverse) between the real line and (lower, upper), as a frozen dataclass
+    rather than a closure. Links end up in the static part of the model, and static fields must
+    compare by value: two links with the same bounds are equal, so the models of different
+    starts share one static structure and one compiled program (a closure is only equal to
+    itself, so every start would compile again).
+    """
+    lower: float
+    upper: float
+
+
+class _LogitLink(_BoundedLink):
+    """lower + (upper - lower) * sigmoid(x)"""
+    def __call__(self, x):
+        width = self.upper - self.lower
+        return self.lower + width * jax.nn.sigmoid(x)
+
+
+class _LogitLinkInv(_BoundedLink):
+    """log(p - lower) - log(upper - p)"""
+    def __call__(self, p):
+        return jnp.log(p - self.lower) - jnp.log(self.upper - p)
+
+
+class _TwoSidedSoftplusLink(_BoundedLink):
+    """lower + softplus(x) - softplus(x - (upper - lower))"""
+    def __call__(self, x):
+        width = self.upper - self.lower
+        return self.lower + jax.nn.softplus(x) - jax.nn.softplus(x - width)
+
+
+class _TwoSidedSoftplusLinkInv(_BoundedLink):
+    """softplus_inv(p - lower) - log(-expm1((p - lower) - (upper - lower)))"""
+    def __call__(self, p):
+        width = self.upper - self.lower
+        s = p - self.lower
+        return softplus_inv(s) - jnp.log(-jnp.expm1(s - width))
+
+
 def logit_link(lower: float, upper: float) -> tuple:
     """
     (link, link_inv) between the real line and (lower, upper):
@@ -57,15 +99,7 @@ def logit_link(lower: float, upper: float) -> tuple:
         link_inv(p) = log(p - lower) - log(upper - p)
     Adding u in this coordinate changes the odds (p - L) / (U - p) by a factor exp(u).
     """
-    width = upper - lower
-
-    def link(x):
-        return lower + width * jax.nn.sigmoid(x)
-
-    def link_inv(p):
-        return jnp.log(p - lower) - jnp.log(upper - p)
-
-    return link, link_inv
+    return _LogitLink(lower, upper), _LogitLinkInv(lower, upper)
 
 
 def two_sided_softplus_link(lower: float, upper: float) -> tuple:
@@ -75,16 +109,7 @@ def two_sided_softplus_link(lower: float, upper: float) -> tuple:
         link_inv(p) = softplus_inv(p - lower) - log(-expm1((p - lower) - (upper - lower)))
     Away from both bounds, adding u here changes p by about u.
     """
-    width = upper - lower
-
-    def link(x):
-        return lower + jax.nn.softplus(x) - jax.nn.softplus(x - width)
-
-    def link_inv(p):
-        s = p - lower
-        return softplus_inv(s) - jnp.log(-jnp.expm1(s - width))
-
-    return link, link_inv
+    return _TwoSidedSoftplusLink(lower, upper), _TwoSidedSoftplusLinkInv(lower, upper)
 
 
 # Named UDE constructions: name -> (interaction_level, interaction_type).
