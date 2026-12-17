@@ -49,6 +49,24 @@ def nn_in_size(autonomous, nn_input_mode, latent_dim, periods=None) -> int:
     raise ValueError(f"nn_in_size: unknown nn_input_mode {nn_input_mode!r}")
 
 
+def multistart_subdir(rows_per_job, job_num) -> str:
+    """
+    Folder of one job of a multistart sweep (hydra.sweep.subdir in configs/ode_init/multistart_*).
+
+    Returns:
+        subdir - str(job_num) for one start per job (the folders as before: one per row);
+                 "chunk_<job_num>" for several starts per job, whose rows get their own
+                 numbered folders <sweep>/<row>/ (main.py)
+
+    Args:
+        rows_per_job - ode_init.rows_per_job
+        job_num      - hydra.job.num
+    """
+    if int(rows_per_job) == 1:
+        return str(job_num)
+    return f"chunk_{job_num}"
+
+
 def register_config_resolvers()-> None:
     """
     Register custom OmegaConf resolvers for the configs.
@@ -70,3 +88,6 @@ def register_config_resolvers()-> None:
     # whenever autonomous, nn_input_mode or periods is overridden.
     # periods is optional so configs without it (3 arguments) still work.
     OmegaConf.register_new_resolver("nn_in_size", nn_in_size, replace=True)
+
+    # folder of a multistart job: str(job.num), or chunk_<job.num> with ode_init.rows_per_job > 1
+    OmegaConf.register_new_resolver("multistart_subdir", multistart_subdir, replace=True)
