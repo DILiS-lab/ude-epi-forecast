@@ -61,12 +61,14 @@ def metric_arrays(model: Any,
     """
     One epoch's progress metrics as arrays, so they can be computed inside JIT (and, later,
     inside a scan over epochs). metric_columns turns them into history columns.
+    (no train/rmse here: sqrt(loss) is only an RMSE for mse; the real training RMSE is
+    computed on print epochs in train_runner and saved by post_run_analysis)
 
     Returns:
-        metrics - "train/loss", "train/rmse" (sqrt of the loss, nan for a negative loss), and when
-                  the model has them: "model/z0" (initial state in model units, flattened),
-                  "model/<name>" for every trainable kinetic parameter and "model/noise_<name>"
-                  for the observation model's scalar parameters (sigma, phi, s)
+        metrics - "train/loss", and when the model has them: "model/z0" (initial state in
+                  model units, flattened), "model/<name>" for every trainable kinetic parameter
+                  and "model/noise_<name>" for the observation model's scalar parameters
+                  (sigma, phi, s)
 
     Args:
         model      - the model after this epoch's update
@@ -74,7 +76,6 @@ def metric_arrays(model: Any,
     """
     metrics: Dict[str, Array] = {
         "train/loss": train_loss,
-        "train/rmse": jnp.where(train_loss >= 0, jnp.sqrt(train_loss), jnp.nan),
     }
     # initial state; z0 is a property that applies the constraints, so read it once
     z0 = getattr(model, "z0", None)
@@ -105,7 +106,7 @@ def metric_columns(stacked: Mapping[str, Array],
     History columns from metric_arrays, with one device-to-host transfer for the whole block.
 
     Returns:
-        columns - key -> one float per epoch: "train/loss", "train/rmse", "train/epoch",
+        columns - key -> one float per epoch: "train/loss", "train/epoch",
                   "model/z0" (one compartment) or "model/z0_<i>" (one column per compartment),
                   "model/<name>", "model/noise_<name>"
 
@@ -120,7 +121,6 @@ def metric_columns(stacked: Mapping[str, Array],
 
     columns: Dict[str, list[float]] = {
         "train/loss":  host["train/loss"].reshape(n).tolist(),
-        "train/rmse":  host["train/rmse"].reshape(n).tolist(),
         "train/epoch": [float(first_epoch + i) for i in range(n)],
     }
     if "model/z0" in host:

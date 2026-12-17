@@ -35,7 +35,8 @@ import equinox as eqx
 # local imports
 from src.training.optimizers import build_optimizer, describe_optimizer
 from src.training.train_runner import training_runner
-from src.training.loss_functions import loss_factory, uses_obs_nll
+from src.training.loss_functions import loss_factory, check_counts_for_count_loss, uses_obs_nll
+from src.utils.printing_reporting import loss_label
 from src.data.data_structures import SeriesData
 
 
@@ -56,6 +57,8 @@ def train_orchestrator(
         loss_fn = loss_factory(loss_cfg)
     else:
         loss_fn = hydra.utils.instantiate(loss_cfg)
+    # count likelihoods (poisson_nll) on fractions of N run but mean nothing: fail at startup
+    check_counts_for_count_loss(loss_cfg, cfg.data)
     # an observation model only trains through obs_nll; with any other loss its parameters
     # would get no gradient and silently stay at their starting values
     if getattr(model, "noise", None) is not None and not uses_obs_nll(loss_cfg):
@@ -93,7 +96,7 @@ def train_orchestrator(
     print(f"Training finished in {tot_time:.2f}s  [{cfg.training.name}]")
     loss_history = history.get("train/loss", []) if history is not None else []
     if loss_history:
-        loss_name = str(cfg.training.loss) if isinstance(cfg.training.loss, str) else type(loss_fn).__name__
+        loss_name = loss_label(cfg.training.loss)
         print(f"Final training loss: {float(loss_history[-1]):.5f} ({loss_name})")
 
     print()

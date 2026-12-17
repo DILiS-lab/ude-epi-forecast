@@ -263,11 +263,11 @@ def test_warmup_report_and_log_callback(tmp_path):
     text = path.read_text()
     assert "Phase 1 of 2, warm-up: mse, epochs 0 to 2" in text
     assert "Phase 2 of 2: obs_nll, epochs 3 to 5" in text
-    # warm-up rows: epochs 0 and 2, with an RMSE column; phase 2 rows: epoch 4, no RMSE
+    # warm-up rows: epochs 0 and 2; phase 2 rows: epoch 4; same columns in both phases
     rows = [line.split("|") for line in text.splitlines()
             if "|" in line and line.split("|")[0].strip().isdigit()]
     assert [int(r[0]) for r in rows] == [0, 2, 4]
-    assert len(rows[0]) == len(rows[2]) + 1
+    assert len(rows[0]) == len(rows[2])
 
 
 def test_warmup_noise_init_config_keeps_noise(monkeypatch):

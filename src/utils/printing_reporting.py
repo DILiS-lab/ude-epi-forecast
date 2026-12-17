@@ -10,7 +10,6 @@ import time
 import traceback
 import numpy as np
 import jax
-import jax.numpy as jnp
 from jaxtyping import Array
 import equinox as eqx
 from omegaconf import DictConfig, OmegaConf
@@ -204,6 +203,29 @@ def get_kinetic_parameters(model: BaseODE) -> dict[str, Any]:
     return {}
 
 
+def loss_label(loss_cfg: Any, short: bool = False) -> str:
+    """
+    Readable name of the training loss from its config entry.
+
+    Returns:
+        label - the registry key for a plain loss (e.g. "mse");
+                for a CombinedLoss "fn×weight + fn×weight", or "combined" if short;
+                otherwise the class name from _target_
+
+    Args:
+        loss_cfg - cfg.training.loss: a string, or a config with _target_ (and terms)
+        short    - True gives a label that fits a printout column
+    """
+    if isinstance(loss_cfg, str):
+        return loss_cfg
+    if hasattr(loss_cfg, "terms"):
+        if short:
+            return "combined"
+        return " + ".join(f"{t['fn']}×{t['weight']}" for t in loss_cfg.terms)
+    target = str(getattr(loss_cfg, "_target_", "custom"))
+    return target.rsplit(".", maxsplit=1)[-1]
+
+
 def _trainable_kinetic_names(model: Any) -> list[str]:
     """
     Names of the trainable kinetic parameters: only these vary from epoch to epoch (a fixed
@@ -216,8 +238,8 @@ def _trainable_kinetic_names(model: Any) -> list[str]:
 
 def _table_header(model: Any, loss_name: str) -> list[str]:
     """
-    Header and separator of the training table: epoch, loss (and RMSE for an mse loss),
-    the trainable kinetic parameters, z0 per compartment in data units
+    Header and separator of the training table: epoch, loss, the trainable kinetic
+    parameters, z0 per compartment in data units
 
     Returns:
         lines - [header, separator]
@@ -228,10 +250,6 @@ def _table_header(model: Any, loss_name: str) -> list[str]:
     """
     columns = ["Epoch", loss_name.upper()]
     widths = [6, 13]
-    # train/rmse is sqrt(train_loss), so it is only a real RMSE when the loss is mse
-    if loss_name.lower() == "mse":
-        columns.append("RMSE")
-        widths.append(13)
     for name in _trainable_kinetic_names(model):
         columns.append(name)
         widths.append(10)
@@ -261,9 +279,6 @@ def _table_row(model: Any,
     """
     loss = float(history["train/loss"][i])
     values = [f"{int(history['train/epoch'][i]):6d}", f"{loss:13.3e}"]
-    if loss_name.lower() == "mse":   # see _table_header
-        rmse = float(history["train/rmse"][i])
-        values.append(f"{'—':>13}" if math.isnan(rmse) else f"{rmse:13.3e}")
     for name in _trainable_kinetic_names(model):
         values.append(f"{float(history[f'model/{name}'][i]):10.5f}")
     if z0_data is not None:
@@ -276,8 +291,8 @@ def _z0_data_units(model: Any, history: Mapping[str, Any], i: int) -> np.ndarray
     """
     z0 at row i of the history, in data units (e.g. people)
 
-    The history stores model.z0: model units, and latent if the model has a transform.
-    This undoes both, as get_initial_cond_data_units does for the live model.
+    The history stores model.z0 in model units. This undoes the scaling, as
+    get_initial_cond_data_units does for the live model.
 
     Returns:
         z0_data - shape (D,), or None if the model has no z0 columns
@@ -289,16 +304,7 @@ def _z0_data_units(model: Any, history: Mapping[str, Any], i: int) -> np.ndarray
     else:
         n = len(model.prior.state_names)
         z0 = np.asarray([history[f"model/z0_{k}"][i] for k in range(n)])
-    if getattr(model, "transform", None) is not None:
-        z0 = model.transform.decode(jnp.asarray(z0, dtype=jnp.float32))
     return np.atleast_1d(np.asarray(model.target_scaler.inverse_transform(z0)))
-
-
-def _loss_label(loss_cfg: Any) -> str:
-    """Name of a training.loss entry: the registry name, or the class of a CombinedLoss."""
-    if isinstance(loss_cfg, str):
-        return loss_cfg
-    return str(loss_cfg.get("_target_", "loss")).rsplit(".", 1)[-1]
 
 
 def write_run_report(path: Path,
@@ -312,7 +318,7 @@ def write_run_report(path: Path,
     stage as one scan, so there is no table to print while it runs).
 
     One row every training.print_every epochs, with the columns the live table had: epoch,
-    loss (RMSE for mse), trainable kinetic parameters, z0 per compartment in data units.
+    loss, trainable kinetic parameters, z0 per compartment in data units.
     A run with a warm-up (training.warmup) gets one table per phase, each under its own loss.
     The elapsed time is given once, for the whole training, instead of per row.
 
@@ -323,7 +329,7 @@ def write_run_report(path: Path,
     Args:
         path          - where to write, e.g. run_dir / "run_report.txt"
         cfg           - the run's config (training.print_every, num_epochs, loss, warmup)
-        model         - the trained model (parameter and compartment names, scaler, transform)
+        model         - the trained model (parameter and compartment names, scaler)
         history       - the training history (one entry per epoch)
         train_seconds - wall time of the training, compile included
     """
@@ -335,7 +341,7 @@ def write_run_report(path: Path,
 
     # (first epoch, end epoch, loss, label) of each phase
     warmup = OmegaConf.select(cfg, "training.warmup", default=None)
-    loss = _loss_label(train_cfg.loss)
+    loss = loss_label(train_cfg.loss, short=True)
     if warmup is None:
         phases = [(0, num_epochs, loss, "")]
     else:
@@ -347,6 +353,7 @@ def write_run_report(path: Path,
     lines = [
         f"Training report  ·  {cfg.get('preset_name', '')}  ·  {cfg.architecture.name}",
         f"Training took {train_seconds:.2f} s (compile included)",
+        f"Loss: {loss_label(train_cfg.loss)}  |  prediction map: {type(model.predictor).__name__}",
         f"One row every {print_every} epochs (training.print_every); z0 in data units",
         "",
     ]
@@ -372,7 +379,7 @@ def _z0_column_names(model: Any) -> list[str]:
         names - e.g. ["S0", "E0", "I0", "R0"] from prior.state_names,
                 [] if the model has no prior (MlpNode) or no z0
     """
-    if hasattr(model, "prior") and hasattr(model, "z0_phys"):
+    if hasattr(model, "prior") and hasattr(model, "z0"):
         return [f"{name}0" for name in model.prior.state_names]
     return []
 
@@ -391,13 +398,13 @@ def get_initial_latent_state(model: Any) -> np.ndarray | None:
 
 def get_initial_cond_data_units(model: Any) -> np.ndarray | None:
     """
-    z0 mapped back to data units (e.g. people), before any latent transform.
+    z0 mapped back to data units (e.g. people).
     model.z0 is in model units, which under y_scaler=max are divided by max_val.
     """
-    if not hasattr(model, "z0_phys"):
+    if not hasattr(model, "z0"):
         return None
-    # z0_phys works for both z0 paths (old z0_free + constraint, new z0 config block)
-    return np.asarray(model.target_scaler.inverse_transform(model.z0_phys))
+    # z0 works for both z0 paths (old z0_free + constraint, new z0 config block)
+    return np.asarray(model.target_scaler.inverse_transform(model.z0))
 
 
 def print_initial_condition(model: Any, title: str) -> None:

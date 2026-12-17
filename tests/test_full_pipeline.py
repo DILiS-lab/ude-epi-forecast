@@ -58,7 +58,8 @@ def test_forecast_pipeline_(tmp_path):
     lines = (run_dir / "run_report.txt").read_text().splitlines()
     header = next(line for line in lines if line.strip().startswith("Epoch"))
     columns = [c.strip() for c in header.split("|")]
-    assert columns[:3] == ["Epoch", "MSE", "RMSE"]
+    assert columns[:2] == ["Epoch", "MSE"]
+    assert "RMSE" not in columns
     assert "Elapsed" not in columns
     # basic_run: SEIR, so z0 per compartment in data units
     assert columns[-4:] == ["S0", "E0", "I0", "R0"]

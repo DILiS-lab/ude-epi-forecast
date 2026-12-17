@@ -4,7 +4,7 @@ This module defines the models of the framework, including:
 
 - Neural ODEs (NODEs) — `mlp.py`
 - Universal Differential Equations (UDEs) — `ude.py`
-- `model_utils/` — initial conditions, z0 constraints, prediction maps (decoder, latent state observation, incidence), kinetic parameter functions, latent-space transforms, model diagnostics
+- `model_utils/` — initial conditions, z0 constraints, prediction maps (decoder, latent state observation, incidence), kinetic parameter functions, model diagnostics
 - `model_builder.py` — builds a model from a run's config (shared by training and loading)
 
 Mechanistic priors (SIR, SEIR, etc.) live in the separate `src/priors/` package.

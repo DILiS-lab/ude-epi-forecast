@@ -3,11 +3,10 @@ Per-epoch metrics (src/utils/run_logging.py): metric_arrays computes them inside
 metric_columns moves them to the host as history columns.
 
 They replace compute_metrics, which read every value with float(...) on the host each epoch.
-The reference below is that function as it was on main (56b72f8), so these tests pin that the
-history keeps the same keys and the same values.
+The reference below is that function as it was on main (ec83c6f, after #106 removed
+train/rmse), so these tests pin that the history keeps the same keys and the same values.
 
     test_same_keys_and_values_as_old_compute_metrics - SIR UDE with a noise model and trainable z0
-    test_negative_loss_gives_nan_rmse                - obs_nll can be negative: rmse is nan, as before
     test_block_equals_epochs_one_by_one              - a stacked block gives the per-epoch columns
     test_single_compartment_z0_has_no_index          - one compartment: "model/z0", not "model/z0_0"
 """
@@ -38,7 +37,6 @@ def old_compute_metrics(epoch, train_loss, model):
     """compute_metrics as it was before metric_arrays / metric_columns (reference only)."""
     metrics = {
         "train/loss": float(train_loss),
-        "train/rmse": float(jnp.sqrt(train_loss)) if float(train_loss) >= 0 else float("nan"),
         "train/epoch": int(epoch),
     }
     init_name, init_obj = print_rep.get_initial_cond(model)
@@ -99,12 +97,6 @@ def test_same_keys_and_values_as_old_compute_metrics(model):
         np.testing.assert_allclose(new[key], value, rtol=1e-6, err_msg=key)
 
 
-def test_negative_loss_gives_nan_rmse(model):
-    new = new_metrics(model, jnp.asarray(-1.5, dtype=jnp.float32), 0)
-    assert new["train/loss"] == -1.5
-    assert np.isnan(new["train/rmse"])
-
-
 def test_block_equals_epochs_one_by_one(model):
     losses = [0.5, 0.25, 0.125]
     one_by_one = [new_metrics(model, jnp.asarray(l, dtype=jnp.float32), 10 + i)
@@ -132,5 +124,5 @@ def test_single_compartment_z0_has_no_index():
     columns = run_logging.metric_columns(
         run_logging.metric_arrays(_OneCompartment(jnp.asarray([2.0])), jnp.asarray(1.0)),
         first_epoch=0)
-    assert set(columns) == {"train/loss", "train/rmse", "train/epoch", "model/z0"}
+    assert set(columns) == {"train/loss", "train/epoch", "model/z0"}
     assert columns["model/z0"] == [2.0]
