@@ -8,7 +8,7 @@ Pipeline (run_experiment, called by main):
 4)  split and scale data
 5)  choose the ODE start (yaml values or this job's multistart row)
 6)  build model (incl. initial condition z0)
-7)  training
+7)  training; run_report.txt (training table from the history)
 8)  analysis (metrics, peaks, diagnostics)
 9) plot master panel
 10) log results to wandb & mlflow
@@ -138,15 +138,23 @@ def run_experiment(cfg:DictConfig, run_dir: Path)->tuple[dict,dict]:
     # Training
     #--------------------------------------------------#
 
+    t_train = time.time()
     model, history = train_orchestrator(
                             cfg=cfg,
                             model_input=exp_data.training,
                             model=model,
                             log_callback=log_callback,
                                         )
+    train_seconds = time.time() - t_train
 
     model_path = run_dir / "model.eqx"
     save_model(model, model_path)
+
+    # the training table (one row every training.print_every epochs), from the history
+    report_path = run_dir / "run_report.txt"
+    if pr.write_run_report(report_path, cfg=cfg, model=model, history=history,
+                           train_seconds=train_seconds):
+        print(f"Training table: {report_path}")
 
     #--------------------------------------------------#
     # After training analysis
