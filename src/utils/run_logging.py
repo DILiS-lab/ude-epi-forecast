@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Dict,Any
 from collections.abc import Mapping, Callable
 from jaxtyping import Array, Float
+import jax
 import jax.numpy as jnp
 import numpy as np
 from hydra.core.hydra_config import HydraConfig
@@ -54,56 +55,85 @@ def _flatten_dict(d: dict, prefix: str = "", sep: str = "/") -> dict:
             out[key] = v
     return out
 
-def compute_metrics(epoch: int,
-                    train_loss: float | Float[Array, ""],
-                    model: Any,
-                    ) -> Dict[str,float]:
+def metric_arrays(model: Any,
+                  train_loss: Float[Array, ""],
+                  ) -> Dict[str, Array]:
     """
-    computes elementary progress metrics
+    One epoch's progress metrics as arrays, so they can be computed inside JIT (and, later,
+    inside a scan over epochs). metric_columns turns them into history columns.
     (no train/rmse here: sqrt(loss) is only an RMSE for mse; the real training RMSE is
     computed on print epochs in train_runner and saved by post_run_analysis)
+
+    Returns:
+        metrics - "train/loss", and when the model has them: "model/z0" (initial state in
+                  model units, flattened), "model/<name>" for every trainable kinetic parameter
+                  and "model/noise_<name>" for the observation model's scalar parameters
+                  (sigma, phi, s)
+
+    Args:
+        model      - the model after this epoch's update
+        train_loss - this epoch's loss
     """
-    metrics : Dict[str, float] =  {
-            "train/loss" : float(train_loss),
-            "train/epoch": int(epoch)
-        }
-    # initial condition
-    init_name , init_obj = print_rep.get_initial_cond(model)
-    if init_obj is not None:
-        flat = jnp.asarray(init_obj).reshape(-1)
-        if flat.size == 1:
-            metrics[f"model/{init_name}"] = float(flat[0])
-        else:
-            for i in range(int(flat.size)):
-                metrics[f"model/{init_name}_{i}"] = float(flat[i])
-
-    ### latent at t=0
-    z0 = print_rep.get_initial_latent_state(model)
+    metrics: Dict[str, Array] = {
+        "train/loss": train_loss,
+    }
+    # initial state; z0 is a property that applies the constraints, so read it once
+    z0 = getattr(model, "z0", None)
     if z0 is not None:
-        z0 = jnp.asarray(z0).reshape(-1)
-        if z0.size == 1:
-            metrics["model/z0"] = float(z0[0])
-        else:
-            for i in range(int(z0.size)):
-                metrics[f"model/z0_{i}"] = float(z0[i])
+        metrics["model/z0"] = jnp.reshape(z0, -1)
 
-    ## prior parameters
-    # checks model and failing that checks prior
-    # only trainable ones are logged per epoch -- a fixed value never changes,
-    # and is already captured once in the run's saved hydra config.
+    # only trainable kinetic parameters are logged per epoch -- a fixed value never
+    # changes, and is already captured once in the run's saved hydra config.
     if hasattr(model, "prior"):
         params = print_rep.get_kinetic_parameters(model)
         for name, value in params.items():
             if getattr(model.prior, name).trainable:
-                metrics[f"model/{name}"] = float(value)
+                metrics[f"model/{name}"] = value
 
     # observation model's scalar parameters (sigma, phi, s), e.g. model/noise_phi
     noise = getattr(model, "noise", None)
     if noise is not None:
         for name, value in noise.scalar_params().items():
-            metrics[f"model/noise_{name}"] = float(value)
+            metrics[f"model/noise_{name}"] = value
 
     return metrics
+
+
+def metric_columns(stacked: Mapping[str, Array],
+                   first_epoch: int,
+                   ) -> Dict[str, list[float]]:
+    """
+    History columns from metric_arrays, with one device-to-host transfer for the whole block.
+
+    Returns:
+        columns - key -> one float per epoch: "train/loss", "train/epoch",
+                  "model/z0" (one compartment) or "model/z0_<i>" (one column per compartment),
+                  "model/<name>", "model/noise_<name>"
+
+    Args:
+        stacked     - metric_arrays of one epoch, or of a block of epochs stacked along a
+                      leading axis (e.g. the output of a scan over epochs)
+        first_epoch - global epoch number of the block's first epoch
+    """
+    host = {k: np.asarray(v) for k, v in jax.device_get(dict(stacked)).items()}
+    # a single epoch has a scalar loss, a block has one loss per epoch
+    n = int(np.atleast_1d(host["train/loss"]).shape[0])
+
+    columns: Dict[str, list[float]] = {
+        "train/loss":  host["train/loss"].reshape(n).tolist(),
+        "train/epoch": [float(first_epoch + i) for i in range(n)],
+    }
+    if "model/z0" in host:
+        z0 = host["model/z0"].reshape(n, -1)
+        if z0.shape[1] == 1:
+            columns["model/z0"] = z0[:, 0].tolist()
+        else:
+            for i in range(z0.shape[1]):
+                columns[f"model/z0_{i}"] = z0[:, i].tolist()
+    for key, values in host.items():
+        if key not in columns and key != "model/z0":
+            columns[key] = values.reshape(n).tolist()
+    return columns
 
 
 def init_wandb(cfg: DictConfig) -> LogCallback:
