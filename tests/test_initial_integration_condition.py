@@ -12,16 +12,24 @@ Numbers are SEIR-like, in people: E0 = 50 inside (lower, upper) = (1, 1e5).
 6. random_init: the start is the draw from start_dist for this key and lies inside it, for each seed
    in SEEDS; different seeds give different starts; without random_init the seed is ignored
 7. each bad config raises (negative values, missing / wrong bounds, start on or outside a bound,
-   start_dist outside the bounds, random_init without start_dist)
+   start_dist outside the bounds, random_init without start_dist, unbounded without scale,
+   scale with bounds or on a fixed start)
 8. check_z0_config: a good SEIR block passes
-9. check_z0_config: each bad block raises (missing / extra key, no / two MassConservation,
-   repeated state name, an upper or a draw that could make S0 negative)
+9. check_z0_config: each bad block raises (missing / extra key, two MassConservation,
+   repeated state name, an upper or a draw that could make S0 negative, an unbounded entry
+   beside MassConservation)
 10. assemble_z0: the order follows state_names, whatever the dict order or where the mass entry is
     (SI, IS, SEIR, SEIS)
 11. assemble_z0: values are scaled people -> model units, N isn't
 12. assemble_z0: the gradient of S0 with respect to E's and I's raw is negative (mass conservation)
 13. check_z0_mass_conservation raises for process and parameter corrections, skips derivative ones
 14. check_z0_mass_conservation passes float32 rounding at COVID's N = 8.3e7
+15. no MassConservation declared (NODE): check_z0_config accepts the block and skips the sum < N
+    check; a MassConservation entry with no other entry raises
+16. no MassConservation declared: assemble_z0 returns the scaled values in state_names order,
+    no second pass
+17. unbounded (trainable, no lower / upper): the start comes back as scale * raw, and
+    d value / d raw = scale, so scale sets the step size
 
 Part 2, in a built model: built from the real configs the way main.py builds a run.
   old path: init_strategy + z0_constraint      (priors=sir)
@@ -29,18 +37,25 @@ Part 2, in a built model: built from the real configs the way main.py builds a r
 Data: sir_synthetic (simbaML SIR, N = 1010, I0 = 10, max scaler), pure SIR ODE predicting I,
 so there is no NN and only z0 and the kinetic parameters are in the model.
 
-15. the new path starts from the same z0 as the old path, for each seed in SEEDS
-16. a fixed I0 = 10 people comes back as 10 people (S0 = 1000, R0 = 0) through the max scaler
-17. the training loss gradient reaches the trainable I0; the mass-conservation S has no parameters
-18. both z0 blocks given raises
-19. no z0 block given raises
-20. a z0_constraint that doesn't sum to N ('positive') raises in a pure prior model
+18. the new path starts from the same z0 as the old path, for each seed in SEEDS
+19. a fixed I0 = 10 people comes back as 10 people (S0 = 1000, R0 = 0) through the max scaler
+20. the training loss gradient reaches the trainable I0; the mass-conservation S has no parameters
+21. both z0 blocks given raises
+22. no z0 block given raises
+23. a z0_constraint that doesn't sum to N ('positive') raises in a pure prior model
+24. a SIR z0 block without MassConservation that doesn't sum to N raises in a pure prior model
+25. NODE (architecture=mlp, data=covid_counts_max): value: first_obs gives z0 = the first training
+    observation in people, a number in value is kept, and the z0 doesn't sum to any N
+26. NODE: scale: max_obs gives scale = the training max in people
+27. NODE: a start at 0 trains: one Adam step on the loss moves x0 by lr * max_obs
+28. value: first_obs or scale: max_obs on a UDE raises
 """
 from pathlib import Path
 import jax
 import jax.numpy as jnp
 import equinox as eqx
 import numpy as np
+import optax
 import pytest
 from hydra import initialize_config_dir, compose
 
@@ -162,6 +177,23 @@ def test_start_without_random_init_ignores_the_seed():
 
 
 # ---------------------------------------------------------------------------
+# Trainable without bounds (NODE latent): value = scale * raw
+# ---------------------------------------------------------------------------
+
+def test_unbounded_value_and_step_size():
+    """
+    The start comes back, also at 0 (a NODE's y[0] can be 0), and d value / d raw = scale.
+    Adam moves raw by about lr per step, so this is what makes the step lr * scale in people.
+    """
+    for start in [0.0, 33.0]:
+        ic = IntegrationInitialCondition(value=start, trainable=True, scale=5487.0, key=key)
+        np.testing.assert_allclose(float(ic()), start, rtol=1e-6)
+        assert ic.lower is None and ic.upper is None
+        grad = eqx.filter_grad(lambda m: m())(ic)
+        np.testing.assert_allclose(float(grad.raw), 5487.0, rtol=1e-6)
+
+
+# ---------------------------------------------------------------------------
 # Config guards: each config below must raise ValueError
 # ---------------------------------------------------------------------------
 
@@ -172,10 +204,15 @@ BAD_CONFIGS = [
     ("negative_value",        dict(value=-1.0)),
     ("negative_dist_min",     dict(value=value, random_init=True,
                                    start_dist={"dist_type": "uniform", "min_value": -10.0, "max_value": 10.0})),
-    # trainable needs both bounds, in the right order
-    ("trainable_no_bounds",   dict(value=value, trainable=True)),
+    # trainable needs both bounds or neither, in the right order
+    ("only_lower",            dict(value=value, lower=lower, trainable=True)),
     ("lower_equals_upper",    dict(value=value, lower=10.0, upper=10.0, trainable=True)),
     ("lower_above_upper",     dict(value=value, lower=1e5, upper=1.0, trainable=True)),
+    # without bounds the step size comes from scale: it must be given, and only there
+    ("unbounded_no_scale",    dict(value=value, trainable=True)),
+    ("unbounded_zero_scale",  dict(value=value, trainable=True, scale=0.0)),
+    ("scale_with_bounds",     dict(value=value, lower=lower, upper=upper, trainable=True, scale=10.0)),
+    ("scale_on_fixed",        dict(value=value, scale=10.0)),
     # on or outside a bound the logit is inf or NaN
     ("value_on_lower",        dict(value=lower, lower=lower, upper=upper, trainable=True)),
     ("value_on_upper",        dict(value=upper, lower=lower, upper=upper, trainable=True)),
@@ -230,8 +267,6 @@ BAD_BLOCKS = [
     ("missing_key",   {"S": MassConservation(), "I": fixed(30.0), "R": fixed(0.0)}, SEIR),
     # a key the prior doesn't have, e.g. S0 instead of S
     ("extra_key",     {**seir_block(), "S0": fixed(0.0)}, SEIR),
-    # nothing makes the total N
-    ("no_mass",       {"S": fixed(900.0), "E": fixed(50.0), "I": fixed(30.0), "R": fixed(0.0)}, SEIR),
     # two of them: each would need the other
     ("two_mass",      {**seir_block(), "R": MassConservation()}, SEIR),
     # the dict keys can't repeat, so a repeated state name would lose a compartment
@@ -242,6 +277,9 @@ BAD_BLOCKS = [
     ("draw_too_big",  {**seir_block(), "E": IntegrationInitialCondition(
         value=50.0, random_init=True, key=key,
         start_dist={"dist_type": "uniform", "min_value": 10.0, "max_value": 990.0})}, SEIR),
+    # no upper bound: E could train past N, so S0 could go negative
+    ("unbounded_beside_mass", {**seir_block(), "E": IntegrationInitialCondition(
+        value=50.0, trainable=True, scale=100.0, key=key)}, SEIR),
 ]
 
 # each case changes one thing from the good block, so it raises for that reason only
@@ -295,6 +333,25 @@ def test_mass_compartment_moves_against_the_others():
     # dE0/draw > 0 (sigmoid is increasing), dS0/dE0 = -1, so dS0/draw < 0; same for I
     assert float(grad["E"].raw) < 0.0
     assert float(grad["I"].raw) < 0.0
+
+
+# no MassConservation declared, e.g. the NODE: one state, no population, nothing is conserved
+def test_check_without_mass_conservation():
+    # 5000 people is far above N = 1000: with nothing conserved there is no sum < N check
+    check_z0_config({"x": fixed(5000.0)}, ("x",), 1000.0)
+
+
+def test_mass_conservation_alone_raises():
+    # N - sum(rest) needs a rest: a block whose only entry is MassConservation can't be built
+    with pytest.raises(ValueError, match="the only z0 entry"):
+        check_z0_config({"x": MassConservation()}, ("x",), 1000.0)
+
+
+def test_assemble_without_mass_conservation_scales_values_in_order():
+    # two compartments, dict not in state order; scale 0.01 (max_val 100), N is not used
+    block = {"b": fixed(30.0), "a": fixed(50.0)}
+    z0 = assemble_z0(block, ("a", "b"), 10.0, 0.01)
+    np.testing.assert_allclose(np.asarray(z0), [0.5, 0.3], rtol=1e-6)
 
 
 # ---------------------------------------------------------------------------
@@ -410,3 +467,84 @@ def test_non_conserving_z0_constraint_raises_in_a_conserving_model():
     """
     with pytest.raises(ValueError, match="must sum to N"):
         build(["priors=sir", *SIR_SYNTHETIC, "priors.z0_constraint=positive"])
+
+
+def test_compartment_block_without_mass_conservation_raises():
+    """
+    A z0 block without MassConservation passes check_z0_config (nothing declared conserved),
+    so a compartment model that forgets it is caught at the UDE build instead: with S fixed at
+    500 the SIR z0 doesn't sum to N = 1010, and a pure prior keeps the total at its start.
+    """
+    with pytest.raises(ValueError, match="must sum to N"):
+        build(["priors=sir_z0_new", *SIR_SYNTHETIC,
+               "priors.z0.S._target_=src.models.model_utils.initial_integration_condition.IntegrationInitialCondition",
+               "+priors.z0.S.value=500"])
+
+
+# ---------------------------------------------------------------------------
+# NODE on the z0 path: value: first_obs, scale: max_obs
+# ---------------------------------------------------------------------------
+
+NODE_Z0 = ["architecture=mlp", "data=covid_counts_max"]
+
+
+def test_first_obs_starts_at_the_first_observation():
+    """
+    value: first_obs must give z0 = y[0] of the training data, in people. Through the max scaler
+    that is y[0] * max_val, so a missing inverse_transform would give 0.006 instead of 33.
+    The NODE has one state and no mass conservation, so nothing sums to N.
+    """
+    model, exp_data = build(NODE_Z0)
+    y0_model_units = float(exp_data.training.y.ravel()[0])
+    z0_people = np.asarray(exp_data.target_scaler.inverse_transform(model.z0))
+    assert z0_people.shape == (1,)
+    np.testing.assert_allclose(z0_people[0], exp_data.target_scaler.inverse_transform(y0_model_units), rtol=1e-5)
+    assert z0_people[0] > 1.0   # people, not model units (<= 1 with the max scaler)
+
+
+def test_number_in_value_is_kept_for_a_node():
+    """Only the word first_obs is replaced: a number in value is the start, in people."""
+    model, exp_data = build([*NODE_Z0, "architecture.model.z0_cfg.x.value=50"])
+    z0_people = np.asarray(exp_data.target_scaler.inverse_transform(model.z0))
+    np.testing.assert_allclose(z0_people, [50.0], rtol=1e-5)
+
+
+def test_max_obs_scale_is_the_training_max():
+    """scale: max_obs must give the training max in people (5487 on covid), not model units (1)."""
+    model, exp_data = build(NODE_Z0)
+    max_people = float(exp_data.target_scaler.inverse_transform(exp_data.training.y.max()))
+    np.testing.assert_allclose(model.z0_params["x"].scale, max_people, rtol=1e-6)
+    assert max_people > 1.0
+
+
+def test_node_start_at_zero_trains():
+    """
+    y[0] = 0 will happen. One Adam step on the training loss must move x0 by lr * max_obs
+    (0.02 * 5487 = 110 people on covid): Adam's first step moves raw by lr, x0 = scale * raw.
+    With a bound at 0 the start would sit on it and not move.
+    """
+    model, exp_data = build([*NODE_Z0, "architecture.model.z0_cfg.x.value=0"])
+    data = exp_data.training
+    lr = 2e-2
+
+    def loss(m):
+        return jnp.mean((m(model_input=data) - data.y.squeeze()) ** 2)
+
+    raw = model.z0_params["x"].raw
+    grad_raw = eqx.filter_grad(loss)(model).z0_params["x"].raw
+    optimizer = optax.adam(lr)
+    updates, _ = optimizer.update(grad_raw, optimizer.init(raw))
+    moved = eqx.tree_at(lambda m: m.z0_params["x"].raw, model, raw + updates)
+
+    x0_before = float(model.z0_params["x"]())
+    x0_after = float(moved.z0_params["x"]())
+    assert x0_before == 0.0
+    np.testing.assert_allclose(abs(x0_after - x0_before), lr * model.z0_params["x"].scale, rtol=1e-3)
+
+
+@pytest.mark.parametrize("override", ["priors.z0.I.value=first_obs", "+priors.z0.I.scale=max_obs"],
+                         ids=["first_obs", "max_obs"])
+def test_obs_keyword_on_a_ude_raises(override):
+    """Only the NODE's single state is observed; in a compartment model the keywords are ambiguous."""
+    with pytest.raises(ValueError, match="only for a NODE"):
+        build(["priors=sir_z0_new", "data=sir_synthetic", "architecture=process_perturbative", override])

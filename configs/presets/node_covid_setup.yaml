@@ -1,0 +1,49 @@
+# @package _global_
+preset_name : basic_run
+
+defaults:
+  - /architecture: mlp
+  - /priors: seir_z0_covid_de_wave1   # new z0 path; priors=seir for the old one
+  - /data: covid_counts_max # early_covid_no_scaling
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: curriculum
+  - /launchers: local
+
+
+experiments:
+  wandb:
+    enabled: false
+  plotting:
+    master_panel: true
+    show: true
+
+
+
+
+### model options;
+# derivative_additive, process_perturbative,  parameter_additive, mlp,  pure_prior
+
+
+
+### prior options;
+# -si, sis, sir, sirs, siar, seis
+# -seir, seiar, seirs,
+
+
+### data options;
+# covid_counts_max,
+
+
+### training options
+#  curriculum,
+#   standard
+
+
+### launchers options;
+# -local, slurm (cluster only)
+
+
+
+#### experiments options;
+# -frac_holdout, forecast

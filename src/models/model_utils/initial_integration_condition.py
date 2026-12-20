@@ -3,6 +3,8 @@ Initial conditions for the compartment models, one per compartment, in data unit
 
 IntegrationInitialCondition: the start is given in the z0 config block; fixed, random or trainable
 MassConservation: the start is N - sum(rest), e.g. S0 = N - E0 - I0 - R0
+    declaring one in the z0 block is what says N is conserved; a block without one
+    (e.g. a NODE, which has no population) is taken as it is, with no sum < N check
 
 assemble_z0 puts them in the order of prior.state_names
 
@@ -44,6 +46,15 @@ SIS: no R; I trainable from a random draw (start_dist inside (lower, upper))
         random_init: true
         start_dist: {dist_type: log_uniform, min_value: 10, max_value: 1000}
 
+NODE: one latent state x, no MassConservation; trainable without bounds, x0 = scale * raw
+(first_obs and max_obs are filled in by build_model: y[0] and the training max, in people)
+    z0_cfg:
+      x:
+        _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+        value: first_obs
+        trainable: true
+        scale: max_obs
+
 in python (BaseODE does this; N = 1000 people, identity scaler so scale = 1)
     z0 = {"S": MassConservation(),
           "I": IntegrationInitialCondition(value=30, lower=1, upper=500, trainable=True, key=key)}
@@ -51,13 +62,15 @@ in python (BaseODE does this; N = 1000 people, identity scaler so scale = 1)
     assemble_z0(z0, ("S", "I"), N=1000, scale=1.0)     # -> [970., 30.]
 
 Not allowed (each raises ValueError)
-    - no MassConservation, or two initial conditions values declared as MassConservation
+    - two initial conditions values declared as MassConservation, or one with no other entry
     - keys that don't match state_names, e.g. S0 or a missing R
-    - trainable without lower / upper, or value on / outside (lower, upper)
+    - trainable with only one of lower / upper, or value on / outside (lower, upper)
+    - trainable without bounds and without scale, or a scale anywhere else
     - largest possible values of the others summing to >= N
+    - an unbounded entry beside MassConservation
 """
 from __future__ import annotations
-from typing import Optional, Mapping
+from typing import Mapping
 import jax
 import jax.numpy as jnp
 from jaxtyping import Float, Array
@@ -72,7 +85,7 @@ class MassConservation(eqx.Module):
     This is for an initial value of a compartment which we use mass conservation
         to determine using the other values
     """
-    def __init__(self, key: Optional[jax.Array] = None):
+    def __init__(self, key: jax.Array | None = None):
         """
         Args:
             key - unused; taken so BaseODE builds every z0 entry the same way
@@ -93,7 +106,8 @@ class MassConservation(eqx.Module):
 
 class IntegrationInitialCondition(eqx.Module):
     """
-    A single initial condition for a compartment, fixed or trainable within bounds.
+    A single initial condition for a compartment, fixed, trainable within bounds,
+    or trainable without bounds (a NODE's latent state).
 
         E:
             _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
@@ -101,9 +115,13 @@ class IntegrationInitialCondition(eqx.Module):
             lower: 1
             upper: 1e5
             trainable: true
+
+    Without bounds the value is scale * raw. Adam moves raw by about the learning rate per step,
+    whatever the gradient's size, so scale sets the step in people: scale 1 gives 0.02 people
+    per step at lr 2e-2, scale 5487 (covid training max) gives 110.
     """
     # trainable value, None if not trainable
-    raw: Optional[Float[Array, ""]]
+    raw: Float[Array, ""] | None
 
     # the start: either it is "value" from the z0 config block or the random draw
     fixed_value: float = eqx.field(static=True)
@@ -112,20 +130,24 @@ class IntegrationInitialCondition(eqx.Module):
     start_dist: ProbabilityDistribution | None = eqx.field(static=True)
     random_init: bool = eqx.field(static=True)
 
-    # if trainable - boundaries for trained values, None if not trainable
+    # if trainable - boundaries for trained values, None if not trainable or unbounded
     trainable: bool = eqx.field(static=True)
-    lower: Optional[float] = eqx.field(static=True)
-    upper: Optional[float] = eqx.field(static=True)
+    lower: float | None = eqx.field(static=True)
+    upper: float | None = eqx.field(static=True)
+
+    # trainable without bounds: value = scale * raw; None otherwise
+    scale: float | None = eqx.field(static=True)
 
     def __init__(self,
                  *,
                  key: jax.Array,
-                 value: Optional[float] = None, # for non random initalisation
-                 lower: Optional[float] = None,
-                 upper: Optional[float] = None,
+                 value: float | None = None, # for non random initalisation
+                 lower: float | None = None,
+                 upper: float | None = None,
                  trainable: bool = False,
                  random_init: bool = False,
                  start_dist: Mapping | None = None,
+                 scale: float | None = None,
                  ):
         """
         Build the initial condition from its config block
@@ -133,11 +155,13 @@ class IntegrationInitialCondition(eqx.Module):
         Args:
             key         - JAX random key, used when random_init: true
             value       - Optional the start when random_init: false
-            lower       - lower bound, needed if trainable
-            upper       - upper bound, needed if trainable
+            lower       - lower bound; trainable needs both bounds or neither
+            upper       - upper bound; trainable needs both bounds or neither
             trainable   - whether the optimiser updates it
             random_init - start from a draw from start_dist instead of value
             start_dist  - {dist_type, min_value, max_value} or None
+            scale       - people per unit of raw, needed if trainable without bounds
+                          (max_obs in a NODE config: the training max)
         """
         self.trainable = bool(trainable)
         self.random_init = bool(random_init)
@@ -147,29 +171,47 @@ class IntegrationInitialCondition(eqx.Module):
         else:
             self.start_dist = probability_distribution_factory(start_dist)
 
-        self._check_config(value, lower, upper)
+        self._check_config(value, lower, upper, scale)
 
-        if self.trainable:
+        if self.trainable and lower is not None:
             self.lower, self.upper = float(lower), float(upper)
         else:
             self.lower = self.upper = None
+        self.scale = None if scale is None else float(scale)
 
         if self.random_init:
             self.fixed_value = float(self.start_dist.sample(key=key))
         else:
             self.fixed_value = float(value)
 
-        if self.trainable:
+        if not self.trainable:
+            self.raw = None
+        elif self.scale is not None:
+            # unbounded: raw is the start in units of scale
+            self.raw = jnp.asarray(self.fixed_value / self.scale, dtype=jnp.float32)
+        else:
             # raw so that value gives back the start; logit is inverse sigmoid
             u = (self.fixed_value - self.lower) / (self.upper - self.lower)
             self.raw = jax.scipy.special.logit(jnp.asarray(u, dtype=jnp.float32))
-        else:
-            self.raw = None
 
-    def _check_config(self, value: Optional[float], lower: Optional[float], upper: Optional[float]) -> None:
+    def _check_config(self,
+                      value: float | None,
+                      lower: float | None,
+                      upper: float | None,
+                      scale: float | None,
+                      ) -> None:
         """
         Raises ValueError for configs we can't use
         (log_uniform min_value > 0 is checked in LogUniform)
+
+        Returns:
+            None - raises ValueError at the first failure
+
+        Args:
+            value - the start (people), None with random_init
+            lower - lower bound or None
+            upper - upper bound or None
+            scale - people per unit of raw, or None
         """
         dist = self.start_dist
 
@@ -184,10 +226,21 @@ class IntegrationInitialCondition(eqx.Module):
         if dist is not None and dist.min_value < 0:
             raise ValueError(f"start_dist min_value must be >= 0, got {dist.min_value}")
 
-        if self.trainable:
-            # bounds missing
+        # scale only means something for raw without bounds
+        unbounded = self.trainable and lower is None and upper is None
+        if scale is not None and not unbounded:
+            raise ValueError(f"scale needs trainable and no bounds, got scale={scale}, "
+                             f"trainable={self.trainable}, lower={lower}, upper={upper}")
+
+        # without bounds: scale sets the step size, 1 would move the start ~0.02 people per step
+        if unbounded:
+            if scale is None or not scale > 0:
+                raise ValueError(f"trainable without bounds needs scale > 0, got scale={scale}")
+
+        elif self.trainable:
+            # one bound missing
             if lower is None or upper is None:
-                raise ValueError(f"trainable needs lower and upper, got lower={lower}, upper={upper}")
+                raise ValueError(f"need both lower and upper or neither, got {lower}, {upper}")
 
             # upper , lower wrong order
             if lower >= upper:
@@ -214,10 +267,13 @@ class IntegrationInitialCondition(eqx.Module):
         """
         Returns:
             value - fixed_value if not trainable,
-                    lower + (upper - lower) * sigmoid(raw) if trainable
+                    lower + (upper - lower) * sigmoid(raw) if trainable with bounds,
+                    scale * raw if trainable without bounds
         """
         if not self.trainable:
             return jnp.asarray(self.fixed_value, dtype=jnp.float32)
+        if self.scale is not None:
+            return self.scale * self.raw
         return self.lower + (self.upper - self.lower) * jax.nn.sigmoid(self.raw)
 
     def __call__(self) -> Float[Array, ""]:
@@ -231,14 +287,38 @@ class IntegrationInitialCondition(eqx.Module):
 
 
 
+def declared_mass_conservation(z0: dict, state_names: tuple) -> str | None:
+    """
+    Is mass conservation declared in the config? Which compartment the z0 block declares as
+    MassConservation, e.g. "S" for SEIR, None for a block without one (e.g. a NODE).
+    Decided by the classes in the dict, not by traced values, so it is fixed under jit.
+
+    Returns:
+        mass_name - the MassConservation compartment, or None
+
+    Args:
+        z0          - {name: IntegrationInitialCondition | MassConservation}
+        state_names - tuple of state names
+
+    Raises:
+        ValueError - more than one MassConservation entry
+    """
+    mass = [name for name in state_names if isinstance(z0[name], MassConservation)]
+    if len(mass) > 1:
+        raise ValueError(f"z0 can have at most one MassConservation, got {mass}")
+    return mass[0] if mass else None
+
+
 def check_z0_config(z0: dict , state_names: tuple, N:float)-> None:
     """
     Checks that the config is correct, once at build, so the mass-conservation
     compartment can never go negative during training
     - state names unique, and match the z0 keys exactly
-    - only one compartment set to arise from the mass conservation symmetry / constraint
-    - the others' largest possible values sum to less than N
+    - at most one compartment set to arise from the mass conservation symmetry / constraint
+    - with one: at least one other entry, and the others' largest possible values sum to less than N
       (positivity of each value is checked in IntegrationInitialCondition)
+    - without one (e.g. a NODE): nothing is conserved, no sum < N check
+      (a compartment model whose z0 must sum to N is checked in UDE, check_z0_mass_conservation)
 
     Returns:
         None - raises ValueError at the first failure
@@ -259,11 +339,14 @@ def check_z0_config(z0: dict , state_names: tuple, N:float)-> None:
     if missing or extra:
         raise ValueError(f"z0 keys must equal state_names {state_names}: missing {missing}, extra {extra}")
 
-    # none - nothing makes the sum equal N
-    # two or more - N - sum(rest) isn't defined, they'd need each other
-    mass = [name for name in state_names if isinstance(z0[name], MassConservation)]
-    if len(mass) != 1:
-        raise ValueError(f"z0 needs exactly one MassConservation, got {mass}")
+    # no MassConservation declared: nothing is conserved, no sum to check
+    mass_name = declared_mass_conservation(z0, state_names)
+    if mass_name is None:
+        return
+
+    # N - sum(rest) needs a rest, e.g. a NODE block x: MassConservation
+    if len(state_names) == 1:
+        raise ValueError(f"{mass_name} is MassConservation and the only z0 entry")
 
     # largest value each one can take during the whole run:
     # trainable - can move up to upper
@@ -274,6 +357,10 @@ def check_z0_config(z0: dict , state_names: tuple, N:float)-> None:
         ic = z0[name]
         if isinstance(ic, MassConservation):
             continue
+        # without an upper bound it can grow past N
+        if ic.trainable and ic.upper is None:
+            raise ValueError(f"{name} is trainable without bounds, so {mass_name}0 = N - sum(rest) "
+                             f"could go negative; give {name} lower / upper")
         if ic.trainable:
             largest[name] = ic.upper
         elif ic.random_init:
@@ -285,7 +372,7 @@ def check_z0_config(z0: dict , state_names: tuple, N:float)-> None:
     # if that is still > 0 then S0 > 0 always, so no check needed during training
     if sum(largest.values()) >= N:
         raise ValueError(
-            f"{mass[0]}0 could go negative: largest possible {largest} sum to "
+            f"{mass_name}0 could go negative: largest possible {largest} sum to "
             f"{sum(largest.values())}, must be < N = {N}")
 
 
@@ -314,6 +401,11 @@ def assemble_z0(z0: dict, state_names: tuple, N:float, scale: float)-> Float[Arr
             mass_name = name
         else:
             values[name] = z0[name]() * scale   # people -> model units
+
+    # no MassConservation declared (e.g. a NODE): every compartment came from the first pass
+    # (mass_name comes from the classes, not traced values, so this branch is static under jit)
+    if mass_name is None:
+        return jnp.stack([values[name] for name in state_names]).astype(jnp.float32)
 
     # second pass: the mass conservation one from the rest e.g. S0 = N - (E0 + I0 + R0)
     # N is already in model units, so no scale here
