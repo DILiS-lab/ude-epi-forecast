@@ -4,14 +4,14 @@ This module defines the models of the framework, including:
 
 - Neural ODEs (NODEs) — `mlp.py`
 - Universal Differential Equations (UDEs) — `ude.py`
-- `model_utils/` — initial conditions, z0 constraints, prediction maps (decoder, latent state observation, incidence), kinetic parameter functions, latent-space transforms, model diagnostics
+- `model_utils/` — initial conditions, z0 constraints, prediction maps (decoder, latent state observation, incidence), kinetic parameter functions, model diagnostics
 - `model_builder.py` — builds a model from a run's config (shared by training and loading)
 
 Mechanistic priors (SIR, SEIR, etc.) live in the separate `src/priors/` package.
 
 ## Building and loading models
 
-`build_model(cfg, exp_data, key)` turns a config, plus the values worked out from the data (time scale, scaler, N), into an untrained Equinox model. It is kept in its own module because we want to be able to load previously trained models: `run_forecast.py` calls it before training, and loading calls it to rebuild a model of exactly the same shape, then fills in the saved weights (`.eqx`). With one shared function, a saved model always fits the model it is loaded into.
+`build_model(cfg, exp_data, key)` turns a config, plus the values worked out from the data (time scale, scaler, N), into an untrained Equinox model. It is kept in its own module because we want to be able to load previously trained models: `main.py` calls it before training, and loading calls it to rebuild a model of exactly the same shape, then fills in the saved weights (`.eqx`). With one shared function, a saved model always fits the model it is loaded into.
 
 ## Design
 
@@ -23,6 +23,8 @@ We utilise base classes to make the individual model scripts shorter and keep co
 ### BaseODE
 
 This base class handles the integration parameters, autonomous, some useful static methods, finiteness checks, solve, `__call__` and enforces the presence of; vector_field, prediction
+
+`solve` saves the ODE on the window's solver grid (`model_input.grid_ts`, every `data.time.grid_step` days from the first training observation), not only at the observation times. `__call__` applies the prediction map once on the whole grid (`preds_grid`), then `predict_obs(preds_grid, model_input)` keeps the values at the observation days (`model_input.obs_end`); the post-run analysis uses the same two steps. See the [guidebook](../../documents/ude_repo_guidebook.pdf)'s "Observation times and the solver grid" section for a worked example.
 
 ### UDE
 

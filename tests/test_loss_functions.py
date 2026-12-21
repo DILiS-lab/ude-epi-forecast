@@ -6,11 +6,13 @@ pytests for loss functions
 3. shape testing
 """
 import pytest
+from typing import Any
+import jax
 import jax.numpy as jnp
 import equinox as eqx
 # local
+from omegaconf import OmegaConf
 from src.training.loss_functions import *
-
 
 
 class BlankInput(eqx.Module):
@@ -46,7 +48,6 @@ def test_loss_factory_rejects_unknown_key():
         loss_factory("not_a_loss")
 
 
-
 @pytest.mark.parametrize("loss_fn",POINT_METRICS )
 def test_point_metric_loss_zero(loss_fn):
     """
@@ -61,7 +62,6 @@ def test_point_metric_loss_zero(loss_fn):
     assert float(loss) == 0.0
 
 
-
 @pytest.mark.parametrize("loss_fn",POINT_METRICS )
 def test_point_metric_rejects_shape_mismatch(loss_fn):
     """
@@ -73,10 +73,6 @@ def test_point_metric_rejects_shape_mismatch(loss_fn):
         )
     with pytest.raises(ValueError, match="shape mismatch"):
         loss = loss_fn(model=model, model_input=model_input)
-
-
-
-
 
 
 @pytest.mark.parametrize("loss_fn",POINT_METRICS )
@@ -106,7 +102,6 @@ def test_point_metric_symmetric(loss_fn):
     assert float(forward) == pytest.approx(float(backward))
 
 
-
 ## tests for specific loss functions
 
 def test_mse_zero():
@@ -129,55 +124,6 @@ def test_mse_nonzero():
 
     expected = jnp.mean(jnp.array([1.0, 4.0, 9.0]))
     assert float(loss) == pytest.approx(float(expected))
-
-
-
-def test_gaussian_nll_zero():
-    """
-    Gaussian NLL has a image of zero at mean=input and log_var = 0
-
-    """
-    y = jnp.asarray([1.0, 2.0, 3.0])
-    # take in tuple ( y, 0's)  , second entry is log_var
-    model = FixedModel(preds=(y, jnp.zeros_like(y)))
-    model_input = BlankInput(y=y) # seriesdata of y
-    # log_var = [0,0,0]
-    # meaan = y ,
-    # l = 0.5 * mean (0 + 0^2 * exp(0)) = 0
-    loss = nll_loss(model=model, model_input=model_input)
-    assert float(loss) == 0.0
-
-
-def test_gaussian_nll_known_value():
-    """
-    mean off by 1 everywhere, log_var = 0
-    l = 0.5 * mean(0 + 1^2 * exp(0)) = 0.5
-    """
-    y = jnp.asarray([1.0, 2.0, 3.0])
-    model = FixedModel(preds=(y + 1.0, jnp.zeros_like(y)))
-    model_input = BlankInput(y=y)
-    loss = nll_loss(model=model, model_input=model_input)
-    assert float(loss) == pytest.approx(0.5)
-
-
-def test_gaussian_nll_minimised_at_true_variance():
-    """
-    the loss is lowest at log_var = log(err^2):
-    predicted variance equal to the squared error.
-    nudging log_var either way must raise the loss.
-    """
-    r = 2.0
-    y = jnp.asarray([1.0, 2.0, 3.0])
-    mean = y + r
-    model_input = BlankInput(y=y)
-
-    def loss_at(log_var):
-        model = FixedModel(preds=(mean, jnp.full_like(y, log_var)))
-        return float(nll_loss(model=model, model_input=model_input))
-
-    best = jnp.log(r**2)
-    assert loss_at(best) < loss_at(best - 0.1)
-    assert loss_at(best) < loss_at(best + 0.1)
 
 
 def test_poisson_nll_minimised_at_truth():
@@ -254,11 +200,31 @@ def test_combined_loss_is_weighted_sum():
     assert float(total) == pytest.approx(3.0 * float(single))
 
 
+@pytest.mark.parametrize("loss_cfg, expected", [
+    ("obs_nll", True),
+    ("mse", False),
+    (OmegaConf.create({"terms": [{"fn": "obs_nll", "weight": 1.0},
+                                 {"fn": "compartment_simplex", "weight": 0.01}]}), True),
+    (OmegaConf.create({"terms": [{"fn": "mse", "weight": 1.0},
+                                 {"fn": "compartment_simplex", "weight": 0.01}]}), False),
+])
+def test_uses_obs_nll(loss_cfg, expected):
+    """
+    the noise-model guard finds obs_nll as the loss or as a CombinedLoss term
+    """
+    assert uses_obs_nll(loss_cfg) is expected
+
+
 ## compartment simplex regulariser
 
 class Solution(eqx.Module):
     # stands in for the diffrax solution: the regulariser only reads .ys
     ys: jnp.ndarray
+
+class GridInput(eqx.Module):
+    # the regulariser reads the compartments at the observation days (obs_end)
+    y: jnp.ndarray
+    obs_end: jnp.ndarray
 
 class SimplexModel(eqx.Module):
     # stands in for a compartment model: the regulariser only reads .N and calls .solve
@@ -276,7 +242,22 @@ def test_compartment_simplex_zero_when_conserved():
     ys = jnp.asarray([[6.0, 3.0, 1.0],
                       [5.0, 4.0, 1.0]])
     model = SimplexModel(N=10.0, ys=ys)
-    loss = compartment_simplex_reg(model=model, model_input=BlankInput(y=jnp.zeros(2)))
+    loss = compartment_simplex_reg(model=model,
+                                   model_input=GridInput(y=jnp.zeros(2), obs_end=jnp.arange(2)))
+    assert float(loss) == 0.0
+
+
+def test_compartment_simplex_uses_observation_days_only():
+    """
+    the solution is on the solver grid; only the rows at obs_end count. The middle row
+    (an unobserved grid day) breaks the simplex, but is not an observation day
+    """
+    ys = jnp.asarray([[6.0, 3.0, 1.0],
+                      [9.0, 9.0, 9.0],
+                      [5.0, 4.0, 1.0]])
+    model = SimplexModel(N=10.0, ys=ys)
+    loss = compartment_simplex_reg(model=model,
+                                   model_input=GridInput(y=jnp.zeros(2), obs_end=jnp.array([0, 2])))
     assert float(loss) == 0.0
 
 
@@ -288,6 +269,200 @@ def test_compartment_simplex_known_value_when_violated():
     ys = jnp.asarray([[7.0, 3.0, 1.0],
                       [4.0, 4.0, 1.0]])
     model = SimplexModel(N=10.0, ys=ys)
-    loss = compartment_simplex_reg(model=model, model_input=BlankInput(y=jnp.zeros(2)))
+    loss = compartment_simplex_reg(model=model,
+                                   model_input=GridInput(y=jnp.zeros(2), obs_end=jnp.arange(2)))
     assert float(loss) > 0.0
     assert float(loss) == pytest.approx(0.01)
+
+
+# ---------------------------------------------------------------------------
+# L1 / L2 weight regularisers
+# They penalise the dynamics networks only: every eqx.nn.Linear weight outside
+# model.predictor. The prediction map's networks (e.g. log_var_net) and noise
+# parameters (log_r, log_sigma) must not be shrunk towards 0.
+# ---------------------------------------------------------------------------
+
+class RegModel(eqx.Module):
+    """Local double: one dynamics network (nn) and a predictor that has its own network."""
+    nn: eqx.nn.MLP
+    predictor: eqx.nn.MLP
+
+
+def _reg_model(predictor_seed: int) -> RegModel:
+    return RegModel(
+        nn=eqx.nn.MLP(in_size=3, out_size=1, width_size=4, depth=1,
+                      key=jax.random.PRNGKey(0)),
+        predictor=eqx.nn.MLP(in_size=3, out_size=1, width_size=4, depth=1,
+                             key=jax.random.PRNGKey(predictor_seed)),
+    )
+
+
+@pytest.mark.parametrize("reg, per_weight", [
+    (l1_weights_reg, jnp.abs),
+    (l2_weights_reg, lambda w: w ** 2),
+], ids=["l1", "l2"])
+def test_weight_reg_is_scalar_sum_over_dynamics_weights(reg, per_weight):
+    """The penalty is one number: the sum over the dynamics network's weights (biases
+    excluded), with nothing from the predictor's network."""
+    model = _reg_model(predictor_seed=1)
+
+    penalty = reg(model, None)
+
+    expected = sum(jnp.sum(per_weight(layer.weight)) for layer in model.nn.layers)
+    assert jnp.shape(penalty) == ()
+    assert jnp.allclose(penalty, expected)
+
+
+@pytest.mark.parametrize("reg", [l1_weights_reg, l2_weights_reg], ids=["l1", "l2"])
+def test_weight_reg_ignores_predictor(reg):
+    """Changing only the predictor's weights leaves the penalty unchanged."""
+    assert jnp.allclose(reg(_reg_model(predictor_seed=1), None),
+                        reg(_reg_model(predictor_seed=2), None))
+
+
+class RegNoiseModel(eqx.Module):
+    """Local double: a dynamics network (nn), a predictor and an observation model (noise)
+    that has its own network, like the heteroscedastic Gaussian noise model."""
+    nn: eqx.nn.MLP
+    predictor: eqx.nn.MLP
+    noise: eqx.nn.MLP
+
+
+def _reg_noise_model(noise_seed: int) -> RegNoiseModel:
+    mlp = lambda seed: eqx.nn.MLP(in_size=3, out_size=1, width_size=4, depth=1,
+                                  key=jax.random.PRNGKey(seed))
+    return RegNoiseModel(nn=mlp(0), predictor=mlp(1), noise=mlp(noise_seed))
+
+
+@pytest.mark.parametrize("reg", [l1_weights_reg, l2_weights_reg], ids=["l1", "l2"])
+def test_weight_reg_ignores_noise(reg):
+    """Changing only the observation model's weights leaves the penalty unchanged."""
+    assert jnp.allclose(reg(_reg_noise_model(noise_seed=2), None),
+                        reg(_reg_noise_model(noise_seed=3), None))
+
+
+# ---------------------------------------------------------------------------
+# Models that return (mean, second output), like the heteroscedastic maps
+# ---------------------------------------------------------------------------
+
+class NoiseModel(eqx.Module):
+    """Local double: returns fixed (preds, second output), like a heteroscedastic map."""
+    preds: jnp.ndarray
+    log_param: jnp.ndarray
+    def __call__(self, model_input, args=None):
+        return self.preds, self.log_param
+
+
+# ---------------------------------------------------------------------------
+# deriv_nn_reg: smoothness of the NN output along the solved trajectory
+# (Schmid et al. 2026, eq. 12, with a mean instead of a sum)
+# ---------------------------------------------------------------------------
+
+class TimedSolution(eqx.Module):
+    """Stands in for the diffrax solution: deriv_nn_reg reads .ts and .ys."""
+    ts: jnp.ndarray
+    ys: jnp.ndarray
+
+
+class NNOutputModel(eqx.Module):
+    """Local double of a UDE: solve() gives fixed time points, evaluate_nn_output gives
+    two corrections, 3*t and t**2."""
+    def solve(self, model_input, args=None):
+        ts = jnp.array([0.0, 1.0, 3.0])          # uneven spacing on purpose
+        return TimedSolution(ts=ts, ys=jnp.zeros((3, 4)))
+
+    def evaluate_nn_output(self, ts, zs):
+        return jnp.stack([3.0 * ts, ts ** 2], axis=-1)    # (T, n_active)
+
+
+def test_deriv_nn_reg_known_value():
+    """Finite-difference slopes divided by the actual time steps, squared, averaged over
+    time and corrections: 3*t has slopes [3, 3]; t**2 at t = 0, 1, 3 has slopes
+    [1/1, 8/2] = [1, 4]; mean of [9, 9, 1, 16] = 8.75."""
+    penalty = deriv_nn_reg(NNOutputModel(), None)
+
+    assert jnp.shape(penalty) == ()
+    assert jnp.allclose(penalty, 8.75)
+
+
+def test_deriv_nn_reg_needs_a_ude():
+    """A model without evaluate_nn_output (e.g. MlpNode) gets a clear error, not an
+    AttributeError from deep inside the call."""
+    with pytest.raises(AttributeError, match="deriv_nn_reg needs a UDE"):
+        deriv_nn_reg(BlankModel(), None)
+
+
+@pytest.mark.parametrize("metric", POINT_METRICS + [poisson_nll_loss],
+                         ids=lambda f: f.__name__)
+def test_point_metrics_use_mean_of_tuple_output(metric):
+    """Heteroscedastic maps return (mean, log_var); every point metric scores the mean only
+    (_point_prediction), so it equals the metric on the mean. Needed for the RMSE column
+    in the training printout."""
+    obs  = jnp.array([1.0, 2.0, 4.0])
+    mean = jnp.array([2.0, 2.0, 1.0])
+
+    wrapped = metric(NoiseModel(mean, jnp.log(5.0)), BlankInput(obs))
+    plain   = metric(FixedModel(mean), BlankInput(obs))
+
+    assert jnp.allclose(wrapped, plain)
+
+
+# ---------------------------------------------------------------------------
+# Count likelihoods need raw counts (check at startup in train_orchestrator)
+# ---------------------------------------------------------------------------
+
+def _data_cfg(y_scaler: str, observation_space: str = "counts"):
+    from omegaconf import OmegaConf
+    return OmegaConf.create({"modelling_space": {"y_scaler": y_scaler,
+                                                 "observation_space": observation_space}})
+
+
+def _combined(*fns):
+    from omegaconf import OmegaConf
+    return OmegaConf.create({"_target_": "src.training.loss_functions.CombinedLoss",
+                             "terms": [{"fn": f, "weight": 1.0} for f in fns]})
+
+
+@pytest.mark.parametrize("loss_cfg", [
+    "poisson_nll",
+    _combined("poisson_nll", "l2_reg"),
+], ids=["poisson", "combined-poisson"])
+def test_count_loss_on_fractions_raises(loss_cfg):
+    """poisson_nll on cases / population fails at startup, also inside a
+    CombinedLoss (the losses undo the y_scaler, not the population division)."""
+    with pytest.raises(ValueError, match="needs event counts"):
+        check_counts_for_count_loss(loss_cfg, _data_cfg("identity", "fractions"))
+
+
+@pytest.mark.parametrize("loss_cfg, data_cfg", [
+    ("poisson_nll", _data_cfg("max")),
+    (_combined("poisson_nll", "l1_reg"), _data_cfg("identity")),
+    ("mse", _data_cfg("max", "fractions")),
+], ids=["poisson-max", "combined-poisson-identity", "mse-fractions"])
+def test_count_check_passes_on_counts_or_other_losses(loss_cfg, data_cfg):
+    """Counts under any y_scaler, or a loss that is not a count likelihood, pass."""
+    check_counts_for_count_loss(loss_cfg, data_cfg)
+
+
+class ScaledNoiseModel(eqx.Module):
+    """Local double: like NoiseModel, plus the target_scaler a BaseODE carries."""
+    preds: jnp.ndarray
+    log_param: jnp.ndarray
+    target_scaler: Any
+    def __call__(self, model_input, args=None):
+        return self.preds, self.log_param
+
+
+@pytest.mark.parametrize("loss", [poisson_nll_loss], ids=["poisson"])
+def test_count_loss_same_under_max_scaling(loss):
+    """With y_scaler max the count losses de-scale to event counts first, so they give
+    the same value as on raw counts."""
+    from src.data.data_scalings import MaxScaler, IdentityScaler
+    obs, mu = jnp.array([0., 3., 40., 900.]), jnp.array([1., 5., 30., 1000.])
+    scaler = MaxScaler.fit(obs)
+
+    raw    = loss(ScaledNoiseModel(mu, jnp.log(5.0), IdentityScaler()), BlankInput(obs))
+    scaled = loss(ScaledNoiseModel(scaler.transform(mu), jnp.log(5.0), scaler),
+                  BlankInput(scaler.transform(obs)))
+
+    assert jnp.allclose(raw, scaled, rtol=1e-5)

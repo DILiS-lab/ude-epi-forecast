@@ -5,11 +5,6 @@ name: tests    # name on PR
 on: ## when?
   pull_request:   # any PR, including ones stacked on other branches
     types: [opened, synchronize, reopened, edited]   # edited = base branch changed (also title/description edits)
-    paths-ignore:   # skip if the PR only changes docs
-      - 'documents/**'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '**/*.md'
-      - '**/*.tex'
   push:
     branches: [main]   # after landing on main
     paths-ignore:   # skip if the push only changes docs
@@ -35,5 +30,5 @@ jobs:
       - run: uv sync   # sync libraries
       # -n auto: run tests in parallel on all of the runner's cores (pytest-xdist).
       # --with installs pytest-xdist for this command only; it is not a project dependency.
-      - run: uv run --with pytest-xdist pytest -n auto tests/ --ignore=tests/test_full_pipeline.py
-      ## run test suite except full_pipeline.py
+      - run: uv run --with pytest-xdist pytest -n auto tests/
+      ## the whole suite, integration tests included (test_full_pipeline.py takes ~50 s on one core)

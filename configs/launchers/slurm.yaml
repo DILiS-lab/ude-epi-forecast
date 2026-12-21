@@ -7,13 +7,11 @@ experiments:
   mlflow:
     enabled: false
   plotting:
-    master_panel: false
+    master_panel: true
     show: false
     save_individual: false
 
 hydra:
-  sweep:
-    dir: multirun/${now:%Y-%m-%d}/${preset_name}_${now:%H-%M-%S}
   launcher:
     partition: small
     timeout_min: 120

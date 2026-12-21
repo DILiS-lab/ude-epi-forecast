@@ -6,6 +6,7 @@ Configurations are divided into the following core responsibilities
 - data
 - experiments
 - launchers
+- noise (observation model p(y | prediction) for the `obs_nll` loss; default `null`)
 - presets
 - priors
 - nn
@@ -20,7 +21,7 @@ We make extensive use of  [Hydra](https://hydra.cc/) for configuration managemen
 Any config value can be overridden from the command line, and config groups (the directories below) can be swapped entirely, e.g.:
 
 ```bash
-uv run python run_forecast.py architecture=process_perturbative priors=sir training.num_epochs=500
+uv run python main.py architecture=process_perturbative priors=sir training.num_epochs=500
 ```
 
 A `presets/` file bundles a full set of group choices (see `presets/basic_run.yaml` for the default combination). Sweeps over multiple group choices / params are run via `hydra.mode=MULTIRUN` (see `presets/nconservation.yaml`).
@@ -32,17 +33,12 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 ├── config.yaml
 ├── architecture
 │   ├── mlp.yaml
-│   ├── mlp_uq.yaml
 │   ├── pure_prior.yaml
-│   ├── transforms
-│   │   ├── log.yaml
-│   │   └── no_transform.yaml
 │   ├── derivative_additive.yaml
 │   ├── parameter_additive.yaml
 │   ├── parameter_perturbative.yaml
 │   ├── process_perturbative.yaml
-│   ├── process_replacement.yaml
-│   └── ude_uq.yaml
+│   └── process_replacement.yaml
 ├── data
 │   ├── covid_counts_max.yaml
 │   ├── early_covid_no_scaling.yaml
@@ -60,7 +56,6 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 ├── presets
 │   ├── basic_run.yaml
 │   ├── basic_slurm_allegro_test.yaml
-│   ├── heteroscedastic.yaml
 │   ├── nconservation.yaml
 │   ├── nconservation_repair.yaml
 │   ├── rolling_origin.yaml
@@ -87,6 +82,5 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 └── training
     ├── curriculum.yaml
     ├── minimal_debug.yaml
-    ├── standard.yaml
-    └── standard_uncertainty.yaml
+    └── standard.yaml
 ```

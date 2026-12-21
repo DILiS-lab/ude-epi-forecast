@@ -1,0 +1,30 @@
+# SEIR prior with literature bounds and start ranges (issue #85). Otherwise identical to seir.yaml.
+#
+#   uv run python run_forecast.py priors=seir_literature
+#
+# beta, gamma, sigma take from configs/priors/kinetic_parameters/:
+#   lower, upper  - the hard bounds
+#   start_dist    - the broad init range
+# (numbers: kinetic_parameter_ranges.yaml, from documents/parameter_ranges/kinetic_parameter_ranges.md)
+#
+# value and trainable are set below, as in seir.yaml. A plain run (ode_init=fixed_initial_value)
+# starts at value; a multistart (ode_init=multistart_*) draws every start from start_dist.
+# Any field can still be overridden, e.g. priors.prior.sigma.upper=1.0
+defaults:
+  - seir
+  - kinetic_parameters@kinetic_parameter_ranges: kinetic_parameter_ranges
+  - kinetic_parameters@prior.beta: beta
+  - kinetic_parameters@prior.gamma: gamma
+  - kinetic_parameters@prior.sigma: sigma
+  - _self_
+
+prior:
+  beta:
+    value: 0.1
+    trainable: true
+  gamma:
+    value: 0.5
+    trainable: true
+  sigma:
+    value: 0.1
+    trainable: true

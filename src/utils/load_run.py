@@ -19,13 +19,13 @@ import numpy as np
 import yaml
 import pandas as pd
 from omegaconf import OmegaConf, DictConfig
-import jax
 import equinox as eqx
 # local imports
 from src.utils.config_resolvers import register_config_resolvers
 from src.data import load_preprocess, build_exp_data
 from src.data.data_structures import ExpData
 from src.models.model_builder import build_model
+from src.models.model_utils.ode_init import run_key
 
 
 def load_model(run_dir: Path)-> tuple[eqx.Module, LoadedRun, ExpData]:
@@ -69,7 +69,8 @@ def load_model(run_dir: Path)-> tuple[eqx.Module, LoadedRun, ExpData]:
     # this is a randomly-initialised model with the same structure as our trained model
     # deserialising then fills in our saved weights and values into the skeleton
 
-    throwaway_key = jax.random.PRNGKey(loaded_run.cfg.experiments.seed)
+    # the run's own key: static fields (e.g. a fixed_value drawn at random) are not in model.eqx
+    throwaway_key = run_key(loaded_run.cfg)
     # build model needs a key (our contract requires passing it to z0 constructor)
     # but model is overwritten
     skeleton = build_model(loaded_run.cfg, exp_data, throwaway_key)
@@ -247,16 +248,23 @@ def load_aggregated(aggregate_dir: str | Path,
 
     Our aggregrate function generates;
 
-    1) summary.csv - scalers
+    1) sweep_summary.csv - scalers
     2) arrays.npz
+
+    Returns:
+        summary_df - sweep_summary.csv, one row per completed run
+        arrays - arrays.npz as {key: array}; {} if the folder has no arrays.npz
+
+    Args:
+        aggregate_dir - an aggregate folder, e.g. multirun/<date>/<time>/aggregate_<name>_<date>/
     """
     aggregate_dir = Path(aggregate_dir).expanduser().resolve()
 
-    summary_path = aggregate_dir / "summary.csv"
+    summary_path = aggregate_dir / "sweep_summary.csv"
     arrays_path = aggregate_dir/ "arrays.npz"
 
     if not summary_path.exists():
-        raise FileNotFoundError(f"Missing summary.csv: {summary_path}")
+        raise FileNotFoundError(f"Missing sweep_summary.csv: {summary_path}")
 
     summary_df = pd.read_csv(summary_path)
 
@@ -268,7 +276,7 @@ def load_aggregated(aggregate_dir: str | Path,
 
     else:
         print(f"No arrays.npz found at: {arrays_path}")
-        print("Loaded summary.csv only.")
+        print("Loaded sweep_summary.csv only.")
 
     return summary_df, arrays
 

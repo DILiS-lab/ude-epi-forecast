@@ -23,8 +23,8 @@ import pytest
 from hydra import compose, initialize_config_dir
 from hydra.utils import instantiate
 
-# importing run_forecast registers the ${...} resolvers the configs use (section 4)
-import run_forecast ### this isn't actually unused, the resolvers are used
+# importing main registers the ${...} resolvers the configs use (section 4)
+import main ### this isn't actually unused, the resolvers are used
 from src.data import load_preprocess, build_exp_data
 from src.models.ude import UDE
 from src.priors.sir import PriorSir
@@ -138,7 +138,7 @@ def _sir_ude(construction, u):
 
 
 def _build_sir_model(architecture: str, overrides=()):
-    """SIR model built from an prior architecture config, as run_forecast.py builds it."""
+    """SIR model built from an prior architecture config, as main.py builds it."""
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         cfg = compose(config_name="config", overrides=[
             f"architecture={architecture}", "priors=sir", "data=early_covid_no_scaling",
