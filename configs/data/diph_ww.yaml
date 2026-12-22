@@ -1,0 +1,36 @@
+# phase0 data config: diphteria ww
+# simulated data on SEIR
+# modality: wastewaster (LOD = 1 500)
+# time frequency: irregular, four samples in a week
+
+#  Dataset
+name: diph_ww
+path: data/phase0/diph_ww_irregular_20002010.csv
+
+col: "observation"
+
+
+# Window on the dataset (index-based; NOT the train/test split)
+window :
+  start : 0
+  end   : 100000
+
+
+# Time axis: name of an integer time column, or null to use the row index
+time:
+  time_col: "day"
+  time_scaling: none #"max"
+
+
+# population needed for some priors
+population: 20002010
+
+
+modelling_space:
+  # type: counts /  fractions
+  observation_space : counts # counts versus fractions
+  N : ${data.population}   # population , required for fractions
+
+  # observation scaling
+  # src.data.scalings.MaxScaler
+  y_scaler: "identity"
