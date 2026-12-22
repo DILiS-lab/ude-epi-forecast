@@ -19,6 +19,7 @@ from omegaconf import OmegaConf
 
 from src.data.data_structures import make_series_data
 from src.training.train_runner import training_runner
+from src.training.train_step import train_step
 
 
 N_POINTS = 50
@@ -181,3 +182,60 @@ def test_fine_grained_curriculum_on_a_debug_budget_raises():
     cfg = make_cfg(num_epochs=10, curriculum={"start_fraction": 0.4, "step_fraction": 0.02})
     with pytest.raises(ValueError, match="only the final stage would train"):
         run(cfg)
+
+
+# --------------------------------------------------------------------------
+# a stage runs as one scan
+# --------------------------------------------------------------------------
+
+def test_scan_matches_per_step_loop():
+    """
+    The runner scans train_step over a stage (train_epochs); that must give the same
+    parameters and losses as calling train_step once per epoch.
+    """
+    n_epochs = 25
+    model_input = make_input()
+    optimizer = optax.adam(1e-2)
+    model0 = LineStub(w=jnp.asarray(0.0))
+
+    model, opt_state, losses = model0, optimizer.init(eqx.filter(model0, eqx.is_array)), []
+    for _ in range(n_epochs):
+        model, opt_state, loss = train_step(model, opt_state, optimizer, stub_loss,
+                                            model_input=model_input)
+        losses.append(float(loss))
+
+    trained, history = training_runner(
+        model=model0,
+        model_input=model_input,
+        cfg=make_cfg(num_epochs=n_epochs),
+        opt_state=optimizer.init(eqx.filter(model0, eqx.is_array)),
+        optimizer=optimizer,
+        loss_fn=stub_loss,
+    )
+    assert history["train/loss"] == losses
+    assert float(trained.w) == float(model.w)
+    assert history["train/epoch"] == [float(e) for e in range(n_epochs)]
+
+
+def test_log_callback_gets_every_epoch_after_training():
+    """W&B / MLflow get one row per epoch, as before, with the counters as ints."""
+    rows = []
+    model = LineStub(w=jnp.asarray(0.0))
+    optimizer = optax.adam(1e-3)
+    _, history = training_runner(
+        model=model,
+        model_input=make_input(),
+        cfg=make_cfg(num_epochs=8,
+                     curriculum={"start_fraction": 0.4, "step_fraction": 0.2}),
+        opt_state=optimizer.init(eqx.filter(model, eqx.is_array)),
+        optimizer=optimizer,
+        loss_fn=stub_loss,
+        log_callback=lambda row, step=None: rows.append((step, row)),
+    )
+    assert [step for step, _ in rows] == list(range(8))
+    assert [row["train/stage"] for _, row in rows] == [0, 0, 1, 1, 2, 2, 3, 3]
+    for key in ("train/epoch", "train/stage", "train/stage_cap", "train/n_train"):
+        assert all(type(row[key]) is int for _, row in rows), key
+    assert set(rows[0][1]) == {"train/loss", "train/epoch",
+                               "train/n_train", "train/stage", "train/stage_cap"}
+    assert [row["train/loss"] for _, row in rows] == history["train/loss"]
