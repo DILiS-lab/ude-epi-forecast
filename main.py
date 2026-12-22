@@ -29,7 +29,6 @@ os.environ["HYDRA_FULL_ERROR"] = "1"
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"    # reduce backend info logs
 import logging
 from pathlib import Path
-from functools import partial
 # third-party
 import jax
 import hydra
@@ -39,7 +38,6 @@ from omegaconf import DictConfig, OmegaConf
 # local
 from src.data import load_preprocess, build_exp_data
 from src.utils.post_run_analysis import build_run_analysis
-from src.utils.plotting import plot_master_panel
 from src.utils.save_run import save_run, get_run_info, get_uncommitted_diff, update_run_info
 from src.utils.hydra_aggregator import write_run_summary
 from src.utils.track_resources import resource_snapshot, calc_resources
@@ -49,7 +47,7 @@ from src.models.model_builder import build_model
 from src.models.model_utils.ude_consistency import link_name
 from src.models.model_utils.ode_init import build_ode_init, model_ode_start, run_key
 from src.training.train_orchestrator import train_orchestrator
-from src.training.training_utils import save_model, save_checkpoint
+from src.training.training_utils import save_model
 from src.utils.run_logging import Tee
 from src.utils.config_resolvers import register_config_resolvers
 logging.getLogger("jax._src.xla_bridge").setLevel(logging.ERROR)
@@ -92,8 +90,6 @@ def run_experiment(cfg:DictConfig, run_dir: Path)->tuple[dict,dict]:
 
     # single callback that fans out to all active trackers
     log_callback = (lambda m, step=None: [cb(m, step=step) for cb in callbacks]) if callbacks else None
-
-    checkpoint_callback = partial(save_checkpoint, path=run_dir / "checkpoint.eqx")
 
 
     #--------------------------------------------------#
@@ -147,7 +143,6 @@ def run_experiment(cfg:DictConfig, run_dir: Path)->tuple[dict,dict]:
                             model_input=exp_data.training,
                             model=model,
                             log_callback=log_callback,
-                            checkpoint_callback = checkpoint_callback,
                                         )
 
     model_path = run_dir / "model.eqx"
@@ -176,6 +171,7 @@ def run_experiment(cfg:DictConfig, run_dir: Path)->tuple[dict,dict]:
     #--------------------------------------------------#
 
     if cfg.experiments.plotting.master_panel:
+        from src.utils.plotting import plot_master_panel  # lazy: matplotlib
         plot_master_panel(
                         cfg=cfg,
                         model=model,

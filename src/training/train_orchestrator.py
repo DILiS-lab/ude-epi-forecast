@@ -35,7 +35,8 @@ import equinox as eqx
 # local imports
 from src.training.optimizers import build_optimizer, describe_optimizer
 from src.training.train_runner import training_runner
-from src.training.loss_functions import loss_factory, uses_obs_nll
+from src.training.loss_functions import loss_factory, check_counts_for_count_loss, uses_obs_nll
+from src.utils.printing_reporting import loss_label
 from src.data.data_structures import SeriesData
 
 
@@ -45,7 +46,6 @@ def train_orchestrator(
     model: eqx.Module,
     *,
     log_callback=None,
-    checkpoint_callback = None,
     args: Optional[Any]= None,
     ):
     """
@@ -57,6 +57,8 @@ def train_orchestrator(
         loss_fn = loss_factory(loss_cfg)
     else:
         loss_fn = hydra.utils.instantiate(loss_cfg)
+    # count likelihoods (poisson_nll) on fractions of N run but mean nothing: fail at startup
+    check_counts_for_count_loss(loss_cfg, cfg.data)
     # an observation model only trains through obs_nll; with any other loss its parameters
     # would get no gradient and silently stay at their starting values
     if getattr(model, "noise", None) is not None and not uses_obs_nll(loss_cfg):
@@ -81,13 +83,12 @@ def train_orchestrator(
             optimizer=optimizer,
             loss_fn=loss_fn,
             log_callback=log_callback,
-            checkpoint_callback = checkpoint_callback,
             args=args,
         )
     else:
         model, history = _train_with_warmup(
             cfg, warmup, model, model_input, optimizer, opt_state, loss_fn,
-            log_callback=log_callback, checkpoint_callback=checkpoint_callback, args=args)
+            log_callback=log_callback, args=args)
 
     # finalize training
     tot_time = time.time() - start_time
@@ -95,7 +96,7 @@ def train_orchestrator(
     print(f"Training finished in {tot_time:.2f}s  [{cfg.training.name}]")
     loss_history = history.get("train/loss", []) if history is not None else []
     if loss_history:
-        loss_name = str(cfg.training.loss) if isinstance(cfg.training.loss, str) else type(loss_fn).__name__
+        loss_name = loss_label(cfg.training.loss)
         print(f"Final training loss: {float(loss_history[-1]):.5f} ({loss_name})")
 
     print()
@@ -103,7 +104,7 @@ def train_orchestrator(
 
 
 def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, loss_fn, *,
-                       log_callback, checkpoint_callback, args):
+                       log_callback, args):
     """
     Two phases: the mean only with warmup.loss, then everything with training.loss
     (see module docstring).
@@ -121,7 +122,6 @@ def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, lo
         opt_state           - optimizer state for phase 1
         loss_fn             - the phase-2 loss, built from training.loss (contains obs_nll)
         log_callback        - passed to training_runner
-        checkpoint_callback - passed to training_runner
         args                - optional extra model inputs, passed to training_runner
 
     Raises:
@@ -147,8 +147,7 @@ def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, lo
           f"{cfg.training.loss} (optimizer reset; noise from {noise_init})")
     model, history = training_runner(
         model=model, model_input=model_input, cfg=cfg, opt_state=opt_state, optimizer=optimizer,
-        loss_fn=loss_factory(warm_loss), log_callback=log_callback,
-        checkpoint_callback=checkpoint_callback, args=args,
+        loss_fn=loss_factory(warm_loss), log_callback=log_callback, args=args,
         num_epochs=n_warm, loss_name=warm_loss)
 
     if noise_init == "residuals":
@@ -162,7 +161,7 @@ def _train_with_warmup(cfg, warmup, model, model_input, optimizer, opt_state, lo
     opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
     model, history2 = training_runner(
         model=model, model_input=model_input, cfg=cfg, opt_state=opt_state, optimizer=optimizer,
-        loss_fn=loss_fn, log_callback=log_callback, checkpoint_callback=checkpoint_callback,
+        loss_fn=loss_fn, log_callback=log_callback,
         args=args, num_epochs=num_epochs - n_warm, epoch_offset=n_warm)
 
     history.pop("train/final_epoch", None)

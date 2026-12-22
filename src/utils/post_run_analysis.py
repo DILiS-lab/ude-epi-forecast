@@ -117,13 +117,13 @@ def build_run_analysis(cfg: DictConfig,
     #-----------------------------------------------------#
     # Peak detection on each window
     #-----------------------------------------------------#
-    peak_train = peak_detection(obs_train,
-                                pred_train,
-                                prefix="train_peak")
-    peak_forec = peak_detection(obs_fore,
-                                pred_fore,
-                                prefix="forecast_peak")
-    peak_detect_acc = {**peak_train, **peak_forec}
+    # peak_train = peak_detection(obs_train,
+    #                             pred_train,
+    #                             prefix="train_peak")
+    # peak_forec = peak_detection(obs_fore,
+    #                             pred_fore,
+    #                             prefix="forecast_peak")
+    # peak_detect_acc = {**peak_train, **peak_forec}
 
 
     #-----------------------------------------------------#
@@ -139,12 +139,12 @@ def build_run_analysis(cfg: DictConfig,
                                        pred_fore,
                                        prefix="forecast",)
 
-    generalisation = {
-        f"generalisation/{metric}":
-        train_eval[f"train/{metric}"] / (forecast_eval[f"forecast/{metric}"] +
-                                         1e-10)
-        for metric in ("mse", "mae", "rmse", "rel_rmse")
-    }
+    # generalisation = {
+    #     f"generalisation/{metric}":
+    #     train_eval[f"train/{metric}"] / (forecast_eval[f"forecast/{metric}"] +
+    #                                      1e-10)
+    #     for metric in ("mse", "mae", "rmse", "rel_rmse")
+    # }
 
 
 
@@ -180,10 +180,10 @@ def build_run_analysis(cfg: DictConfig,
     # 2) sent to Weights and Biases
     #----------------------------------------------------#
     common = {
-        **peak_detect_acc,
+        # **peak_detect_acc,
         **train_eval,
         **forecast_eval,
-        **generalisation,
+        # **generalisation,
         **window_meta,
         "num_train": n_train,
         "num_forecast": n_fore,

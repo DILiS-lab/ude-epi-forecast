@@ -54,9 +54,6 @@ experiments:
 
 
 
-training:
-  patience: ${training.num_epochs}   # disable early stopping — let all runs go to completion
-
 hydra:
   mode: MULTIRUN
   sweeper:
