@@ -29,9 +29,9 @@ def test_forecast_pipeline_(tmp_path):
         "hydra.mode=RUN",
         f"hydra.run.dir={run_dir}",
 
-        # Make training tiny.
+        # Make training tiny; a training-table row every 5 epochs (run_report.txt)
         "training.num_epochs=10",
-        "training.print_every=999999",
+        "training.print_every=5",
 
         # Make the run silent.
         "experiments.wandb.enabled=false",
@@ -53,6 +53,20 @@ def test_forecast_pipeline_(tmp_path):
     assert result.returncode == 0
     assert "✗ Run failed" not in result.stdout
     assert "✓ Run finished" in result.stdout
+
+    # The training table: one row per 5 epochs (0, 5), the live table's columns but Elapsed
+    lines = (run_dir / "run_report.txt").read_text().splitlines()
+    header = next(line for line in lines if line.strip().startswith("Epoch"))
+    columns = [c.strip() for c in header.split("|")]
+    assert columns[:2] == ["Epoch", "MSE"]
+    assert "RMSE" not in columns
+    assert "Elapsed" not in columns
+    # basic_run: SEIR, so z0 per compartment in data units
+    assert columns[-4:] == ["S0", "E0", "I0", "R0"]
+    rows = [line.split("|") for line in lines
+            if "|" in line and line.split("|")[0].strip().isdigit()]
+    assert [int(r[0]) for r in rows] == [0, 5]
+    assert all(len(r) == len(columns) for r in rows)
 
     # Hydra log should exist
     assert (run_dir / "run.log").exists()

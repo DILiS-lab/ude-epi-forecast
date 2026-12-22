@@ -16,7 +16,7 @@ defaults:
   - _self_
 
 training:
-  print_every: 25   # fine-grained table (loss, kinetic params, z0 per compartment) to compare the runs
+  print_every: 25   # fine-grained run_report.txt (loss, kinetic params, z0 per compartment) to compare the runs
 
 experiments:
   plotting:

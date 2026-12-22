@@ -12,7 +12,7 @@ import numpy as np
 import jax
 from jaxtyping import Array
 import equinox as eqx
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 from hydra.core.override_parser.overrides_parser import OverridesParser
 from hydra.core.override_parser.types import ValueType
 # local
@@ -226,82 +226,149 @@ def loss_label(loss_cfg: Any, short: bool = False) -> str:
     return target.rsplit(".", maxsplit=1)[-1]
 
 
-def print_header(model: Any, loss_name: str = "loss") -> None:
+def _trainable_kinetic_names(model: Any) -> list[str]:
     """
-    prints header for node simulations in terminal
+    Names of the trainable kinetic parameters: only these vary from epoch to epoch (a fixed
+    one would repeat the same number down every row), and only these are in the history.
     """
-    loss_col = loss_name.upper()
-    # RMSE is computed from the predictions on print epochs (train_runner), so it is
-    # a real RMSE for every loss, including CombinedLoss
-    columns = ["Epoch", loss_col, "RMSE"]
-    widths   = [6, 13, 13]
-    columns.append("Elapsed")
-    widths.append(10)
+    if not hasattr(model, "prior"):
+        return []
+    return [n for n in get_kinetic_parameter_names(model) if getattr(model.prior, n).trainable]
 
-    if hasattr(model, "prior"):
-        # only trainable params vary epoch to epoch -- a fixed one would just
-        # repeat the same number down every row.
-        param_names = [n for n in get_kinetic_parameter_names(model)
-                       if getattr(model.prior, n).trainable]
-        for name in param_names:
-            columns.append(name)
-            widths.append(10)
 
+def _table_header(model: Any, loss_name: str) -> list[str]:
+    """
+    Header and separator of the training table: epoch, loss, the trainable kinetic
+    parameters, z0 per compartment in data units
+
+    Returns:
+        lines - [header, separator]
+
+    Args:
+        model     - the trained model (for the parameter and compartment names)
+        loss_name - this phase's loss, e.g. "mse", "obs_nll"
+    """
+    columns = ["Epoch", loss_name.upper()]
+    widths = [6, 13]
+    for name in _trainable_kinetic_names(model):
+        columns.append(name)
+        widths.append(10)
     # initial condition per compartment, data units (people): z0 is trainable too
     for name in _z0_column_names(model):
         columns.append(name)
         widths.append(11)
-
     header = " | ".join(f"{name:>{w}}" for name, w in zip(columns, widths))
     separator = "-|-".join("-" * w for w in widths)
-    print(header)
-    print(separator)
+    return [header, separator]
 
 
-
-
-def print_update(model: Any,
-                 metrics: dict[str, float],
-                 elapsed: float,
-                 rmse: float = float("nan")) -> None:
+def _table_row(model: Any,
+               history: Mapping[str, Any],
+               i: int,
+               loss_name: str,
+               z0_data: np.ndarray | None) -> str:
     """
-    print live results to terminal
-
-    Returns:
-        None - prints one row
+    One row of the training table, from row i of the history; columns as _table_header
 
     Args:
-        model   - the model, for kinetic parameters and z0
-        metrics - this epoch's metrics (train/loss, train/epoch, model/...)
-        elapsed - seconds since training started
-        rmse    - RMSE of the predictions on the training window, computed on print
-                  epochs only; "—" if not given
+        model     - the trained model (for the parameter names)
+        history   - training history, one entry per epoch
+        i         - index of the epoch in the history
+        loss_name - this phase's loss
+        z0_data   - z0 in data units at this epoch (None: no z0 columns)
     """
-    loss  = float(metrics.get("train/loss", float("nan")))
-    epoch = int(metrics.get("train/epoch", -1))
-
-    values = [
-        f"{epoch:6d}",
-        f"{loss:13.3e}",
-        f"{'—':>13}" if math.isnan(rmse) else f"{rmse:13.3e}",
-    ]
-    values.append(f"{elapsed:10.2f}")
-
-    # check for kinetic parameters -- must match print_header's column filter exactly
-    if hasattr(model, "prior"):
-        param_names = [n for n in get_kinetic_parameter_names(model)
-                       if getattr(model.prior, n).trainable]
-        for name in param_names:
-            key = f"model/{name}"
-            if key in metrics:
-                values.append(f"{float(metrics[key]):10.5f}")
-
-    # must match print_header's z0 columns
-    z0_data = get_initial_cond_data_units(model)
-    if z0_data is not None and _z0_column_names(model):
-        for value in np.atleast_1d(z0_data):
+    loss = float(history["train/loss"][i])
+    values = [f"{int(history['train/epoch'][i]):6d}", f"{loss:13.3e}"]
+    for name in _trainable_kinetic_names(model):
+        values.append(f"{float(history[f'model/{name}'][i]):10.5f}")
+    if z0_data is not None:
+        for value in z0_data:
             values.append(f"{float(value):11.4g}")
-    print(" | ".join(values))
+    return " | ".join(values)
+
+
+def _z0_data_units(model: Any, history: Mapping[str, Any], i: int) -> np.ndarray | None:
+    """
+    z0 at row i of the history, in data units (e.g. people)
+
+    The history stores model.z0 in model units. This undoes the scaling, as
+    get_initial_cond_data_units does for the live model.
+
+    Returns:
+        z0_data - shape (D,), or None if the model has no z0 columns
+    """
+    if not _z0_column_names(model):
+        return None
+    if "model/z0" in history:
+        z0 = np.asarray([history["model/z0"][i]])
+    else:
+        n = len(model.prior.state_names)
+        z0 = np.asarray([history[f"model/z0_{k}"][i] for k in range(n)])
+    return np.atleast_1d(np.asarray(model.target_scaler.inverse_transform(z0)))
+
+
+def write_run_report(path: Path,
+                     *,
+                     cfg: DictConfig,
+                     model: Any,
+                     history: Mapping[str, Any],
+                     train_seconds: float) -> bool:
+    """
+    The training table, written after training from the history (training runs every
+    stage as one scan, so there is no table to print while it runs).
+
+    One row every training.print_every epochs, with the columns the live table had: epoch,
+    loss, trainable kinetic parameters, z0 per compartment in data units.
+    A run with a warm-up (training.warmup) gets one table per phase, each under its own loss.
+    The elapsed time is given once, for the whole training, instead of per row.
+
+    Returns:
+        written - False when training.print_every is off or not below num_epochs (the live
+                  table didn't print then either), so no file is written
+
+    Args:
+        path          - where to write, e.g. run_dir / "run_report.txt"
+        cfg           - the run's config (training.print_every, num_epochs, loss, warmup)
+        model         - the trained model (parameter and compartment names, scaler)
+        history       - the training history (one entry per epoch)
+        train_seconds - wall time of the training, compile included
+    """
+    train_cfg = cfg.training
+    print_every = int(train_cfg.print_every or 0)
+    num_epochs = int(train_cfg.num_epochs)
+    if not 0 < print_every < num_epochs:
+        return False
+
+    # (first epoch, end epoch, loss, label) of each phase
+    warmup = OmegaConf.select(cfg, "training.warmup", default=None)
+    loss = loss_label(train_cfg.loss, short=True)
+    if warmup is None:
+        phases = [(0, num_epochs, loss, "")]
+    else:
+        n_warm = int(warmup.epochs)
+        phases = [(0, n_warm, loss_label(warmup.loss, short=True), "Phase 1 of 2, warm-up"),
+                  (n_warm, num_epochs, loss, "Phase 2 of 2")]
+
+    epochs = [int(e) for e in history["train/epoch"]]
+    lines = [
+        f"Training report  ·  {cfg.get('preset_name', '')}  ·  {cfg.architecture.name}",
+        f"Training took {train_seconds:.2f} s (compile included)",
+        f"Loss: {loss_label(train_cfg.loss)}  |  prediction map: {type(model.predictor).__name__}",
+        f"One row every {print_every} epochs (training.print_every); z0 in data units",
+        "",
+    ]
+    for first, end, loss_name, label in phases:
+        if label:
+            lines.append(f"{label}: {loss_name}, epochs {first} to {end - 1}")
+        lines += _table_header(model, loss_name)
+        for i, epoch in enumerate(epochs):
+            if first <= epoch < end and epoch % print_every == 0:
+                lines.append(_table_row(model, history, i, loss_name,
+                                        _z0_data_units(model, history, i)))
+        lines.append("")
+
+    Path(path).write_text("\n".join(lines), encoding="utf-8")
+    return True
 
 
 def _z0_column_names(model: Any) -> list[str]:
