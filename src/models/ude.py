@@ -39,7 +39,7 @@ entries
 
 
 Requires BaseODE class which gives
--  z0, initial condition ( constraint + transform)
+-  z0, initial condition ( constraint )
 -  integration ( stepsize, dt0 )
 - solve
 - vector field
@@ -116,7 +116,6 @@ class UDE(BaseODE):
         nn_input_mode: str = "full_state",
         periods: Optional[tuple] = None,
         autonomous: bool = False,
-        transform_cfg: Optional[DictConfig] = None,
         # ODE start (build_ode_init): kinetic parameter name -> start value, for the prior;
         # None keeps the yaml values
         kinetic_start: dict[str, float] | None = None,
@@ -147,7 +146,6 @@ class UDE(BaseODE):
             integration=integration,
             prediction=prediction,
             autonomous=autonomous,
-            transform_cfg=transform_cfg,
             t_scale=t_scale,
             target_scaler=target_scaler,
             N_model=N_model,
@@ -166,7 +164,7 @@ class UDE(BaseODE):
         self.construction = str(construction).lower()
         self.interaction_level, self.interaction_type = construction_factory(self.construction)
         # either z0 path: unless the NN corrects the derivatives, the run keeps sum(z) = N
-        check_z0_mass_conservation(self.z0_phys, self.N, self.interaction_level)
+        check_z0_mass_conservation(self.z0, self.N, self.interaction_level)
 
 
         #--------------------------------------------#
@@ -369,17 +367,8 @@ class UDE(BaseODE):
         """
         assembles the vector field
         """
-        if self.transform is None:
-            z_phys = z
-        else:
-            z_phys = self.transform.decode(z)
-
-        dzdt = self.physical_rhs(t, z_phys, args)
-        dzdt = self.t_scale * dzdt
-
-        if self.transform is None:
-            return dzdt
-        return self.transform.pushforward(z_phys, dzdt)
+        dzdt = self.physical_rhs(t, z, args)
+        return self.t_scale * dzdt
 
 
     def nn_input(self,

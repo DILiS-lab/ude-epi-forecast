@@ -47,7 +47,7 @@ from omegaconf import DictConfig, OmegaConf
 
 # import local files
 from src.data.data_structures import SeriesData, slice_window
-from src.training.train_step import train_step
+from src.training.train_step import train_step_with_metrics
 from src.training.loss_functions import rmse_loss
 from src.training import training_utils as tu
 import src.utils.printing_reporting as pr
@@ -215,8 +215,8 @@ def training_runner(
             # compute one step of standard gradient update
 
             #-----#
-            #  jitting boundary
-            model, opt_state, train_loss = train_step(
+            #  jitting boundary: the step and this epoch's metrics in one compiled call
+            model, opt_state, metric_arrays = train_step_with_metrics(
                 model,
                 opt_state,
                 optimizer,
@@ -226,12 +226,11 @@ def training_runner(
             )
             #----#
 
-            # calculate metrics every epoch
-            epoch_metrics = run_logging.compute_metrics(
-                epoch=global_epoch,
-                train_loss=train_loss,
-                model=model,
-            )
+            # one device-to-host transfer for all of this epoch's metrics
+            epoch_metrics: dict[str, Any] = {
+                k: v[0] for k, v in run_logging.metric_columns(
+                    metric_arrays, first_epoch=global_epoch).items()}
+            epoch_metrics["train/epoch"] = int(global_epoch)
 
             # log the stage
             if n_stage_cap is not None:  # curriculum

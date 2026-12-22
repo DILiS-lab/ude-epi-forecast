@@ -25,7 +25,7 @@ ude-epidemiology/
 │   ├── config.yaml            ← Root: defaults nn, ode_init, preset
 │   ├── nn/                    ← correction-network size (small, standard, large)
 │   ├── presets/               ← 27 end-to-end preset files (lhs_sir_synthetic, lhs_seir_covid: multistarts)
-│   ├── architecture/          ← Model architectures (11 variants + 2 transforms)
+│   ├── architecture/          ← Model architectures (11 variants)
 │   ├── priors/                ← Compartment model configs (20 priors)
 │   ├── ode_init/              ← ODE start: fixed_initial_value (default), multistart_random,
 │   │                            multistart_latin_hyper_cube (one job per row; registers the callback)
@@ -52,7 +52,6 @@ ude-epidemiology/
 │   │       ├── probability_distributions.py ← start distributions (Uniform, LogUniform, LogNormal; from_unit)
 │   │       ├── initialisation_samplers.py   ← multistart samplers (Latin hypercube, random) + sampled_parameters
 │   │       ├── ode_init.py                  ← build_ode_init (a run's start), table of starts (csv + json)
-│   │       ├── model_transform.py     ← Log/identity latent transforms
 │   │       └── model_diagnostics.py   ← node/ude diagnostics, nn_input_sensitivity
 │   │
 │   ├── priors/                ← Epidemiological compartment ODE priors
@@ -128,7 +127,7 @@ ude-epidemiology/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/             ← bug_report, feature_request, methodological_question, task
 │   ├── pull_request_template.md    ← Changes / Type of Change / Motivation / Testing sections
-│   └── workflows/tests.yaml        ← pytest on PRs and pushes to main (skips test_full_pipeline.py)
+│   └── workflows/tests.yaml        ← pytest on PRs and pushes to main (whole suite, pytest-xdist)
 │
 ├── notebooks/
 │   ├── data_analysis.ipynb
@@ -196,7 +195,7 @@ run_forecast.py
 ├── src.models.model_utils.ode_init   (build_ode_init, model_kinetic_start)
 │
 ├── src.models  (constructed via hydra.utils.instantiate)
-│   ├── base_ode.BaseODE        (solver, z0, transform, concrete solve/prediction)
+│   ├── base_ode.BaseODE        (solver, z0, concrete solve/prediction)
 │   │   ├── ude.UDE             (prior + NN correction, flow or deriv level)
 │   │   │   ├── model_utils.nn_utils.make_nn_input
 │   │   │   └── priors.*        (hydra-instantiated)
@@ -206,7 +205,6 @@ run_forecast.py
 │   └── model_utils/
 │       ├── nn_utils            (make_nn_input, scale_final_layer_weights)
 │       ├── z0_constraints      (factory → constraint callables)
-│       ├── model_transform     (log encode/decode)
 │       └── prediction_maps     (PredictionMap subclasses)
 │
 └── src.utils
@@ -223,10 +221,9 @@ run_forecast.py
 eqx.Module
 └── BaseODE             Shared ODE infrastructure: solver, step_control, dt0, max_steps,
     │                   predictor, t_scale, N, target_scaler, constraints_fn, autonomous.
-    │                   z0_free (trainable leaf), transform (static field), concrete z0
-    │                   property (constraints → optional encode), concrete solve() via
-    │                   ODETerm(vector_field) on the window's grid_ts, concrete prediction()
-    │                   with optional transform decode, predict_obs() (map on the grid, read
+    │                   z0_free (trainable leaf), concrete z0 property (constraints),
+    │                   concrete solve() via ODETerm(vector_field) on the window's grid_ts,
+    │                   concrete prediction(), predict_obs() (map on the grid, read
     │                   off at obs_end). vector_field is abstract.
     │
     ├── UDE             Prior ODE + NN correction, configured by a named construction
@@ -263,8 +260,12 @@ python run_forecast.py [overrides]
   │  defaults:                           │
   │    - nn: standard                    │
   │    - ode_init: fixed_initial_value   │
+  │    - _self_   (defaults the preset   │
+  │               can override)          │
   │    - presets: basic_run  ──────────┐ │
-  │    - _self_              (wins)    │ │
+  │    - override hydra/job_logging:   │ │
+  │        disabled                    │ │
+  │  hydra.callbacks.aggregate         │ │
   └──────────────────────────────────────┘
                                         │
                          configs/presets/basic_run.yaml
@@ -294,6 +295,7 @@ Key Hydra instantiation points:
 | `train_orchestrator.py` | `cfg.training.optimizer` → `optax.adam(...)`                                  |
 | `ude.py`                | `prior_cfg` → `PriorSeir` or other compartment model; each `ode_start` value passed as an override (config unchanged) |
 | Hydra (multistart options) | `hydra.callbacks.ode_init_table` → `WriteOdeInitTable`, once before the jobs |
+| Hydra (`config.yaml`, every run) | `hydra.callbacks.aggregate` → `AutomatedMultirunAggregator`; acts only in a multirun |
 | `base_ode.py`           | `integration.solver` → `dfx.Tsit5()`                                          |
 | `base_ode.py`           | `integration.stepsize_controller` → `dfx.PIDController`                       |
 
@@ -306,8 +308,18 @@ Key Hydra instantiation points:
 main()  [hydra.main]
   │
   ├── Tee(stdout → run.log, line-buffered; the only log file, Hydra's job_logging is disabled in config.yaml)
-  ├── run_info.json  (get_run_info: environment info not in the config)
-  └── run_experiment(cfg)
+  ├── run_info.json  (get_run_info: environment info not in the config; status "running")
+  ├── run_experiment(cfg)   (steps 1-6 below)
+  ├── save_run(cfg, history, analysis) → *.npz
+  ├── write_run_summary → run_summary.csv; run_info.json status "completed"
+  ├── on an exception: status "failed" + error, fail_traceback.log (never re-raised)
+  └── always: run_info.json resources (wall/CPU time, peak memory)
+
+After the last job of a multirun: AutomatedMultirunAggregator.on_multirun_end
+  → aggregate_multirun (or horizon_aggregator if experiments.train_end is swept)
+  → aggregate_<preset>_<data>_<date>/ (sweep_summary.csv, sweep_status.csv, arrays.npz, plots/, sweep.log)
+
+      run_experiment(cfg)
         │
         ├── 1. LOGGING INIT
         │      log.init_wandb(cfg) → wandb.run
@@ -329,9 +341,9 @@ main()  [hydra.main]
         │        instantiate(cfg.architecture.model, _partial_=True)(
         │            key, model_input, t_scale, target_scaler, N_model, ode_start)
         │        → UDE.__init__
-        │            ├── BaseODE.__init__ (solver, z0, predictor, transform)
-        │            ├── hydra.instantiate(prior_cfg) → PriorSeir
+        │            ├── hydra.instantiate(prior_cfg) → PriorSeir  (first: BaseODE needs prior.state_names)
         │            │     └── instantiate_kinetic for each β, γ, σ
+        │            ├── BaseODE.__init__ (solver, z0, predictor)
         │            ├── nn_raw = tuple(MLP instances)
         │            └── links = one (link, link_inv) per corrected index
         │                 └── scale_final_layer_weights(nn, 1e-4)
@@ -373,10 +385,9 @@ main()  [hydra.main]
         │        └── model diagnostics (vector field norms, simplex violations)
         │
         ├── 6. OUTPUT
-        │      plot_master_panel(…) → plots/master_panel_*.png
-        │      log_run_wandb(wandb_store, plots_dir)
-        │      log_run_mlflow(wandb_store, plots_dir)
-        │      save_run(cfg, history, analysis) → *.npz
+        │      [if experiments.plotting.master_panel] plot_master_panel(…) → plots/master_panel_*.png
+        │      [if experiments.wandb.enabled]  log_run_wandb(wandb_store, plots_dir)
+        │      [if experiments.mlflow.enabled] log_run_mlflow(wandb_store, plots_dir)
         │
         └── return history, analysis
 ```
@@ -391,17 +402,17 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   │       ODETerm(self.vector_field),  solver=Tsit5,
   │       t0=grid_ts[0], t1=grid_ts[-1], dt0, y0=z0, saveat=grid_ts,
   │       stepsize_controller=PIDController,
-  │       adjoint=DirectAdjoint)
+  │       adjoint=RecursiveCheckpointAdjoint)
   │       │
   │       └── vector_field(t, z)  [called at every internal solver step]
-  │               transform.decode(z) → z_phys  [if log transform active]
-  │               └── physical_rhs(t, z_phys)
+  │               └── physical_rhs(t, z)
   │                     _nn_outputs(t, z):
   │                       x = make_nn_input(t, z, autonomous, nn_input_mode)
   │                         autonomous=True  → z
   │                         "time"           → [t]
   │                         "full_state"     → [t, z]
-  │                         "subset"         → [t, z[state_indices]]
+  │                         "normalized_state" → [t, z/N]
+  │                         "fourier_time"   → Fourier features of t
   │                       nn_outs = tuple(squeeze(nn_i(x)) for nn_i in nn_raw)
   │                     ┌── if interaction_level in ("process", "parameter"):
   │                     │     mod = modulated_processes(t, z)
@@ -435,8 +446,7 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
                                          state name for deriv level, "process_i" for process level)
   │
   └── prediction(ts, zs)
-        transform.decode(zs) → zs_phys  [if transform active]
-        predictor(ts, zs_phys, model) →
+        predictor(ts, zs, model) →
           PredictState                    → zs[:, idx]
           PredictDerivSum                 → sum(dz[start:end])
           PredictReadout                  → softplus(readout_mlp(zs))

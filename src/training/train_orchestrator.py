@@ -36,9 +36,8 @@ import equinox as eqx
 # local imports
 from src.training.optimizers import build_optimizer, describe_optimizer
 from src.training.train_runner import training_runner
-from src.training.loss_functions import loss_factory, check_counts_for_count_loss
+from src.training.loss_functions import loss_factory, check_counts_for_count_loss, uses_obs_nll
 from src.utils.printing_reporting import loss_label
-from src.training.loss_functions import uses_obs_nll
 from src.data.data_structures import SeriesData
 
 
@@ -53,8 +52,17 @@ def train_orchestrator(
     """
     Orchestrator: uses factory outputs and executes the training loop.
     """
-    loss_fn = _build_loss(cfg.training.loss)
-    optimizer = hydra.utils.instantiate(cfg.training.optimizer)
+    loss_cfg = cfg.training.loss
+    loss_fn = _build_loss(loss_cfg)
+    # count likelihoods (poisson_nll) on fractions of N run but mean nothing: fail at startup
+    check_counts_for_count_loss(loss_cfg, cfg.data)
+    # an observation model only trains through obs_nll; with any other loss its parameters
+    # would get no gradient and silently stay at their starting values
+    if getattr(model, "noise", None) is not None and not uses_obs_nll(loss_cfg):
+        raise ValueError(f"an observation model (noise={model.noise.family}) needs obs_nll "
+                         f"in training.loss (alone or as a CombinedLoss term), got {loss_cfg}")
+    # one optimizer, or one per parameter group with training.param_groups (src/training/optimizers.py)
+    optimizer = build_optimizer(cfg.training)
     opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
     if OmegaConf.select(cfg, "training.param_groups", default=None):
         print("Optimizer per parameter group:")

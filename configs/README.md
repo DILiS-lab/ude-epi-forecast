@@ -34,9 +34,6 @@ A `presets/` file bundles a full set of group choices (see `presets/basic_run.ya
 ├── architecture
 │   ├── mlp.yaml
 │   ├── pure_prior.yaml
-│   ├── transforms
-│   │   ├── log.yaml
-│   │   └── no_transform.yaml
 │   ├── derivative_additive.yaml
 │   ├── parameter_additive.yaml
 │   ├── parameter_perturbative.yaml

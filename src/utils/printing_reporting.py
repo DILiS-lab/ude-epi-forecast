@@ -312,7 +312,7 @@ def _z0_column_names(model: Any) -> list[str]:
         names - e.g. ["S0", "E0", "I0", "R0"] from prior.state_names,
                 [] if the model has no prior (MlpNode) or no z0
     """
-    if hasattr(model, "prior") and hasattr(model, "z0_phys"):
+    if hasattr(model, "prior") and hasattr(model, "z0"):
         return [f"{name}0" for name in model.prior.state_names]
     return []
 
@@ -331,13 +331,13 @@ def get_initial_latent_state(model: Any) -> np.ndarray | None:
 
 def get_initial_cond_data_units(model: Any) -> np.ndarray | None:
     """
-    z0 mapped back to data units (e.g. people), before any latent transform.
+    z0 mapped back to data units (e.g. people).
     model.z0 is in model units, which under y_scaler=max are divided by max_val.
     """
-    if not hasattr(model, "z0_phys"):
+    if not hasattr(model, "z0"):
         return None
-    # z0_phys works for both z0 paths (old z0_free + constraint, new z0 config block)
-    return np.asarray(model.target_scaler.inverse_transform(model.z0_phys))
+    # z0 works for both z0 paths (old z0_free + constraint, new z0 config block)
+    return np.asarray(model.target_scaler.inverse_transform(model.z0))
 
 
 def print_initial_condition(model: Any, title: str) -> None:
