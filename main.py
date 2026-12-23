@@ -512,10 +512,34 @@ def _cpu_type() -> str:
     return platform.processor() or platform.machine()
 
 
+def _row_folder_num(job_num: int, row: int, first_row: int, rows_per_job: int) -> int:
+    """
+    Folder number of one row of a chunk: the job's block of rows_per_job numbers, then the
+    row's place in the job. Unique even when other parameters are swept along with the rows
+    (e.g. experiments.train_end), where rows repeat across jobs; when only ode_init.row is
+    swept, job j starts at row j * rows_per_job, so the folder number is the row.
+
+    Returns:
+        num - job_num * rows_per_job + (row - first_row)
+
+    Args:
+        job_num      - hydra.job.num of this job
+        row          - the multistart row
+        first_row    - the job's first row (ode_init.row)
+        rows_per_job - ode_init.rows_per_job
+
+    Example:
+        rows_per_job 2, train_end swept over 20, 30: job 1 (train_end 30, rows 0, 1) gets
+        folders 2 and 3, so it doesn't write into job 0's folders 0 and 1
+    """
+    return job_num * rows_per_job + (row - first_row)
+
+
 def _run_chunk(cfg: DictConfig) -> None:
     """
     Several rows of a multistart in one job (ode_init.rows_per_job > 1): each row gets its own
-    folder <sweep>/<row>/ with everything a one-row job writes, and the job's own folder
+    numbered folder <sweep>/<n>/ (_row_folder_num; n is the row when only the rows are swept)
+    with everything a one-row job writes, and the job's own folder
     chunk_<job>/ gets chunk.log and chunk_info.json. The first row runs alone (it traces and
     compiles the training); the rest reuse that program, ode_init.workers at a time in threads.
 
@@ -526,6 +550,8 @@ def _run_chunk(cfg: DictConfig) -> None:
     chunk_dir = Path(hydra_cfg.runtime.output_dir)
     sweep_dir = Path(hydra_cfg.sweep.dir)
     rows = _chunk_rows(cfg)
+    rows_per_job = int(cfg.ode_init.rows_per_job)
+    job_num = int(hydra_cfg.job.num)
     workers = int(cfg.ode_init.workers)
     if workers > 1:
         _check_thread_safe(cfg)
@@ -540,7 +566,7 @@ def _run_chunk(cfg: DictConfig) -> None:
     n_starts = int(cfg.ode_init.n_starts)
 
     def run_row(row: int) -> bool:
-        row_dir = sweep_dir / str(row)
+        row_dir = sweep_dir / str(_row_folder_num(job_num, row, rows[0], rows_per_job))
         t_row = time.time()
         try:
             row_dir.mkdir(parents=True, exist_ok=True)

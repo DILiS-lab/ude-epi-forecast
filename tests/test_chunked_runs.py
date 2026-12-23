@@ -4,10 +4,14 @@ Several multistart rows per job (ode_init.rows_per_job > 1), optionally in threa
 
     test_multistart_subdir                       - job folder: "<num>" as before, or "chunk_<num>"
     test_chunk_rows                              - a job's rows, the last job's block cut at n_starts
+    test_row_folder_num                          - a row's folder: the row, or the job's own block
+                                                   when another parameter is swept too
     test_threads_refuse_trackers_and_plots       - W&B / MLflow / master panel on with workers > 1
     test_thread_router_routes_per_thread         - each thread's prints reach its own stream
     test_chunked_sweep_matches_one_row_per_job   - 4 rows as 2 jobs x 2 rows x 2 workers give
                                                    the same results, status, run.log per row
+    test_chunked_sweep_with_a_second_swept_parameter - rows x 2 train_fractions: one folder per
+                                                   run, none overwritten, all aggregated
 """
 import json
 import pickle
@@ -39,6 +43,13 @@ def test_chunk_rows(row, rows_per_job, n_starts, expected):
     cfg = OmegaConf.create({"ode_init": {"row": row, "rows_per_job": rows_per_job,
                                          "n_starts": n_starts}})
     assert main._chunk_rows(cfg) == expected
+
+
+def test_row_folder_num():
+    # only the rows swept: job j starts at row j * rows_per_job, so the folder is the row
+    assert [main._row_folder_num(1, row, 2, 2) for row in (2, 3)] == [2, 3]
+    # a second swept parameter: job 1 repeats rows 0, 1 (other train_end) and gets its own block
+    assert [main._row_folder_num(1, row, 0, 2) for row in (0, 1)] == [2, 3]
 
 
 def _experiments(wandb=False, mlflow=False, master_panel=False):
@@ -133,3 +144,27 @@ def test_chunked_sweep_matches_one_row_per_job(tmp_path):
         status = pd.read_csv(next(sweep.glob("aggregate_*")) / "sweep_status.csv")
         assert sorted(status["run_num"]) == [0, 1, 2, 3]
         assert set(status["status"]) == {"completed"}
+
+
+@pytest.mark.integration
+def test_chunked_sweep_with_a_second_swept_parameter(tmp_path):
+    """
+    Rows swept together with another parameter: every (train_fraction, row) gets its own
+    folder (before _row_folder_num, both fractions wrote into <sweep>/<row>/ and overwrote
+    each other), and the aggregation finds all of them.
+    """
+    sweep = tmp_path / "sweep"
+    _sweep(sweep, "ode_init.rows_per_job=2", "ode_init.workers=2",
+           "experiments.train_fraction=0.5,0.6")
+
+    folders = sorted(int(p.name) for p in sweep.iterdir() if p.is_dir() and p.name.isdigit())
+    assert folders == list(range(8))                       # 4 rows x 2 fractions
+    runs = set()
+    for num in folders:
+        saved = OmegaConf.load(sweep / str(num) / "hydra_config" / "config.yaml")
+        runs.add((saved.experiments.train_fraction, saved.ode_init.row))
+    assert runs == {(f, row) for f in (0.5, 0.6) for row in range(4)}
+
+    status = pd.read_csv(next(sweep.glob("aggregate_*")) / "sweep_status.csv")
+    assert sorted(status["run_num"]) == list(range(8))
+    assert set(status["status"]) == {"completed"}
