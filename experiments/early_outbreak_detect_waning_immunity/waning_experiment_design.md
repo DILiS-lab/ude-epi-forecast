@@ -1,0 +1,356 @@
+# Experiment design: can we drop waning immunity from the benchmark?
+
+Status: **design, not run.** Written 2026-12-22, revised 2026-12-24.
+
+## Question
+
+The benchmark crosses priors, UDE constructions, correction targets, training cut-offs and 11 datasets.
+The chosen priors are SIR, SIRS, SEIR, SEIAR and SEPIAR (guidebook, section 2.11), so SIRS is the only one
+with waning. Dropping it saves about 0.9 million runs (12 UDE variants × 70 cut-offs × 11 datasets ×
+100 starts).
+
+This is a **screening** on case data: does adding waning (an R → S flow) to the prior improve the
+forecasts of the UDEs built on it? The comparison is **SIRS against SIR**, which differ only in waning.
+
+The priors are defined in the guidebook (`documents/ude_repo_guidebook.pdf`, section numbers as on `main`,
+2026-12-24):
+
+| prior | guidebook section | label in the `.tex` |
+|---|---|---|
+| SIR | 2.3 | `sec:ode_sir` |
+| SIRS | 2.4 | `sec:ode_sirs` |
+| choice of priors for the benchmark | 2.11 | `sec:ode_selection` |
+
+If waning rarely helps, SIRS is left out of the benchmark on case data. It doesn't have to be worse: with a
+tie, the simpler prior wins.
+
+The answer has to come from the UDEs. The best prior alone need not be the best prior inside a UDE, since
+the network can be more useful with some priors than with others. `pure_prior` is only the reference
+without a network.
+
+### Blind benchmark
+
+- The rule below is fixed before running.
+- For simulated datasets, the generating model is not used in the setup or in the decision.
+- Tuning and the choice of the best start use the training loss, never the forecast error.
+
+## Background
+
+### The model
+
+SIRS splits a constant population N into three compartments: S (susceptible), I (infectious) and
+R (immune). People move between them through three flows, in people per day:
+
+| flow | direction | formula | rate |
+|---|---|---|---|
+| infection | S → I | β S I / N | β: infections caused per infectious person per day |
+| recovery | I → R | γ I | 1/γ: average infectious period in days |
+| waning | R → S | ω R | 1/ω: average duration of immunity in days |
+
+    dS/dt = waning − infection
+    dI/dt = infection − recovery
+    dR/dt = recovery − waning
+
+The three add up to 0, so N = S + I + R stays constant. With ω = 0 nobody loses immunity and the model is
+SIR. The question of this experiment is whether the waning flow is worth keeping.
+
+### From the model to new cases
+
+The data are **new cases per day**: how many people were infected during that day. That is the infection
+flow, added up over the day:
+
+    new cases on day t = ∫ from t to t+1 of β S(s) I(s) / N ds
+
+**In the synthetic data** the integral is solved as a fourth equation, together with S, I and R:
+
+    d(cases_so_far)/dt = infection,    cases_so_far(0) = 0
+    new cases on day t = cases_so_far(t+1) − cases_so_far(t)
+
+Example, first days of the synthetic curve with waning:
+
+| time t | S | I | R | `cases_so_far` | new cases on day t |
+|---|---|---|---|---|---|
+| 0 | 999,800 | 200 | 0 | 0 | 48.96 |
+| 1 | 999,751 | 208 | 41 | 48.96 | 50.95 |
+| 2 | 999,701 | 217 | 83 | 99.91 | 53.03 |
+
+**Two quantities that are not new cases**
+
+- **The drop in S.** Without waning it equals the new cases. With waning, people also return to S: on day
+  168, S drops by 1,834 although there are 2,915 new cases.
+- **I.** It counts everyone who is infectious at that moment, including people infected days earlier
+  (about 15,500 on day 168).
+
+**In the trained models** the prediction for day t is the infection flow at time t, not its integral over
+the day. On the synthetic curve with waning the two differ by about 2 % or less. SIR and SIRS are treated
+the same way, so the comparison is not affected.
+
+Reported cases in real data are also delayed and incomplete. None of the models here includes that.
+
+## What to expect
+
+Waning only moves people from R back to S, so its effect on one day's incidence is about R/N. The effect
+builds up over time, because extra infections cause more infections.
+
+Example: take one β(t) that reproduces the reported cases in an SIR model, switch on waning with
+ω = 1/180 per day, and keep β(t) fixed. Change in incidence, for γ = 0.1 to 0.2 per day:
+
+| dataset | cut-off 3 | cut-off 4 | cut-off 5 |
+|---|---|---|---|
+| ebola | +1.5 to 3 % | +9 to 16 % | +35 to 62 % |
+| COVID wave 1 | about 0 % | below 0.1 % | below 0.1 % |
+
+- **COVID and early ebola:** ties, whatever ω is.
+- **Late ebola, synthetic curve with waning:** the real tests.
+- **When the network corrects β:** β(t) can absorb waning inside the training window, so differences
+  should show in the forecast more than in the fit.
+
+## Datasets
+
+| dataset | role | cut-offs (train_end) | horizon |
+|---|---|---|---|
+| COVID-19 Germany, wave 1 (`covid_counts_max`) | cases | 12, 25, 37, 50, 62, 74, 87 | 12 days |
+| Ebola (`ebola_cases_daily`, PR #129) | cases | 56, 112, 168, 224, 280, 336, 392 | 56 days |
+| Synthetic, waning on | positive control | as ebola | 56 days |
+| Synthetic, waning off | negative control | as ebola | 56 days |
+
+There are 7 equally spaced cut-offs per dataset, an expanding window (`train_start: 0`), and a horizon of
+one spacing.
+
+Wastewater is not included, so the result says nothing about the benchmark's wastewater datasets. There,
+SIRS either stays in, or dropping it is stated as an assumption.
+
+**Synthetic pair.** Daily new cases (S → I) from an SIRS and an SIR model, without noise: N = 1,000,000,
+449 days, β = 0.24, γ = 0.2 per day, I0 = 200. The two curves differ only in ω: 1/180 per day or 0. How the
+new cases are calculated is described under Background.
+
+Both curves are made with simbaML by `make_synthetic.py` in this folder. The files are
+`data/simbaml_synthetic/waning_exp_sirs.csv` and `waning_exp_sir.csv` (columns `new_infections`, `time_idx`).
+Run it from the repo root:
+
+```bash
+PYTHONPATH=../SimbaML-hydra_refactor uv run python experiments/early_outbreak_detect_waning_immunity/make_synthetic.py
+```
+
+It should print 49.0 on day 0 for both curves, and on day 280 468 (waning on) and 69 (waning off).
+Days count from 0, as in the ebola file.
+
+New cases per day:
+
+| cut-off day | waning off | waning on |
+|---|---|---|
+| 56 | 434 | 436 |
+| 112 | 2,348 | 2,478 |
+| 168 | 2,225 | 2,915 |
+| 224 | 472 | 1,074 |
+| 280 | 69 | 468 |
+| 336 | 9.6 | 339 |
+| 392 | 1.3 | 385 |
+
+**Why N is smaller than for ebola.** The control should be easy. With I0 kept at 200, a smaller N means a
+larger share is infected at the start, so the peak comes earlier (day 144 instead of 216) and waning shows
+earlier. Shrinking N and I0 together would change nothing, because the network sees cases divided by their
+maximum. Extra cases from waning in the 56 days after a cut-off:
+
+| cut-off day | N = 17,501,710 | N = 1,000,000 |
+|---|---|---|
+| 56 | 0 % | 3 % |
+| 112 | 2 % | 16 % |
+| 168 | 11 % | 58 % |
+| 224 | 40 % | 235 % |
+| 280 | 153 % | 1,191 % |
+
+- **Limit:** passing this control shows that the experiment can detect clear waning. It doesn't show that
+  it could detect weak waning in ebola.
+- **Waning off is judged on cut-offs up to 280.** After that there are fewer than 10 cases a day, so the
+  MAE ratio is unreliable.
+
+**Why two curves.** The true answer is known for both, and they differ only in ω, so any difference between
+their results comes from waning.
+
+| curve | expected result | what it rules out |
+|---|---|---|
+| waning on | waning wins at late cut-offs | the experiment can't detect waning at all |
+| waning off | waning doesn't win | waning wins only because ω is an extra parameter |
+
+Both are in the pilot and in the full run (1,120 and 5,600 runs per curve). If waning wins on the curve
+without waning, wins on COVID and ebola can't be read as evidence for waning.
+
+## Models
+
+| | priors | constructions | models |
+|---|---|---|---|
+| no network (`pure_prior`) | SIR, SIRS | | 2 |
+| network corrects infection (β, or the incidence flow) | SIR, SIRS | `parameter_additive`, `process_perturbative` | 4 |
+| network corrects waning (ω, or the R → S flow) | SIRS | `parameter_additive`, `process_perturbative` | 2 |
+| **total** | | | **8** |
+
+The waning row is there because it is the one thing SIRS offers the network that SIR doesn't. The network
+input is `time` in every UDE.
+
+**Why these two constructions**
+
+- `parameter_additive` adds to the rate and keeps it inside its bounds. It can lift ω from almost zero.
+- `process_perturbative` multiplies the flow by exp(network), with no upper bound. This gives waning its
+  best chance to matter.
+
+**Left out**
+
+- `process_replacement`: with `time` as input, the replaced incidence depends on t only, so waning can't
+  change the predicted cases and SIRS ties with SIR by construction. Replacing R → S makes the flow
+  independent of R, so R could go below zero.
+- `parameter_perturbative`: also multiplies the rate, like `process_perturbative`, but inside the bounds.
+  It is left out because of this similarity, which is not tested here.
+- `derivative_additive`: doesn't conserve N, so it could imitate waning by adding people to S.
+
+### Size
+
+8 models × 4 datasets × 7 cut-offs:
+
+| | starts | runs | Slurm jobs |
+|---|---|---|---|
+| Pilot | 20 | 4,480 | 224 |
+| Full run | 100 | 22,400 | 224 |
+
+The full run is about 2 % of what dropping SIRS would save. Rough compute: 75 to 250 CPU-hours, from
+about 13 CPU-seconds per UDE start on COVID (baselines experiment, PR #134) and a guess of 3 times that
+for the longer series.
+
+The pilot comes first, to find problems cheaply. Its forecast scores are not used to change the rule or
+the settings.
+
+### Paired starts
+
+The SIR and SIRS arms use the same SIRS preset:
+
+- **waning on:** ω trainable, literature range (`kinetic_parameter_ranges.yaml`): bounds 1e-6 to 5e-2,
+  starts 1e-5 to 1e-2 per day.
+- **waning off:** ω bounds 1e-12 to 1e-9 per day, so nobody returns to S in practice.
+
+Both arms then have the same β and γ starts, and can be compared start by start. With a separate SIR
+preset, the Latin hypercube has one column fewer and the starts differ.
+
+## Training
+
+| setting | value |
+|---|---|
+| Starts | 100 Latin hypercube starts (pilot: 20), `ode_init_seed: 0`, `experiments.seed = ode_init.row` |
+| Loss | log-MSE with a floor of one case, the same for every arm |
+| Optimiser | Adam, exponential decay 0.9995, 5000 epochs, no early stopping |
+| Learning rates | network 1e-3, kinetic parameters and initial values 5e-2 (`per_group_lr_grouped`) |
+| Scaling | max for observations and time, fitted on the training window |
+
+**Why log-MSE.** Ebola runs from 30 to 57,985 cases, so plain MSE mostly fits the peak. Waning shows most
+in the tail, so log-MSE gives it a fairer chance.
+
+**Why the floor.** Test on ebola, plain SIR, `pure_prior`, `train_end` 280, 20 starts:
+
+| loss | kinetic lr | good fits (R² ≥ 0.8) | the other starts |
+|---|---|---|---|
+| MSE | 5e-2 | 13 | 7 predict-zero |
+| MSE | 5e-3 | 18 | 2 predict-zero; many of the 18 not finished training |
+| `log_mse` as it is | 5e-2 | 8 | 12 stopped with a solver error |
+| log-MSE, one-case floor | 5e-2 | 14 | 6 predict-zero, all starting with β well below γ |
+
+The test used narrow start ranges (β 0.1 to 1, γ 0.07 to 0.7). With the literature range for β (up to 15)
+and MSE, 9 of 20 starts were good.
+
+## Scores
+
+Per run:
+
+- **Forecast MAE ÷ MAE of last-value persistence** (main score, below 1 beats persistence).
+- Forecast error on the log scale, since the MAE mostly reflects days with many cases.
+- Training R², on the raw and the log scale.
+- Fitted ω.
+
+**Failed runs are removed before any comparison**, and the failure rate is reported per arm. The check
+matters: on ebola at `train_end` 280, predicting zero cases gets an MAE ratio of 0.66 and so "beats"
+persistence. A pair counts only if both starts fitted.
+
+## Decision rule
+
+One comparison = one dataset, construction, target and cut-off: the median over
+paired starts of the MAE ratio with waning minus without.
+
+- **Win** for waning: better by more than 0.05
+- **Loss:** worse by more than 0.05
+- **Tie:** in between
+
+Models that correct waning have no matching SIR model. They are compared with the infection correction of the prior
+without waning, under the same construction.
+
+**Drop R → S on case data if all three hold:**
+
+1. Waning wins at most 10 % of the comparisons on COVID and ebola: at most 7 of 70
+   (`pure_prior`, 2 infection and 2 waning corrections, × 7 cut-offs × 2 datasets).
+2. No construction and target wins consistently. Consistently = most of the late cut-offs (4–7) on ebola.
+   COVID is expected to tie everywhere, so it can't be required to agree.
+3. Waning does win on the synthetic curve with waning at late cut-offs. Otherwise the experiment can't
+   detect waning, and gives no reason to drop it.
+
+If a single combination wins consistently, only that one stays in the benchmark.
+
+Wins are counted per construction and target, so one that works isn't hidden by the others. The synthetic
+pair is a control and doesn't count towards 1 and 2; on the curve without waning, waning should not win
+(cut-offs up to 280).
+
+As a second view, the best UDE with waning is compared with the best UDE without it, both picked by
+training loss.
+
+No p-values: starts share the same data and neighbouring cut-offs overlap, so they aren't independent.
+Report the win / tie / loss counts and the size of the differences.
+
+## Figures (`analyze.py`)
+
+- **Main:** MAE ratio against cut-off, one panel per dataset, with and without waning.
+- **Win / tie / loss table** per construction and target.
+- **Score against fitted ω**, one dot per start, coloured by start ω. If waning hurts, the MAE ratio rises
+  with ω. This alone doesn't show that ω is the cause, since a poor β can give both a poor fit and a large ω.
+- **Score against fixed ω** (extra, 2,400 runs): ω held at 0.001, 0.0056 and 0.033 by narrow bounds, with
+  the waning-off arm as ω = 0. `pure_prior` with SIRS, on ebola and the synthetic curve with
+  waning, cut-offs 4–7, 100 starts. The starts are the same, so here a slope does come from ω.
+- **Start ω against fitted ω:** if the fits stay spread out, the data don't determine ω.
+- **Failure rate** per arm.
+
+## Files
+
+```
+configs/priors/kinetic_parameters/omega.yaml       ω from the literature table
+configs/presets/early_outbreak_waning_sirs.yaml    prior, z0, training, multistart
+configs/data/                                      ebola (PR #129), synthetic on / off
+experiments/early_outbreak_detect_waning_immunity/
+    waning_experiment_design.md                    this file
+    make_synthetic.py                              makes the two synthetic curves (simbaML)
+    waning_immunity.sh                             launches the arms on allegro
+    analyze.py                                     scores, decision rule, figures
+    README.md                                      how to run, results
+```
+
+### waning_immunity.sh
+
+- One arm = dataset, waning on / off, construction, target: 32 arms.
+- One launch per arm. It sweeps the 7 cut-offs with `experiments.train_end=...` (possible since #127), with
+  `ode_init.rows_per_job` = `ode_init.n_starts`, so each Slurm job holds one cut-off.
+- The target is set by overriding `architecture.model.alpha`. Flow order in SIRS: incidence, waning,
+  recovery. Kinetic parameter order: β, γ, ω.
+- The script sets per dataset: `data`, cut-offs, horizon, start range of the initial values, and max
+  scaling (the ebola config has none).
+- `ARMS`, `STAMP`, `PARALLEL` and extra Hydra overrides as in `experiments/baselines/run.sh` (PR #134).
+- Results: `multirun/early_outbreak_detect_waning_immunity/<stamp>/<arm>/`.
+
+Base: `main` (has #125–#127) plus the ebola data from #129.
+
+## Before the full run
+
+1. Add the one-case floor to `log_mse` (its own small PR, since the loss is shared).
+2. Set `random_init: false` for I in the z0 block. The multistart refuses `true`.
+3. Time one UDE job per dataset, then set the Slurm time limit.
+4. Run the pilot. Check the failure rate per arm: the loss and learning rates were tested on one prior,
+   without a network, at one ebola cut-off.
+
+## Open decisions
+
+1. **Start range for β:** the literature range, with many failed starts, or a narrower one, the same for
+   both arms.
+2. **The numbers in the rule:** the 0.05 margin and the 10 %.
