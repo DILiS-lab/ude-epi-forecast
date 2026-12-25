@@ -1,6 +1,6 @@
 # Experiment design: can we drop waning immunity from the benchmark?
 
-Status: **design, not run.** Written 2026-12-22, revised 2026-12-25.
+Status: **mini experiment on the synthetic curves done, pilot and full run not started.** Written 2026-12-22, revised 2026-12-25.
 
 ## Question
 
@@ -33,6 +33,9 @@ without a network.
 - The rule below is fixed before running.
 - For simulated datasets, the generating model is not used in the setup or in the decision.
 - Tuning and the choice of the best start use the training loss, never the forecast error.
+- **Exception:** the two synthetic control curves. Their true answer is known, and the mini experiment used
+  their forecast error to check that MSE can detect waning. They don't count towards the result on COVID and
+  ebola (rules 1 and 2).
 
 ## Background
 
@@ -120,22 +123,51 @@ one spacing.
 Wastewater is not included, so the result says nothing about the benchmark's wastewater datasets. There,
 SIRS either stays in, or dropping it is stated as an assumption.
 
-**Synthetic pair.** Daily new cases (S → I) from an SIRS and an SIR model, without noise: N = 1,000,000,
-449 days, β = 0.24, γ = 0.2 per day, I0 = 200. The two curves differ only in ω: 1/180 per day or 0. How the
-new cases are calculated is described under Background.
+### The synthetic curves
 
-Both curves are made with simbaML by `make_synthetic.py` in this folder. The files are
-`data/simbaml_synthetic/waning_exp_sirs.csv` and `waning_exp_sir.csv` (columns `new_infections`, `time_idx`).
-Run it from the repo root:
+Two daily curves of new cases (S → I), one from an SIRS and one from an SIR model, without noise. They
+differ only in ω. The equations, and how the new cases are calculated, are under Background.
+
+| | waning on | waning off | why |
+|---|---|---|---|
+| β per day | 0.24 | 0.24 | β/γ = 1.2: each case infects 1.2 people at the start |
+| γ per day | 0.2 | 0.2 | infectious for 5 days |
+| ω per day | 1/180 | 0 | immune for 180 days on average, or for ever |
+| N | 1,000,000 | 1,000,000 | constant, no births or deaths |
+| I0 | 200 | 200 | S0 = 999,800, R0 = 0 |
+| length | 449 days | 449 days | days 0 to 448: last cut-off 392 + horizon 56 |
+
+**How to make them.** `make_synthetic.py` in this folder solves the equations with simbaML (`rtol=1e-8`,
+since simbaML's default of 1e-3 is less exact). The simbaML code is in `../SimbaML-hydra_refactor`. It isn't
+installed in the uv env, so the command sets `PYTHONPATH`. Run from the repo root:
 
 ```bash
 PYTHONPATH=../SimbaML-hydra_refactor uv run python experiments/early_outbreak_detect_waning_immunity/make_synthetic.py
 ```
 
-It should print 49.0 on day 0 for both curves, and on day 280 468 (waning on) and 69 (waning off).
-Days count from 0, as in the ebola file.
+| file in `data/simbaml_synthetic/` | data config |
+|---|---|
+| `waning_exp_sirs.csv` (waning on) | `configs/data/waning_exp_sirs.yaml` |
+| `waning_exp_sir.csv` (waning off) | `configs/data/waning_exp_sir.yaml` |
 
-New cases per day:
+The columns are `new_infections` and `time_idx`. Days count from 0, as in the ebola file.
+
+**Check after making them:**
+
+| | waning on | waning off |
+|---|---|---|
+| day 0 | 49.0 | 49.0 |
+| day 280 | 468 | 69 |
+| peak | 3,446 on day 144 | 3,006 on day 138 |
+| last day (448) | 586 | 0.2 |
+| all cases | 471,641 (47 % of N) | 314,269 (31 % of N) |
+
+With waning, "all cases" can count a person twice.
+
+**If we want noise later:** add it to the daily cases, after the differences are taken. simbaML's own `noiser`
+would also change `cases_so_far`, and differencing a noisy running total magnifies the noise.
+
+**New cases per day at each cut-off:**
 
 | cut-off day | waning off | waning on |
 |---|---|---|
@@ -248,7 +280,7 @@ preset, the Latin hypercube has one column fewer and the starts differ.
 | Starts | 100 Latin hypercube starts (pilot: 20), `ode_init_seed: 0`, `experiments.seed = ode_init.row` |
 | Loss | MSE (`mse`), the same for every arm |
 | Optimiser | Adam, exponential decay 0.9995, 5000 epochs, no early stopping |
-| Learning rates | network 1e-3, kinetic parameters and initial values 5e-2 (`per_group_lr_grouped`) |
+| Learning rates | network 1e-3, kinetic parameters and initial values 5e-2 (same as `per_group_lr_grouped`) |
 | Scaling | max for observations and time, fitted on the training window |
 
 **Why MSE.** Whether waning matters is a statement about the dynamics, so in theory the loss shouldn't

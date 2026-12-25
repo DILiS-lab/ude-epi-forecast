@@ -9,7 +9,7 @@ Makes the two synthetic curves (waning on / off) with simbaML
 Both curves use the same numbers, only omega (waning immunity, R -> S) differs.
 omega = 0 gives SIR.
 
-Needs simbaML: the run command is in simbaml_plan.md
+Needs simbaML: the run command is in waning_experiment_design.md
 """
 from pathlib import Path
 
@@ -89,7 +89,7 @@ def make_curve(name, omega):
     df = pd.DataFrame({"new_infections": new_cases, "time_idx": range(N_DAYS)})
     df.to_csv(OUT / f"{name}.csv", index=False)
 
-    # quick check against the numbers in simbaml_plan.md
+    # quick check against the numbers in waning_experiment_design.md
     print(name, "day 0:", round(new_cases[0], 1), " day 280:", round(new_cases[280]))
 
 
