@@ -1,0 +1,36 @@
+# phase0 data config: ebola monthly cases
+# simulated on SEIR
+# modality: new cases
+# time frequency: monthly
+
+#  Dataset
+name: ebola_monthly_cases
+path: data/phase0/ebola_cases_monthly_17501710.csv
+
+col: "observation"
+
+
+# Window on the dataset (index-based; NOT the train/test split)
+window :
+  start : 0
+  end   : 100000
+
+
+# Time axis: name of an integer time column, or null to use the row index
+time:
+  time_col: "day"
+  time_scaling: none #"max"
+
+
+# population needed for some priors
+population: 17501710
+
+
+modelling_space:
+  # type: counts /  fractions
+  observation_space : counts # counts versus fractions
+  N : ${data.population}   # population , required for fractions
+
+  # observation scaling
+  # src.data.scalings.MaxScaler
+  y_scaler: "identity"

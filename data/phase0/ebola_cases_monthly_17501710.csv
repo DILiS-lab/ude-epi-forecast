@@ -1,0 +1,15 @@
+day,observation,phase
+0,2070,pre_outbreak
+30,7898,pre_outbreak
+60,27021,pre_outbreak
+90,74997,pre_outbreak
+120,195337,emergence
+150,637066,emergence
+180,966923,peak
+210,1176897,peak
+240,642085,peak
+270,497035,decline
+300,212599,decline
+330,59815,post_outbreak
+360,22713,post_outbreak
+390,5923,post_outbreak
