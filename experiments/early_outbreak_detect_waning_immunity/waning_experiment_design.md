@@ -1,6 +1,6 @@
 # Experiment design: can we drop waning immunity from the benchmark?
 
-Status: **design, not run.** Written 2026-12-22, revised 2026-12-24.
+Status: **design, not run.** Written 2026-12-22, revised 2026-12-25.
 
 ## Question
 
@@ -246,25 +246,53 @@ preset, the Latin hypercube has one column fewer and the starts differ.
 | setting | value |
 |---|---|
 | Starts | 100 Latin hypercube starts (pilot: 20), `ode_init_seed: 0`, `experiments.seed = ode_init.row` |
-| Loss | log-MSE with a floor of one case, the same for every arm |
+| Loss | MSE (`mse`), the same for every arm |
 | Optimiser | Adam, exponential decay 0.9995, 5000 epochs, no early stopping |
 | Learning rates | network 1e-3, kinetic parameters and initial values 5e-2 (`per_group_lr_grouped`) |
 | Scaling | max for observations and time, fitted on the training window |
 
-**Why log-MSE.** Ebola runs from 30 to 57,985 cases, so plain MSE mostly fits the peak. Waning shows most
-in the tail, so log-MSE gives it a fairer chance.
+**Why MSE.** Whether waning matters is a statement about the dynamics, so in theory the loss shouldn't
+decide it. MSE needs no new code, and no loss was clearly better in our tests. Good fits (training
+R² above 0.8) out of 20 starts, kinetic learning rate 5e-2:
 
-**Why the floor.** Test on ebola, plain SIR, `pure_prior`, `train_end` 280, 20 starts:
-
-| loss | kinetic lr | good fits (R² ≥ 0.8) | the other starts |
+| test | MSE | `log_mse` | log-MSE, one-case floor |
 |---|---|---|---|
-| MSE | 5e-2 | 13 | 7 predict-zero |
-| MSE | 5e-3 | 18 | 2 predict-zero; many of the 18 not finished training |
-| `log_mse` as it is | 5e-2 | 8 | 12 stopped with a solver error |
-| log-MSE, one-case floor | 5e-2 | 14 | 6 predict-zero, all starting with β well below γ |
+| ebola, SIR, `pure_prior`, `train_end` 280, β starts 0.1 to 1 | 13 | 8 (12 crashed) | 14 |
+| COVID, SIRS, `parameter_additive`, `train_end` 50 | 12 | 12 (2 crashed) | 14 |
+| synthetic with waning, SIRS, `parameter_additive`, `train_end` 280 | 13 | not run | 12 |
 
-The test used narrow start ranges (β 0.1 to 1, γ 0.07 to 0.7). With the literature range for β (up to 15)
-and MSE, 9 of 20 starts were good. The range up to 3 has not been tested yet.
+The last two use the start ranges above.
+
+**Limit.** In practice the loss still decides which errors count. MSE is dominated by the days with many
+cases, and waning shows most in the tail, so a small effect in the tail can be missed. The log-scale
+forecast error (below) and the synthetic curve with waning are there to catch this. On COVID with SEIR and
+30 training days, Umur found more good fits with `log_mse` than with MSE (90 % against 59 % of 1,000
+starts). Our tests don't show that gain, and we don't know why.
+
+### Mini experiment on the synthetic curves (2026-12-25)
+
+Question: can this setup, trained with MSE, detect waning at all? 20 paired starts, network on infection,
+480 runs. Median paired difference in MAE ratio, waning on minus off (negative = waning helps, within
+±0.05 = tie):
+
+| model | with waning, day 280 | without waning, day 280 | with waning, day 168 | without waning, day 168 |
+|---|---|---|---|---|
+| `pure_prior` | −3.19 | +0.10 | −0.01 | +0.01 |
+| `parameter_additive` | −0.81 | 0.00 | −0.01 | +0.02 |
+| `process_perturbative` | −0.73 | +0.01 | 0.00 | +0.02 |
+
+- Waning wins at day 280 on the curve that has it, and never on the curve without it. MSE stays.
+- The network hides part of the effect: the gain is smaller with a network than without.
+- Fitted ω of the good UDE fits: 0.005 to 0.008 at day 280 (true value 0.0056), 0.0001 to 0.026 at day 168.
+- Comparing only the best-trained UDE of each arm at day 280 gives much smaller gaps (0.10 and 0.04).
+- Limit: one noise-free curve with strong waning and two cut-offs. It doesn't show that weak waning in ebola
+  would be found.
+
+**Failed starts are accepted.** The 7 starts with R0 = β/γ of 4 or more failed in every group. The other 13
+started with R0 below 1 and fitted, apart from one missed fit in 2 of the 24 groups. No start had an R0 between
+1 and 4. The start ranges are not narrowed to avoid this: choosing starts because they fit the later curve
+would use knowledge of the future, and β above 1 is realistic for some diseases. Both arms lose the same
+starts, so the comparison stays fair.
 
 ## Scores
 
@@ -355,10 +383,9 @@ Base: `main` (has #125–#127) plus the ebola data from #129.
 
 ## Before the full run
 
-1. Add the one-case floor to `log_mse` (its own small PR, since the loss is shared).
-2. Time one UDE job per dataset, then set the Slurm time limit.
-3. Run the pilot. Check the failure rate per arm: the loss and learning rates were tested on one prior,
-   without a network, at one ebola cut-off.
+1. Time one UDE job per dataset, then set the Slurm time limit.
+2. Run the pilot. Check the failure rate per arm: on COVID and ebola the loss and
+   learning rates were only tested at one cut-off each, and never with `process_perturbative`.
 
 ## Open decisions
 
