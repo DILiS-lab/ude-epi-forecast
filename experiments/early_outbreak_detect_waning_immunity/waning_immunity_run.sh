@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Waning immunity experiment: launches the runs on allegro (see README.md)
+#
+#   DRY_RUN=1 bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh     # only print
+#   bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh               # pilot
+#   N_STARTS=100 bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh  # full run
+#
+# DATASETS="covid ebola" runs only those datasets. Anything after the script name goes to every
+# run, e.g. launchers=local training.num_epochs=300 for a small test on a laptop.
+# Run it inside tmux: it waits until all jobs are done.
+set -euo pipefail
+cd "$(dirname "$0")/../.."             # go to the repo root, wherever the repo is
+export PATH="$HOME/.local/bin:$PATH"   # where uv is installed on allegro
+
+N_STARTS=${N_STARTS:-20}               # pilot 20, full run 100
+DATASETS=${DATASETS:-"covid ebola synthetic_waning synthetic_no_waning"}
+STAMP=$(date +%Y-%m-%d_%H-%M-%S)
+OUT="multirun/early_outbreak_detect_waning_immunity/${STAMP}"
+LONG_CUTOFFS="56,112,168,224,280,336,392"
+
+# launch <name> <overrides>: one Hydra sweep in the background, output in <name>.log next to its folder
+launch() {
+    local name=$1; shift
+    if [[ -n "${DRY_RUN:-}" ]]; then echo "uv run python main.py $*"; echo; return; fi
+    local log="${OUT}/${name}.log"
+    mkdir -p "$(dirname "${log}")"
+    echo "started ${name}"
+    { uv run python main.py "$@" "hydra.sweep.dir=${OUT}/${name}" > "${log}" 2>&1 \
+        && echo "done    ${name}" || echo "FAILED  ${name}, see ${log}"; } &
+}
+
+for dataset in ${DATASETS}; do
+    case "${dataset}" in
+        covid)               data="data=covid_counts_max experiments.horizon=12 experiments.train_end=12,25,37,50,62,74,87" ;;
+        synthetic_waning)    data="data=waning_exp_sirs experiments.horizon=56 experiments.train_end=${LONG_CUTOFFS}" ;;
+        synthetic_no_waning) data="data=waning_exp_sir experiments.horizon=56 experiments.train_end=${LONG_CUTOFFS}" ;;
+        # the ebola config has no scaling
+        ebola)               data="data=ebola_cases_daily experiments.horizon=56 experiments.train_end=${LONG_CUTOFFS}
+            data.modelling_space.y_scaler=max data.time.time_scaling=max" ;;
+        *) echo "unknown dataset: ${dataset}"; exit 1 ;;
+    esac
+    common="presets=early_outbreak_waning_sirs ode_init.n_starts=${N_STARTS} ${data}"
+
+    # no quotes around ${common}: it has to split into separate overrides
+    launch "${dataset}/waning_on"      ${common} priors=sirs_literature                architecture=pure_prior,parameter_additive,process_perturbative "$@"
+    launch "${dataset}/waning_off"     ${common} priors=sirs_literature_no_waning      architecture=pure_prior,parameter_additive,process_perturbative "$@"
+    launch "${dataset}/correct_waning" ${common} priors=sirs_literature_correct_waning architecture=parameter_additive,process_perturbative "$@"
+done
+wait

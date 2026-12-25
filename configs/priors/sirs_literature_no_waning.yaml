@@ -1,0 +1,17 @@
+# sirs_literature with waning switched off, for the waning immunity experiment
+# (experiments/early_outbreak_detect_waning_immunity/waning_experiment_design.md)
+#
+# omega is held at almost 0 (immune for over a million years), so nobody goes back to S: an SIR model.
+# omega keeps a start range so that beta, gamma and I0 get exactly the same starts as in sirs_literature.
+defaults:
+  - sirs_literature
+  - _self_
+
+prior:
+  omega:
+    value: 1.0e-10
+    lower: 1.0e-12
+    upper: 1.0e-9
+    start_dist:
+      min_value: 1.0e-11
+      max_value: 5.0e-10

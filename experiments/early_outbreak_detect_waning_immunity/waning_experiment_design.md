@@ -12,6 +12,9 @@ with waning. Dropping it saves about 0.9 million runs (12 UDE variants × 70 cut
 This is a **screening** on case data: does adding waning (an R → S flow) to the prior improve the
 forecasts of the UDEs built on it? The comparison is **SIRS against SIR**, which differ only in waning.
 
+**Scope: one wave.** The benchmark is about early epidemics, roughly the first wave, so the question is whether
+waning matters within that wave. What it does to later waves is not tested here.
+
 The priors are defined in the guidebook (`documents/ude_repo_guidebook.pdf`, section numbers as on `main`,
 2026-12-24):
 
@@ -164,8 +167,6 @@ The columns are `new_infections` and `time_idx`. Days count from 0, as in the eb
 
 With waning, "all cases" can count a person twice.
 
-**If we want noise later:** add it to the daily cases, after the differences are taken. simbaML's own `noiser`
-would also change `cases_so_far`, and differencing a noisy running total magnifies the noise.
 
 **New cases per day at each cut-off:**
 
@@ -194,6 +195,9 @@ maximum. Extra cases from waning in the 56 days after a cut-off:
 
 - **Limit:** passing this control shows that the experiment can detect clear waning. It doesn't show that
   it could detect weak waning in ebola.
+- **The last two cut-offs with waning go beyond one wave.** Cases fall until about day 345 and then rise again, so
+  the forecasts from 336 and 392 cover the start of a second wave. They still show that waning can be
+  detected, but the evidence for a single wave comes from 224 and 280.
 - **Waning off is judged on cut-offs up to 280.** After that there are fewer than 10 cases a day, so the
   MAE ratio is unreliable.
 
@@ -259,6 +263,27 @@ The SIR and SIRS arms use the same SIRS preset:
   starts 3e-4 to 1e-2 per day, log-uniform (average immunity of 100 days to about 9 years). The table's
   lowest start, 1e-5 (274 years), covers lifelong immunity, which is already SIR.
 - **waning off:** ω bounds 1e-12 to 1e-9 per day, so nobody returns to S in practice.
+
+**Waning times with waning on.** 1/ω is the average time a recovered person stays immune:
+
+| | ω per day | average immunity 1/ω |
+|---|---|---|
+| shortest allowed in training (upper bound) | 5e-2 | 20 days |
+| shortest start | 1e-2 | 100 days |
+| longest start | 3e-4 | 3,333 days (9 years) |
+| longest allowed in training (lower bound) | 1e-6 | 1,000,000 days (about 2,700 years, no waning in practice) |
+
+Compared with the length of the datasets. The last three columns show how many of the people who recover on
+day 0 have lost their immunity by the last day, 1 − exp(−ω × length):
+
+| dataset | length | 1/ω = 20 days | 1/ω = 100 days | 1/ω = 3,333 days |
+|---|---|---|---|---|
+| COVID-19 Germany, wave 1 | 100 days | 99 % | 63 % | 3 % |
+| Ebola | 449 days | 100 % | 99 % | 13 % |
+| Synthetic (true value 180 days, or no waning) | 449 days | 100 % | 99 % | 13 % |
+
+These are upper limits, since most people recover later than day 0. The effect on new cases also depends on how
+many people have recovered: in COVID wave 1 that is a very small part of the population.
 
 Start ranges of the other parameters, the same for both arms and all datasets (log-uniform):
 
@@ -389,27 +414,30 @@ Report the win / tie / loss counts and the size of the differences.
 ```
 configs/priors/kinetic_parameters/omega.yaml       ω from the literature table
 configs/priors/sirs_literature.yaml                SIRS prior: start ranges and I0
-configs/presets/early_outbreak_waning_sirs.yaml    training, multistart
+configs/priors/sirs_literature_no_waning.yaml      the same, ω held at almost 0
+configs/priors/sirs_literature_correct_waning.yaml the same, the network corrects waning
+configs/presets/early_outbreak_waning_sirs.yaml    training, multistart, Slurm
 configs/data/                                      ebola (PR #129), synthetic on / off
 experiments/early_outbreak_detect_waning_immunity/
     waning_experiment_design.md                    this file
     make_synthetic.py                              makes the two synthetic curves (simbaML)
-    waning_immunity.sh                             launches the arms on allegro
+    waning_immunity_run.sh                         launches the arms on allegro
     analyze.py                                     scores, decision rule, figures
     README.md                                      how to run, results
 ```
 
-### waning_immunity.sh
+### waning_immunity_run.sh
 
-- One arm = dataset, waning on / off, construction, target: 32 arms.
-- One launch per arm. It sweeps the 7 cut-offs with `experiments.train_end=...` (possible since #127), with
-  `ode_init.rows_per_job` = `ode_init.n_starts`, so each Slurm job holds one cut-off.
-- The target is set by overriding `architecture.model.alpha`. Flow order in SIRS: incidence, waning,
-  recovery. Kinetic parameter order: β, γ, ω.
-- The script sets per dataset: `data`, cut-offs, horizon, and max
-  scaling (the ebola config has none).
-- `ARMS`, `STAMP`, `PARALLEL` and extra Hydra overrides as in `experiments/baselines/run.sh` (PR #134).
-- Results: `multirun/early_outbreak_detect_waning_immunity/<stamp>/<arm>/`.
+- Three launches per dataset, 12 in total, side by side: waning on (`sirs_literature`), waning off
+  (`sirs_literature_no_waning`), and the network correcting waning (`sirs_literature_correct_waning`). They
+  can't be one launch, because Hydra writes the table of starts once per launch, for one prior.
+- Hydra sweeps the constructions and the 7 cut-offs. `ode_init.rows_per_job` = `ode_init.n_starts` (preset),
+  so each Slurm job holds all starts of one construction and cut-off: 224 jobs.
+- The script sets per dataset: `data`, cut-offs, horizon, and max scaling for ebola (its config has none).
+- `N_STARTS` (20 = pilot, 100 = full run), `DATASETS`, `DRY_RUN=1` (only prints), and extra Hydra overrides
+  after the script name.
+- Results: `multirun/early_outbreak_detect_waning_immunity/<stamp>/<dataset>/<waning_on, waning_off or
+  correct_waning>/`, with the output of each launch in a `.log` file next to its folder.
 
 Base: `main` (has #125–#127) plus the ebola data from #129.
 

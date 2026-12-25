@@ -1,0 +1,8 @@
+# sirs_literature where the network corrects waning instead of infection, for the waning immunity
+# experiment (experiments/early_outbreak_detect_waning_immunity/waning_experiment_design.md)
+defaults:
+  - sirs_literature
+  - _self_
+
+alpha_process:   [0, 1, 0]   # incidence, waning_immunity, recovery
+alpha_parameter: [0, 0, 1]   # beta, gamma, omega

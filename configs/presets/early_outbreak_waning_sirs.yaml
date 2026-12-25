@@ -1,6 +1,9 @@
 # @package _global_
 preset_name: early_outbreak_waning_sirs
 
+# preset to test the usefulness of R->S processes (waning immunity) in early outbreak (first wave)
+# will compare UDE constructions using SIR and SIRS to see if the waning immunity can be detected
+
 defaults:
   - /presets/basic_run
   - override /architecture: parameter_additive
@@ -8,12 +11,13 @@ defaults:
   - override /data: waning_exp_sirs
   - override /experiments: forecast
   - override /ode_init: multistart_latin_hyper_cube
+  - override /launchers: slurm        # on a laptop: launchers=local
   - _self_
 
 
 experiments:
-  train_end: 280       # default, waning_immunity.sh sweeps the cut-offs
-  horizon: 56          # days; 12 for covid (set in waning_immunity.sh)
+  train_end: 280       # default, waning_immunity_run.sh sweeps the cut-offs
+  horizon: 56          # days; 12 for covid (set in waning_immunity_run.sh)
   seed: ${ode_init.row}  # each start its own seed: E0/I0 draw and network weights differ per start
   wandb:
     enabled: false
