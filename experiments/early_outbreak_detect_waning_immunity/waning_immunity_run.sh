@@ -5,6 +5,7 @@
 #   bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh               # pilot
 #   N_STARTS=100 bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh  # full run
 #
+# UQ=1 in front runs the second opinion: negative binomial noise, on covid and ebola only.
 # DATASETS="covid ebola" runs only those datasets. Anything after the script name goes to every
 # run, e.g. launchers=local training.num_epochs=300 for a small test on a laptop.
 # Run it inside tmux: it waits until all jobs are done.
@@ -13,8 +14,15 @@ cd "$(dirname "$0")/../.."             # go to the repo root, wherever the repo 
 export PATH="$HOME/.local/bin:$PATH"   # where uv is installed on allegro
 
 N_STARTS=${N_STARTS:-20}               # pilot 20, full run 100
-DATASETS=${DATASETS:-"covid ebola synthetic_waning synthetic_no_waning"}
 STAMP=$(date +%Y-%m-%d_%H-%M-%S)
+if [[ -n "${UQ:-}" ]]; then
+    PRESET=early_outbreak_waning_sirs_uq
+    DATASETS=${DATASETS:-"covid ebola"}
+    STAMP="${STAMP}_uq"
+else
+    PRESET=early_outbreak_waning_sirs
+    DATASETS=${DATASETS:-"covid ebola synthetic_waning synthetic_no_waning"}
+fi
 OUT="multirun/early_outbreak_detect_waning_immunity/${STAMP}"
 LONG_CUTOFFS="56,112,168,224,280,336,392"
 
@@ -39,7 +47,7 @@ for dataset in ${DATASETS}; do
             data.modelling_space.y_scaler=max data.time.time_scaling=max" ;;
         *) echo "unknown dataset: ${dataset}"; exit 1 ;;
     esac
-    common="presets=early_outbreak_waning_sirs ode_init.n_starts=${N_STARTS} ${data}"
+    common="presets=${PRESET} ode_init.n_starts=${N_STARTS} ${data}"
 
     # no quotes around ${common}: it has to split into separate overrides
     launch "${dataset}/waning_on"      ${common} priors=sirs_literature                architecture=pure_prior,parameter_additive,process_perturbative "$@"

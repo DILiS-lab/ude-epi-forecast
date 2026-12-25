@@ -1,0 +1,17 @@
+# @package _global_
+preset_name: early_outbreak_waning_sirs_uq
+
+# early_outbreak_waning_sirs with uncertainty: negative binomial noise on the case counts.
+# First half: fit the mean with mse. Second half: also learn how much the data scatter (phi).
+# Only for covid and ebola: the synthetic curves have no noise, so there is no scatter to learn.
+defaults:
+  - early_outbreak_waning_sirs
+  - override /noise: negative_binomial   # must stay last of the overrides
+  - _self_
+
+training:
+  loss: obs_nll
+  warmup:
+    epochs: 3000            # of training.num_epochs (6000)
+    loss: mse               # log_mse crashed 13 of 20 starts on ebola
+    noise_init: residuals   # phi starts from the scatter around the warm-up fit

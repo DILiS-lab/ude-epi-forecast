@@ -48,8 +48,8 @@ training:
     initial_values:
       learning_rate:
         init_value: 5e-2
-  num_epochs: 5000
-  patience: 5000       # no early stopping: every start gets the same budget
+  num_epochs: 6000
+  patience: 6000       # no early stopping: every start gets the same budget
   optimizer:
     learning_rate:
       init_value: 1e-3 # network; the kinetic parameters and initial values are set in param_groups

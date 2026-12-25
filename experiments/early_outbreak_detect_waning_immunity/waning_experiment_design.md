@@ -1,6 +1,6 @@
 # Experiment design: can we drop waning immunity from the benchmark?
 
-Status: **mini experiment on the synthetic curves done, pilot and full run not started.** Written 2026-12-22, revised 2026-12-25.
+Status: **pilot with MSE and 5000 epochs done (training side checked, forecast scores not looked at); pilot with 6000 epochs and full run not started.** Written 2026-12-22, revised 2026-12-25.
 
 ## Question
 
@@ -304,7 +304,7 @@ preset, the Latin hypercube has one column fewer and the starts differ.
 |---|---|
 | Starts | 100 Latin hypercube starts (pilot: 20), `ode_init_seed: 0`, `experiments.seed = ode_init.row` |
 | Loss | MSE (`mse`), the same for every arm |
-| Optimiser | Adam, exponential decay 0.9995, 5000 epochs, no early stopping |
+| Optimiser | Adam, exponential decay 0.9995, 6000 epochs, no early stopping |
 | Learning rates | network 1e-3, kinetic parameters and initial values 5e-2 (same as `per_group_lr_grouped`) |
 | Scaling | max for observations and time, fitted on the training window |
 
@@ -350,6 +350,30 @@ started with R0 below 1 and fitted, apart from one missed fit in 2 of the 24 gro
 1 and 4. The start ranges are not narrowed to avoid this: choosing starts because they fit the later curve
 would use knowledge of the future, and β above 1 is realistic for some diseases. Both arms lose the same
 starts, so the comparison stays fair.
+
+### Second opinion with uncertainty (UQ)
+
+The main result uses MSE on all four datasets, and the decision rule is applied to it. COVID and ebola are also
+trained with a **negative binomial** noise model, as Swenja recommends for case counts (issue #82). This shows
+whether the conclusion depends on the loss, and gives uncertainty bands.
+
+| epochs | loss | trains |
+|---|---|---|
+| 1 to 3000 | MSE (warm-up) | the curve |
+| 3001 to 6000 | negative binomial | the curve and the scatter around it (phi) |
+
+At the switch, the optimiser and its learning rates start again from the beginning.
+
+Why the MSE warm-up: tests with SIRS and `parameter_additive`, 20 starts, good fits (R² above 0.8) / crashed:
+
+| warm-up | COVID, `train_end` 50 | ebola, `train_end` 280 |
+|---|---|---|
+| `mse` | 12 / 0 | 9 / 0 |
+| `poisson_nll` | 16 / 1 | 5 / 3 |
+| `log_mse` (issue #82) | 12 / 4 | 1 / 13 |
+
+The synthetic curves are left out: they have no noise, so phi ran to its upper limit in a test and the starts
+became much slower.
 
 ## Scores
 
@@ -422,6 +446,7 @@ configs/priors/sirs_literature.yaml                SIRS prior: start ranges and 
 configs/priors/sirs_literature_no_waning.yaml      the same, ω held at almost 0
 configs/priors/sirs_literature_correct_waning.yaml the same, the network corrects waning
 configs/presets/early_outbreak_waning_sirs.yaml    training, multistart, Slurm
+configs/presets/early_outbreak_waning_sirs_uq.yaml the same with negative binomial noise
 configs/data/                                      ebola (PR #129), synthetic on / off
 experiments/early_outbreak_detect_waning_immunity/
     waning_experiment_design.md                    this file
@@ -439,6 +464,7 @@ experiments/early_outbreak_detect_waning_immunity/
 - Hydra sweeps the constructions and the 7 cut-offs. `ode_init.rows_per_job` = `ode_init.n_starts` (preset),
   so each Slurm job holds all starts of one construction and cut-off: 224 jobs.
 - The script sets per dataset: `data`, cut-offs, horizon, and max scaling for ebola (its config has none).
+- `UQ=1` runs the second opinion (112 jobs, results folder ends in `_uq`).
 - `N_STARTS` (20 = pilot, 100 = full run), `DATASETS`, `DRY_RUN=1` (only prints), and extra Hydra overrides
   after the script name.
 - Results: `multirun/early_outbreak_detect_waning_immunity/<stamp>/<dataset>/<waning_on, waning_off or
@@ -452,8 +478,14 @@ Base: `main` (has #125–#127) plus the ebola data from #129.
 2. Run the pilot. Check the failure rate per arm: on COVID and ebola the loss and
    learning rates were only tested at one cut-off each, and never with `process_perturbative`.
    Check with the training loss only:
-   - A good fit is finished if its training loss drops by less than 1 % over the last 500 epochs.
-   - If more than 10 % of the good fits in any arm aren't finished: 10,000 epochs for both arms, same
-     learning rates.
+   - A good fit is finished if its training R² rises by less than 0.01 over the last 500 epochs.
+   - If more than 10 % of the good fits in any arm aren't finished: train both arms for longer, same learning
+     rates.
    - If an arm has fewer than 5 good fits out of 20: a small learning rate test for that dataset, with the
      same rates for both arms.
+
+**Changed after the first pilot (2026-12-25).** The finished check used to be "the loss drops by less than 1 % over
+the last 500 epochs", with 10,000 epochs as the remedy. In the pilot most COVID UDE fits missed it, although
+their R² rose by only about 0.001 (median) in those epochs: a small loss can drop by 1 % without the fit
+changing. The check now uses R², and training went from 5000 to 6000 epochs. Only the training side of the
+pilot was used for this, no forecast scores.
