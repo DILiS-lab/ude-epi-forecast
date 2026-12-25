@@ -17,7 +17,7 @@ We train the same models with and without waning, from the same starts, and comp
 - **Main score:** forecast MAE ÷ MAE of repeating the last training value. Below 1 is better than repeating it.
 - **Loss:** MSE. As a second opinion, COVID and ebola are also trained with negative binomial noise, which gives
   uncertainty bands (`UQ=1`).
-- **Size:** 4,480 runs in the pilot (20 starts), 22,400 in the full run (100 starts), plus half as
+- **Size:** 4,480 runs in the pilot (20 starts), 33,600 in the full run (150 starts), plus half as
   many for the second opinion.
 
 ![New cases per day in the four datasets, with the 7 training cut-offs](figures/fig1_training_cutoffs.png)

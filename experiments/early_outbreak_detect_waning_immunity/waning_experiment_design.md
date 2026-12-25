@@ -1,6 +1,6 @@
 # Experiment design: can we drop waning immunity from the benchmark?
 
-Status: **pilot with MSE and 5000 epochs done (training side checked, forecast scores not looked at); pilot with 6000 epochs and full run not started.** Written 2026-12-22, revised 2026-12-25.
+Status: **pilots done or finishing (training side checked, forecast scores not looked at); full run not started.** Written 2026-12-22, revised 2026-12-25.
 
 ## Question
 
@@ -246,9 +246,11 @@ input is `time` in every UDE.
 | | starts | runs | Slurm jobs |
 |---|---|---|---|
 | Pilot | 20 | 4,480 | 224 |
-| Full run | 100 | 22,400 | 224 |
+| Full run | 150 | 33,600 | 224 |
 
-The full run is about 2 % of what dropping SIRS would save. Rough compute: 75 to 250 CPU-hours, from
+The full run is about 4 % of what dropping SIRS would save. It was planned with 100 starts and raised to 150
+after the pilot, because ebola at cut-offs 168 and 224 had only 3 to 6 good fits out of 20. Rough compute: 110 to
+375 CPU-hours, from
 about 13 CPU-seconds per UDE start on COVID (baselines experiment, PR #134) and a guess of 3 times that
 for the longer series.
 
@@ -302,7 +304,7 @@ preset, the Latin hypercube has one column fewer and the starts differ.
 
 | setting | value |
 |---|---|
-| Starts | 100 Latin hypercube starts (pilot: 20), `ode_init_seed: 0`, `experiments.seed = ode_init.row` |
+| Starts | 150 Latin hypercube starts (pilot: 20), `ode_init_seed: 0`, `experiments.seed = ode_init.row` |
 | Loss | MSE (`mse`), the same for every arm |
 | Optimiser | Adam, exponential decay 0.9995, 6000 epochs, no early stopping |
 | Learning rates | network 1e-3, kinetic parameters and initial values 5e-2 (same as `per_group_lr_grouped`) |
@@ -477,6 +479,7 @@ experiments/early_outbreak_detect_waning_immunity/
     make_synthetic.py                              makes the two synthetic curves (simbaML)
     waning_immunity_run.sh                         launches the arms on allegro
     plot_cutoffs.py                                figure of the datasets and cut-offs (README)
+    waning_eval.sh                                 submits missing summaries (aggregation) as Slurm jobs
     analyze.py                                     scores, decision rule, figures
     README.md                                      how to run, results
 ```
@@ -490,7 +493,7 @@ experiments/early_outbreak_detect_waning_immunity/
   so each Slurm job holds all starts of one construction and cut-off: 224 jobs.
 - The script sets per dataset: `data`, cut-offs, horizon, and max scaling for ebola (its config has none).
 - `UQ=1` runs the second opinion (112 jobs, results folder ends in `_uq`).
-- `N_STARTS` (20 = pilot, 100 = full run), `DATASETS`, `DRY_RUN=1` (only prints), and extra Hydra overrides
+- `N_STARTS` (20 = pilot, 150 = full run), `DATASETS`, `DRY_RUN=1` (only prints), and extra Hydra overrides
   after the script name.
 - Results: `multirun/early_outbreak_detect_waning_immunity/<stamp>/<dataset>/<waning_on, waning_off or
   correct_waning>/`, with the output of each launch in a `.log` file next to its folder.

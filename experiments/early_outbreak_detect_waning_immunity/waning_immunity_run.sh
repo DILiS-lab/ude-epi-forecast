@@ -3,7 +3,7 @@
 #
 #   DRY_RUN=1 bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh     # only print
 #   bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh               # pilot
-#   N_STARTS=100 bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh  # full run
+#   N_STARTS=150 bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh  # full run
 #
 # UQ=1 in front runs the second opinion: negative binomial noise, on covid and ebola only.
 # DATASETS="covid ebola" runs only those datasets. Anything after the script name goes to every
@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."             # go to the repo root, wherever the repo is
 export PATH="$HOME/.local/bin:$PATH"   # where uv is installed on allegro
 
-N_STARTS=${N_STARTS:-20}               # pilot 20, full run 100
+N_STARTS=${N_STARTS:-20}               # pilot 20, full run 150
 STAMP=$(date +%Y-%m-%d_%H-%M-%S)
 if [[ -n "${UQ:-}" ]]; then
     PRESET=early_outbreak_waning_sirs_uq

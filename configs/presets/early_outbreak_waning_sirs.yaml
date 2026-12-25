@@ -35,7 +35,7 @@ architecture:
     nn_input_mode: time  # the network sees t only: beta(t) is a function of time
 
 ode_init:
-  n_starts: 100        # pilot: 20
+  n_starts: 150        # pilot: 20
   rows_per_job: ${ode_init.n_starts}  # one job holds all starts of one cut-off
   ode_init_seed: 0     # same starts table in every arm
 
