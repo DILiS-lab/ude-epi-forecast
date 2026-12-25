@@ -386,11 +386,13 @@ Per run:
 
 **Failed runs are removed before any comparison**, and the failure rate is reported per arm. The check
 matters: on ebola at `train_end` 280, predicting zero cases gets an MAE ratio of 0.66 and so "beats"
-persistence. A pair counts only if both starts fitted.
+persistence. A pair counts only if both starts fitted (see "Valid comparisons and fit rates").
 
 ## Decision rule
 
-**Final since 2026-12-25, before the pilot.** The 0.05 margin and the 10 % limit don't change after this.
+**Final since 2026-12-25, before the pilot.** The 0.05 margin and the 10 % limit don't change after this. The part
+on valid comparisons and fit rates was added later the same day, after looking at the training fits of the first
+pilot and before looking at any forecast scores.
 
 One comparison = one dataset, construction, target and cut-off: the median over
 paired starts of the MAE ratio with waning minus without.
@@ -405,10 +407,32 @@ paired starts of the MAE ratio with waning minus without.
 Models that correct waning have no matching SIR model. They are compared with the infection correction of the prior
 without waning, under the same construction.
 
+### Valid comparisons and fit rates
+
+A forecast only means something if the model fits the training data (training R² of at least 0.8), so the scores
+use pairs where both starts fit. That alone can mislead. Example: SIRS fits 5 % of its starts and SIR 10 %. SIRS
+could win on the few shared pairs although it usually doesn't fit at all. So:
+
+- **A comparison is valid with at least 5 pairs where both starts fit.** Otherwise it is reported as "too few
+  fits", and not as a tie.
+- **Every result is reported with its fit counts:** both fit, only waning on, only waning off, neither.
+- **A win is worded as** "better among the starts where both fit", with the number of pairs.
+- **The fit rate is a result of its own.** If waning on fits at least 10 percentage points more often than waning
+  off on COVID or ebola, the forecast scores alone are not enough to drop it. If it fits less often, that counts
+  against waning and is reported next to any wins. The rate is taken over all starts and cut-offs, valid or
+  not, of the models that exist with and without waning (`pure_prior` and the infection corrections).
+- **Fewer than 35 valid comparisons of 70:** no conclusion.
+
+Known from the first pilot: on COVID from cut-off 37 on, models with a constant β (`pure_prior`, and the network
+correcting waning) have no good fits, because β has to fall after the contact ban. These are 15 comparisons.
+
+### When to drop waning
+
 **Drop R → S on case data if all three hold:**
 
-1. Waning wins at most 10 % of the comparisons on COVID and ebola: at most 7 of 70
-   (`pure_prior`, 2 infection and 2 waning corrections, × 7 cut-offs × 2 datasets).
+1. Waning wins at most 10 % of the **valid** comparisons on COVID and ebola. There are 70 in total (`pure_prior`,
+   2 infection and 2 waning corrections, × 7 cut-offs × 2 datasets). In the first pilot 15 of them had no fits
+   with waning (below), which leaves at most 55, so at most 5 wins.
 2. No construction and target wins consistently. Consistently = most of the late cut-offs (4–7) on ebola.
    COVID is expected to tie everywhere, so it can't be required to agree.
 3. Waning does win on the synthetic curve with waning at late cut-offs. Otherwise the experiment can't
@@ -436,7 +460,7 @@ Report the win / tie / loss counts and the size of the differences.
   the waning-off arm as ω = 0. `pure_prior` with SIRS, on ebola and the synthetic curve with
   waning, cut-offs 4–7, 100 starts. The starts are the same, so here a slope does come from ω.
 - **Start ω against fitted ω:** if the fits stay spread out, the data don't determine ω.
-- **Failure rate** per arm.
+- **Fit counts** next to every comparison: both fit, only waning on, only waning off, neither.
 
 ## Files
 
@@ -452,6 +476,7 @@ experiments/early_outbreak_detect_waning_immunity/
     waning_experiment_design.md                    this file
     make_synthetic.py                              makes the two synthetic curves (simbaML)
     waning_immunity_run.sh                         launches the arms on allegro
+    plot_cutoffs.py                                figure of the datasets and cut-offs (README)
     analyze.py                                     scores, decision rule, figures
     README.md                                      how to run, results
 ```

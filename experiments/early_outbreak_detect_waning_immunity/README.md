@@ -3,7 +3,7 @@
 
 For further details see [waning_experiment_design.md](waning_experiment_design.md).
 
-**Claim tested:** do ode priors we have waning immunity ( process from $R -> S$ ) have an observable effect for early outbreak forecasting.
+**Claim tested:** do ode priors we have waning immunity ( process from $R$ -> $S$ ) have an observable effect for early outbreak forecasting.
 
 ## Setup
 
@@ -20,3 +20,8 @@ We train the same models with and without waning, from the same starts, and comp
 - **Size:** 4,480 runs in the pilot (20 starts), 22,400 in the full run (100 starts), plus half as
   many for the second opinion.
 
+![New cases per day in the four datasets, with the 7 training cut-offs](figures/fig1_training_cutoffs.png)
+
+New cases per day and the training cut-offs (dotted). The two synthetic curves differ only in waning. Every model
+trains from day 0 up to its cut-off and forecasts the days after it: 12 days for COVID-19, 56 for the others. Made
+by `plot_cutoffs.py`.
