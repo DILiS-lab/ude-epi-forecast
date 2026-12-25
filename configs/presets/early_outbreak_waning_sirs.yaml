@@ -1,0 +1,55 @@
+# @package _global_
+preset_name: early_outbreak_waning_sirs
+
+defaults:
+  - /presets/basic_run
+  - override /architecture: parameter_additive
+  - override /priors: sirs_literature
+  - override /data: waning_exp_sirs
+  - override /experiments: forecast
+  - override /ode_init: multistart_latin_hyper_cube
+  - _self_
+
+
+experiments:
+  train_end: 280       # default, waning_immunity.sh sweeps the cut-offs
+  horizon: 56          # days; 12 for covid (set in waning_immunity.sh)
+  seed: ${ode_init.row}  # each start its own seed: E0/I0 draw and network weights differ per start
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+architecture:
+  model:
+    nn_input_mode: time  # the network sees t only: beta(t) is a function of time
+
+ode_init:
+  n_starts: 100        # pilot: 20
+  rows_per_job: ${ode_init.n_starts}  # one job holds all starts of one cut-off
+  ode_init_seed: 0     # same starts table in every arm
+
+training:
+  loss: mse
+  param_groups:        # src/training/optimizers.py; merged over training.optimizer
+    kinetic:
+      learning_rate:
+        init_value: 5e-2
+    initial_values:
+      learning_rate:
+        init_value: 5e-2
+  num_epochs: 5000
+  patience: 5000       # no early stopping: every start gets the same budget
+  optimizer:
+    learning_rate:
+      init_value: 1e-3 # network; the kinetic parameters and initial values are set in param_groups
+
+hydra:
+  sweep:
+    dir: multirun/early_outbreak_detect_waning_immunity/${now:%Y-%m-%d_%H-%M-%S}
