@@ -224,10 +224,21 @@ the settings.
 The SIR and SIRS arms use the same SIRS preset:
 
 - **waning on:** ω trainable, literature range (`kinetic_parameter_ranges.yaml`): bounds 1e-6 to 5e-2,
-  starts 1e-5 to 1e-2 per day.
+  starts 3e-4 to 1e-2 per day, log-uniform (average immunity of 100 days to about 9 years). The table's
+  lowest start, 1e-5 (274 years), covers lifelong immunity, which is already SIR.
 - **waning off:** ω bounds 1e-12 to 1e-9 per day, so nobody returns to S in practice.
 
-Both arms then have the same β and γ starts, and can be compared start by start. With a separate SIR
+Start ranges of the other parameters, the same for both arms and all datasets (log-uniform):
+
+| | starts | why |
+|---|---|---|
+| β | 0.03 to 3 per day | literature range, but its top value of 15 comes from measles |
+| γ | 0.07 to 0.85 per day | literature range |
+| I0 | 30 to 750 people | cases on the first day (33 for COVID, 49 for the others) × 1 to 15 days infectious |
+
+S0 = N − I0 and R0 = 0. I0 is trainable, between 1 person and 10 % of N.
+
+Both arms then have the same β, γ and I0 starts, and can be compared start by start. With a separate SIR
 preset, the Latin hypercube has one column fewer and the starts differ.
 
 ## Training
@@ -253,7 +264,7 @@ in the tail, so log-MSE gives it a fairer chance.
 | log-MSE, one-case floor | 5e-2 | 14 | 6 predict-zero, all starting with β well below γ |
 
 The test used narrow start ranges (β 0.1 to 1, γ 0.07 to 0.7). With the literature range for β (up to 15)
-and MSE, 9 of 20 starts were good.
+and MSE, 9 of 20 starts were good. The range up to 3 has not been tested yet.
 
 ## Scores
 
@@ -317,7 +328,8 @@ Report the win / tie / loss counts and the size of the differences.
 
 ```
 configs/priors/kinetic_parameters/omega.yaml       ω from the literature table
-configs/presets/early_outbreak_waning_sirs.yaml    prior, z0, training, multistart
+configs/priors/sirs_literature.yaml                SIRS prior: start ranges and I0
+configs/presets/early_outbreak_waning_sirs.yaml    training, multistart
 configs/data/                                      ebola (PR #129), synthetic on / off
 experiments/early_outbreak_detect_waning_immunity/
     waning_experiment_design.md                    this file
@@ -334,7 +346,7 @@ experiments/early_outbreak_detect_waning_immunity/
   `ode_init.rows_per_job` = `ode_init.n_starts`, so each Slurm job holds one cut-off.
 - The target is set by overriding `architecture.model.alpha`. Flow order in SIRS: incidence, waning,
   recovery. Kinetic parameter order: β, γ, ω.
-- The script sets per dataset: `data`, cut-offs, horizon, start range of the initial values, and max
+- The script sets per dataset: `data`, cut-offs, horizon, and max
   scaling (the ebola config has none).
 - `ARMS`, `STAMP`, `PARALLEL` and extra Hydra overrides as in `experiments/baselines/run.sh` (PR #134).
 - Results: `multirun/early_outbreak_detect_waning_immunity/<stamp>/<arm>/`.
@@ -344,13 +356,10 @@ Base: `main` (has #125–#127) plus the ebola data from #129.
 ## Before the full run
 
 1. Add the one-case floor to `log_mse` (its own small PR, since the loss is shared).
-2. Set `random_init: false` for I in the z0 block. The multistart refuses `true`.
-3. Time one UDE job per dataset, then set the Slurm time limit.
-4. Run the pilot. Check the failure rate per arm: the loss and learning rates were tested on one prior,
+2. Time one UDE job per dataset, then set the Slurm time limit.
+3. Run the pilot. Check the failure rate per arm: the loss and learning rates were tested on one prior,
    without a network, at one ebola cut-off.
 
 ## Open decisions
 
-1. **Start range for β:** the literature range, with many failed starts, or a narrower one, the same for
-   both arms.
-2. **The numbers in the rule:** the 0.05 margin and the 10 %.
+1. **The numbers in the rule:** the 0.05 margin and the 10 %.
