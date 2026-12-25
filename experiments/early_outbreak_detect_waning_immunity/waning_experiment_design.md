@@ -366,12 +366,17 @@ persistence. A pair counts only if both starts fitted.
 
 ## Decision rule
 
+**Final since 2026-12-25, before the pilot.** The 0.05 margin and the 10 % limit don't change after this.
+
 One comparison = one dataset, construction, target and cut-off: the median over
 paired starts of the MAE ratio with waning minus without.
 
 - **Win** for waning: better by more than 0.05
 - **Loss:** worse by more than 0.05
 - **Tie:** in between
+
+0.05 is measured in the MAE ratio, so it means 5 % of the persistence error. Example: if persistence is wrong by
+100 cases a day, waning has to save more than 5 of them.
 
 Models that correct waning have no matching SIR model. They are compared with the infection correction of the prior
 without waning, under the same construction.
@@ -452,7 +457,3 @@ Base: `main` (has #125–#127) plus the ebola data from #129.
      learning rates.
    - If an arm has fewer than 5 good fits out of 20: a small learning rate test for that dataset, with the
      same rates for both arms.
-
-## Open decisions
-
-1. **The numbers in the rule:** the 0.05 margin and the 10 %.
