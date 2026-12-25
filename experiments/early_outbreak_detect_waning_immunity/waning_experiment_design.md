@@ -386,6 +386,12 @@ Base: `main` (has #125–#127) plus the ebola data from #129.
 1. Time one UDE job per dataset, then set the Slurm time limit.
 2. Run the pilot. Check the failure rate per arm: on COVID and ebola the loss and
    learning rates were only tested at one cut-off each, and never with `process_perturbative`.
+   Check with the training loss only:
+   - A good fit is finished if its training loss drops by less than 1 % over the last 500 epochs.
+   - If more than 10 % of the good fits in any arm aren't finished: 10,000 epochs for both arms, same
+     learning rates.
+   - If an arm has fewer than 5 good fits out of 20: a small learning rate test for that dataset, with the
+     same rates for both arms.
 
 ## Open decisions
 
