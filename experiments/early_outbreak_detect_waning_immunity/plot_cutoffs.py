@@ -28,9 +28,9 @@ DATASETS = [
     ("Ebola (simulated)",
      {"cases": ("data/phase0/ebola_cases_daily_17501710.csv", "observation")},
      LONG_CUTOFFS, None),
-    ("Synthetic, with and without waning",
-     {"with waning": ("data/simbaml_synthetic/waning_exp_sirs.csv", "new_infections"),
-      "without waning": ("data/simbaml_synthetic/waning_exp_sir.csv", "new_infections")},
+    ("Synthetic, with and without waning immunity",
+     {"with waning\nimmunity": ("data/simbaml_synthetic/waning_exp_sirs.csv", "new_infections"),
+      "without waning\nimmunity": ("data/simbaml_synthetic/waning_exp_sir.csv", "new_infections")},
      LONG_CUTOFFS, None),
 ]
 
@@ -40,7 +40,7 @@ GREY = "#666666"
 # first curve of a panel, second curve
 CURVE_STYLES = [{"color": "#1a1a1a", "ls": "-"}, {"color": "#7a7a7a", "ls": (0, (5, 1.5))}]
 # where the names of the two synthetic curves are written (day, cases)
-NAME_POSITIONS = {"with waning": (228, 1130), "without waning": (171, 170)}
+NAME_POSITIONS = {"with waning\nimmunity": (228, 1130), "without waning\nimmunity": (171, 60)}
 
 
 def plot_dataset(ax, title, curves, cutoffs, day_zero):

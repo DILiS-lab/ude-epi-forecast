@@ -48,8 +48,8 @@ LAUNCHES = {
 TITLES = {
     "covid": "COVID-19 Germany, wave 1",
     "ebola": "Ebola (simulated)",
-    "synthetic_waning": "Synthetic, with waning",
-    "synthetic_no_waning": "Synthetic, without waning",
+    "synthetic_waning": "Synthetic, with waning immunity",
+    "synthetic_no_waning": "Synthetic, without waning immunity",
     "influenza": "Influenza inpatients (simulated)",
 }
 # the datasets of the decision rule; influenza is an extra control
@@ -322,8 +322,8 @@ def plot_scores(runs: pd.DataFrame, save_path: Path) -> None:
         for ax, (dataset, title) in zip(axes[line], titles.items()):
             table = runs[(runs.dataset == dataset) & (runs.model == model) & (runs.corrects != "waning")]
             both_fit = table.groupby(["cutoff", "start"]).good_fit.transform("all")
-            for label, colour, style, waning in (("with waning", WITH, "-", True),
-                                                 ("without waning", WITHOUT, "--", False)):
+            for label, colour, style, waning in (("with waning immunity", WITH, "-", True),
+                                                 ("without waning immunity", WITHOUT, "--", False)):
                 group = table[both_fit & (table.waning == waning)].groupby("cutoff").mae_ratio
                 ratio = group.quantile([0.25, 0.5, 0.75]).unstack()[group.size() >= MIN_PAIRS]
                 ax.fill_between(ratio.index, ratio[0.25], ratio[0.75], color=colour, alpha=0.2, lw=0)
@@ -365,8 +365,8 @@ def plot_trajectories(runs: pd.DataFrame, curves: dict[str, np.ndarray],
     of_model = of_dataset[of_dataset.model == model]
     without_corrects = "infection" if corrects == "waning" else corrects
     arms = [
-        ("with waning", WITH, "-", of_model[of_model.waning & (of_model.corrects == corrects)]),
-        ("without waning", WITHOUT, "--", of_model[~of_model.waning & (of_model.corrects == without_corrects)]),
+        ("with waning immunity", WITH, "-", of_model[of_model.waning & (of_model.corrects == corrects)]),
+        ("without waning immunity", WITHOUT, "--", of_model[~of_model.waning & (of_model.corrects == without_corrects)]),
     ]
     cutoffs = sorted(of_model.cutoff.unique())
     fig, axes = plt.subplots(2, 4, figsize=(15, 6.5))
@@ -402,7 +402,8 @@ def plot_trajectories(runs: pd.DataFrame, curves: dict[str, np.ndarray],
                 plt.Line2D([], [], color="#666666", lw=1, ls=":", label="training cut-off")]
     axes[-1].legend(handles=handles, loc="center", frameon=False,
                     title="line: median of the good fits\nband: middle 50 % of the good fits")
-    network = "no network" if corrects == "nothing" else f"network corrects {corrects}"
+    flow = "waning immunity" if corrects == "waning" else corrects
+    network = "no network" if corrects == "nothing" else f"network corrects {flow}"
     fig.suptitle(f"{TITLES[dataset]}: {model}, {network}")
     fig.supxlabel("day")
     fig.supylabel("new cases")

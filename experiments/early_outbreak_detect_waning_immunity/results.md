@@ -5,21 +5,21 @@ score was looked at. Full run of 2026-12-25: 33,600 runs, 150 starts per model a
 
 ## Answer
 
-**We leave waning out of the benchmark for case data from a single wave.** Adding it to a model never improved the
-forecast on a case dataset:
+**We leave waning out of the benchmark for case data from a single wave.** Adding it to a model never clearly improved
+the typical forecast (median over the starts) on a case dataset:
 
 | dataset | how it was made | same model with waning, compared to without |
 |---|---|---|
-| COVID-19 Germany, wave 1 | real | no difference |
-| Ebola | simulated without waning | no difference |
+| COVID-19 Germany, wave 1 | real | hardly any change |
+| Ebola | simulated without waning | hardly any change, but some starts get worse from day 280 on |
 | Influenza inpatients (extra control) | simulated with waning | worse from just before the peak on |
 | Synthetic curve with waning (control) | simulated, immune for 180 days | **better, from day 224 on** (peak: day 144) |
 
-"No difference" means at most 0.005 in the main score (MAE ÷ persistence MAE); a win needs 0.05.
+"Hardly any change" means that the median difference is at most 0.005 in the main score; a win needs 0.05. The
+main score is the forecast error (MAE) divided by the error of persistence, the forecast that repeats the last training value (see the [README](README.md)).
 
 **When this doesn't hold.** The last row shows that waning can matter: when immunity is short and training goes on well
-after the peak. We didn't test data over several waves, so there waning
-should stay in.
+after the peak. We didn't test data over several waves, so there waning should stay in.
 
 **The decision rule we fixed beforehand is not fully met.** One of its three conditions fails, because of how we planned
 to compare the models where the network corrects waning. With a fairer comparison, added after seeing the scores, all
@@ -42,7 +42,16 @@ added afterwards.
 Main score against training cut-off. Below the dotted line is better than repeating the last training value. Line:
 median, band: middle 50 % of the starts that fit with and without waning.
 
-- **COVID-19 and ebola:** the two lines lie on top of each other at every cut-off.
+- **COVID-19 and ebola:** the two median lines lie almost on top of each other at every cut-off.
+- **Single starts do differ.** Share of the pairs where waning changes the score by more than 0.05 (looked at afterwards,
+  not part of the decision rule):
+
+  | dataset | pairs | waning better | waning worse |
+  |---|---|---|---|
+  | COVID-19 | 1,426 | 4.5 % | 3.0 % |
+  | Ebola, up to day 224 | 506 | 1.8 % | 0.6 % |
+  | Ebola, from day 280 | 503 | 1.2 % | 21.7 % |
+
 - **Synthetic, with waning:** waning wins at every cut-off from day 224 on, in all three models. The first wave
   peaks around day 145, so waning only shows well after the peak.
 - **Synthetic, without waning:** waning never wins. In `pure_prior` it makes the forecast worse at days 336 and 392.
@@ -110,8 +119,8 @@ a model where the network corrects waning. On influenza, the best-trained UDE wi
 
 ## Second opinion: negative binomial noise
 
-COVID-19 and ebola again, trained with a noise model for case counts instead of MSE. This is the pilot, with 20 starts
-per model and cut-off. Same model, with and without waning:
+COVID-19 and ebola again, trained with a noise model for case counts instead of MSE. This is a pilot, a small run with 20
+starts per model and cut-off. Same model, with and without waning:
 
 | dataset | waning wins | tie | waning loses | too few fits |
 |---|---|---|---|---|
@@ -182,7 +191,10 @@ Tables: [tables/parameter_perturbative](tables/parameter_perturbative).
 
 ## Limits
 
-- **Two case datasets,** and the ebola one was simulated without waning, so only COVID-19 could have needed it.
+- **COVID-19 is the only real dataset,** and in wave 1 few people had recovered, so waning could hardly matter there. The
+  other datasets are simulated.
+- **Wastewater was not tested,** so the conclusion doesn't cover it.
+- **The decision rule rests on two case datasets,** COVID-19 and ebola, and the ebola one was simulated without waning.
   Influenza is an extra control, outside the rule.
 - **Fewer than half of the starts fit.** The scores describe the starts that do.
 - **MSE mostly reflects the days with many cases,** so a small effect in the tail could be missed. On

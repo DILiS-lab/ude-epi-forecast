@@ -243,8 +243,33 @@ input is `time` in every UDE.
   change the predicted cases and SIRS ties with SIR by construction. Replacing R → S makes the flow
   independent of R, so R could go below zero.
 - `parameter_perturbative`: also multiplies the rate, like `process_perturbative`, but inside the bounds.
-  It is left out because of this similarity, which is not tested here.
+  It is left out because of this similarity, which is not tested here. (Added later as an extra run, see
+  [results.md](results.md).)
 - `derivative_additive`: doesn't conserve N, so it could imitate waning by adding people to S.
+
+### Model settings in the configs
+
+The same in every run, unless the table says otherwise:
+
+| setting | value | set in |
+|---|---|---|
+| Network size | `nn=standard`: 2 hidden layers of 64, tanh, no bias in the last layer | `configs/nn/standard.yaml` |
+| Network input | `nn_input_mode: time`: only t, divided by the last training day. The network doesn't see S, I or R | preset |
+| Network output | one number, which corrects one rate or one flow | `configs/architecture/` |
+| Prediction | new cases = the infection flow S → I (`pred_flow_index: 0`) | prior |
+| Prediction map, UDEs | `PredictFlow`: the infection flow including the network's correction | `configs/architecture/` |
+| Prediction map, `pure_prior` | `PredictPriorFlow`: the infection flow of the prior | `configs/architecture/pure_prior.yaml` |
+| Solver | `solvers=tsit5`: Tsit5, rtol 1e-3, atol 1e-6 | `configs/solvers/tsit5.yaml` |
+
+**What the network corrects** is set by a mask in the prior config, with a 1 for the corrected entry:
+
+| construction | mask (order of the entries) | network on infection | network on waning |
+|---|---|---|---|
+| `parameter_additive`, `parameter_perturbative` | `alpha_parameter` (β, γ, ω) | [1, 0, 0]: β | [0, 0, 1]: ω |
+| `process_perturbative` | `alpha_process` (infection, waning, recovery) | [1, 0, 0]: S → I | [0, 1, 0]: R → S |
+
+Recovery (γ) is never corrected. The masks for infection are in `sirs_literature.yaml`, those for waning in
+`sirs_literature_correct_waning.yaml`.
 
 ### Size
 
@@ -293,6 +318,17 @@ day 0 have lost their immunity by the last day, 1 − exp(−ω × length):
 
 These are upper limits, since most people recover later than day 0. The effect on new cases also depends on how
 many people have recovered: in COVID wave 1 that is a very small part of the population.
+
+**Where the ranges come from.** The bounds and start ranges of β, γ and ω come from Umur's literature review,
+[kinetic_parameter_ranges.md](../../documents/parameter_ranges/kinetic_parameter_ranges.md). We narrowed two start ranges
+and left the bounds as they are:
+
+| | literature start range | used here | why |
+|---|---|---|---|
+| β | 0.03 to 15 per day | 0.03 to **3** | 15 comes from measles |
+| ω, waning on | 1e-5 to 1e-2 per day | **3e-4** to 1e-2 | 1e-5 is immunity for 274 years, which is already SIR |
+
+I0 is not in the review. Its range comes from the cases on the first day.
 
 Start ranges of the other parameters, the same for both arms and all datasets (log-uniform):
 
@@ -474,13 +510,26 @@ Report the win / tie / loss counts and the size of the differences.
 ## Files
 
 ```
-configs/priors/kinetic_parameters/omega.yaml       ω from the literature table
+configs/priors/kinetic_parameters/
+    kinetic_parameter_ranges.yaml                  the literature table (Umur's review)
+    beta.yaml, gamma.yaml, omega.yaml              bounds and start range of each, from the table
 configs/priors/sirs_literature.yaml                SIRS prior: start ranges and I0
 configs/priors/sirs_literature_no_waning.yaml      the same, ω held at almost 0
 configs/priors/sirs_literature_correct_waning.yaml the same, the network corrects waning
 configs/presets/early_outbreak_waning_sirs.yaml    training, multistart, Slurm
 configs/presets/early_outbreak_waning_sirs_uq.yaml the same with negative binomial noise
-configs/data/                                      ebola (PR #129), synthetic on / off
+configs/data/
+    covid_counts_max.yaml                          COVID-19 Germany, wave 1
+    ebola_cases_daily.yaml                         ebola (PR #129)
+    waning_exp_sirs.yaml, waning_exp_sir.yaml      synthetic, waning on / off
+    influ_inpatients.yaml                          influenza, extra control (PR #129)
+configs/architecture/
+    pure_prior.yaml                                no network
+    parameter_additive.yaml                        UDE
+    process_perturbative.yaml                      UDE
+    parameter_perturbative.yaml                    UDE, extra run
+configs/nn/standard.yaml                           size of the network
+configs/noise/negative_binomial.yaml               noise model of the second opinion
 experiments/early_outbreak_detect_waning_immunity/
     waning_experiment_design.md                    this file
     make_synthetic.py                              makes the two synthetic curves (simbaML)
@@ -492,6 +541,31 @@ experiments/early_outbreak_detect_waning_immunity/
     README.md                                      setup and result in short
     results.md                                     all results, tables/ holds the full tables
 ```
+
+### How to repeat the runs
+
+Put the settings in front of `bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh`:
+
+| run | settings | results folder |
+|---|---|---|
+| Main run | `N_STARTS=150` | `2026-12-25_22-08-32` |
+| Second opinion (pilot) | `UQ=1` | `2026-12-25_21-42-15_uq` |
+| Extra: `parameter_perturbative` | `N_STARTS=150 UDES=parameter_perturbative` | `2026-12-26_11-12-17` |
+| Extra: influenza | `N_STARTS=150 DATASETS=influenza` | `2026-12-26_12-30-32` |
+
+The folders are in `multirun/early_outbreak_detect_waning_immunity/`, which is not in git. For the tables and figures,
+run from the repo root, with `<results>` for the path of one of these folders:
+
+```bash
+# on the cluster: scores of all runs, writes <results>/analysis
+uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py load <results>
+# tables, then figures
+uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py compare <results>/analysis
+uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py figures <results>/analysis
+```
+
+For the second opinion and the extra runs, add `--out <folder>` to `compare`, and for `parameter_perturbative` to
+`figures` too. Otherwise they overwrite the tables and figures of the main run.
 
 ### waning_immunity_run.sh
 
