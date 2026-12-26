@@ -5,19 +5,26 @@ score was looked at. Full run of 2026-12-25: 33,600 runs, 150 starts per model a
 
 ## Answer
 
-**On COVID-19 (wave 1) and ebola, adding waning to a model doesn't change its forecast.** The largest difference is
-0.005 in the main score (MAE ÷ persistence MAE), and a win needs 0.05. On the synthetic curve that has waning, the
-same setup finds it clearly.
+**We leave waning out of the benchmark for case data from a single wave.** Adding it to a model never improved the
+forecast on a case dataset:
 
-**The decision rule as written still says "don't drop".** One of its three conditions fails, because of how we
-planned to compare the models where the network corrects waning. With a fairer comparison, added after seeing the
-scores, all conditions hold.
+| dataset | how it was made | same model with waning, compared to without |
+|---|---|---|
+| COVID-19 Germany, wave 1 | real | no difference |
+| Ebola | simulated without waning | no difference |
+| Influenza inpatients (extra control) | simulated with waning | worse from just before the peak on |
+| Synthetic curve with waning (control) | simulated, immune for 180 days | **better, from day 224 on** (peak: day 144) |
 
-**What this shows, and what it doesn't.** The ebola curve was simulated without waning (`data/README.md`; not used in
-the setup or the decision). So the tie on ebola is the correct answer: adding waning does no harm there. It doesn't show
-that waning can be left out when it is present. On COVID-19 (real data) we don't know the true waning rate, only that
-leaving waning out didn't cost anything. Before dropping waning we still need a case dataset that has it. In phase 0
-those are the two influenza datasets.
+"No difference" means at most 0.005 in the main score (MAE ÷ persistence MAE); a win needs 0.05.
+
+**When this doesn't hold.** The last row shows that waning can matter: when immunity is short and training goes on well
+after the peak. We didn't test data over several waves, so there waning
+should stay in.
+
+**The decision rule we fixed beforehand is not fully met.** One of its three conditions fails, because of how we planned
+to compare the models where the network corrects waning. With a fairer comparison, added after seeing the scores, all
+three hold (see "The decision rule"). So the conclusion rests on that fairer comparison and on influenza, which was also
+added afterwards.
 
 ## Same model, with and without waning
 
@@ -98,7 +105,8 @@ on COVID-19 and ebola the difference is below 0.05. In the other three, waning i
 
 We don't read much into this. Each number is a single run, and the training R² of the two runs differs by less than
 0.0001, so the choice between runs that fit equally well is close to chance. At day 392 the pick with waning is again
-a model where the network corrects waning.
+a model where the network corrects waning. On influenza, the best-trained UDE with waning is better at 1 of 7 cut-offs
+(day 105) and worse at the other 6.
 
 ## Second opinion: negative binomial noise
 
@@ -117,6 +125,40 @@ per model and cut-off. Same model, with and without waning:
 - The full run was not done: its slowest jobs would take 15 hours or more.
 
 Tables: [tables/uq_pilot](tables/uq_pilot).
+
+## Extra control: influenza inpatients
+
+Weekly hospital inpatients, simulated with waning. Added after the results above and chosen because it has waning, so it
+doesn't count towards the decision rule. 150 starts, MSE, 7 cut-offs from day 35 to 245, forecast of 35 days. Same model,
+with and without waning:
+
+| model | waning wins | tie | waning loses |
+|---|---|---|---|
+| `pure_prior` | 0 | 2 | 5 |
+| `parameter_additive`, network on infection | 0 | 1 | 6 |
+| `process_perturbative`, network on infection | 0 | 1 | 6 |
+
+![Influenza: main score against training cut-off](figures/fig5_scores_influenza.png)
+
+![Influenza: fits and forecasts with and without waning](figures/fig6_trajectories_influenza.png)
+
+- **Waning makes the forecast worse from day 105 on**, just before the peak (day 112). In `pure_prior` the score goes from
+  0.09 to 0.63 at day 210, for example.
+- **Probable reason:** the data are noisy, and ω is one more parameter that can follow the noise. It improves the training
+  fit only slightly but keeps the tail of the forecast too high. At days 35 and 105, ω even runs to its upper limit (0.05).
+- **Waning does fit a little more often:** 53.8 % of the starts against 48.7 %. That is below the 10 points of our rule.
+- With the network on waning, compared with `pure_prior` without waning: 2 wins (both at day 245), 7 ties, 4 losses, 1 with
+  too few fits.
+
+**The population is a choice.** Inpatients are only a share of the infected, so the model got 1 million people instead of
+60 million (see the design document). As a check, we fitted the same curves with ordinary least squares and 5 populations
+from 0.7 to 4 million: waning is worse in 24 of 25 cases and better in one
+([population_check.csv](tables/influenza/population_check.csv), made by `influenza_population_check.py`).
+
+**Not covered:** the delay between infection and hospital, which the model ignores. 278 of the 8,400 runs have no result,
+almost all of them with the network on waning, because two jobs hit the time limit.
+
+Tables: [tables/influenza](tables/influenza).
 
 ## Extra: a third UDE
 
@@ -140,12 +182,12 @@ Tables: [tables/parameter_perturbative](tables/parameter_perturbative).
 
 ## Limits
 
-
 - **Two case datasets,** and the ebola one was simulated without waning, so only COVID-19 could have needed it.
+  Influenza is an extra control, outside the rule.
 - **Fewer than half of the starts fit.** The scores describe the starts that do.
-- **MSE mostly reflects the days with many cases,** so a small effect in the tail could be missed. The differences
-  on the log scale are small too (`difference_log` in the tables).
-- **213 runs crashed,** all of them with waning. They count as failed fits.
+- **MSE mostly reflects the days with many cases,** so a small effect in the tail could be missed. On
+  COVID-19 and ebola the differences on the log scale are small too (`difference_log` in the tables).
+- **213 runs of the main run crashed,** all of them with waning. They count as failed fits.
 - **The second opinion with negative binomial noise has only 20 starts.**
 
 ## Tables and code
@@ -153,5 +195,7 @@ Tables: [tables/parameter_perturbative](tables/parameter_perturbative).
 - [comparisons.csv](tables/comparisons.csv): all 140 comparisons as planned, with fit counts
 - [comparisons_vs_pure_prior.csv](tables/comparisons_vs_pure_prior.csv): the same with the fairer comparison
 - [best_by_training.csv](tables/best_by_training.csv): the second view
+- the same tables for the [second opinion](tables/uq_pilot), [influenza](tables/influenza) and the
+  [third UDE](tables/parameter_perturbative)
 
-All tables and figures 2 to 4 are made by `analyze.py`.
+Tables and figures 2 to 6 are made by `analyze.py`, except `population_check.csv`.

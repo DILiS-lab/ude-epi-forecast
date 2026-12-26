@@ -488,6 +488,7 @@ experiments/early_outbreak_detect_waning_immunity/
     plot_cutoffs.py                                figure of the datasets and cut-offs (README)
     waning_eval.sh                                 submits missing summaries (aggregation) as Slurm jobs
     analyze.py                                     scores, decision rule, figures
+    influenza_population_check.py                  does the influenza result depend on the population?
     README.md                                      setup and result in short
     results.md                                     all results, tables/ holds the full tables
 ```

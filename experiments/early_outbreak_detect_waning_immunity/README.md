@@ -7,12 +7,13 @@ For further details see [waning_experiment_design.md](waning_experiment_design.m
 
 ## Result
 
-**On COVID-19 (wave 1) and ebola, adding waning to a model doesn't change its forecast.** On a synthetic curve that has
-waning, the same setup finds it clearly once the wave is well past its peak.
+**We leave waning out of the benchmark for case data from a single wave.** Adding it to a model makes no difference on
+COVID-19 (wave 1) and ebola, and makes the forecast worse on influenza, which was simulated with waning. It does help on
+a synthetic curve with short immunity, once training goes well past the peak. We didn't test several waves, so there it should
+stay in.
 
-The decision rule we fixed beforehand is not fully met. The reason is one unfair comparison in the plan, and with a
-fairer one, added afterwards, it is met. The ebola curve was simulated without waning, so before dropping waning we still
-need a case dataset that has it (influenza in phase 0). Details, tables and limits: [results.md](results.md).
+The decision rule we fixed beforehand is not fully met, because of one unfair comparison in the plan. With a fairer one,
+added afterwards, it is. Details, tables and limits: [results.md](results.md).
 
 ![Main score against training cut-off, with and without waning](figures/fig2_scores.png)
 
