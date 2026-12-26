@@ -5,6 +5,20 @@ For further details see [waning_experiment_design.md](waning_experiment_design.m
 
 **Claim tested:** do ode priors we have waning immunity ( process from $R$ -> $S$ ) have an observable effect for early outbreak forecasting.
 
+## Result
+
+**On COVID-19 (wave 1) and ebola, adding waning to a model doesn't change its forecast.** On a synthetic curve that has
+waning, the same setup finds it clearly once the wave is well past its peak.
+
+The decision rule we fixed beforehand is not fully met. The reason is one unfair comparison in the plan, and with a
+fairer one, added afterwards, it is met. We think waning can be dropped for the early phase of one wave. Details, tables
+and limits: [results.md](results.md).
+
+![Main score against training cut-off, with and without waning](figures/fig2_scores.png)
+
+Forecast error against training cut-off, with and without waning. Below the dotted line is better than repeating the
+last training value.
+
 ## Setup
 
 We train the same models with and without waning, from the same starts, and compare their forecasts.

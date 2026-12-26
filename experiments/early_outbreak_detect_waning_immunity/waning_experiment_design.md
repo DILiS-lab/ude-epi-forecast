@@ -1,6 +1,6 @@
 # Experiment design: can we drop waning immunity from the benchmark?
 
-Status: **pilots done or finishing (training side checked, forecast scores not looked at); full run not started.** Written 2026-12-22, revised 2026-12-25.
+Status: **full run done, see [results.md](results.md). The plan and the rule below are unchanged.** Written 2026-12-22, revised 2026-12-25.
 
 ## Question
 
@@ -481,7 +481,8 @@ experiments/early_outbreak_detect_waning_immunity/
     plot_cutoffs.py                                figure of the datasets and cut-offs (README)
     waning_eval.sh                                 submits missing summaries (aggregation) as Slurm jobs
     analyze.py                                     scores, decision rule, figures
-    README.md                                      how to run, results
+    README.md                                      setup and result in short
+    results.md                                     all results, tables/ holds the full tables
 ```
 
 ### waning_immunity_run.sh
@@ -493,7 +494,7 @@ experiments/early_outbreak_detect_waning_immunity/
   so each Slurm job holds all starts of one construction and cut-off: 224 jobs.
 - The script sets per dataset: `data`, cut-offs, horizon, and max scaling for ebola (its config has none).
 - `UQ=1` runs the second opinion (112 jobs, results folder ends in `_uq`).
-- `N_STARTS` (20 = pilot, 150 = full run), `DATASETS`, `DRY_RUN=1` (only prints), and extra Hydra overrides
+- `N_STARTS` (20 = pilot, 150 = full run), `DATASETS`, `UDES` (other constructions), `DRY_RUN=1` (only prints), and extra Hydra overrides
   after the script name.
 - Results: `multirun/early_outbreak_detect_waning_immunity/<stamp>/<dataset>/<waning_on, waning_off or
   correct_waning>/`, with the output of each launch in a `.log` file next to its folder.

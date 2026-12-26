@@ -6,15 +6,19 @@ Run from the repo root, <results> = multirun/early_outbreak_detect_waning_immuni
     # 1. where the results are (allegro): reads every run, writes runs.csv and curves.npz
     uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py load <results>
 
-    # 2. anywhere: with and without waning compared, writes comparisons.csv next to runs.csv
+    # 2. anywhere: with and without waning compared, decision rule. Writes tables/ next to this script
     uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py compare <folder with runs.csv>
+    #    second opinion (UQ=1 runs, no decision rule): add --out experiments/early_outbreak_detect_waning_immunity/tables/uq_pilot
 
-    # 3. anywhere
+    # 3. anywhere: figures/ next to this script, and all trajectories next to runs.csv
     uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py figures <folder with runs.csv>
 
 Contents:
     load_runs           - one row per run: training R^2, MAE / persistence MAE, fitted omega
     compare_pairs       - win / tie / loss for waning, per dataset, model and cut-off
+    apply_rule          - the three conditions of the design document
+    best_by_training    - second view: the best-trained UDE with waning against the best without
+    plot_scores         - MAE / persistence MAE against cut-off, with and without waning
     plot_trajectories   - rolling origin: fits and forecasts with and without waning, one panel per cut-off
 """
 import argparse
@@ -159,7 +163,7 @@ def load_runs(results: Path, out: Path) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- compare
 
-def compare_pairs(runs: pd.DataFrame) -> pd.DataFrame:
+def compare_pairs(runs: pd.DataFrame, waning_twin: str = "infection") -> pd.DataFrame:
     """
     Compare every start with waning to the same start without it.
 
@@ -175,6 +179,10 @@ def compare_pairs(runs: pd.DataFrame) -> pd.DataFrame:
 
     Args:
         runs - table from load_runs
+        waning_twin - what models that correct waning are compared with, always without waning:
+            "infection"  = same construction, network on infection (planned in the design document)
+            "pure_prior" = no network. Added after seeing the scores: here beta is constant on both sides,
+                           so only the waning differs
 
     Example:
         differences -0.10, -0.02, -0.08, -0.09, -0.07 -> median -0.08 -> win
@@ -183,8 +191,15 @@ def compare_pairs(runs: pd.DataFrame) -> pd.DataFrame:
     columns = keys + ["good_fit", "mae_ratio", "mae_ratio_log"]
     with_waning = runs.loc[runs.waning, columns]
     without = runs.loc[~runs.waning, columns]
-    # models that correct waning have no twin without waning: they are compared with the infection correction
-    twin = without[without.corrects == "infection"].assign(corrects="waning")
+    # models that correct waning don't exist without waning, so another model stands in
+    if waning_twin == "infection":
+        twin = without[without.corrects == "infection"].assign(corrects="waning")
+    elif waning_twin == "pure_prior":
+        no_network = without[without.model == "pure_prior"].assign(corrects="waning")
+        models = with_waning.loc[with_waning.corrects == "waning", "model"].unique()
+        twin = pd.concat([no_network.assign(model=model) for model in models])
+    else:
+        raise ValueError(f"unknown waning_twin: {waning_twin}")
     pairs = with_waning.merge(pd.concat([without, twin]), on=keys, suffixes=("_with", "_without"),
                               validate="one_to_one")
     assert len(pairs) == len(with_waning), "some starts have no partner without waning"
@@ -216,7 +231,111 @@ def compare_pairs(runs: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def apply_rule(runs: pd.DataFrame, comparisons: pd.DataFrame) -> str:
+    """
+    The decision rule of waning_experiment_design.md ("When to drop waning").
+
+    Returns:
+        report - one line per condition with its numbers, then the outcome
+
+    Args:
+        runs - table from load_runs (for the fit rates)
+        comparisons - table from compare_pairs
+    """
+    def late(table):        # cut-offs 4 to 7
+        return table[table.cutoff.isin(sorted(table.cutoff.unique())[3:])]
+
+    def mark(met):
+        return "yes" if met else "NO "
+
+    case_data = comparisons[comparisons.dataset.isin(["covid", "ebola"])]
+    valid = case_data[case_data.result != "too few fits"]
+    if len(valid) < 35:
+        return f"only {len(valid)} of {len(case_data)} comparisons are valid: no conclusion"
+    wins = (valid.result == "win").sum()
+    few_wins = wins <= 0.1 * len(valid)
+
+    ebola = late(case_data[case_data.dataset == "ebola"])
+    late_wins = (ebola.result == "win").groupby([ebola.model, ebola.corrects]).sum()
+    not_consistent = late_wins.max() <= 2
+
+    detects = late(comparisons[comparisons.dataset == "synthetic_waning"]).result == "win"
+    can_detect = detects.sum() > len(detects) / 2
+
+    control = comparisons[(comparisons.dataset == "synthetic_no_waning") & (comparisons.cutoff <= 280)]
+    false_wins = (control.result == "win").sum()
+
+    # models that exist with and without waning, all starts and cut-offs
+    both_arms = runs[runs.corrects != "waning"]
+    rates = both_arms.groupby(["dataset", "waning"]).good_fit.mean().unstack()
+    gain = 100 * (rates[True] - rates[False])[["covid", "ebola"]]
+    fits_alike = gain.max() < 10
+
+    drop = few_wins and not_consistent and can_detect and fits_alike
+    return "\n".join([
+        f"{mark(few_wins)} 1. waning wins at most 10 % on COVID and ebola: {wins} of {len(valid)} valid "
+        f"comparisons = {100 * wins / len(valid):.0f} %",
+        f"{mark(not_consistent)} 2. no model wins at most of the late cut-offs on ebola: at best {late_wins.max()} of 4",
+        f"{mark(can_detect)} 3. waning wins on the synthetic curve with waning, late: {detects.sum()} of {len(detects)}",
+        f"{mark(fits_alike)} fit rate with waning less than 10 points higher: "
+        f"COVID {gain['covid']:+.1f}, ebola {gain['ebola']:+.1f}",
+        f"{mark(false_wins == 0)} control, waning doesn't win on the curve without waning (up to day 280): "
+        f"{false_wins} of {len(control)} are wins",
+        f"-> {'drop waning' if drop else 'the rule does not allow dropping waning'}",
+    ])
+
+
+def best_by_training(runs: pd.DataFrame) -> pd.DataFrame:
+    """
+    Second view: the UDE with the best training fit, with waning against without.
+
+    Returns:
+        best - one row per dataset and cut-off: MAE ratio of both, and the difference (negative = waning helps)
+    """
+    udes = runs[runs.good_fit & (runs.model != "pure_prior")]
+    # within one dataset and cut-off, the highest training R^2 is the lowest training loss (MSE)
+    index = udes.groupby(["dataset", "cutoff", "waning"]).train_r2.idxmax()
+    best = udes.loc[index].pivot(index=["dataset", "cutoff"], columns="waning", values="mae_ratio")
+    best = best.reindex(columns=[False, True])      # NaN where one of the two has no good fit
+    best.columns = ["ratio_without", "ratio_with"]
+    return best.assign(difference=best.ratio_with - best.ratio_without).reset_index()
+
+
 # ---------------------------------------------------------------- figures
+
+def plot_scores(runs: pd.DataFrame, save_path: Path) -> None:
+    """
+    Main figure: MAE / persistence MAE against cut-off, one column per dataset, with and without waning.
+    Rows: no network, and the network on infection (parameter_additive).
+
+    Line = median, band = middle 50 %, over the starts that fit both with and without waning.
+    """
+    rows = [("pure_prior", "no network"), ("parameter_additive", "network corrects infection")]
+    fig, axes = plt.subplots(len(rows), len(TITLES), figsize=(15, 6.5), sharex="col", sharey=True)
+    for line, (model, network) in enumerate(rows):
+        for ax, (dataset, title) in zip(axes[line], TITLES.items()):
+            table = runs[(runs.dataset == dataset) & (runs.model == model) & (runs.corrects != "waning")]
+            both_fit = table.groupby(["cutoff", "start"]).good_fit.transform("all")
+            for label, colour, style, waning in (("with waning", WITH, "-", True),
+                                                 ("without waning", WITHOUT, "--", False)):
+                group = table[both_fit & (table.waning == waning)].groupby("cutoff").mae_ratio
+                ratio = group.quantile([0.25, 0.5, 0.75]).unstack()[group.size() >= MIN_PAIRS]
+                ax.fill_between(ratio.index, ratio[0.25], ratio[0.75], color=colour, alpha=0.2, lw=0)
+                ax.plot(ratio.index, ratio[0.5], color=colour, lw=2, ls=style, marker="o", ms=5, label=label)
+            ax.axhline(1, color="#666666", lw=1, ls=":", label="persistence")
+            ax.set_yscale("log")
+            ax.set_xticks(sorted(table.cutoff.unique()))
+            ax.spines[["top", "right"]].set_visible(False)
+            if line == 0:
+                ax.set_title(title, fontsize=10)
+        axes[line, 0].set_ylabel(f"{network}\nMAE / persistence MAE")
+    axes[0, 0].legend(frameon=False, fontsize=9)
+    fig.supxlabel("training cut-off (day)")
+    fig.tight_layout()
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(save_path, dpi=150)
+    plt.close(fig)
+
 
 def plot_trajectories(runs: pd.DataFrame, curves: dict[str, np.ndarray],
                       dataset: str, model: str, corrects: str, save_path: Path) -> None:
@@ -285,32 +404,47 @@ def plot_trajectories(runs: pd.DataFrame, curves: dict[str, np.ndarray],
     plt.close(fig)
 
 
-def make_figures(runs: pd.DataFrame, curves: dict[str, np.ndarray], out: Path) -> None:
-    """One trajectory figure per dataset, model and corrected flow."""
+def make_figures(runs: pd.DataFrame, curves: dict[str, np.ndarray], out: Path, all_out: Path) -> None:
+    """The figures of README.md and results.md go to out, the trajectories of every model to all_out."""
+    plot_scores(runs, out / "fig2_scores.png")
+    plot_trajectories(runs, curves, "ebola", "pure_prior", "nothing", out / "fig3_trajectories_ebola.png")
+    plot_trajectories(runs, curves, "synthetic_waning", "pure_prior", "nothing",
+                      out / "fig4_trajectories_synthetic_waning.png")
+
     combinations = runs[runs.waning][["dataset", "model", "corrects"]].drop_duplicates()
     for dataset, model, corrects in combinations.itertuples(index=False):
         name = f"trajectories_{dataset}_{model}" + ("" if corrects == "nothing" else f"_{corrects}")
-        plot_trajectories(runs, curves, dataset, model, corrects, out / f"{name}.png")
-    print(f"{len(combinations)} figures -> {out}")
+        plot_trajectories(runs, curves, dataset, model, corrects, all_out / f"{name}.png")
+    print(f"3 figures -> {out}, {len(combinations)} trajectories -> {all_out}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("step", choices=["load", "compare", "figures"])
     parser.add_argument("folder", type=Path, help="load: <results>; compare, figures: folder with runs.csv")
-    parser.add_argument("--out", type=Path, help="default: <results>/analysis for load, the same folder for compare, figures/ here for figures")
+    parser.add_argument("--out", type=Path, help="default: <results>/analysis for load, tables/ here for compare, figures/ here for figures")
     args = parser.parse_args()
 
     if args.step == "load":
         load_runs(args.folder, args.out or args.folder / "analysis")
     elif args.step == "compare":
-        comparisons = compare_pairs(pd.read_csv(args.folder / "runs.csv"))
-        out = args.out or args.folder
-        comparisons.to_csv(out / "comparisons.csv", index=False)
-        print(comparisons.groupby(["dataset", "result"]).size().unstack(fill_value=0))
-        print(f"{len(comparisons)} comparisons -> {out / 'comparisons.csv'}")
+        runs = pd.read_csv(args.folder / "runs.csv")
+        out = args.out or HERE / "tables"
+        out.mkdir(parents=True, exist_ok=True)
+        for waning_twin, name in (("infection", "comparisons"), ("pure_prior", "comparisons_vs_pure_prior")):
+            comparisons = compare_pairs(runs, waning_twin)
+            comparisons.round(3).to_csv(out / f"{name}.csv", index=False)
+            print(f"\n=== models that correct waning against: {waning_twin}, without waning  ({name}.csv)")
+            print(comparisons.groupby(["dataset", "corrects", "result"]).size().unstack(fill_value=0))
+            # the rule needs the synthetic controls, which the UQ runs don't have
+            if set(TITLES) <= set(runs.dataset):
+                print(apply_rule(runs, comparisons))
+        best = best_by_training(runs)
+        best.round(3).to_csv(out / "best_by_training.csv", index=False)
+        print("\n=== best-trained UDE with waning against best without  (best_by_training.csv)")
+        print(best.round(3).to_string(index=False))
     else:
         runs = pd.read_csv(args.folder / "runs.csv")
         with np.load(args.folder / "curves.npz") as f:
             curves = dict(f)
-        make_figures(runs, curves, args.out or HERE / "figures")
+        make_figures(runs, curves, args.out or HERE / "figures", args.folder / "trajectories")

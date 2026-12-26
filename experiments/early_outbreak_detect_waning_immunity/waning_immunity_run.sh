@@ -6,14 +6,18 @@
 #   N_STARTS=150 bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh  # full run
 #
 # UQ=1 in front runs the second opinion: negative binomial noise, on covid and ebola only.
-# DATASETS="covid ebola" runs only those datasets. Anything after the script name goes to every
-# run, e.g. launchers=local training.num_epochs=300 for a small test on a laptop.
+# DATASETS="covid ebola" runs only those datasets.
+# UDES=parameter_perturbative runs other UDEs than the two below (names from configs/architecture,
+# separated by commas). pure_prior always runs too.
+# Anything after the script name goes to every run, e.g. launchers=local training.num_epochs=300 for a
+# small test on a laptop.
 # Run it inside tmux: it waits until all jobs are done.
 set -euo pipefail
 cd "$(dirname "$0")/../.."             # go to the repo root, wherever the repo is
 export PATH="$HOME/.local/bin:$PATH"   # where uv is installed on allegro
 
 N_STARTS=${N_STARTS:-20}               # pilot 20, full run 150
+UDES=${UDES:-parameter_additive,process_perturbative}
 STAMP=$(date +%Y-%m-%d_%H-%M-%S)
 if [[ -n "${UQ:-}" ]]; then
     PRESET=early_outbreak_waning_sirs_uq
@@ -50,8 +54,8 @@ for dataset in ${DATASETS}; do
     common="presets=${PRESET} ode_init.n_starts=${N_STARTS} ${data}"
 
     # no quotes around ${common}: it has to split into separate overrides
-    launch "${dataset}/waning_on"      ${common} priors=sirs_literature                architecture=pure_prior,parameter_additive,process_perturbative "$@"
-    launch "${dataset}/waning_off"     ${common} priors=sirs_literature_no_waning      architecture=pure_prior,parameter_additive,process_perturbative "$@"
-    launch "${dataset}/correct_waning" ${common} priors=sirs_literature_correct_waning architecture=parameter_additive,process_perturbative "$@"
+    launch "${dataset}/waning_on"      ${common} priors=sirs_literature                architecture=pure_prior,${UDES} "$@"
+    launch "${dataset}/waning_off"     ${common} priors=sirs_literature_no_waning      architecture=pure_prior,${UDES} "$@"
+    launch "${dataset}/correct_waning" ${common} priors=sirs_literature_correct_waning architecture=${UDES} "$@"
 done
 wait
