@@ -6,11 +6,15 @@ Run from the repo root, <results> = multirun/early_outbreak_detect_waning_immuni
     # 1. where the results are (allegro): reads every run, writes runs.csv and curves.npz
     uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py load <results>
 
-    # 2. anywhere: needs only those two files
+    # 2. anywhere: with and without waning compared, writes comparisons.csv next to runs.csv
+    uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py compare <folder with runs.csv>
+
+    # 3. anywhere
     uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py figures <folder with runs.csv>
 
 Contents:
     load_runs           - one row per run: training R^2, MAE / persistence MAE, fitted omega
+    compare_pairs       - win / tie / loss for waning, per dataset, model and cut-off
     plot_trajectories   - rolling origin: fits and forecasts with and without waning, one panel per cut-off
 """
 import argparse
@@ -28,6 +32,8 @@ from src.utils.post_run_analysis import r2_coefficient_of_determination, scaler_
 HERE = Path(__file__).resolve().parent
 
 GOOD_FIT = 0.8      # training R^2 from which a run counts as fitted
+MARGIN = 0.05       # a win or loss is a median difference in MAE ratio beyond this
+MIN_PAIRS = 5       # a comparison is valid with at least this many pairs where both fit
 
 # launch -> (waning in the model?, flow the network corrects); pure_prior has no network
 LAUNCHES = {
@@ -151,6 +157,65 @@ def load_runs(results: Path, out: Path) -> pd.DataFrame:
     return runs
 
 
+# ---------------------------------------------------------------- compare
+
+def compare_pairs(runs: pd.DataFrame) -> pd.DataFrame:
+    """
+    Compare every start with waning to the same start without it.
+
+    Only pairs where both runs fit the training window are scored. The difference is
+    MAE ratio with waning - MAE ratio without, so negative = waning helps.
+
+    Returns:
+        comparisons - one row per dataset, model, corrected flow and cut-off:
+            both_fit, only_with, only_without, neither - number of starts
+            difference, difference_log - median over the pairs where both fit (log = log-scale MAE ratio)
+            ratio_with, ratio_without - median MAE ratio over the same pairs (below 1 beats persistence)
+            result - win, tie or loss for waning, or "too few fits"
+
+    Args:
+        runs - table from load_runs
+
+    Example:
+        differences -0.10, -0.02, -0.08, -0.09, -0.07 -> median -0.08 -> win
+    """
+    keys = ["dataset", "model", "corrects", "cutoff", "start"]
+    columns = keys + ["good_fit", "mae_ratio", "mae_ratio_log"]
+    with_waning = runs.loc[runs.waning, columns]
+    without = runs.loc[~runs.waning, columns]
+    # models that correct waning have no twin without waning: they are compared with the infection correction
+    twin = without[without.corrects == "infection"].assign(corrects="waning")
+    pairs = with_waning.merge(pd.concat([without, twin]), on=keys, suffixes=("_with", "_without"),
+                              validate="one_to_one")
+    assert len(pairs) == len(with_waning), "some starts have no partner without waning"
+
+    rows = []
+    for key, group in pairs.groupby(keys[:-1]):
+        fit_with, fit_without = group.good_fit_with, group.good_fit_without
+        both = group[fit_with & fit_without]
+        difference = (both.mae_ratio_with - both.mae_ratio_without).median()
+        if len(both) < MIN_PAIRS:
+            result = "too few fits"
+        elif difference < -MARGIN:
+            result = "win"
+        elif difference > MARGIN:
+            result = "loss"
+        else:
+            result = "tie"
+        rows.append(dict(zip(keys[:-1], key)) | {
+            "both_fit": len(both),
+            "only_with": (fit_with & ~fit_without).sum(),
+            "only_without": (~fit_with & fit_without).sum(),
+            "neither": (~fit_with & ~fit_without).sum(),
+            "difference": difference,
+            "difference_log": (both.mae_ratio_log_with - both.mae_ratio_log_without).median(),
+            "ratio_with": both.mae_ratio_with.median(),
+            "ratio_without": both.mae_ratio_without.median(),
+            "result": result,
+        })
+    return pd.DataFrame(rows)
+
+
 # ---------------------------------------------------------------- figures
 
 def plot_trajectories(runs: pd.DataFrame, curves: dict[str, np.ndarray],
@@ -231,13 +296,19 @@ def make_figures(runs: pd.DataFrame, curves: dict[str, np.ndarray], out: Path) -
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=["load", "figures"])
-    parser.add_argument("folder", type=Path, help="load: <results>; figures: folder with runs.csv")
-    parser.add_argument("--out", type=Path, help="default: <results>/analysis for load, figures/ here for figures")
+    parser.add_argument("step", choices=["load", "compare", "figures"])
+    parser.add_argument("folder", type=Path, help="load: <results>; compare, figures: folder with runs.csv")
+    parser.add_argument("--out", type=Path, help="default: <results>/analysis for load, the same folder for compare, figures/ here for figures")
     args = parser.parse_args()
 
     if args.step == "load":
         load_runs(args.folder, args.out or args.folder / "analysis")
+    elif args.step == "compare":
+        comparisons = compare_pairs(pd.read_csv(args.folder / "runs.csv"))
+        out = args.out or args.folder
+        comparisons.to_csv(out / "comparisons.csv", index=False)
+        print(comparisons.groupby(["dataset", "result"]).size().unstack(fill_value=0))
+        print(f"{len(comparisons)} comparisons -> {out / 'comparisons.csv'}")
     else:
         runs = pd.read_csv(args.folder / "runs.csv")
         with np.load(args.folder / "curves.npz") as f:
