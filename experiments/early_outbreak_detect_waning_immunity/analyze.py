@@ -50,7 +50,10 @@ TITLES = {
     "ebola": "Ebola (simulated)",
     "synthetic_waning": "Synthetic, with waning",
     "synthetic_no_waning": "Synthetic, without waning",
+    "influenza": "Influenza inpatients (simulated)",
 }
+# the datasets of the decision rule; influenza is an extra control
+RULE_DATASETS = {"covid", "ebola", "synthetic_waning", "synthetic_no_waning"}
 WITH, WITHOUT = "#eb6834", "#2a78d6"
 
 
@@ -84,13 +87,13 @@ def score_run(y: np.ndarray, preds: np.ndarray, n_train: int) -> dict[str, float
     return scores
 
 
-def load_one(run_dir: Path) -> tuple[dict, np.ndarray | None, np.ndarray | None]:
+def load_one(run_dir: Path) -> tuple[dict, np.ndarray | None, np.ndarray | None, np.ndarray | None]:
     """
     Read one run folder <results>/<dataset>/<launch>/<number>.
 
     Returns:
         row - settings and scores; a failed run has finished = False and no scores
-        y, preds - observed and predicted cases (None for a failed run)
+        y, preds, days - observed and predicted cases, and their days (None for a failed run)
     """
     dataset, launch, number = run_dir.parts[-3:]
     lines = (run_dir / "hydra_config" / "overrides.yaml").read_text().splitlines()
@@ -105,10 +108,10 @@ def load_one(run_dir: Path) -> tuple[dict, np.ndarray | None, np.ndarray | None]
     }
     files = list(run_dir.glob("*_results.npz"))
     if not files:
-        return row, None, None
+        return row, None, None, None
 
     with np.load(files[0], allow_pickle=True) as d:
-        y, preds = np.ravel(d["y_raw"]), np.ravel(d["preds_raw"])
+        y, preds, days = np.ravel(d["y_raw"]), np.ravel(d["preds_raw"]), np.ravel(d["ts_raw"])
         row.update(score_run(y, preds, int(d["window/n_train"])), finished=True)
         for name in ("beta", "gamma", "omega"):
             row[name] = float(d[f"model/{name}"][-1])
@@ -117,7 +120,7 @@ def load_one(run_dir: Path) -> tuple[dict, np.ndarray | None, np.ndarray | None]
         starts = pd.read_csv(summary).iloc[0]
         for name in ("beta", "gamma", "omega"):
             row[f"start_{name}"] = float(starts[f"start_{name}"])
-    return row, y, preds
+    return row, y, preds, days
 
 
 def load_runs(results: Path, out: Path) -> pd.DataFrame:
@@ -130,7 +133,7 @@ def load_runs(results: Path, out: Path) -> pd.DataFrame:
 
     Args:
         results - folder of one launch of waning_immunity_run.sh
-        out - folder for runs.csv and curves.npz. curves.npz holds <dataset>/y (observed cases) and
+        out - folder for runs.csv and curves.npz. curves.npz holds <dataset>/y (observed cases), <dataset>/days and
               <dataset>/preds (one line per run of that dataset, in the order of runs.csv, NaN = no value)
     """
     # runs are the numbered folders; the chunk_<n> folders next to them belong to the Slurm jobs
@@ -141,18 +144,19 @@ def load_runs(results: Path, out: Path) -> pd.DataFrame:
     with ThreadPoolExecutor(16) as pool:
         loaded = list(pool.map(load_one, run_dirs))
 
-    runs = pd.DataFrame([row for row, _, _ in loaded])
+    runs = pd.DataFrame([row for row, *_ in loaded])
     runs["good_fit"] = runs["train_r2"] >= GOOD_FIT       # NaN >= 0.8 is False
 
     curves = {}
     for dataset, index in runs.groupby("dataset").indices.items():
-        ys = [loaded[i][1] for i in index if loaded[i][1] is not None]
-        longest = max(ys, key=len)
+        longest, days = max(((loaded[i][1], loaded[i][3]) for i in index if loaded[i][1] is not None),
+                            key=lambda curve: len(curve[0]))
         preds = np.full((len(index), len(longest)), np.nan, dtype=np.float32)
         for line, i in enumerate(index):
             if loaded[i][2] is not None:
                 preds[line, :len(loaded[i][2])] = loaded[i][2]
         curves[f"{dataset}/y"], curves[f"{dataset}/preds"] = longest, preds
+        curves[f"{dataset}/days"] = days
 
     out.mkdir(parents=True, exist_ok=True)
     runs.to_csv(out / "runs.csv", index=False)
@@ -311,9 +315,11 @@ def plot_scores(runs: pd.DataFrame, save_path: Path) -> None:
     Line = median, band = middle 50 %, over the starts that fit both with and without waning.
     """
     rows = [("pure_prior", "no network"), ("parameter_additive", "network corrects infection")]
-    fig, axes = plt.subplots(len(rows), len(TITLES), figsize=(15, 6.5), sharex="col", sharey=True)
+    titles = {dataset: title for dataset, title in TITLES.items() if dataset in set(runs.dataset)}
+    fig, axes = plt.subplots(len(rows), len(titles), figsize=(1 + 3.5 * len(titles), 6.5),
+                             sharex="col", sharey=True, squeeze=False)
     for line, (model, network) in enumerate(rows):
-        for ax, (dataset, title) in zip(axes[line], TITLES.items()):
+        for ax, (dataset, title) in zip(axes[line], titles.items()):
             table = runs[(runs.dataset == dataset) & (runs.model == model) & (runs.corrects != "waning")]
             both_fit = table.groupby(["cutoff", "start"]).good_fit.transform("all")
             for label, colour, style, waning in (("with waning", WITH, "-", True),
@@ -355,6 +361,7 @@ def plot_trajectories(runs: pd.DataFrame, curves: dict[str, np.ndarray],
     """
     of_dataset = runs[runs.dataset == dataset].reset_index(drop=True)   # row = line in preds
     y, preds = curves[f"{dataset}/y"], curves[f"{dataset}/preds"]
+    all_days = curves.get(f"{dataset}/days", np.arange(len(y)))     # older files have daily data and no days
     of_model = of_dataset[of_dataset.model == model]
     without_corrects = "infection" if corrects == "waning" else corrects
     arms = [
@@ -375,11 +382,12 @@ def plot_trajectories(runs: pd.DataFrame, curves: dict[str, np.ndarray],
             if len(good) == 0:
                 continue
             lines = preds[good]
-            days = np.flatnonzero(~np.isnan(lines).all(axis=0))
-            low, mid, high = np.percentile(lines[:, days], [25, 50, 75], axis=0)
+            points = np.flatnonzero(~np.isnan(lines).all(axis=0))
+            low, mid, high = np.percentile(lines[:, points], [25, 50, 75], axis=0)
+            days = all_days[points]
             ax.fill_between(days, low, high, color=colour, alpha=0.25, lw=0)
             ax.plot(days, mid, color=colour, lw=2, ls=style)
-        ax.plot(np.arange(end + 1), y[:end + 1], ".", color="black", ms=2.5, zorder=1)
+        ax.plot(all_days[:end + 1], y[:end + 1], ".", color="black", ms=2.5, zorder=1)
         ax.axvline(cutoff, color="#666666", lw=1, ls=":")
         # from the data only: a forecast that explodes would flatten it
         ax.set_ylim(0, 1.6 * np.nanmax(y[:end + 1]))
@@ -406,16 +414,21 @@ def plot_trajectories(runs: pd.DataFrame, curves: dict[str, np.ndarray],
 
 def make_figures(runs: pd.DataFrame, curves: dict[str, np.ndarray], out: Path, all_out: Path) -> None:
     """The figures of README.md and results.md go to out, the trajectories of every model to all_out."""
-    plot_scores(runs, out / "fig2_scores.png")
-    plot_trajectories(runs, curves, "ebola", "pure_prior", "nothing", out / "fig3_trajectories_ebola.png")
-    plot_trajectories(runs, curves, "synthetic_waning", "pure_prior", "nothing",
-                      out / "fig4_trajectories_synthetic_waning.png")
+    if RULE_DATASETS <= set(runs.dataset):
+        plot_scores(runs, out / "fig2_scores.png")
+        plot_trajectories(runs, curves, "ebola", "pure_prior", "nothing", out / "fig3_trajectories_ebola.png")
+        plot_trajectories(runs, curves, "synthetic_waning", "pure_prior", "nothing",
+                          out / "fig4_trajectories_synthetic_waning.png")
+    if "influenza" in set(runs.dataset):
+        plot_scores(runs, out / "fig5_scores_influenza.png")
+        plot_trajectories(runs, curves, "influenza", "pure_prior", "nothing",
+                          out / "fig6_trajectories_influenza.png")
 
     combinations = runs[runs.waning][["dataset", "model", "corrects"]].drop_duplicates()
     for dataset, model, corrects in combinations.itertuples(index=False):
         name = f"trajectories_{dataset}_{model}" + ("" if corrects == "nothing" else f"_{corrects}")
         plot_trajectories(runs, curves, dataset, model, corrects, all_out / f"{name}.png")
-    print(f"3 figures -> {out}, {len(combinations)} trajectories -> {all_out}")
+    print(f"figures -> {out}, {len(combinations)} trajectories -> {all_out}")
 
 
 if __name__ == "__main__":
@@ -437,7 +450,7 @@ if __name__ == "__main__":
             print(f"\n=== models that correct waning against: {waning_twin}, without waning  ({name}.csv)")
             print(comparisons.groupby(["dataset", "corrects", "result"]).size().unstack(fill_value=0))
             # the rule needs the synthetic controls, which the UQ runs don't have
-            if set(TITLES) <= set(runs.dataset):
+            if RULE_DATASETS <= set(runs.dataset):
                 print(apply_rule(runs, comparisons))
         best = best_by_training(runs)
         best.round(3).to_csv(out / "best_by_training.csv", index=False)

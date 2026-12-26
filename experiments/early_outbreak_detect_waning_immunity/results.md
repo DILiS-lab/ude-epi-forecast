@@ -11,7 +11,13 @@ same setup finds it clearly.
 
 **The decision rule as written still says "don't drop".** One of its three conditions fails, because of how we
 planned to compare the models where the network corrects waning. With a fairer comparison, added after seeing the
-scores, all conditions hold. We think waning can be dropped for the early phase of one wave.
+scores, all conditions hold.
+
+**What this shows, and what it doesn't.** The ebola curve was simulated without waning (`data/README.md`; not used in
+the setup or the decision). So the tie on ebola is the correct answer: adding waning does no harm there. It doesn't show
+that waning can be left out when it is present. On COVID-19 (real data) we don't know the true waning rate, only that
+leaving waning out didn't cost anything. Before dropping waning we still need a case dataset that has it. In phase 0
+those are the two influenza datasets.
 
 ## Same model, with and without waning
 
@@ -94,15 +100,33 @@ We don't read much into this. Each number is a single run, and the training R² 
 0.0001, so the choice between runs that fit equally well is close to chance. At day 392 the pick with waning is again
 a model where the network corrects waning.
 
+## Second opinion: negative binomial noise
+
+COVID-19 and ebola again, trained with a noise model for case counts instead of MSE. This is the pilot, with 20 starts
+per model and cut-off. Same model, with and without waning:
+
+| dataset | waning wins | tie | waning loses | too few fits |
+|---|---|---|---|---|
+| COVID-19 | 0 | 16 | 0 | 5 |
+| Ebola | 0 | 16 | 0 | 5 |
+
+- **The answer doesn't depend on the loss.** All 32 valid comparisons are ties, and the largest difference is 0.026.
+- Waning doesn't fit more often: 53.3 % with and 52.9 % without on COVID-19, 35.5 % and 39.0 % on ebola.
+- **Weaker evidence than the main run:** some ebola comparisons rest on only 5 pairs, the smallest number we count.
+  122 of the 2,240 runs have no result, because they crashed or their job hit the time limit. 121 of them are ebola.
+- The full run was not done: its slowest jobs would take 15 hours or more.
+
+Tables: [tables/uq_pilot](tables/uq_pilot).
+
 ## Limits
 
 
-- **Two case datasets,** and the ebola one is simulated.
+- **Two case datasets,** and the ebola one was simulated without waning, so only COVID-19 could have needed it.
 - **Fewer than half of the starts fit.** The scores describe the starts that do.
 - **MSE mostly reflects the days with many cases,** so a small effect in the tail could be missed. The differences
   on the log scale are small too (`difference_log` in the tables).
 - **213 runs crashed,** all of them with waning. They count as failed fits.
-- **The second opinion with negative binomial noise is not included yet.** Only its pilot (20 starts) has run.
+- **The second opinion with negative binomial noise has only 20 starts.**
 
 ## Tables and code
 

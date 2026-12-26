@@ -120,6 +120,13 @@ Example: take one β(t) that reproduces the reported cases in an SIR model, swit
 | Synthetic, waning on | positive control | as ebola | 56 days |
 | Synthetic, waning off | negative control | as ebola | 56 days |
 
+**Extra control, added after the main results:** influenza inpatients (`influ_inpatients`, weekly), cut-offs 35, 70,
+105, 140, 175, 210, 245, horizon 35 days. It was chosen because it was simulated with waning, so it doesn't count
+towards the decision rule. Inpatients are only a share of the infected, and a constant share is the same as a smaller
+population. The model therefore gets 1 million people instead of 60 million: 37 of 64 test runs fitted, against 31
+with 2 million and 4 with 60 million (training fit only, forecasts not looked at). The delay between infection and
+admission is ignored.
+
 There are 7 equally spaced cut-offs per dataset, an expanding window (`train_start: 0`), and a horizon of
 one spacing.
 

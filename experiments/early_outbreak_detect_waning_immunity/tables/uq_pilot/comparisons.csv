@@ -1,0 +1,71 @@
+dataset,model,corrects,cutoff,both_fit,only_with,only_without,neither,difference,difference_log,ratio_with,ratio_without,result
+covid,parameter_additive,infection,12,20,0,0,0,-0.001,-0.001,0.612,0.615,tie
+covid,parameter_additive,infection,25,18,0,0,2,0.014,0.003,9.434,9.535,tie
+covid,parameter_additive,infection,37,13,0,0,7,-0.002,-0.003,0.961,1.022,tie
+covid,parameter_additive,infection,50,12,1,0,7,0.002,0.001,0.958,0.903,tie
+covid,parameter_additive,infection,62,11,0,0,9,-0.0,-0.0,0.207,0.207,tie
+covid,parameter_additive,infection,74,10,0,0,10,-0.0,0.0,1.127,1.131,tie
+covid,parameter_additive,infection,87,9,1,0,10,0.0,0.0,0.964,0.965,tie
+covid,parameter_additive,waning,12,20,0,0,0,-0.392,-0.248,0.208,0.615,win
+covid,parameter_additive,waning,25,18,1,0,1,20.54,3.569,30.116,9.535,loss
+covid,parameter_additive,waning,37,0,0,13,7,,,,,too few fits
+covid,parameter_additive,waning,50,0,0,12,8,,,,,too few fits
+covid,parameter_additive,waning,62,0,0,11,9,,,,,too few fits
+covid,parameter_additive,waning,74,0,0,10,10,,,,,too few fits
+covid,parameter_additive,waning,87,0,0,9,11,,,,,too few fits
+covid,process_perturbative,infection,12,20,0,0,0,-0.003,-0.002,0.579,0.599,tie
+covid,process_perturbative,infection,25,17,0,0,3,0.003,0.001,12.819,12.809,tie
+covid,process_perturbative,infection,37,14,0,0,6,-0.0,-0.0,1.685,1.563,tie
+covid,process_perturbative,infection,50,12,0,0,8,0.001,0.001,0.744,0.781,tie
+covid,process_perturbative,infection,62,10,0,0,10,0.0,0.0,0.206,0.206,tie
+covid,process_perturbative,infection,74,9,0,0,11,-0.0,-0.001,1.137,1.092,tie
+covid,process_perturbative,infection,87,8,0,0,12,0.0,0.001,0.971,0.95,tie
+covid,process_perturbative,waning,12,20,0,0,0,-0.392,-0.249,0.208,0.599,win
+covid,process_perturbative,waning,25,17,2,0,1,17.301,2.592,30.113,12.809,loss
+covid,process_perturbative,waning,37,0,0,14,6,,,,,too few fits
+covid,process_perturbative,waning,50,0,0,12,8,,,,,too few fits
+covid,process_perturbative,waning,62,0,0,10,10,,,,,too few fits
+covid,process_perturbative,waning,74,0,0,9,11,,,,,too few fits
+covid,process_perturbative,waning,87,0,0,8,12,,,,,too few fits
+covid,pure_prior,nothing,12,20,0,0,0,-0.0,0.0,0.208,0.208,tie
+covid,pure_prior,nothing,25,19,0,0,1,0.001,0.0,30.114,30.122,tie
+covid,pure_prior,nothing,37,0,0,0,20,,,,,too few fits
+covid,pure_prior,nothing,50,0,0,0,20,,,,,too few fits
+covid,pure_prior,nothing,62,0,0,0,20,,,,,too few fits
+covid,pure_prior,nothing,74,0,0,0,20,,,,,too few fits
+covid,pure_prior,nothing,87,0,0,0,20,,,,,too few fits
+ebola,parameter_additive,infection,56,13,0,0,7,0.0,0.0,1.053,1.042,tie
+ebola,parameter_additive,infection,112,5,1,1,13,0.002,0.001,0.269,0.268,tie
+ebola,parameter_additive,infection,168,3,0,0,17,0.004,0.002,0.699,0.699,too few fits
+ebola,parameter_additive,infection,224,5,0,0,15,0.0,-0.002,0.504,0.524,tie
+ebola,parameter_additive,infection,280,7,1,3,9,0.0,0.002,0.13,0.13,tie
+ebola,parameter_additive,infection,336,6,0,3,11,0.0,0.001,0.133,0.116,tie
+ebola,parameter_additive,infection,392,7,1,2,10,-0.0,0.006,0.18,0.178,tie
+ebola,parameter_additive,waning,56,0,0,13,7,,,,,too few fits
+ebola,parameter_additive,waning,112,6,2,0,12,-0.002,-0.003,0.267,0.268,tie
+ebola,parameter_additive,waning,168,3,2,0,15,0.28,0.115,0.98,0.699,too few fits
+ebola,parameter_additive,waning,224,4,1,1,14,0.918,0.716,1.453,0.513,too few fits
+ebola,parameter_additive,waning,280,8,0,2,10,-0.003,-0.003,0.125,0.128,tie
+ebola,parameter_additive,waning,336,8,1,1,10,-0.01,-0.012,0.104,0.114,tie
+ebola,parameter_additive,waning,392,6,2,3,9,-0.006,-0.006,0.116,0.151,tie
+ebola,process_perturbative,infection,56,13,0,0,7,-0.0,-0.0,1.022,1.022,tie
+ebola,process_perturbative,infection,112,4,0,1,15,0.0,0.0,0.271,0.267,too few fits
+ebola,process_perturbative,infection,168,4,1,0,15,0.002,0.001,0.621,0.568,too few fits
+ebola,process_perturbative,infection,224,5,0,0,15,-0.0,-0.003,0.523,0.524,tie
+ebola,process_perturbative,infection,280,6,0,4,10,0.0,0.001,0.128,0.128,tie
+ebola,process_perturbative,infection,336,8,0,2,10,0.01,0.034,0.131,0.114,tie
+ebola,process_perturbative,infection,392,7,2,3,8,-0.003,-0.009,0.229,0.186,tie
+ebola,process_perturbative,waning,56,0,0,13,7,,,,,too few fits
+ebola,process_perturbative,waning,112,3,3,0,10,0.014,0.003,0.28,0.266,too few fits
+ebola,process_perturbative,waning,168,2,1,0,7,0.307,0.13,0.866,0.559,too few fits
+ebola,process_perturbative,waning,224,2,1,1,5,0.052,0.023,1.078,1.026,too few fits
+ebola,process_perturbative,waning,280,7,0,3,10,-0.005,-0.006,0.125,0.13,tie
+ebola,process_perturbative,waning,336,7,1,3,9,-0.007,-0.017,0.104,0.111,tie
+ebola,process_perturbative,waning,392,6,0,4,10,0.002,0.014,0.122,0.146,tie
+ebola,pure_prior,nothing,56,0,0,0,20,,,,,too few fits
+ebola,pure_prior,nothing,112,8,0,0,12,0.002,0.001,0.266,0.265,tie
+ebola,pure_prior,nothing,168,4,1,0,15,0.001,0.0,0.899,0.898,too few fits
+ebola,pure_prior,nothing,224,6,0,0,14,-0.026,-0.024,1.021,1.461,tie
+ebola,pure_prior,nothing,280,9,1,2,8,0.0,0.002,0.125,0.125,tie
+ebola,pure_prior,nothing,336,12,0,0,8,0.0,-0.0,0.104,0.104,tie
+ebola,pure_prior,nothing,392,8,1,3,8,0.003,0.015,0.118,0.115,tie

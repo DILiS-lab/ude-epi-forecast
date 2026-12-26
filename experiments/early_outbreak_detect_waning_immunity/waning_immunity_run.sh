@@ -6,7 +6,7 @@
 #   N_STARTS=150 bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh  # full run
 #
 # UQ=1 in front runs the second opinion: negative binomial noise, on covid and ebola only.
-# DATASETS="covid ebola" runs only those datasets.
+# DATASETS="covid ebola" runs only those datasets. DATASETS=influenza is an extra control, not in the default.
 # UDES=parameter_perturbative runs other UDEs than the two below (names from configs/architecture,
 # separated by commas). pure_prior always runs too.
 # Anything after the script name goes to every run, e.g. launchers=local training.num_epochs=300 for a
@@ -49,6 +49,10 @@ for dataset in ${DATASETS}; do
         # the ebola config has no scaling
         ebola)               data="data=ebola_cases_daily experiments.horizon=56 experiments.train_end=${LONG_CUTOFFS}
             data.modelling_space.y_scaler=max data.time.time_scaling=max" ;;
+        # simulated with waning. Weekly inpatients: only a share of the infected, so the model gets a smaller
+        # population than the config's 60 million (1 million had the best training fits in a small test)
+        influenza)           data="data=influ_inpatients experiments.horizon=35 experiments.train_end=35,70,105,140,175,210,245
+            data.population=1000000 data.modelling_space.y_scaler=max data.time.time_scaling=max" ;;
         *) echo "unknown dataset: ${dataset}"; exit 1 ;;
     esac
     common="presets=${PRESET} ode_init.n_starts=${N_STARTS} ${data}"
