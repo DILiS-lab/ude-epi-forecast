@@ -123,7 +123,8 @@ def load_runs(results: Path, out: Path) -> pd.DataFrame:
         out - folder for runs.csv and curves.npz. curves.npz holds <dataset>/y (observed cases) and
               <dataset>/preds (one line per run of that dataset, in the order of runs.csv, NaN = no value)
     """
-    run_dirs = sorted(p.parent for p in results.glob("*/*/*/hydra_config"))
+    # runs are the numbered folders; the chunk_<n> folders next to them belong to the Slurm jobs
+    run_dirs = sorted(p.parent for p in results.glob("*/*/*/hydra_config") if p.parent.name.isdigit())
     if not run_dirs:
         raise FileNotFoundError(f"no runs in {results}")
     # mostly waiting for the disk, so threads are enough
