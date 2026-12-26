@@ -118,6 +118,26 @@ per model and cut-off. Same model, with and without waning:
 
 Tables: [tables/uq_pilot](tables/uq_pilot).
 
+## Extra: a third UDE
+
+`parameter_perturbative` was added after the results above, to see whether they hold for another construction. Same setup
+as the main run (MSE, 150 starts). It doesn't count towards the decision rule. Network on infection, with and without
+waning:
+
+| dataset | waning wins | tie | waning loses | too few fits |
+|---|---|---|---|---|
+| COVID-19 | 0 | 7 | 0 | 0 |
+| Ebola | 0 | 7 | 0 | 0 |
+| Synthetic, with waning | 5 | 2 | 0 | 0 |
+| Synthetic, without waning | 0 | 7 | 0 | 0 |
+
+- **Same answer as the other two UDEs.** The largest difference on COVID-19 and ebola is 0.004.
+- With the network on waning, compared with `pure_prior` without waning, all 9 valid comparisons on COVID-19 and ebola are
+  ties too.
+- `process_replacement` and `derivative_additive` were not tested.
+
+Tables: [tables/parameter_perturbative](tables/parameter_perturbative).
+
 ## Limits
 
 
