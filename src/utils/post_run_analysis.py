@@ -135,6 +135,8 @@ def build_run_analysis(cfg: DictConfig,
                                     pred_train,
                                     prefix="train",)
 
+    r2 = r2_coefficient_of_determination(obs_train, pred_train)
+
     forecast_eval = scaler_performance(obs_fore,
                                        pred_fore,
                                        prefix="forecast",)
@@ -191,6 +193,7 @@ def build_run_analysis(cfg: DictConfig,
         "time/forecast_end": float(forecast_end),
         "time/split_time": float(split_time),
         "noise_family": noise_family,
+        "train/r2" : r2,
     }
 
     common.update({
@@ -271,7 +274,22 @@ def scaler_performance(obs: np.ndarray,
     }
     return scaler_eval
 
+def r2_coefficient_of_determination(obs: np.ndarray,
+                        pred: np.ndarray,)-> float:
+    """
+    1 = perfect fit <-> pred=obs
+    0 <->  pred = mean(obs)
+    <0 - worse than predicting the mean
 
+    Returns
+        r2 - R^2 of pred against obs
+    Args
+        obs - observed data
+        pred - predicted values
+    """
+    mse  = np.mean((pred - obs)**2)
+    r2 = 1.0 - mse / np.var(obs)
+    return r2
 
 
 
