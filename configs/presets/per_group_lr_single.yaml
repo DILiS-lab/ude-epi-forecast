@@ -37,7 +37,7 @@ experiments:
 
 architecture:
   model:
-    nn_input_mode: time  # the network sees t only: beta(t) is a function of time
+    nn_input_mode: {t: raw}  # the network sees t only: beta(t) is a function of time
 
 ode_init:
   n_starts: 1000

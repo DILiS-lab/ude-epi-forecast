@@ -10,6 +10,7 @@ NOTE this module is designed to work MLPs not CNNs
 from typing import Any, Optional
 from collections.abc import Callable
 import jax
+import jax.numpy as jnp
 from jaxtyping import Float, Array
 import hydra
 import equinox as eqx
@@ -18,7 +19,6 @@ from omegaconf import DictConfig
 from src.data.data_structures import SeriesData
 from src.data.data_scalings import DataScaler
 from src.models.base_ode import BaseODE
-from src.models.model_utils.nn_utils import make_nn_input
 
 NNFn = Callable[[Float[Array, "..."]], Float[Array, "..."]]
 
@@ -115,7 +115,9 @@ class MlpNode(BaseODE):
             z    - state at time t
             args - unused, kept so every model has the same vector_field signature
         """
-        nn_in  = make_nn_input(t, z, self.autonomous)
+        # the MLP sees [t, z], or z only if autonomous
+        t_vec = jnp.atleast_1d(jnp.asarray(t, dtype=z.dtype))
+        nn_in = z if self.autonomous else jnp.concatenate([t_vec, z])
         #nn_out = jnp.tanh(nn_out)
         nn_out = self.nn(nn_in)
         dzdt = self.alpha_nn * self.t_scale * nn_out

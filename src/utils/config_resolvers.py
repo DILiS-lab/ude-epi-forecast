@@ -3,6 +3,7 @@ This module contains a collection of custom OmegaConf config resolvers
 
 Used to be in the runner but have been moved here for a modular pipeline
 """
+from collections.abc import Mapping
 from omegaconf import OmegaConf
 
 
@@ -13,40 +14,40 @@ def nn_in_size(autonomous, nn_input_mode, latent_dim, periods=None) -> int:
 
     Returns:
         in_size - the MLP's in_size:
-            autonomous                       z only               latent_dim
-            'time'                           t                    1
-            'full_state', 'normalized_state' t and z              1 + latent_dim
-            'fourier_time'                   t, sin..., cos...    1 + 2 * len(periods)
+            autonomous       z only                      latent_dim
+            otherwise        one per entry of nn_input_mode, except
+                             t: fourier (t, sin..., cos...)  1 + 2 * len(periods)
 
     Args:
-        autonomous - if True the network sees z only, whatever the mode
-        nn_input_mode - which features the network sees
+        autonomous - if True the network sees z only (a UDE refuses it: leave t out instead)
+        nn_input_mode - which inputs the network sees, e.g. {t: raw, I: normalized};
+            names and options are checked in parse_nn_input_mode
         latent_dim - number of states in z
         periods - Fourier periods, one sin and one cos input each; only read
-            for 'fourier_time'. None when the config has no periods key.
+            for t: fourier. None when the config has no periods key.
 
     Example:
-        nn_in_size(False, "fourier_time", 4, [354, 206])  ->  5
+        nn_in_size(False, {"t": "fourier", "I": "raw"}, 4, [354, 206])  ->  6
     """
     if autonomous:
         return latent_dim
 
-    if nn_input_mode == "time":
-        return 1
+    # this runs before the model is built, so an old name like 'time' has to be caught here too
+    if not isinstance(nn_input_mode, Mapping):
+        raise ValueError(f"nn_input_mode must be a dict, e.g. {{t: raw}}, got {nn_input_mode!r}")
 
-    if nn_input_mode in ("full_state", "normalized_state"):
-        return 1 + latent_dim
-
-    if nn_input_mode == "fourier_time":
-        if periods is None:
-            raise ValueError(
-                "nn_input_mode='fourier_time' needs architecture.model.periods, "
-                "e.g. +architecture.model.periods=[354,206]"
-            )
-        number_of_periods = len(periods)
-        return 1 + 2 * number_of_periods
-
-    raise ValueError(f"nn_in_size: unknown nn_input_mode {nn_input_mode!r}")
+    in_size = 0
+    for name, option in nn_input_mode.items():
+        if name == "t" and option == "fourier":
+            if periods is None:
+                raise ValueError(
+                    "nn_input_mode t: fourier needs architecture.model.periods, "
+                    "e.g. +architecture.model.periods=[354,206]"
+                )
+            in_size += 1 + 2 * len(periods)
+        else:
+            in_size += 1
+    return in_size
 
 
 def multistart_subdir(rows_per_job, job_num) -> str:

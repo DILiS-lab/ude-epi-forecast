@@ -36,7 +36,7 @@ experiments:
 
 architecture:
   model:
-    nn_input_mode: time  # the network sees t only: beta(t) is a function of time (mlp in_size -> 1)
+    nn_input_mode: {t: raw}  # the network sees t only: beta(t) is a function of time (mlp in_size -> 1)
 
 ode_init:
   n_starts: 1000

@@ -89,7 +89,7 @@ def _make_sir_ude(level, itype, nn_value=0.3):
         ("interaction_level", level),
         ("interaction_type", itype),
         ("links", links),
-        ("nn_input_mode", "full_state"),
+        ("nn_inputs", (("t", "raw"), ("S", "raw"), ("I", "raw"), ("R", "raw"))),
         ("autonomous", False),
     ]:
         object.__setattr__(ude, name, val)

@@ -128,7 +128,7 @@ def _sir_ude(construction, u):
         links = (LINKS[construction],)
     ude = object.__new__(UDE)
     for name, val in [("prior", prior), ("N", 1.0), ("autonomous", False),
-                      ("nn_input_mode", "full_state"),
+                      ("nn_inputs", (("t", "raw"), ("S", "raw"), ("I", "raw"), ("R", "raw"))),
                       ("nn_raw", (_ConstantNN(u),)),
                       ("active_idx", active_idx), ("active_alpha", (1.0,)),
                       ("interaction_level", level), ("interaction_type", interaction_type),

@@ -255,7 +255,7 @@ def _make_solve_ready_ude(prior, z0, active_idx, construction):
         ("interaction_level", interaction_level),
         ("interaction_type", interaction_type),
         ("links", links),
-        ("nn_input_mode", "full_state"),
+        ("nn_inputs", (("t", "raw"), *((name, "raw") for name in prior.state_names))),
         ("active_idx", active_idx),
         ("active_alpha", active_alpha),
         ("autonomous", False),

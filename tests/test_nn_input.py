@@ -1,11 +1,11 @@
 """
-Tests for nn_input_mode='fourier_time' (Fourier time features, Schmid et al. 2026).
+Tests for nn_input_mode with t: fourier (Fourier time features, Schmid et al. 2026).
 
 1. Features: the input is [t, sin..., cos...], length 1 + 2K, and each wave
    repeats after its period (given in days, with t in rescaled model time).
-2. Resolver: nn_in_size counts 1 + 2K inputs for fourier_time and refuses a
-   fourier_time config without periods.
-3. Built model: a config with fourier_time builds a UDE whose network accepts
+2. Resolver: nn_in_size counts 1 + 2K inputs for t: fourier and refuses a
+   t: fourier config without periods.
+3. Built model: a config with t: fourier builds a UDE whose network accepts
    the input make_nn_input produces (resolver and input length agree).
 
 NOTE: @pytest.mark.parametrize(...) means run the following test once for each entry of (...)
@@ -36,11 +36,11 @@ T_SCALE = 394.0
 
 
 def _fourier_input(t):
-    """make_nn_input in fourier_time mode at model time t; the state z is not used."""
+    """make_nn_input with t: fourier at model time t; the state z is not used."""
     return make_nn_input(jnp.asarray(t),        # t as the solver passes it: a 0-d array
-                         jnp.zeros(2),           # any state; fourier_time ignores z
-                         autonomous=False,       # autonomous=True would return z only
-                         nn_input_mode="fourier_time",
+                         jnp.zeros(2),           # any state; no compartment is listed
+                         nn_inputs=(("t", "fourier"),),
+                         state_names=("S", "I"),
                          t_scale=T_SCALE,        # days per unit of model time
                          periods=PERIODS)        # periods in days
 
@@ -101,17 +101,17 @@ def _in_size(model_cfg):
 
 def test_resolver_counts_t_plus_sin_and_cos_per_period():
     """Two periods: t + 2 sin + 2 cos = 5 inputs."""
-    model_cfg = {"autonomous": False, "nn_input_mode": "fourier_time", "periods": list(PERIODS)}
+    model_cfg = {"autonomous": False, "nn_input_mode": {"t": "fourier"}, "periods": list(PERIODS)}
     assert _in_size(model_cfg) == 5
 
 
-def test_resolver_refuses_fourier_time_without_periods():
+def test_resolver_refuses_fourier_without_periods():
     """
-    A fourier_time config with no periods key must fail when composed,
+    A t: fourier config with no periods key must fail when composed,
     not train with a wrong in_size.
     """
     # no "periods" key: oc.select hands the resolver None
-    model_cfg = {"autonomous": False, "nn_input_mode": "fourier_time"}
+    model_cfg = {"autonomous": False, "nn_input_mode": {"t": "fourier"}}
     # OmegaConf wraps the resolver's ValueError, so match on our message, not the type
     with pytest.raises(Exception, match="needs architecture.model.periods"):
         _in_size(model_cfg)
@@ -130,7 +130,7 @@ def test_fourier_time_model_builds_and_its_network_runs():
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         cfg = compose(config_name="config", overrides=[
             "architecture=process_perturbative", "priors=sir", "data=early_covid_no_scaling",
-            "architecture.model.nn_input_mode=fourier_time",
+            "architecture.model.nn_input_mode.t=fourier",
             # "+" because periods is not a key in the architecture config
             f"+architecture.model.periods={list(PERIODS)}",
         ])

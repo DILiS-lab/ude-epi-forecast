@@ -1,19 +1,71 @@
 """
 Shared neural network utilities used across model architectures and priors.
+Options
+
+
 """
 # pylint: disable=invalid-name
 import jax.numpy as jnp
 import equinox as eqx
 from jaxtyping import Float, Array
 
+from collections.abc import Mapping
+
+TIME_OPTIONS = ("raw", "fourier")
+COMPARTMENT_OPTIONS = ("raw", "log", "normalized")
+
+def parse_nn_input_mode(nn_input_mode, state_names):
+    """
+    Checking for wrong nn_input
+    """
+    #  enforce type
+    is_mapping = isinstance(nn_input_mode, Mapping)
+    if is_mapping is False:
+        raise ValueError(
+            f"nn_input_mode must be a dict, e.g. {{t: raw, I: log}}, "
+            f"got {nn_input_mode!r} ({type(nn_input_mode).__name__})"
+        )
+
+    # empty dict
+    if len(nn_input_mode) == 0:
+        raise ValueError(
+            f" no nn_input given , got {nn_input_mode}"
+        )
+
+    # dict but wrong names
+    unknown = [key for key in nn_input_mode if key not in ("t", *state_names)]
+    if len(unknown) >=1:
+        raise ValueError(
+            f"unknown key in nn_input_mode: got {unknown}, "
+            f"allowed: {('t', *state_names)}"
+            )
+
+
+    nn_inputs = []
+    for name in ("t", *state_names):          # this fixes the order
+        if name not in nn_input_mode:
+            continue                          # not listed = not seen
+        option = nn_input_mode[name]
+        allowed = TIME_OPTIONS if name == "t" else COMPARTMENT_OPTIONS
+        if option not in allowed:
+            raise ValueError(
+                f"got bad option={option}, name={name}, "
+                f"allowed is {allowed}"
+            )
+
+        nn_inputs.append((name, option))
+    return tuple(nn_inputs)
+
+
+
 def make_nn_input(
     t: Float[Array, ""],
     z: Float[Array, "D"],
-    autonomous: bool,
+    nn_inputs: tuple[tuple[str, str], ...],
+    state_names: tuple[str, ...],
     N: float | None = None,
     t_scale: float| None = None,
     periods: tuple[float, ...]| None = None,
-    nn_input_mode: str = "full_state",
 ) -> Float[Array, "..."]:
     """
     Build the input vector the correction network sees at (t, z).
@@ -21,49 +73,46 @@ def make_nn_input(
     Args:
         t - current model time (rescaled; time in days is t * t_scale)
         z - current state vector, shape (D,)
-        autonomous - if True the input is z only and nn_input_mode is ignored
+        nn_inputs - what the network sees, as (name, option) pairs from parse_nn_input_mode,
+            e.g. (("t", "raw"), ("I", "normalized"))
+        state_names - prior.state_names, the order of z: z[i] is state_names[i]
         N - population of dataset
         t_scale - scaling of time
         periods - tuple of user chosen periodicity in data
-        nn_input_mode - which features the network sees;
-            'time', 'full_state',
-            'normalized_state' or 'fourier_time'
 
     Returns:
-        nn_input - input vector for the correction network. Length:
-            D if autonomous,
-            1 for 'time',
-            D + 1 for 'full_state' and 'normalized_state',
-            1 + 2 * len(periods) for 'fourier_time' (t, then sin and cos)
+        nn_input - input vector for the correction network, in the order of nn_inputs. Length:
+            one per pair, except ("t", "fourier"): 1 + 2 * len(periods) (t, then sin and cos)
     """
-    if autonomous:
-        return z
     t_vec = jnp.atleast_1d(jnp.asarray(t, dtype=z.dtype))
 
-    if nn_input_mode == "time":
-        return t_vec
-    if nn_input_mode == "full_state":
-        return jnp.concatenate([t_vec, z], axis=0)
-    if nn_input_mode == "normalized_state":
-        # population-normalized state z/N: dimensionless, invariant to the data
-        # scale c (since z and N both carry the c). t is left unscaled.
-        if N is None:
-            raise ValueError("nn_input_mode='normalized_state' requires N to be passed")
-        return jnp.concatenate([t_vec, z / N], axis=0)
+    parts = []
+    for name, option in nn_inputs:
+        if name == "t":
+            if option == "raw":
+                parts.append(t_vec)
+            elif option == "fourier":
+                if t_scale is None:
+                    raise ValueError("Fourier features needs t_scale")
+                if periods is None:
+                    raise ValueError("Fourier features needs periods")
+                parts.append(fourier_time_features(t_vec, t_scale, periods))
+            continue
 
-    if nn_input_mode == "fourier_time":
-        if t_scale is None:
-            raise ValueError("Fourier features needs t_scale")
-        if periods is None:
-            raise ValueError("Fourier features needs periods")
+        z_i = z[state_names.index(name)]
+        if option == "raw":
+            parts.append(jnp.atleast_1d(z_i))
+        elif option == "normalized":
+            # population-normalized state z/N: dimensionless, invariant to the data
+            # scale c (since z and N both carry the c). t is left unscaled.
+            if N is None:
+                raise ValueError("option 'normalized' requires N to be passed")
+            parts.append(jnp.atleast_1d(z_i / N))
+        elif option == "log":
+            # TODO: log(1 + people) / log(1 + N in people), see .claude/nn_input_plan.md
+            raise NotImplementedError("nn_input_mode option 'log' is not written yet")
 
-        fourier_features = fourier_time_features(t_vec, t_scale, periods)
-        return fourier_features
-
-    raise ValueError(
-        f"Unknown nn_input_mode: {nn_input_mode!r}; "
-        "expected one of: 'time', 'full_state', 'normalized_state', 'fourier_time'"
-        )
+    return jnp.concatenate(parts, axis=0)
 
 
 
