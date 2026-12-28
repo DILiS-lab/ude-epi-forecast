@@ -2,7 +2,47 @@
 
 ## covid
 
+
+### small_covid_data.csv
+
+- source: Robert Koch-Institut case data (same source as rki_covid below), given to us by Umur;
+  older download, exact version unknown
+- grouped by `Refdatum`: symptom onset date where known, else reporting date
+  (checked 26.11.2026: a fresh RKI download grouped by `Refdatum` matches day by day,
+  correlation 1.000, ~3 cases apart on average from later RKI corrections)
+- time window: 2020-02-20 to 2020-05-29 (100 days); `day_idx` holds the date
+- the `Refdatum` curve peaks about a week before the `Meldedatum` one (16 Mar vs early Apr);
+  for counts by reporting date use rki_covid/rki_germany_daily_cases.csv
+
+## rki_covid
+
+### rki_germany_daily_cases.csv
+
+- raw data: Aktuell_Deutschland_SarsCov2_Infektionen.csv (one row per case group: district, age group, sex, reporting date, onset date)
+- source: Robert Koch-Institut, "SARS-CoV-2-Infektionen in Deutschland", [GitHub](https://github.com/robert-koch-institut/SARS-CoV-2-Infektionen_in_Deutschland) (each version archived on Zenodo with a DOI)
+- "Creative Commons Attribution 4.0 International" (CC BY 4.0): credit the Robert Koch-Institut
+- download: 25.11.2026, raw file sha256 `12a62cb2bcd5347c1154c9c906542e65b338795baf62ecce1725a4983bcad515`
+- unit: reported cases per day, all of Germany
+- time frequency: daily, every day (weekends lower: reported counts, not removed)
+- time window: 2020-01-02 to 2026-11-24 (2,519 days)
+- columns: `date`, `date_diff` (days since 2020-01-02), `weekday`, `new_cases`
+- zero days: 34 in early 2020 (before the epidemic), 22 in 2026 (mostly weekends with no reports)
+- built as: `new_cases` = sum of `AnzahlFall` over all districts, ages and sexes with `NeuerFall` in (0, 1) (the RKI's rule for the current count; -1 rows are corrections), per `Meldedatum`; days without cases filled with 0:
+
+  ```python
+  df = pd.read_csv(raw, usecols=["Meldedatum", "NeuerFall", "AnzahlFall"])
+  cases = df[df.NeuerFall.isin([0, 1])].groupby("Meldedatum")["AnzahlFall"].sum()
+  cases.index = pd.to_datetime(cases.index)
+  days = pd.date_range(cases.index.min(), cases.index.max(), freq="D")
+  daily = cases.reindex(days, fill_value=0).astype(int)
+  ```
+- configs: `covid_de_rki_wave1_daily` (window 2020-02-20 to 2020-05-29)
+
 ## simbaml_synthetic
+
+made with SimbaML
+
+https://github.com/DILiS-lab/SimbaML
 
 ## wastewater
 
