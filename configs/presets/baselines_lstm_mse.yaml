@@ -1,0 +1,47 @@
+# @package _global_
+# Baselines experiment (experiments/baselines/README.md), arm "lstm_mse": an ensemble of 1000
+# LSTMs (architecture=lstm: 2 layers of 32, input previous day + time, softplus output) trained
+# with MSE, point forecasts. COVID Germany wave 1, train days 0-30, forecast 31-99, the same
+# split and budget as the UDE arms (5000 epochs, Adam 1e-3, decay 0.9995 per epoch).
+# Members differ only in their initial weights (ode_init=multistart_seeds, seed = row).
+# The noise-model arms are baselines_lstm_{negative_binomial,log_normal}.yaml.
+#
+# On allegro:  bash experiments/baselines/run.sh
+# Locally, a few members:  uv run python main.py presets=baselines_lstm_mse ode_init.n_starts=4
+preset_name: baselines_lstm_mse
+
+defaults:
+  - /presets/basic_run
+  - override /architecture: lstm
+  - override /data: covid_counts_max          # max scaling, fitted on the training window
+  - override /experiments: forecast
+  - override /ode_init: multistart_seeds
+  - _self_
+
+experiments:
+  train_end: 30        # train on days 0-30 (peak is day 25)
+  horizon: ${sub:99,${experiments.train_end}}  # forecast up to day 99
+  seed: ${ode_init.row}  # each member its own seed, as in the UDE arms
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+ode_init:
+  n_starts: 1000
+
+training:
+  num_epochs: 5000
+  optimizer:
+    learning_rate:
+      init_value: 1e-3 # the UDE network's learning rate
+
+hydra:
+  sweep:
+    dir: multirun/baselines/lstm_mse/${now:%Y-%m-%d_%H-%M-%S}
