@@ -11,6 +11,7 @@ Tests:
     test_method_matches_option_name           - method == the option's file name, for every option
     test_multistart_sweeps_one_job_per_start  - MULTIRUN, row swept over range(0, n_starts)
     test_single_run_options_do_not_sweep      - no MULTIRUN, no row sweep
+    test_only_table_multistarts_write_a_table - the start-table callback, not for multistart_seeds
 
 NOTE: @pytest.mark.parametrize(...) means run the following tests for each entry of (...)
 """
@@ -26,7 +27,8 @@ import main  # noqa: F401
 CONFIG_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "configs"))
 
 SINGLE_RUN_OPTIONS = ["fixed_initial_value"]
-MULTISTART_OPTIONS = ["multistart_random", "multistart_latin_hyper_cube"]
+TABLE_OPTIONS = ["multistart_random", "multistart_latin_hyper_cube"]
+MULTISTART_OPTIONS = TABLE_OPTIONS + ["multistart_seeds"]
 
 
 def _compose(overrides=()):
@@ -101,3 +103,14 @@ def test_single_run_options_do_not_sweep(option):
     cfg = _compose([f"ode_init={option}"])
     assert str(cfg.hydra.mode) != "RunMode.MULTIRUN"
     assert "ode_init.row" not in (cfg.hydra.sweeper.params or {})
+
+
+@pytest.mark.parametrize("option", MULTISTART_OPTIONS)
+def test_only_table_multistarts_write_a_table(option):
+    """
+    The table options register the callback that writes ode_init_<prior>.csv before the jobs;
+    multistart_seeds has no table (its rows differ only in their key), so no callback.
+    """
+    cfg = _compose([f"ode_init={option}"])
+    callbacks = cfg.hydra.callbacks or {}
+    assert ("ode_init_table" in callbacks) == (option in TABLE_OPTIONS)
