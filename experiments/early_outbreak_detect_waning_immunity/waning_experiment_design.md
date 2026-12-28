@@ -1,6 +1,5 @@
 # Experiment design: can we drop waning immunity from the benchmark?
 
-Status: **full run done, see [results.md](results.md). The plan and the rule below are unchanged.** Written 2026-12-22, revised 2026-12-25.
 
 ## Question
 
@@ -9,11 +8,11 @@ The chosen priors are SIR, SIRS, SEIR, SEIAR and SEPIAR (guidebook, section 2.11
 with waning. Dropping it saves about 0.9 million runs (12 UDE variants × 70 cut-offs × 11 datasets ×
 100 starts).
 
-This is a **screening** on case data: does adding waning (an R → S flow) to the prior improve the
+This is a **screening** on case data: does adding waning (an R → S flow) to the ODE prior improve the
 forecasts of the UDEs built on it? The comparison is **SIRS against SIR**, which differ only in waning.
 
 **Scope: one wave.** The benchmark is about early epidemics, roughly the first wave, so the question is whether
-waning matters within that wave. What it does to later waves is not tested here.
+waning matters within that wave.
 
 The priors are defined in the guidebook (`documents/ude_repo_guidebook.pdf`, section numbers as on `main`,
 2026-12-24):
@@ -24,8 +23,8 @@ The priors are defined in the guidebook (`documents/ude_repo_guidebook.pdf`, sec
 | SIRS | 2.4 | `sec:ode_sirs` |
 | choice of priors for the benchmark | 2.11 | `sec:ode_selection` |
 
-If waning rarely helps, SIRS is left out of the benchmark on case data. It doesn't have to be worse: with a
-tie, the simpler prior wins.
+If waning rarely helps, SIRS is left out of the benchmark on case data, with a
+tie, we drop.
 
 The answer has to come from the UDEs. The best prior alone need not be the best prior inside a UDE, since
 the network can be more useful with some priors than with others. `pure_prior` is only the reference
@@ -45,9 +44,9 @@ without a network.
 ### The model
 
 SIRS splits a constant population N into three compartments: S (susceptible), I (infectious) and
-R (immune). People move between them through three flows, in people per day:
+R (immune). People move between them through three processes, in people per day:
 
-| flow | direction | formula | rate |
+| flow | direction | formula | kinetic parameter |
 |---|---|---|---|
 | infection | S → I | β S I / N | β: infections caused per infectious person per day |
 | recovery | I → R | γ I | 1/γ: average infectious period in days |
@@ -57,8 +56,8 @@ R (immune). People move between them through three flows, in people per day:
     dI/dt = infection − recovery
     dR/dt = recovery − waning
 
-The three add up to 0, so N = S + I + R stays constant. With ω = 0 nobody loses immunity and the model is
-SIR. The question of this experiment is whether the waning flow is worth keeping.
+The three add up to 0, so N = S + I + R stays constant. With ω = 0 immunity is permanent and the model is
+SIR. The question of this experiment is whether the waning process is worth keeping.
 
 ### From the model to new cases
 
@@ -91,7 +90,6 @@ Example, first days of the synthetic curve with waning:
 the day. On the synthetic curve with waning the two differ by about 2 % or less. SIR and SIRS are treated
 the same way, so the comparison is not affected.
 
-Reported cases in real data are also delayed and incomplete. None of the models here includes that.
 
 ## What to expect
 
@@ -233,7 +231,7 @@ input is `time` in every UDE.
 
 **Why these two constructions**
 
-- `parameter_additive` adds to the rate and keeps it inside its bounds. It can lift ω from almost zero.
+- `parameter_additive` adds to the kinetic parameter and keeps it inside its bounds. It can lift ω from almost zero.
 - `process_perturbative` multiplies the flow by exp(network), with no upper bound. This gives waning its
   best chance to matter.
 
@@ -242,7 +240,7 @@ input is `time` in every UDE.
 - `process_replacement`: with `time` as input, the replaced incidence depends on t only, so waning can't
   change the predicted cases and SIRS ties with SIR by construction. Replacing R → S makes the flow
   independent of R, so R could go below zero.
-- `parameter_perturbative`: also multiplies the rate, like `process_perturbative`, but inside the bounds.
+- `parameter_perturbative`: also multiplies the kinetic parameter, like `process_perturbative`, but inside the bounds.
   It is left out because of this similarity, which is not tested here. (Added later as an extra run, see
   [results.md](results.md).)
 - `derivative_additive`: doesn't conserve N, so it could imitate waning by adding people to S.
@@ -255,7 +253,7 @@ The same in every run, unless the table says otherwise:
 |---|---|---|
 | Network size | `nn=standard`: 2 hidden layers of 64, tanh, no bias in the last layer | `configs/nn/standard.yaml` |
 | Network input | `nn_input_mode: time`: only t, divided by the last training day. The network doesn't see S, I or R | preset |
-| Network output | one number, which corrects one rate or one flow | `configs/architecture/` |
+| Network output | one number, which corrects one kinetic parameter or one flow | `configs/architecture/` |
 | Prediction | new cases = the infection flow S → I (`pred_flow_index: 0`) | prior |
 | Prediction map, UDEs | `PredictFlow`: the infection flow including the network's correction | `configs/architecture/` |
 | Prediction map, `pure_prior` | `PredictPriorFlow`: the infection flow of the prior | `configs/architecture/pure_prior.yaml` |
@@ -340,7 +338,7 @@ Start ranges of the other parameters, the same for both arms and all datasets (l
 
 S0 = N − I0 and R0 = 0. I0 is trainable, between 1 person and 10 % of N.
 
-Both arms then have the same β, γ and I0 starts, and can be compared start by start. With a separate SIR
+Both arms then have the same β, γ and I0 starts, and can be compared start by start. With a sepakinetic parameter SIR
 preset, the Latin hypercube has one column fewer and the starts differ.
 
 ## Training
@@ -350,12 +348,12 @@ preset, the Latin hypercube has one column fewer and the starts differ.
 | Starts | 150 Latin hypercube starts (pilot: 20), `ode_init_seed: 0`, `experiments.seed = ode_init.row` |
 | Loss | MSE (`mse`), the same for every arm |
 | Optimiser | Adam, exponential decay 0.9995, 6000 epochs, no early stopping |
-| Learning rates | network 1e-3, kinetic parameters and initial values 5e-2 (same as `per_group_lr_grouped`) |
+| Learning kinetic parameters | network 1e-3, kinetic parameters and initial values 5e-2 (same as `per_group_lr_grouped`) |
 | Scaling | max for observations and time, fitted on the training window |
 
 **Why MSE.** Whether waning matters is a statement about the dynamics, so in theory the loss shouldn't
 decide it. MSE needs no new code, and no loss was clearly better in our tests. Good fits (training
-R² above 0.8) out of 20 starts, kinetic learning rate 5e-2:
+R² above 0.8) out of 20 starts, kinetic learning kinetic parameter 5e-2:
 
 | test | MSE | `log_mse` | log-MSE, one-case floor |
 |---|---|---|---|
@@ -407,7 +405,7 @@ whether the conclusion depends on the loss, and gives uncertainty bands.
 | 1 to 3000 | MSE (warm-up) | the curve |
 | 3001 to 6000 | negative binomial | the curve and the scatter around it (phi) |
 
-At the switch, the optimiser and its learning rates start again from the beginning.
+At the switch, the optimiser and its learning kinetic parameters start again from the beginning.
 
 Why the MSE warm-up: tests with SIRS and `parameter_additive`, 20 starts, good fits (R² above 0.8) / crashed:
 
@@ -429,14 +427,14 @@ Per run:
 - Training R², on the raw and the log scale.
 - Fitted ω.
 
-**Failed runs are removed before any comparison**, and the failure rate is reported per arm. The check
+**Failed runs are removed before any comparison**, and the failure kinetic parameter is reported per arm. The check
 matters: on ebola at `train_end` 280, predicting zero cases gets an MAE ratio of 0.66 and so "beats"
-persistence. A pair counts only if both starts fitted (see "Valid comparisons and fit rates").
+persistence. A pair counts only if both starts fitted (see "Valid comparisons and fit kinetic parameters").
 
 ## Decision rule
 
 **Final since 2026-12-25, before the pilot.** The 0.05 margin and the 10 % limit don't change after this. The part
-on valid comparisons and fit rates was added later the same day, after looking at the training fits of the first
+on valid comparisons and fit kinetic parameters was added later the same day, after looking at the training fits of the first
 pilot and before looking at any forecast scores.
 
 One comparison = one dataset, construction, target and cut-off: the median over
@@ -452,7 +450,7 @@ paired starts of the MAE ratio with waning minus without.
 Models that correct waning have no matching SIR model. They are compared with the infection correction of the prior
 without waning, under the same construction.
 
-### Valid comparisons and fit rates
+### Valid comparisons and fit kinetic parameters
 
 A forecast only means something if the model fits the training data (training R² of at least 0.8), so the scores
 use pairs where both starts fit. That alone can mislead. Example: SIRS fits 5 % of its starts and SIR 10 %. SIRS
@@ -462,9 +460,9 @@ could win on the few shared pairs although it usually doesn't fit at all. So:
   fits", and not as a tie.
 - **Every result is reported with its fit counts:** both fit, only waning on, only waning off, neither.
 - **A win is worded as** "better among the starts where both fit", with the number of pairs.
-- **The fit rate is a result of its own.** If waning on fits at least 10 percentage points more often than waning
+- **The fit kinetic parameter is a result of its own.** If waning on fits at least 10 percentage points more often than waning
   off on COVID or ebola, the forecast scores alone are not enough to drop it. If it fits less often, that counts
-  against waning and is reported next to any wins. The rate is taken over all starts and cut-offs, valid or
+  against waning and is reported next to any wins. The kinetic parameter is taken over all starts and cut-offs, valid or
   not, of the models that exist with and without waning (`pure_prior` and the infection corrections).
 - **Fewer than 35 valid comparisons of 70:** no conclusion.
 
@@ -586,17 +584,21 @@ Base: `main` (has #125–#127) plus the ebola data from #129.
 ## Before the full run
 
 1. Time one UDE job per dataset, then set the Slurm time limit.
-2. Run the pilot. Check the failure rate per arm: on COVID and ebola the loss and
-   learning rates were only tested at one cut-off each, and never with `process_perturbative`.
+2. Run the pilot. Check the failure kinetic parameter per arm: on COVID and ebola the loss and
+   learning kinetic parameters were only tested at one cut-off each, and never with `process_perturbative`.
    Check with the training loss only:
    - A good fit is finished if its training R² rises by less than 0.01 over the last 500 epochs.
    - If more than 10 % of the good fits in any arm aren't finished: train both arms for longer, same learning
-     rates.
-   - If an arm has fewer than 5 good fits out of 20: a small learning rate test for that dataset, with the
-     same rates for both arms.
+     kinetic parameters.
+   - If an arm has fewer than 5 good fits out of 20: a small learning kinetic parameter test for that dataset, with the
+     same kinetic parameters for both arms.
 
 **Changed after the first pilot (2026-12-25).** The finished check used to be "the loss drops by less than 1 % over
 the last 500 epochs", with 10,000 epochs as the remedy. In the pilot most COVID UDE fits missed it, although
 their R² rose by only about 0.001 (median) in those epochs: a small loss can drop by 1 % without the fit
 changing. The check now uses R², and training went from 5000 to 6000 epochs. Only the training side of the
 pilot was used for this, no forecast scores.
+
+
+- **Pilot and full run:** the pilot is a small first run with 20 starts per model and cut-off, to find problems before
+  the full run with 150 starts. 4,480 runs in the pilot and 33,600 in the full run.

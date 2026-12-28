@@ -1,7 +1,9 @@
-# Results: can we drop waning immunity from the benchmark?
+# Can we drop waning immunity from the benchmark study?
 
+Comparison of UDE(SIR) against UDE(SIRS) for several UDEs.
 Plan and decision rule: [waning_experiment_design.md](waning_experiment_design.md), fixed before any forecast
-score was looked at. Full run of 2026-12-25: 33,600 runs, 150 starts per model and cut-off, MSE loss.
+score was looked at.
+Full run of 2026-12-25: 33,600 runs, 150 starts per model and cut-off.
 
 ## Answer
 
@@ -22,13 +24,20 @@ main score is the forecast error (MAE) divided by the error of persistence, the 
 after the peak. We didn't test data over several waves, so there waning should stay in.
 
 **The decision rule we fixed beforehand is not fully met.** One of its three conditions fails, because of how we planned
-to compare the models where the network corrects waning. With a fairer comparison, added after seeing the scores, all
+to compare the models where the neural network corrects waning. With a fairer comparison, added after seeing the scores, all
 three hold (see "The decision rule"). So the conclusion rests on that fairer comparison and on influenza, which was also
 added afterwards.
 
-## Same model, with and without waning
+## Score
+On each forecast window we calculate botht the Mean Absolute Error (MAE) of each UDE's prediction against ground truth and the MAE of persistence's prediction against ground truth, we then quotient these numbers to get a fraction
+$$
+\frac{Model MAE}  { Persistence MAE }
+$$
 
-`pure_prior`, and the UDEs where the network corrects infection. Each of these models exists in both versions.
+## Same UDE model, with and without waning
+
+`pure_prior`, and the UDEs where the neural network corrects infection rate.
+Each of these models exists in both versions.
 
 | dataset | waning wins | tie | waning loses | too few fits |
 |---|---|---|---|---|
@@ -89,14 +98,14 @@ Fitted ω in `pure_prior` (median of the good fits, per day):
 | Fit rate with waning less than 10 points higher | yes | yes |
 | Control: waning doesn't win on the curve without waning, up to day 280 | **no:** 4 of 25 are wins | yes: 0 of 25 |
 
-**Why the planned comparison is unfair.** All 8 wins come from models where the network corrects waning. They don't
-exist without waning, so the plan compared them with a network on infection. That changes two things at once: waning,
-and where the network sits. The failed control shows the problem, since these models also "win" on the curve that has
+**Why the planned comparison is unfair.** All 8 wins come from models where the neural network corrects waning. They don't
+exist without waning, so the plan compared them with a neural network on infection. That changes two things at once: waning,
+and where the neural network sits. The failed control shows the problem, since these models also "win" on the curve that has
 no waning.
 
 **The fairer comparison** uses `pure_prior` without waning instead. The infection rate is then constant on both sides
 and only the waning part differs. On COVID-19 and ebola the largest difference is then 0.022. In the 8 cases that
-counted as wins, the network on infection had simply forecast worse than no network.
+counted as wins, the neural network on infection had simply forecast worse than no neural network.
 
 This comparison was chosen after seeing the scores, so it is weaker evidence than a planned one. The first section
 doesn't depend on it.
@@ -114,7 +123,7 @@ on COVID-19 and ebola the difference is below 0.05. In the other three, waning i
 
 We don't read much into this. Each number is a single run, and the training R² of the two runs differs by less than
 0.0001, so the choice between runs that fit equally well is close to chance. At day 392 the pick with waning is again
-a model where the network corrects waning. On influenza, the best-trained UDE with waning is better at 1 of 7 cut-offs
+a model where the neural network corrects waning. On influenza, the best-trained UDE with waning is better at 1 of 7 cut-offs
 (day 105) and worse at the other 6.
 
 ## Second opinion: negative binomial noise
@@ -144,8 +153,8 @@ with and without waning:
 | model | waning wins | tie | waning loses |
 |---|---|---|---|
 | `pure_prior` | 0 | 2 | 5 |
-| `parameter_additive`, network on infection | 0 | 1 | 6 |
-| `process_perturbative`, network on infection | 0 | 1 | 6 |
+| `parameter_additive`, neural network on infection | 0 | 1 | 6 |
+| `process_perturbative`, neural network on infection | 0 | 1 | 6 |
 
 ![Influenza: main score against training cut-off](figures/fig5_scores_influenza.png)
 
@@ -156,7 +165,7 @@ with and without waning:
 - **Probable reason:** the data are noisy, and ω is one more parameter that can follow the noise. It improves the training
   fit only slightly but keeps the tail of the forecast too high. At days 35 and 105, ω even runs to its upper limit (0.05).
 - **Waning does fit a little more often:** 53.8 % of the starts against 48.7 %. That is below the 10 points of our rule.
-- With the network on waning, compared with `pure_prior` without waning: 2 wins (both at day 245), 7 ties, 4 losses, 1 with
+- With the neural network on waning, compared with `pure_prior` without waning: 2 wins (both at day 245), 7 ties, 4 losses, 1 with
   too few fits.
 
 **The population is a choice.** Inpatients are only a share of the infected, so the model got 1 million people instead of
@@ -165,14 +174,14 @@ from 0.7 to 4 million: waning is worse in 24 of 25 cases and better in one
 ([population_check.csv](tables/influenza/population_check.csv), made by `influenza_population_check.py`).
 
 **Not covered:** the delay between infection and hospital, which the model ignores. 278 of the 8,400 runs have no result,
-almost all of them with the network on waning, because two jobs hit the time limit.
+almost all of them with the neural network on waning, because two jobs hit the time limit.
 
 Tables: [tables/influenza](tables/influenza).
 
 ## Extra: a third UDE
 
 `parameter_perturbative` was added after the results above, to see whether they hold for another construction. Same setup
-as the main run (MSE, 150 starts). It doesn't count towards the decision rule. Network on infection, with and without
+as the main run (MSE, 150 starts). It doesn't count towards the decision rule. neural network on infection, with and without
 waning:
 
 | dataset | waning wins | tie | waning loses | too few fits |
@@ -183,7 +192,7 @@ waning:
 | Synthetic, without waning | 0 | 7 | 0 | 0 |
 
 - **Same answer as the other two UDEs.** The largest difference on COVID-19 and ebola is 0.004.
-- With the network on waning, compared with `pure_prior` without waning, all 9 valid comparisons on COVID-19 and ebola are
+- With the neural network on waning, compared with `pure_prior` without waning, all 9 valid comparisons on COVID-19 and ebola are
   ties too.
 - `process_replacement` and `derivative_additive` were not tested.
 

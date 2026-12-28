@@ -1,21 +1,22 @@
 
 # Waning Immunity Detection in Early Outbreak
 
-For further details see [waning_experiment_design.md](waning_experiment_design.md).
 
-- [results.md](results.md): all results, tables and limits
-- [waning_experiment_design.md](waning_experiment_design.md): the plan, the reasons for it and the decision rule
+- [results.md](results.md): all results and tables.
+- [waning_experiment_design.md](waning_experiment_design.md): the coding plan, choices made, and the decision rule for whether to keep waning immunity.
 - [Guidebook](../../documents/ude_repo_guidebook.pdf): the UDE constructions (sections 1.1 and 1.2), the SIR and SIRS models
   (2.3 and 2.4), the priors chosen for the benchmark (2.11) and the multistart (3.1)
 
-**Claim tested:** do ode priors we have waning immunity ( process from $R$ -> $S$ ) have an observable effect for early outbreak forecasting.
+**Claim tested:** do ode priors which have waning immunity ( process from $R$ -> $S$ ) have an observable effect for early outbreak (approximately one wave) forecasting of epidemic behaviour (case counts).
 
 ## Result
 
 **We can leave waning out of the benchmark for case data from a single wave.** Adding it to a model hardly
-changes the typical forecast on COVID-19 (wave 1) and ebola. Single starts do change: from day 280 on, waning makes about
-1 in 5 ebola forecasts clearly worse and 1 in 100 clearly better. On influenza, which was simulated with waning, it makes the
-typical forecast worse. It does help on a synthetic curve with short immunity, once training goes well past the peak. We
+changes the average forecast behaviour on COVID-19 (wave 1 DE) and simulated ebola.
+Single starts do change: from day 280 on, waning makes about
+1 in 5 ebola forecasts clearly worse and 1 in 100 clearly better.
+On influenza, which was simulated with waning, it makes the typical forecast worse.
+It does help on a synthetic curve with short immunity, once training goes well past the peak. We
 didn't test several waves, so there it should stay in.
 
 The decision rule we fixed beforehand is not fully met, because of one unfair comparison in the plan. With a fairer one,
@@ -28,26 +29,20 @@ persistence, which repeats the last training value (see Setup).
 
 ## Setup
 
-We train the same models with and without waning, from the same starts, and compare their forecasts.
+We train UDE models with and without waning, from the same starts, and compare their forecasts.
 
-- **Waning on or off:** an SIRS prior where the waning rate ω is trained, or held at almost 0 (an SIR model).
-- **Models:** the prior alone, and UDEs where the network corrects infection or waning
+- **Waning on or off:** an SIRS ode prior where the waning rate ω is trained, or held at almost 0 (an SIR model).
+- **Models:** the ode prior SIRS() alone, and UDEs where the network corrects infection or waning
   (`parameter_additive`, `process_perturbative`).
-- **Datasets:** new cases per day for COVID-19 Germany (wave 1), ebola, and two synthetic curves as controls,
-  one with waning and one without. Each has 7 training cut-offs.
-- **Persistence:** the simplest forecast. It repeats the last training value for every day of the forecast. Example: with
-  500 cases on the last training day, it predicts 500 for each day after it.
-- **Main score:** MAE of the model's forecast ÷ MAE of persistence (MAE = mean absolute error, in cases per day). Below 1
+- **Datasets:** new cases per day for COVID-19 (DE wave 1), ebola, and two synthetic (SIR, SIRS) as controls,
+  Each has 7 training cut-offs.
+- **Persistence:** the simplest forecast. It repeats the last training value for every day of the forecast window.
+  Dividing by it also puts all datasets on one scale.
+- **Main score:** MAE of the model's forecast ÷ MAE of persistence. Below 1
   the model is better than persistence.
-- **Why persistence:** it needs no model and no training, so a model that can't beat it adds nothing to the forecast.
-  Dividing by it also puts all datasets on one scale: an error of 100 cases is large for COVID-19 at the start of the
-  wave and small for ebola at its peak.
-- **Loss:** MSE. As a second opinion, COVID and ebola are also trained with negative binomial noise, a noise model for
-  case counts that also gives uncertainty bands. This is switched on with `UQ=1` (UQ = uncertainty quantification) in
-  front of `waning_immunity_run.sh`.
-- **Pilot and full run:** the pilot is a small first run with 20 starts per model and cut-off, to find problems before
-  the full run with 150 starts.
-- **Size:** 4,480 runs in the pilot and 33,600 in the full run. The second opinion was only run as a pilot (2,240 runs).
+- **Loss:** MSE. As a second opinion, COVID and ebola are also trained with negative binomial noise, as a  noise model that gives uncertainty bands.
+- **Multistart:** 150 starts.
+- **Size:**  33,600 in the full run. The second opinion was (2,240 runs).
 - **Extras, added after the main results:** influenza inpatients (8,400 runs) and a third UDE, `parameter_perturbative`
   (21,000 runs). They don't count towards the decision rule.
 
