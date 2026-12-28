@@ -1,0 +1,63 @@
+# SIRS prior for the waning immunity experiment
+# (experiments/early_outbreak_detect_waning_immunity/waning_experiment_design.md)
+#
+# limits and start ranges of beta, gamma, omega: literature, kinetic_parameter_ranges.yaml
+# except omega's lowest start: the table's 1e-5 (274 years) covers lifelong immunity, which is SIR
+# except beta's highest start: the table's 15 comes from measles
+# value is only used in plain runs, a multistart draws every start from the start range
+defaults:
+  - kinetic_parameters@kinetic_parameter_ranges: kinetic_parameter_ranges
+  - kinetic_parameters@prior.beta: beta
+  - kinetic_parameters@prior.gamma: gamma
+  - kinetic_parameters@prior.omega: omega
+  - _self_
+
+latent_dim: 3          # S I R
+flow_dim: 3            # incidence, waning_immunity, recovery
+alpha_derivs:    [1, 0, 0]
+alpha_process:   [1, 0, 0]
+alpha_parameter: [1, 0, 0]   # correct beta (kinetic_parameter_names = beta, gamma, omega)
+alpha_zero:   [0, 0, 0]
+# old z0 path off, the z0 block is used
+init_strategy: null
+z0_constraint: null
+pred_start: 1
+pred_end: 3
+pred_flow_index: 0     # S -> I incidence = new cases
+pred_state_index: 1    # I
+
+# initial conditions (people)
+z0:
+  S:
+    _target_: src.models.model_utils.initial_integration_condition.MassConservation   # N - I - R
+  I:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 150
+    lower: 1
+    upper: ${multi:${data.population},0.1}   # 10 % of N
+    trainable: true
+    random_init: false       # a multistart draws the starts itself and refuses true
+    # I0 = roughly cases on the first day x days infectious (1 to 15).
+    # First day: 33 cases (covid), 49 (ebola, synthetic), so about 30 to 750 covers all
+    start_dist: {dist_type: log_uniform, min_value: 30, max_value: 750}
+  R:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 0
+
+prior:
+  _target_: src.priors.sirs.PriorSirs
+  _recursive_: false
+  beta:
+    value: 0.1
+    trainable: true
+    start_dist:
+      max_value: 3.0         # min_value stays 0.03
+  gamma:
+    value: 0.5
+    trainable: true
+  omega:
+    value: 0.001
+    trainable: true
+    start_dist:              # log-uniform (dist_type in kinetic_parameter_ranges.yaml)
+      min_value: 3.0e-4      # longest start: immune for about 9 years (low end of the COVID range, doc section 4.5)
+                             # max_value stays 1e-2: shortest start, 100 days

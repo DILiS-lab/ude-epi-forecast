@@ -1,0 +1,8 @@
+dataset,cutoff,ratio_without,ratio_with,difference
+influenza,35,64.94,62.85,-2.09
+influenza,70,0.7,1.149,0.449
+influenza,105,4.85,0.965,-3.885
+influenza,140,0.214,0.437,0.223
+influenza,175,0.279,0.659,0.381
+influenza,210,0.244,0.568,0.324
+influenza,245,0.245,1.401,1.156

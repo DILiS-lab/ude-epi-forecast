@@ -1,0 +1,77 @@
+# SEIRS prior for the wastewater test of the waning immunity experiment (Fulton, influenza A)
+# (experiments/early_outbreak_detect_waning_immunity/waning_experiment_design.md)
+#
+# based on seirs_ww_infA.yaml (same sigma, gamma value, shedding compartments and rho_init), with
+#   - the bounds of beta and the start ranges of beta, gamma, omega as in sirs_literature.yaml
+#   - omega trainable
+#   - a z0 block, so that a multistart also draws E0 and I0
+defaults:
+  - kinetic_parameters@kinetic_parameter_ranges: kinetic_parameter_ranges
+  - kinetic_parameters@prior.beta: beta
+  - kinetic_parameters@prior.gamma: gamma
+  - kinetic_parameters@prior.sigma: sigma
+  - kinetic_parameters@prior.omega: omega
+  - _self_
+
+latent_dim: 4          # S E I R
+flow_dim: 4            # incidence, progression, waning_immunity, recovery
+alpha_derivs:    [1, 0, 0, 0]
+alpha_process:   [1, 0, 0, 0]
+alpha_parameter: [1, 0, 0, 0]   # correct beta (kinetic_parameter_names = beta, gamma, sigma, omega)
+alpha_zero:      [0, 0, 0, 0]
+# old z0 path off, the z0 block is used
+init_strategy: null
+z0_constraint: null
+pred_flow_index: 1     # E -> I
+pred_state_index: 2    # I
+pred_shedding_indices: [1, 2]   # E and I shed virus
+
+# start of the trained shedding rate rho: concentration = rho * (E + I).
+# rho decides how many people are infected. With gamma = 0.208, about 1 % of N have recovered by the end
+# at rho = 300, and about 35 % at rho = 10. With only 1 % recovered, waning can't matter
+rho_init: 300.0
+
+# initial conditions (people). The first sample is about 3,300, so E0 + I0 is roughly 3,300 / rho
+z0:
+  S:
+    _target_: src.models.model_utils.initial_integration_condition.MassConservation   # N - E - I - R
+  E:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: ${div:900,${priors.rho_init}}
+    lower: 0.1
+    upper: ${multi:${data.population},0.1}   # 10 % of N
+    trainable: true
+    random_init: false       # a multistart draws the starts itself and refuses true
+    start_dist: {dist_type: log_uniform, min_value: "${div:300,${priors.rho_init}}", max_value: "${div:3000,${priors.rho_init}}"}
+  I:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: ${div:3000,${priors.rho_init}}
+    lower: 0.1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+    random_init: false
+    start_dist: {dist_type: log_uniform, min_value: "${div:1000,${priors.rho_init}}", max_value: "${div:10000,${priors.rho_init}}"}
+  R:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 0
+
+prior:
+  _target_: src.priors.seirs.PriorSeirs
+  _recursive_: false
+  beta:
+    value: 0.267
+    trainable: true
+    start_dist:
+      max_value: 3.0
+  gamma:
+    value: 0.208             # about 5 days infectious
+    trainable: true          # waning_fulton_run.sh also runs it fixed at this value
+  sigma:
+    value: 1.0               # about 1 day from infection to infectious
+    trainable: false
+    start_dist: null         # not drawn: the same in every start
+  omega:
+    value: 0.0027            # immune for about 1 year
+    trainable: true
+    start_dist:
+      min_value: 3.0e-4

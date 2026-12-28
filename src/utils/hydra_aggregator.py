@@ -104,6 +104,7 @@ CORE_SCALARS: list[str] = [
     "train/mse",
     "train/mae",
     "train/rel_rmse",
+    "train/r2",
 
     # generalisation gap
     "generalisation/rmse",

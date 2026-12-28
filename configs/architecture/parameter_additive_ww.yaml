@@ -1,0 +1,56 @@
+# parameter_additive.yaml for wastewater data: observed through shedding, as in process_perturb_ww.yaml:
+# y = rho * sum(z[priors.pred_shedding_indices]), e.g. rho * (E+I)
+#
+# Parameter UDE: NN corrects a kinetic parameter (e.g. beta) at time t,
+# before it feeds into the prior's own, unmodified process equations.
+# construction: parameter_additive -- beta stays inside its own (lower, upper): away from the
+# bounds beta -> about beta + alpha * nn (two-sided softplus link).
+name: parameter_additive_ww
+family: ude
+
+mlp:
+  _target_: equinox.nn.MLP
+  # oc.select(value, default fallback)
+  in_size: ${nn_in_size:${architecture.model.autonomous},
+                        ${architecture.model.nn_input_mode},
+                        ${priors.latent_dim},
+                        ${oc.select:architecture.model.periods,null}}
+  out_size: 1
+
+  # capacity comes from the `nn` config group (configs/nn/), so it is identical
+  # across architectures and sweepable with `-m nn=small,standard,large`
+  use_final_bias: ${nn.use_final_bias}
+  width_size: ${nn.width_size}
+  depth: ${nn.depth}
+  activation: ${nn.activation}
+
+  # no final_activation: the output range is set by the construction's link,
+  # applied in UDE.interaction (src/models/model_utils/ude_consistency.py)
+
+
+model:
+  _target_: src.models.ude.UDE
+  nn_cfg: ${architecture.mlp}
+  prior_cfg: ${priors.prior}
+
+  construction: parameter_additive
+
+  prediction:
+    _target_: src.models.model_utils.prediction_maps.PredictShedding
+    idx: ${priors.pred_shedding_indices}
+    rho_init: ${priors.rho_init}
+
+  _recursive_: false
+
+  ## set up this way to have the architecture prior agnostic
+  ## length must equal len(prior.kinetic_parameter_names), NOT flow_dim/latent_dim
+  alpha: ${priors.alpha_parameter}
+
+
+  nn_input_mode: full_state
+  autonomous: false
+  N_model: ${data.population}
+  integration: ${solvers}
+  init_strategy: ${priors.init_strategy}
+  z0_constraint: ${priors.z0_constraint}
+  z0_cfg: ${oc.select:priors.z0,null}   # new z0 path; null if the prior has no z0 block

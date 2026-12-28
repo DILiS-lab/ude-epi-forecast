@@ -196,6 +196,7 @@ def save_run(*,
         "train/mse",
         "train/mae",
         "train/rel_rmse",
+        "train/r2",
 
         # window/data sizing
         "window/training_length",

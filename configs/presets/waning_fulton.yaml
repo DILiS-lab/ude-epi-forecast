@@ -1,0 +1,26 @@
+# @package _global_
+# Waning immunity experiment on wastewater: UDE(SEIR) against UDE(SEIRS) on Fulton, influenza A.
+# Training as in early_outbreak_waning_sirs, with a log loss. Launched by waning_fulton_run.sh
+
+defaults:
+  - /presets/early_outbreak_waning_sirs
+  - override /architecture: parameter_additive_ww
+  - override /priors: seirs_fulton_waning
+  - override /data: ww_infA
+  - _self_
+
+preset_name: waning_fulton
+
+experiments:
+  train_end: 74        # default, waning_fulton_run.sh sweeps the cut-offs
+  horizon: 19          # days
+
+ode_init:
+  n_starts: 50
+
+training:
+  loss: log_mse        # the scatter grows with the concentration
+
+data:
+  time:
+    time_scaling: max  # y stays in copies/g: rho_init is in these units

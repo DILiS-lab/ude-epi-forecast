@@ -1,0 +1,22 @@
+# Synthetic SIRS new cases, no noise, made with simbaML:
+# experiments/early_outbreak_detect_waning_immunity/make_synthetic.py
+# Truth: beta 0.24, gamma 0.2, omega 1/180 (per day), I0 = 200.
+name: waning_exp_sirs
+path: data/simbaml_synthetic/waning_exp_sirs.csv
+col: "new_infections"
+location: null
+
+window:
+  start: 0
+  end: 100000
+
+time:
+  time_col: null
+  time_scaling: "max"
+
+population: 1000000
+
+modelling_space:
+  observation_space: counts
+  N: ${data.population}
+  y_scaler: max

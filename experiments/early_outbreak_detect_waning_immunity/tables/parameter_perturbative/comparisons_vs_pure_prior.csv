@@ -1,0 +1,85 @@
+dataset,model,corrects,cutoff,both_fit,only_with,only_without,neither,difference,difference_log,ratio_with,ratio_without,result
+covid,parameter_perturbative,infection,12,114,0,0,36,0.0,0.0,0.699,0.695,tie
+covid,parameter_perturbative,infection,25,99,0,0,51,-0.001,0.0,4.971,4.982,tie
+covid,parameter_perturbative,infection,37,89,0,0,61,0.0,0.0,1.065,1.059,tie
+covid,parameter_perturbative,infection,50,83,0,0,67,0.0,0.0,1.089,1.116,tie
+covid,parameter_perturbative,infection,62,79,2,2,67,0.0,0.0,0.229,0.225,tie
+covid,parameter_perturbative,infection,74,76,0,0,74,-0.001,-0.001,1.055,1.064,tie
+covid,parameter_perturbative,infection,87,61,0,4,85,-0.003,-0.004,1.386,1.306,tie
+covid,parameter_perturbative,waning,12,110,0,0,40,-0.0,-0.0,0.508,0.508,tie
+covid,parameter_perturbative,waning,25,101,0,0,49,-0.001,-0.0,16.422,16.421,tie
+covid,parameter_perturbative,waning,37,0,0,0,150,,,,,too few fits
+covid,parameter_perturbative,waning,50,0,0,0,150,,,,,too few fits
+covid,parameter_perturbative,waning,62,0,0,0,150,,,,,too few fits
+covid,parameter_perturbative,waning,74,0,0,0,150,,,,,too few fits
+covid,parameter_perturbative,waning,87,0,0,0,150,,,,,too few fits
+covid,pure_prior,nothing,12,110,0,0,40,-0.0,-0.0,0.508,0.508,tie
+covid,pure_prior,nothing,25,101,0,0,49,0.001,0.0,16.422,16.421,tie
+covid,pure_prior,nothing,37,0,0,0,150,,,,,too few fits
+covid,pure_prior,nothing,50,0,0,0,150,,,,,too few fits
+covid,pure_prior,nothing,62,0,0,0,150,,,,,too few fits
+covid,pure_prior,nothing,74,0,0,0,150,,,,,too few fits
+covid,pure_prior,nothing,87,0,0,0,150,,,,,too few fits
+ebola,parameter_perturbative,infection,56,80,0,0,70,0.0,0.0,1.085,1.084,tie
+ebola,parameter_perturbative,infection,112,39,6,2,103,-0.0,-0.0,0.265,0.266,tie
+ebola,parameter_perturbative,infection,168,14,4,2,130,0.002,0.001,0.5,0.46,tie
+ebola,parameter_perturbative,infection,224,22,2,1,125,-0.002,-0.003,0.74,0.74,tie
+ebola,parameter_perturbative,infection,280,48,6,7,89,0.001,0.003,0.127,0.125,tie
+ebola,parameter_perturbative,infection,336,49,4,13,84,-0.0,-0.0,0.119,0.12,tie
+ebola,parameter_perturbative,infection,392,44,5,10,91,0.004,0.011,0.226,0.212,tie
+ebola,parameter_perturbative,waning,56,77,0,0,73,-0.0,-0.0,0.32,0.32,tie
+ebola,parameter_perturbative,waning,112,63,1,1,85,0.005,0.002,0.27,0.265,tie
+ebola,parameter_perturbative,waning,168,29,3,2,116,0.001,0.0,0.574,0.576,tie
+ebola,parameter_perturbative,waning,224,25,1,1,123,0.0,-0.001,0.693,0.677,tie
+ebola,parameter_perturbative,waning,280,64,1,6,79,0.001,0.001,0.129,0.129,tie
+ebola,parameter_perturbative,waning,336,72,1,3,74,-0.001,-0.001,0.113,0.114,tie
+ebola,parameter_perturbative,waning,392,59,4,8,79,0.0,-0.001,0.119,0.119,tie
+ebola,pure_prior,nothing,56,77,0,0,73,-0.0,-0.0,0.32,0.32,tie
+ebola,pure_prior,nothing,112,63,1,1,85,0.002,0.001,0.267,0.265,tie
+ebola,pure_prior,nothing,168,29,2,2,117,0.003,0.001,0.576,0.576,tie
+ebola,pure_prior,nothing,224,25,1,1,123,-0.001,-0.001,0.68,0.677,tie
+ebola,pure_prior,nothing,280,64,3,6,77,0.002,0.004,0.13,0.129,tie
+ebola,pure_prior,nothing,336,72,0,3,75,0.005,0.005,0.119,0.114,tie
+ebola,pure_prior,nothing,392,62,4,5,79,0.003,0.009,0.122,0.119,tie
+synthetic_no_waning,parameter_perturbative,infection,56,84,1,1,64,-0.006,-0.003,0.127,0.127,tie
+synthetic_no_waning,parameter_perturbative,infection,112,71,2,4,73,0.019,0.015,0.507,0.723,tie
+synthetic_no_waning,parameter_perturbative,infection,168,79,0,3,68,0.007,0.01,0.036,0.025,tie
+synthetic_no_waning,parameter_perturbative,infection,224,80,1,1,68,0.001,-0.001,0.084,0.067,tie
+synthetic_no_waning,parameter_perturbative,infection,280,81,0,0,69,-0.004,-0.007,0.223,0.188,tie
+synthetic_no_waning,parameter_perturbative,infection,336,80,2,0,68,-0.007,-0.02,0.422,0.357,tie
+synthetic_no_waning,parameter_perturbative,infection,392,81,1,0,68,-0.008,-0.013,0.579,0.552,tie
+synthetic_no_waning,parameter_perturbative,waning,56,85,0,0,65,0.002,0.001,0.072,0.097,tie
+synthetic_no_waning,parameter_perturbative,waning,112,84,0,0,66,0.001,0.001,0.736,1.187,tie
+synthetic_no_waning,parameter_perturbative,waning,168,84,0,0,66,0.001,0.002,0.005,0.005,tie
+synthetic_no_waning,parameter_perturbative,waning,224,83,0,1,66,0.005,0.007,0.006,0.002,tie
+synthetic_no_waning,parameter_perturbative,waning,280,83,0,0,67,0.01,0.016,0.016,0.005,tie
+synthetic_no_waning,parameter_perturbative,waning,336,83,0,0,67,0.016,0.021,0.029,0.011,tie
+synthetic_no_waning,parameter_perturbative,waning,392,83,0,0,67,0.031,0.034,0.048,0.017,tie
+synthetic_no_waning,pure_prior,nothing,56,85,0,0,65,0.003,0.001,0.088,0.097,tie
+synthetic_no_waning,pure_prior,nothing,112,84,0,0,66,0.011,0.009,0.713,1.187,tie
+synthetic_no_waning,pure_prior,nothing,168,84,0,0,66,0.002,0.003,0.006,0.005,tie
+synthetic_no_waning,pure_prior,nothing,224,83,0,1,66,0.019,0.032,0.022,0.002,tie
+synthetic_no_waning,pure_prior,nothing,280,83,0,0,67,0.044,0.064,0.048,0.005,tie
+synthetic_no_waning,pure_prior,nothing,336,83,0,0,67,0.09,0.114,0.105,0.011,loss
+synthetic_no_waning,pure_prior,nothing,392,83,0,0,67,0.163,0.174,0.189,0.017,loss
+synthetic_waning,parameter_perturbative,infection,56,84,0,2,64,-0.005,-0.003,0.141,0.149,tie
+synthetic_waning,parameter_perturbative,infection,112,75,2,3,70,-0.069,-0.074,0.356,0.444,win
+synthetic_waning,parameter_perturbative,infection,168,82,0,1,67,-0.034,-0.065,0.119,0.195,tie
+synthetic_waning,parameter_perturbative,infection,224,83,1,0,66,-0.258,-0.49,0.306,0.606,win
+synthetic_waning,parameter_perturbative,infection,280,83,0,0,67,-0.868,-1.612,0.563,1.672,win
+synthetic_waning,parameter_perturbative,infection,336,82,0,0,68,-7.725,-10.329,2.004,10.03,win
+synthetic_waning,parameter_perturbative,infection,392,83,0,0,67,-1.26,-1.453,0.338,1.75,win
+synthetic_waning,parameter_perturbative,waning,56,85,0,0,65,0.001,0.001,0.054,0.076,tie
+synthetic_waning,parameter_perturbative,waning,112,84,0,0,66,-0.003,-0.003,0.246,0.597,tie
+synthetic_waning,parameter_perturbative,waning,168,84,0,0,66,-0.019,-0.051,0.162,0.207,tie
+synthetic_waning,parameter_perturbative,waning,224,84,0,0,66,-0.614,-1.077,0.065,0.678,win
+synthetic_waning,parameter_perturbative,waning,280,84,0,0,66,-3.103,-6.618,0.148,3.247,win
+synthetic_waning,parameter_perturbative,waning,336,84,0,0,66,-24.678,-75.387,0.692,25.368,win
+synthetic_waning,parameter_perturbative,waning,392,84,0,0,66,-5.268,-22.544,0.07,5.339,win
+synthetic_waning,pure_prior,nothing,56,85,0,0,65,0.002,0.001,0.064,0.076,tie
+synthetic_waning,pure_prior,nothing,112,84,0,0,66,-0.002,-0.001,0.249,0.597,tie
+synthetic_waning,pure_prior,nothing,168,84,0,0,66,-0.005,-0.013,0.198,0.207,tie
+synthetic_waning,pure_prior,nothing,224,84,0,0,66,-0.545,-0.984,0.135,0.678,win
+synthetic_waning,pure_prior,nothing,280,84,0,0,66,-3.222,-6.743,0.027,3.247,win
+synthetic_waning,pure_prior,nothing,336,84,0,0,66,-25.222,-75.896,0.14,25.368,win
+synthetic_waning,pure_prior,nothing,392,84,0,0,66,-5.313,-22.599,0.026,5.339,win
