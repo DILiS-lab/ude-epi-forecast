@@ -101,7 +101,7 @@ def _interaction(construction, x, u, alpha=1.0, lower=LOWER, upper=UPPER):
     return float(ude.interaction(jnp.array([x]), (jnp.asarray(u),))[0])
 
 
-def _sir_ude(construction, u):
+def _sir_ude(construction: str, u: float | jax.Array) -> UDE:
     """
     SIR UDE whose network always outputs u, correcting index 0 at its level
     (the incidence process, beta, or dS).
@@ -110,6 +110,13 @@ def _sir_ude(construction, u):
     UDE.physical_rhs reads.
 
     if branching is mirroring ude.py
+
+    Returns:
+        ude - bare SIR UDE that physical_rhs runs on
+
+    Args:
+        construction - name of the UDE construction, e.g. "process_perturbative"
+        u - the network's constant output
     """
     level, interaction_type = CONSTRUCTIONS[construction]
 
@@ -129,6 +136,7 @@ def _sir_ude(construction, u):
     ude = object.__new__(UDE)
     for name, val in [("prior", prior), ("N", 1.0), ("autonomous", False),
                       ("nn_inputs", (("t", "raw"), ("S", "raw"), ("I", "raw"), ("R", "raw"))),
+                      ("N_people", None),
                       ("nn_raw", (_ConstantNN(u),)),
                       ("active_idx", active_idx), ("active_alpha", (1.0,)),
                       ("interaction_level", level), ("interaction_type", interaction_type),

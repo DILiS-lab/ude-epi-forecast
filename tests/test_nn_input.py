@@ -1,5 +1,6 @@
 """
-Tests for nn_input_mode with t: fourier (Fourier time features, Schmid et al. 2026).
+Tests for nn_input_mode with t: fourier (Fourier time features, Schmid et al. 2026),
+and for parse_nn_input_mode, which checks the nn_input_mode dict and puts it in order.
 
 1. Features: the input is [t, sin..., cos...], length 1 + 2K, and each wave
    repeats after its period (given in days, with t in rescaled model time).
@@ -7,21 +8,34 @@ Tests for nn_input_mode with t: fourier (Fourier time features, Schmid et al. 20
    t: fourier config without periods.
 3. Built model: a config with t: fourier builds a UDE whose network accepts
    the input make_nn_input produces (resolver and input length agree).
+4. Parser: the pairs come out as t first, then in state_names order; what is not
+   listed is left out; every mistake in the config raises instead of being skipped.
+5. Options: raw, log and normalized give the numbers worked out by hand; log is 0 with a
+   finite gradient at 0 people and below, and refuses data that are not in people.
+6. Built model with log: the config's dict reaches the network, with N in people taken
+   from the data.
 
 NOTE: @pytest.mark.parametrize(...) means run the following test once for each entry of (...)
 """
 # pylint: disable=invalid-name
 import os
+from collections.abc import Callable
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pytest
 from hydra import compose, initialize_config_dir
 from hydra.utils import instantiate
-from omegaconf import OmegaConf
+from omegaconf import DictConfig, OmegaConf
 
 from src.data import load_preprocess, build_exp_data
-from src.models.model_utils.nn_utils import make_nn_input
+from src.data.data_scalings import DataScaler, IdentityScaler, MaxScaler, StandardScaler
+from src.data.data_structures import ExpData
+from src.models.model_utils.nn_utils import (make_nn_input, parse_nn_input_mode,
+                                             population_for_log)
+from src.models.ude import UDE
 from src.utils.config_resolvers import register_config_resolvers
 
 # path to the repo's configs/ folder, so Hydra can compose a real config in test 3
@@ -35,8 +49,16 @@ PERIODS = (354.0, 206.0)
 T_SCALE = 394.0
 
 
-def _fourier_input(t):
-    """make_nn_input with t: fourier at model time t; the state z is not used."""
+def _fourier_input(t: float) -> jax.Array:
+    """
+    make_nn_input with t: fourier at model time t; the state z is not used.
+
+    Returns:
+        nn_input - [t, sin..., cos...], length 1 + 2 * len(PERIODS)
+
+    Args:
+        t - model time (days / T_SCALE)
+    """
     return make_nn_input(jnp.asarray(t),        # t as the solver passes it: a 0-d array
                          jnp.zeros(2),           # any state; no compartment is listed
                          nn_inputs=(("t", "fourier"),),
@@ -119,21 +141,23 @@ def test_resolver_refuses_fourier_without_periods():
 
 # --- 3. built model --------------------------------------------------------------
 
-def test_fourier_time_model_builds_and_its_network_runs():
+def _build_sir_ude(overrides: list[str]) -> tuple[UDE, ExpData, DictConfig]:
     """
-    Built from a real architecture config, as main.py builds it. The MLP's
-    in_size comes from the resolver and the input from make_nn_input; if the two
-    disagree, the network's first layer fails on the matrix shapes.
+    Build a process_perturbative SIR UDE as main.py does; returns (model, exp_data, cfg).
+
+    Returns:
+        model - the untrained UDE
+        exp_data - the data it was built on
+        cfg - the composed config
+
+    Args:
+        overrides - Hydra overrides on top of the architecture and prior, e.g. ["data=..."]
     """
     register_config_resolvers()
     # compose the full config with the same overrides a user would type on the command line
     with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
         cfg = compose(config_name="config", overrides=[
-            "architecture=process_perturbative", "priors=sir", "data=early_covid_no_scaling",
-            "architecture.model.nn_input_mode.t=fourier",
-            # "+" because periods is not a key in the architecture config
-            f"+architecture.model.periods={list(PERIODS)}",
-        ])
+            "architecture=process_perturbative", "priors=sir", *overrides])
     # load the data and build the model exactly as main.py does
     exp_data = build_exp_data(cfg, load_preprocess(cfg.data))
     model = instantiate(cfg.architecture.model, _partial_=True)(
@@ -143,6 +167,21 @@ def test_fourier_time_model_builds_and_its_network_runs():
         target_scaler=exp_data.target_scaler,
         N_model=float(exp_data.N_scaled),
     )
+    return model, exp_data, cfg
+
+
+def test_fourier_time_model_builds_and_its_network_runs():
+    """
+    Built from a real architecture config, as main.py builds it. The MLP's
+    in_size comes from the resolver and the input from make_nn_input; if the two
+    disagree, the network's first layer fails on the matrix shapes.
+    """
+    model, _, cfg = _build_sir_ude([
+        "data=early_covid_no_scaling",
+        "architecture.model.nn_input_mode.t=fourier",
+        # "+" because periods is not a key in the architecture config
+        f"+architecture.model.periods={list(PERIODS)}",
+    ])
 
     # periods stay in days on the model; the conversion happens inside the features
     assert model.periods == PERIODS
@@ -155,3 +194,130 @@ def test_fourier_time_model_builds_and_its_network_runs():
     # run every correction network once; a shape mismatch would raise here
     outputs = model._nn_outputs(jnp.asarray(0.5), z)   # pylint: disable=protected-access
     assert all(jnp.isfinite(u) for u in outputs)
+
+
+# --- 4. parser -------------------------------------------------------------------
+
+SEIR = ("S", "E", "I", "R")   # the order of z for this prior
+
+
+# a plain dict, and the DictConfig that Hydra passes on a real run (not a dict subclass)
+@pytest.mark.parametrize("make_config", [dict, OmegaConf.create])
+def test_parser_orders_by_state_names_and_leaves_out_unlisted(make_config: Callable):
+    """
+    The network input must not depend on the order the user typed: t first, then
+    state_names. E is not listed, so the network does not see it.
+    """
+    config = make_config({"R": "normalized", "I": "log", "t": "raw", "S": "raw"})
+    assert parse_nn_input_mode(config, SEIR) == (
+        ("t", "raw"), ("S", "raw"), ("I", "log"), ("R", "normalized"))
+
+
+def test_parser_leaves_out_t_if_not_listed():
+    """t gets no special treatment: a network without time is a dict without t."""
+    assert parse_nn_input_mode({"I": "raw"}, SEIR) == (("I", "raw"),)
+
+
+# each entry: the mistake, and the part of the message that tells the user what is wrong
+@pytest.mark.parametrize("config, message", [
+    ({"t": "raw", "I": None},   "option=None, name=I"),     # blank in yaml, "I:"
+    ({"t": "raw", "I": "logg"}, "option=logg, name=I"),     # typo
+    ({"t": "log"},              "option=log, name=t"),      # an option only compartments have
+    ({"I": "fourier"},          "option=fourier, name=I"),  # an option only t has
+    ({"t": "raw", "A": "raw"},  r"unknown key .*\['A'\]"),  # no A in SEIR
+    ({},                        "no nn_input given"),
+    ("time",                    "must be a dict"),          # the old way to write it
+])
+def test_parser_refuses_a_wrong_config(config: dict | str, message: str):
+    """A mistake stops the run, it is never skipped (the network would silently miss an input)."""
+    with pytest.raises(ValueError, match=message):
+        parse_nn_input_mode(config, SEIR)
+
+
+# --- 5. options ------------------------------------------------------------------
+
+# Easy numbers: 999 people, data divided by a maximum of 100 (max scaling), so N = 9.99.
+# log(1 + 999) = log(1000), and 9 people give log(10) / log(1000) = 1/3.
+N_PEOPLE = 999.0
+MAX_VAL = 100.0
+
+
+def _log_input(i_scaled: jax.Array | float) -> jax.Array:
+    """
+    The network input for I: log at a value of I in model units (a scalar).
+
+    Returns:
+        x - log(1 + people) / log(1 + N_PEOPLE), a scalar
+
+    Args:
+        i_scaled - I in model units, people / MAX_VAL
+    """
+    z = jnp.array([0.0, 0.0, i_scaled, 0.0])
+    return make_nn_input(jnp.asarray(0.0), z, nn_inputs=(("I", "log"),), state_names=SEIR,
+                         N=N_PEOPLE / MAX_VAL, N_people=N_PEOPLE)[0]
+
+
+def test_each_option_gives_the_number_worked_out_by_hand():
+    """
+    z is in max-scaled units, as during training. raw passes it on unchanged, log first
+    converts to people, normalized is the fraction of the population. E is not listed.
+    """
+    people = jnp.array([800.0, 91.1, 9.0, 99.9])   # S, E, I, R; sum = 1000 = N up to rounding
+    x = make_nn_input(jnp.asarray(0.5), people / MAX_VAL,
+                      nn_inputs=(("t", "raw"), ("S", "raw"), ("I", "log"), ("R", "normalized")),
+                      state_names=SEIR, N=N_PEOPLE / MAX_VAL, N_people=N_PEOPLE)
+    #          t    S = 800/100   I = 1/3 (see above)   R = 99.9/999
+    expected = [0.5, 8.0,         1.0 / 3.0,            0.1]
+    assert x.tolist() == pytest.approx(expected, rel=1e-5)
+
+
+@pytest.mark.parametrize("people", [0.0, -5.0])
+def test_log_at_zero_or_below_is_zero_with_finite_gradient(people: float):
+    """
+    log(0) is -inf, and the solver can step slightly below 0 people. Both must reach
+    the network as 0, and the gradient must be finite or training stops with NaN.
+    """
+    value, grad = jax.value_and_grad(_log_input)(people / MAX_VAL)
+    assert float(value) == 0.0
+    assert jnp.isfinite(grad)
+
+
+@pytest.mark.parametrize("scaler, N, message", [
+    # an offset: model units / N is not the fraction of the population
+    (StandardScaler(mean=np.array(50.0), std=np.array(10.0)), 94.9, "identity or max scaler"),
+    # fractions: the whole population is 1.0, so "1 person" means nothing
+    (IdentityScaler(), 1.0, "needs data in people"),
+])
+def test_population_for_log_refuses_data_not_in_people(scaler: DataScaler, N: float, message: str):
+    """log counts people, so it raises where the model units can't be turned into people."""
+    with pytest.raises(ValueError, match=message):
+        population_for_log(scaler, N)
+
+
+# --- 6. built model with log -----------------------------------------------------
+
+def test_model_with_mixed_options_builds_and_has_finite_gradients():
+    """
+    The whole path, from the config to the gradient: 33 infected people of 83 million must
+    reach the network as log(34) / log(83166711) = 0.193, although the data are max-scaled.
+    That only works if the model took N in people from its scaler.
+    """
+    model, exp_data, _ = _build_sir_ude([
+        "data=covid_counts_max",
+        "++architecture.model.nn_input_mode={R: normalized, I: log, S: raw}",   # t: raw stays
+    ])
+    scaler = exp_data.target_scaler
+    assert isinstance(scaler, MaxScaler)   # otherwise people and model units are the same
+
+    z = scaler.transform(np.array([83_000_000.0, 33.0, 166_677.0]))   # S, I, R in people
+    x = model.nn_input(jnp.asarray(0.5), z)
+    expected = [0.5, float(z[0]), 0.193, 166_677.0 / 83_166_710.0]    # t, S, log I, R/N
+    assert x.tolist() == pytest.approx(expected, rel=5e-3)
+    assert x.shape == (model.nn_raw[0].in_size,)   # the resolver counted the same inputs
+
+    # one solve and one backward pass through it, as in a training step
+    def total(m: UDE) -> jax.Array:
+        return jnp.sum(m(model_input=exp_data.training))
+    value, grads = eqx.filter_value_and_grad(total)(model)
+    assert jnp.isfinite(value)
+    assert all(jnp.all(jnp.isfinite(g)) for g in jax.tree.leaves(grads))

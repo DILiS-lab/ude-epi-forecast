@@ -1,22 +1,34 @@
 """
 Shared neural network utilities used across model architectures and priors.
 Options
-
-
 """
 # pylint: disable=invalid-name
+from collections.abc import Mapping
 import jax.numpy as jnp
 import equinox as eqx
 from jaxtyping import Float, Array
-
-from collections.abc import Mapping
+# local
+from src.data.data_scalings import DataScaler, IdentityScaler, MaxScaler
 
 TIME_OPTIONS = ("raw", "fourier")
 COMPARTMENT_OPTIONS = ("raw", "log", "normalized")
 
-def parse_nn_input_mode(nn_input_mode, state_names):
+def parse_nn_input_mode(nn_input_mode: Mapping[str, str],
+                        state_names: tuple[str, ...],
+                        ) -> tuple[tuple[str, str], ...]:
     """
     Checking for wrong nn_input
+
+    Returns:
+        nn_inputs - (name, option) pairs, t first, then in state_names order; names that are
+            not listed are left out, e.g. (("t", "raw"), ("I", "normalized"))
+
+    Args:
+        nn_input_mode - the config's dict, name -> option, e.g. {t: raw, I: normalized}
+        state_names - prior.state_names, e.g. ("S", "I", "R")
+
+    Raises:
+        ValueError - not a dict, an empty dict, an unknown name or an unknown option
     """
     #  enforce type
     is_mapping = isinstance(nn_input_mode, Mapping)
@@ -58,12 +70,40 @@ def parse_nn_input_mode(nn_input_mode, state_names):
 
 
 
+def population_for_log(target_scaler: DataScaler, N: float) -> float:
+    """
+    N in people, which the option log needs: it counts in people, the model does not.
+
+    Returns:
+        N_people - population in people, e.g. 83166710.0
+
+    Args:
+        target_scaler - scaler of the observations
+        N - population in model units, e.g. 15157.0 for max scaling
+
+    Raises:
+        ValueError - the scaler has an offset (min-max, standard, log), so model units / N is not
+                     a fraction of the population; or the data are fractions (N in people <= 1),
+                     where log(1 + people) has no meaning
+    """
+    if not isinstance(target_scaler, (IdentityScaler, MaxScaler)):
+        raise ValueError(f"nn_input_mode option 'log' needs an identity or max scaler, "
+                         f"got {type(target_scaler).__name__}")
+    N_people = float(target_scaler.inverse_transform(N))
+    if N_people <= 1.0:
+        raise ValueError(f"nn_input_mode option 'log' needs data in people, "
+                         f"got a population of {N_people}")
+    return N_people
+
+
+
 def make_nn_input(
     t: Float[Array, ""],
     z: Float[Array, "D"],
     nn_inputs: tuple[tuple[str, str], ...],
     state_names: tuple[str, ...],
     N: float | None = None,
+    N_people: float | None = None,
     t_scale: float| None = None,
     periods: tuple[float, ...]| None = None,
 ) -> Float[Array, "..."]:
@@ -77,6 +117,7 @@ def make_nn_input(
             e.g. (("t", "raw"), ("I", "normalized"))
         state_names - prior.state_names, the order of z: z[i] is state_names[i]
         N - population of dataset
+        N_people - population in people, from population_for_log; only for the option log
         t_scale - scaling of time
         periods - tuple of user chosen periodicity in data
 
@@ -109,8 +150,12 @@ def make_nn_input(
                 raise ValueError("option 'normalized' requires N to be passed")
             parts.append(jnp.atleast_1d(z_i / N))
         elif option == "log":
-            # TODO: log(1 + people) / log(1 + N in people), see .claude/nn_input_plan.md
-            raise NotImplementedError("nn_input_mode option 'log' is not written yet")
+            # log(1 + people) / log(1 + N_people): 0 people gives 0, everyone gives 1.
+            # The solver can step slightly below 0, which counts as 0 people.
+            if N is None or N_people is None:
+                raise ValueError("option 'log' requires N and N_people to be passed")
+            people = jnp.maximum(z_i, 0.0) / N * N_people      # model units -> people
+            parts.append(jnp.atleast_1d(jnp.log1p(people) / jnp.log1p(N_people)))
 
     return jnp.concatenate(parts, axis=0)
 
