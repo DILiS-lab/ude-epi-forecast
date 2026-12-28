@@ -1,0 +1,17 @@
+# seirs_fulton_waning with waning switched off: an SEIR model
+# (experiments/early_outbreak_detect_waning_immunity/waning_experiment_design.md)
+#
+# as in sirs_literature_no_waning.yaml: omega is held at almost 0, and keeps a start range so that
+# all other quantities get exactly the same starts as in seirs_fulton_waning
+defaults:
+  - seirs_fulton_waning
+  - _self_
+
+prior:
+  omega:
+    value: 1.0e-10
+    lower: 1.0e-12
+    upper: 1.0e-9
+    start_dist:
+      min_value: 1.0e-11
+      max_value: 5.0e-10

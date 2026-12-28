@@ -155,6 +155,24 @@ In addition, models with waning must not fit at least 10 percentage points more 
 without waning. With fewer than 35 valid comparisons of 70 there is no conclusion. We report no p-values, because the starts
 share the same data and neighbouring cut-offs overlap.
 
+## Wastewater: a small test on Fulton
+
+Does waning change the forecast on real wastewater data? We compare UDE(SEIR) with UDE(SEIRS) on influenza A in Fulton
+(September 2022 to February 2023, 65 samples), only for `parameter_additive` with a network that corrects β. This test was added
+after the main results, and is not part of the decision rule.
+
+- **Model:** the wastewater setup of #69. The predicted concentration is ρ (E + I), with a trained shedding rate ρ.
+- **ρ starts at 300 or at 10.** It decides how many people are infected: with γ = 0.208, about 1 % of the population have
+  recovered by the end at ρ = 300, and about 35 % at ρ = 10. With only 1 % recovered, waning can't matter.
+- **γ is fixed at 0.208 or trained,** because a long infectious period and waning both make the tail fall more slowly.
+- **Runs:** 7 cut-offs (day 19, 37, 56, 74, 93, 112 and 130), 19-day forecasts and 50 starts, trained on the MSE of the
+  logarithms.
+- **Good fit:** training R² of at least 0.5 on the log scale, because single samples scatter a lot. Score, win, tie and loss are as
+  above.
+
+**How we read it,** decided before the runs: if waning wins at most cut-offs in all four settings, it matters on Fulton. If it
+doesn't win in any of them, we see no benefit. If the settings disagree, Fulton can't tell us.
+
 ## Config settings
 
 | setting | value | set in |
@@ -213,6 +231,7 @@ overwrite the tables and figures of the main run.
 | `make_synthetic.py` | makes the two synthetic curves (`data/simbaml_synthetic/waning_exp_*.csv`) |
 | `plot_cutoffs.py` | figure 1 |
 | `waning_immunity_run.sh` | starts the runs |
+| `waning_fulton_run.sh` | starts the wastewater test (preset `waning_fulton`, priors `seirs_fulton_waning`, `seirs_fulton_no_waning`) |
 | `waning_eval.sh` | collects the finished runs |
 | `analyze.py` | scores, decision rule, tables, figures 2 to 7, and `figures/forecasts/` (one per case dataset and model) |
 | `influenza_population_check.py` | does the influenza result depend on the population? |

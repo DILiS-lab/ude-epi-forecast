@@ -41,6 +41,7 @@ from src.utils.post_run_analysis import r2_coefficient_of_determination, scaler_
 HERE = Path(__file__).resolve().parent
 
 GOOD_FIT = 0.8      # training R^2 from which a run counts as fitted
+GOOD_FIT_LOG = 0.5  # the same for wastewater (datasets named fulton_...), on the log scale: single samples scatter a lot
 MARGIN = 0.05       # a win or loss is a median difference in MAE ratio beyond this
 MIN_PAIRS = 5       # a comparison is valid with at least this many pairs where both fit
 
@@ -56,9 +57,15 @@ TITLES = {
     "synthetic_waning": "Synthetic, with waning immunity",
     "synthetic_no_waning": "Synthetic, without waning immunity",
     "influenza": "Influenza inpatients (simulated)",
+    # waning_fulton_run.sh: start of the shedding rate, and gamma fixed or trained
+    "fulton_rate300_gamma_fixed": "Influenza A in wastewater, Fulton (shedding rate from 300, γ fixed)",
+    "fulton_rate300_gamma_trained": "Influenza A in wastewater, Fulton (shedding rate from 300, γ trained)",
+    "fulton_rate10_gamma_fixed": "Influenza A in wastewater, Fulton (shedding rate from 10, γ fixed)",
+    "fulton_rate10_gamma_trained": "Influenza A in wastewater, Fulton (shedding rate from 10, γ trained)",
 }
 # what the data count, if not new cases per day
-COUNTS = {"influenza": "new inpatients (weekly data)"}
+COUNTS = {"influenza": "new inpatients (weekly data)"} | {
+    dataset: "virus concentration (copies/g)" for dataset in TITLES if dataset.startswith("fulton")}
 # the datasets of the decision rule; influenza is not part of it
 RULE_DATASETS = {"covid", "ebola", "synthetic_waning", "synthetic_no_waning"}
 WITH, WITHOUT = "#eb6834", "#2a78d6"
@@ -137,12 +144,13 @@ def load_one(run_dir: Path) -> tuple[dict, np.ndarray | None, np.ndarray | None,
         y, preds, days = np.ravel(d["y_raw"]), np.ravel(d["preds_raw"]), np.ravel(d["ts_raw"])
         row.update(score_run(y, preds, int(d["window/n_train"])), finished=True)
         for name in ("beta", "gamma", "omega"):
-            row[name] = float(d[f"model/{name}"][-1])
+            # a fixed parameter (gamma in some Fulton runs) is not saved
+            row[name] = float(d[f"model/{name}"][-1]) if f"model/{name}" in d.files else np.nan
     summary = run_dir / "run_summary.csv"
     if summary.exists():
         starts = pd.read_csv(summary).iloc[0]
         for name in ("beta", "gamma", "omega"):
-            row[f"start_{name}"] = float(starts[f"start_{name}"])
+            row[f"start_{name}"] = float(starts.get(f"start_{name}", np.nan))
     return row, y, preds, days
 
 
@@ -151,7 +159,8 @@ def load_runs(results: Path, out: Path) -> pd.DataFrame:
     Read all runs and write them to two files, so everything after this works without the run folders.
 
     Returns:
-        runs - one row per run, also saved as runs.csv. good_fit = training R^2 of at least GOOD_FIT;
+        runs - one row per run, also saved as runs.csv. good_fit = training R^2 of at least GOOD_FIT
+               (wastewater: GOOD_FIT_LOG, on the log scale);
                failed runs are kept, with good_fit = False
 
     Args:
@@ -168,7 +177,8 @@ def load_runs(results: Path, out: Path) -> pd.DataFrame:
         loaded = list(pool.map(load_one, run_dirs))
 
     runs = pd.DataFrame([row for row, *_ in loaded])
-    runs["good_fit"] = runs["train_r2"] >= GOOD_FIT       # NaN >= 0.8 is False
+    wastewater = runs.dataset.str.startswith("fulton")
+    runs["good_fit"] = np.where(wastewater, runs.train_r2_log >= GOOD_FIT_LOG, runs.train_r2 >= GOOD_FIT)  # NaN: False
 
     curves = {}
     for dataset, index in runs.groupby("dataset").indices.items():
@@ -224,7 +234,7 @@ def compare_pairs(runs: pd.DataFrame, waning_twin: str = "infection") -> pd.Data
     elif waning_twin == "pure_prior":
         no_network = without[without.model == "pure_prior"].assign(corrects="waning")
         models = with_waning.loc[with_waning.corrects == "waning", "model"].unique()
-        twin = pd.concat([no_network.assign(model=model) for model in models])
+        twin = pd.concat([no_network.iloc[:0]] + [no_network.assign(model=model) for model in models])
     else:
         raise ValueError(f"unknown waning_twin: {waning_twin}")
     pairs = with_waning.merge(pd.concat([without, twin]), on=keys, suffixes=("_with", "_without"),
@@ -486,12 +496,14 @@ def plot_forecasts(runs: pd.DataFrame, curves: dict[str, np.ndarray],
     days = curves.get(f"{dataset}/days", np.arange(len(y)))     # older files have daily data and no days
     network = "no network" if corrects == "nothing" else f"network corrects {corrected_quantity(model, corrects).split(' (')[0]}"
     of_model = of_dataset[(of_dataset.model == model) & (of_dataset.corrects == corrects)]
+    wastewater = dataset.startswith("fulton")
+    sir, sirs = ("SEIR", "SEIRS") if wastewater else ("SIR", "SIRS")
     if corrects == "waning":
         without = of_dataset[(of_dataset.model == "pure_prior") & ~of_dataset.waning]
         panels = [("without waning immunity: SIR, no network (pure_prior)", without)]
     else:
-        panels = [(f"without waning immunity: SIR, {network}", of_model[~of_model.waning])]
-    panels.append((f"with waning immunity: SIRS, {network}", of_model[of_model.waning]))
+        panels = [(f"without waning immunity: {sir}, {network}", of_model[~of_model.waning])]
+    panels.append((f"with waning immunity: {sirs}, {network}", of_model[of_model.waning]))
     cutoffs = sorted(of_model.cutoff.unique())
     top = 1.6 * y.max()     # from the data only: a forecast that explodes would flatten it
 
@@ -531,10 +543,11 @@ def plot_forecasts(runs: pd.DataFrame, curves: dict[str, np.ndarray],
         plt.Rectangle((0, 0), 1, 1, color="#777777", alpha=0.5, lw=0, label="middle 50 % of the runs that fit well"),
         plt.Rectangle((0, 0), 1, 1, color="#777777", alpha=0.18, lw=0, label="middle 90 % of the runs that fit well"),
     ], loc="upper right", fontsize=9, framealpha=0.9, edgecolor="none")
-    horizon = int(days[-1] - cutoffs[-1])       # the data end with the last forecast window
+    # the data end with the last forecast window; on Fulton, the 19 days start at the last sample before the cut-off
+    horizon = 19 if wastewater else int(days[-1] - cutoffs[-1])
     fig.suptitle(f"{TITLES[dataset]}: {horizon}-day forecasts from each training cut-off, {model}")
     fig.supylabel(COUNTS.get(dataset, "new cases per day"))
-    fig.text(0.99, 0.005, f"Fit well: training R² ≥ {GOOD_FIT}. y-axis capped at {top:,.0f}.",
+    fig.text(0.99, 0.005, f"Fit well: training R² ≥ {f'{GOOD_FIT_LOG} on the log scale' if wastewater else GOOD_FIT}. y-axis capped at {top:,.0f}.",
              ha="right", fontsize=9, color="#666666")
     fig.tight_layout(rect=(0, 0.02, 1, 1))
     save_path.parent.mkdir(parents=True, exist_ok=True)
