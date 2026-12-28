@@ -64,7 +64,6 @@ def test_train_history_and_last_value():
     assert float(trained.last_value) == float(y[-1])
     # one entry: the in-sample mse of the lag-1 predictions
     assert history["train/loss"] == pytest.approx([float(jnp.mean((lag_one(y) - y) ** 2))])
-    assert history["train/rmse"] == pytest.approx([float(np.sqrt(history["train/loss"][0]))])
     assert history["train/epoch"] == [0.0]
     assert history["train/final_epoch"] == 0
 

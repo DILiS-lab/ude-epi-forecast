@@ -97,7 +97,7 @@ class Persistence(AbstractModel):
         Returns:
             model   - with last_value = the last training observation
             history - one entry: train/loss (cfg.training.loss on the lag-1 predictions),
-                      train/rmse, train/epoch = [0], train/final_epoch = 0
+                      train/epoch = [0], train/final_epoch = 0
         """
         # imported here: src.training imports src.utils, which imports src.models
         from src.training.loss_functions import loss_factory  # pylint: disable=import-outside-toplevel
