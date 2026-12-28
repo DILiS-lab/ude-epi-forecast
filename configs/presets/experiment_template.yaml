@@ -1,0 +1,51 @@
+# @package _global_
+# Starting point for the preset of a new experiment (experiments/experiment_template/HOW_TO_USE.md).
+# Copy it, rename it, and change what your experiment needs. run.sh sets the data, priors, models and cut-offs.
+preset_name: experiment_template       # TODO
+
+defaults:
+  - /presets/basic_run
+  - override /architecture: parameter_additive
+  - override /experiments: forecast
+  - override /ode_init: multistart_latin_hyper_cube
+  - override /launchers: slurm         # run.sh uses launchers=local with LOCAL=1
+  - _self_
+
+experiments:
+  train_end: 25        # run.sh sweeps the cut-offs
+  horizon: 12          # days, run.sh sets it per dataset
+  seed: ${ode_init.row}  # each start has its own network weights
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+architecture:
+  model:
+    nn_input_mode: time
+
+ode_init:
+  n_starts: 20         # run.sh sets it (N_STARTS)
+  rows_per_job: ${ode_init.n_starts}  # one job = all starts of one model at one cut-off
+  ode_init_seed: 0     # same table of starts in every variant, so variants can be compared start by start
+
+training:
+  loss: mse
+  param_groups:
+    kinetic:
+      learning_rate:
+        init_value: 5e-2
+    initial_values:
+      learning_rate:
+        init_value: 5e-2
+  num_epochs: 6000
+  patience: 6000       # no early stopping: every start gets the same budget
+  optimizer:
+    learning_rate:
+      init_value: 1e-3 # network
