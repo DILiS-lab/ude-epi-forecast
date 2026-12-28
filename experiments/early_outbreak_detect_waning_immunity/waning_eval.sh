@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Waning immunity experiment: summaries and analysis tables of the finished runs, as Slurm jobs (see README.md)
+# Waning immunity experiment: summaries and analysis tables of the finished runs, as Slurm jobs (see waning_experiment_design.md)
 #
 #   bash experiments/early_outbreak_detect_waning_immunity/waning_eval.sh <stamp>
 #

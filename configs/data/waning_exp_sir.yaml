@@ -1,4 +1,4 @@
-# Synthetic SIRS new cases, no noise, made with simbaML:
+# Synthetic SIR new cases, no noise, made with simbaML:
 # experiments/early_outbreak_detect_waning_immunity/make_synthetic.py
 # Truth: beta 0.24, gamma 0.2, omega 0 (no waning), I0 = 200.
 name: waning_exp_sir

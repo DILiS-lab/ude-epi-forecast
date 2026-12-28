@@ -13,6 +13,10 @@ Run from the repo root, <results> = multirun/early_outbreak_detect_waning_immuni
     # 3. anywhere: figures/ next to this script, and all trajectories next to runs.csv
     uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py figures <folder with runs.csv>
 
+    # 4. anywhere: figures/forecasts/, one figure per case dataset and model. The file names contain the model, so the
+    #    main run, the third UDE and influenza can share the folder (not the UQ=1 runs, they have the same models)
+    uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py forecasts <folder with runs.csv>
+
 Contents:
     load_runs           - one row per run: training R^2, MAE / persistence MAE, fitted omega
     compare_pairs       - win / tie / loss for waning, per dataset, model and cut-off
@@ -20,6 +24,7 @@ Contents:
     best_by_training    - second view: the best-trained UDE with waning against the best without
     plot_scores         - the data, and MAE / persistence MAE against cut-off, with and without waning
     plot_trajectories   - rolling origin: fits and forecasts with and without waning, one panel per cut-off
+    plot_forecasts      - the forecasts from all cut-offs on one time axis, one panel without waning and one with
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -52,9 +57,14 @@ TITLES = {
     "synthetic_no_waning": "Synthetic, without waning immunity",
     "influenza": "Influenza inpatients (simulated)",
 }
-# the datasets of the decision rule; influenza is an extra control
+# what the data count, if not new cases per day
+COUNTS = {"influenza": "new inpatients (weekly data)"}
+# the datasets of the decision rule; influenza is not part of it
 RULE_DATASETS = {"covid", "ebola", "synthetic_waning", "synthetic_no_waning"}
 WITH, WITHOUT = "#eb6834", "#2a78d6"
+# plot_forecasts: one colour per cut-off, without the two above because they mean with / without waning
+CUTOFF_COLOURS = ["#00a887", "#7a55c7", "#5fae2e", "#8a5a3c", "#e0609a", "#d99a00", "#c93a3a"]
+DAY_ZERO = {"covid": "2020-02-20"}      # the simulated datasets have no dates
 
 
 def corrected_quantity(model: str, corrects: str) -> str:
@@ -197,9 +207,9 @@ def compare_pairs(runs: pd.DataFrame, waning_twin: str = "infection") -> pd.Data
     Args:
         runs - table from load_runs
         waning_twin - what models that correct waning are compared with, always without waning:
-            "infection"  = same construction, network on infection (planned in the design document)
-            "pure_prior" = no network. Added after seeing the scores: here beta is constant on both sides,
-                           so only the waning differs
+            "infection"  = same construction, network on infection. Changes two things at once: waning, and what the network corrects
+            "pure_prior" = no network. Beta is constant on both sides, so only the waning differs. This is the one
+                           used in waning_results.md
 
     Example:
         differences -0.10, -0.02, -0.08, -0.09, -0.07 -> median -0.08 -> win
@@ -323,7 +333,8 @@ def best_by_training(runs: pd.DataFrame) -> pd.DataFrame:
 def plot_scores(runs: pd.DataFrame, curves: dict[str, np.ndarray], save_path: Path) -> None:
     """
     Main figure: one column per dataset. Top row: the data. Below: MAE / persistence MAE against cut-off, with and
-    without waning, for no network and for the network on beta (parameter_additive).
+    without waning, for pure_prior, the network on infection and the network on waning (parameter_additive if it was
+    run). A network on waning doesn't exist without waning, so pure_prior without waning stands in.
 
     Line = median, band = middle 50 %, over the starts that fit both with and without waning.
 
@@ -331,10 +342,15 @@ def plot_scores(runs: pd.DataFrame, curves: dict[str, np.ndarray], save_path: Pa
         runs, curves - from load_runs
         save_path - PNG to write
     """
-    rows = [("pure_prior", "no network"),
-            ("parameter_additive", f"network corrects {corrected_quantity('parameter_additive', 'infection')}")]
+    # parameter_additive, or the UDE that was run instead of it
+    udes = [model for model in runs.model.unique() if model != "pure_prior"]
+    ude = "parameter_additive" if "parameter_additive" in udes else udes[0]
+    # (model, what its network corrects, label)
+    rows = [("pure_prior", "nothing", "pure_prior"),
+            (ude, "infection", f"network corrects {corrected_quantity(ude, 'infection')}"),
+            (ude, "waning", f"network corrects {corrected_quantity(ude, 'waning').split(' (')[0]}\n(blue: pure_prior)")]
     titles = {dataset: title for dataset, title in TITLES.items() if dataset in set(runs.dataset)}
-    fig, axes = plt.subplots(1 + len(rows), len(titles), figsize=(1 + 3.5 * len(titles), 8.5),
+    fig, axes = plt.subplots(1 + len(rows), len(titles), figsize=(1 + 3.5 * len(titles), 0.4 + 2.7 * (1 + len(rows))),
                              sharex="col", squeeze=False)
     for ax, (dataset, title) in zip(axes[0], titles.items()):
         y = curves[f"{dataset}/y"]
@@ -345,11 +361,14 @@ def plot_scores(runs: pd.DataFrame, curves: dict[str, np.ndarray], save_path: Pa
         ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
         ax.spines[["top", "right"]].set_visible(False)
         ax.set_title(title, fontsize=10)
-    axes[0, 0].set_ylabel("data\nnew cases")
+    axes[0, 0].set_ylabel(f"data\n{COUNTS.get(next(iter(titles)), 'new cases per day')}")
 
-    for line, (model, network) in enumerate(rows, start=1):
+    for line, (model, corrects, network) in enumerate(rows, start=1):
         for ax, dataset in zip(axes[line], titles):
-            table = runs[(runs.dataset == dataset) & (runs.model == model) & (runs.corrects != "waning")]
+            of_dataset = runs[runs.dataset == dataset]
+            table = of_dataset[(of_dataset.model == model) & (of_dataset.corrects == corrects)]
+            if corrects == "waning":
+                table = pd.concat([table, of_dataset[(of_dataset.model == "pure_prior") & ~of_dataset.waning]])
             both_fit = table.groupby(["cutoff", "start"]).good_fit.transform("all")
             for label, colour, style, waning in (("with waning immunity", WITH, "-", True),
                                                  ("without waning immunity", WITHOUT, "--", False)):
@@ -362,7 +381,7 @@ def plot_scores(runs: pd.DataFrame, curves: dict[str, np.ndarray], save_path: Pa
             ax.set_xticks(sorted(table.cutoff.unique()))
             ax.tick_params(axis="x", labelsize=9)
             ax.spines[["top", "right"]].set_visible(False)
-        axes[line, 0].set_ylabel(f"{network}\nMAE / persistence MAE")
+        axes[line, 0].set_ylabel(f"{network}\nMAE / persistence MAE", linespacing=1.5)
     # all scores on one scale: the widest range of all panels
     low, high = np.array([ax.get_ylim() for ax in axes[1:].flat]).T
     for ax in axes[1:].flat:
@@ -390,17 +409,18 @@ def plot_trajectories(runs: pd.DataFrame, curves: dict[str, np.ndarray],
         runs, curves - from load_runs
         dataset, model - e.g. "ebola", "pure_prior"
         corrects - "nothing" (pure_prior), "infection" or "waning". Models that correct waning are compared
-                   with the infection correction of the model without waning
+                   with pure_prior without waning
         save_path - PNG to write
     """
     of_dataset = runs[runs.dataset == dataset].reset_index(drop=True)   # row = line in preds
     y, preds = curves[f"{dataset}/y"], curves[f"{dataset}/preds"]
     all_days = curves.get(f"{dataset}/days", np.arange(len(y)))     # older files have daily data and no days
     of_model = of_dataset[of_dataset.model == model]
-    without_corrects = "infection" if corrects == "waning" else corrects
+    # models that correct waning don't exist without waning: pure_prior stands in
+    twin = of_dataset[of_dataset.model == "pure_prior"] if corrects == "waning" else of_model[of_model.corrects == corrects]
     arms = [
         ("with waning immunity", WITH, "-", of_model[of_model.waning & (of_model.corrects == corrects)]),
-        ("without waning immunity", WITHOUT, "--", of_model[~of_model.waning & (of_model.corrects == without_corrects)]),
+        ("without waning immunity", WITHOUT, "--", twin[~twin.waning]),
     ]
     cutoffs = sorted(of_model.cutoff.unique())
     fig, axes = plt.subplots(2, 4, figsize=(15, 6.5))
@@ -436,23 +456,102 @@ def plot_trajectories(runs: pd.DataFrame, curves: dict[str, np.ndarray],
                 plt.Line2D([], [], color="#666666", lw=1, ls=":", label="training cut-off")]
     axes[-1].legend(handles=handles, loc="center", frameon=False,
                     title="line: median of the good fits\nband: middle 50 % of the good fits")
-    network = "no network" if corrects == "nothing" else f"network corrects {corrected_quantity(model, corrects)}"
-    fig.suptitle(f"{TITLES[dataset]}: {model}, {network}")
+    network = "" if corrects == "nothing" else f", network corrects {corrected_quantity(model, corrects)}"
+    fig.suptitle(f"{TITLES[dataset]}: {model}{network}")
     fig.supxlabel("day")
-    fig.supylabel("new cases")
+    fig.supylabel(COUNTS.get(dataset, "new cases per day"))
     fig.tight_layout()
     save_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(save_path, dpi=150)
     plt.close(fig)
 
 
+def plot_forecasts(runs: pd.DataFrame, curves: dict[str, np.ndarray],
+                   dataset: str, model: str, corrects: str, save_path: Path) -> None:
+    """
+    The forecasts from every cut-off on one time axis. Top panel: without waning, bottom panel: with waning.
+
+    Line = median forecast of the good fits, dark band = middle 50 % of them, light band = middle 90 %. The bands
+    show how much the starts disagree, they are not uncertainty intervals of the forecast. The training fits are
+    not shown. Above each forecast: number of good fits.
+
+    Args:
+        runs, curves - from load_runs
+        dataset, model - e.g. "ebola", "parameter_additive"
+        corrects - "nothing" (pure_prior), "infection" or "waning". Models that correct waning are compared with pure_prior without waning
+        save_path - PNG to write
+    """
+    of_dataset = runs[runs.dataset == dataset].reset_index(drop=True)   # row = line in preds
+    y, preds = curves[f"{dataset}/y"], curves[f"{dataset}/preds"]
+    days = curves.get(f"{dataset}/days", np.arange(len(y)))     # older files have daily data and no days
+    network = "no network" if corrects == "nothing" else f"network corrects {corrected_quantity(model, corrects).split(' (')[0]}"
+    of_model = of_dataset[(of_dataset.model == model) & (of_dataset.corrects == corrects)]
+    if corrects == "waning":
+        without = of_dataset[(of_dataset.model == "pure_prior") & ~of_dataset.waning]
+        panels = [("without waning immunity: SIR, no network (pure_prior)", without)]
+    else:
+        panels = [(f"without waning immunity: SIR, {network}", of_model[~of_model.waning])]
+    panels.append((f"with waning immunity: SIRS, {network}", of_model[of_model.waning]))
+    cutoffs = sorted(of_model.cutoff.unique())
+    top = 1.6 * y.max()     # from the data only: a forecast that explodes would flatten it
+
+    fig, axes = plt.subplots(2, 1, figsize=(13, 8.5), sharex=True, sharey=True)
+    for ax, (title, arm) in zip(axes, panels):
+        ax.plot(days, y, color="black", lw=1.6 if len(y) < 200 else 0.7, zorder=3)
+        for cutoff, colour in zip(cutoffs, CUTOFF_COLOURS, strict=True):
+            at_cutoff = arm[arm.cutoff == cutoff]
+            lines = preds[at_cutoff.index[at_cutoff.good_fit]]
+            ax.axvline(cutoff, color=colour, lw=1.2, ls=":")
+            ax.annotate(f"{len(lines)} of {len(at_cutoff)} fit well", (cutoff, 1), xycoords=("data", "axes fraction"),
+                        xytext=(3, 3), textcoords="offset points", fontsize=9, color="#444444")
+            if len(lines) == 0:
+                continue
+            window = np.flatnonzero((days > cutoff) & ~np.isnan(lines).all(axis=0))
+            low90, low50, mid, high50, high90 = np.percentile(lines[:, window], [5, 25, 50, 75, 95], axis=0)
+            ax.fill_between(days[window], low90, high90, color=colour, alpha=0.18, lw=0)
+            ax.fill_between(days[window], low50, high50, color=colour, alpha=0.35, lw=0)
+            ax.plot(days[window], mid, color=colour, lw=2.6, zorder=4)
+        ax.set_ylim(0, top)
+        ax.margins(x=0.01)
+        ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
+        ax.grid(axis="y", color="#e5e5e5", lw=0.8)
+        ax.set_axisbelow(True)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.set_title(title, loc="left", fontsize=11, pad=20)
+
+    ticks = [f"{cutoff}" for cutoff in cutoffs]
+    if dataset in DAY_ZERO:
+        dates = pd.Timestamp(DAY_ZERO[dataset]) + pd.to_timedelta(cutoffs, unit="D")
+        ticks = [f"{tick}\n{date.day} {date:%b}" for tick, date in zip(ticks, dates)]
+    axes[-1].set_xticks(cutoffs, ticks)
+    axes[-1].set_xlabel("day (training cut-offs)")
+    axes[0].legend(handles=[
+        plt.Line2D([], [], color="black", lw=1.6, label="data"),
+        plt.Line2D([], [], color="#777777", lw=2.6, label="median forecast"),
+        plt.Rectangle((0, 0), 1, 1, color="#777777", alpha=0.5, lw=0, label="middle 50 % of the runs that fit well"),
+        plt.Rectangle((0, 0), 1, 1, color="#777777", alpha=0.18, lw=0, label="middle 90 % of the runs that fit well"),
+    ], loc="upper right", fontsize=9, framealpha=0.9, edgecolor="none")
+    horizon = int(days[-1] - cutoffs[-1])       # the data end with the last forecast window
+    fig.suptitle(f"{TITLES[dataset]}: {horizon}-day forecasts from each training cut-off, {model}")
+    fig.supylabel(COUNTS.get(dataset, "new cases per day"))
+    fig.text(0.99, 0.005, f"Fit well: training R² ≥ {GOOD_FIT}. y-axis capped at {top:,.0f}.",
+             ha="right", fontsize=9, color="#666666")
+    fig.tight_layout(rect=(0, 0.02, 1, 1))
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(save_path, dpi=130)
+    plt.close(fig)
+
+
 def make_figures(runs: pd.DataFrame, curves: dict[str, np.ndarray], out: Path, all_out: Path) -> None:
-    """The figures of README.md and results.md go to out, the trajectories of every model to all_out."""
+    """The figures of README.md and waning_results.md go to out, the trajectories of every model to all_out."""
     if RULE_DATASETS <= set(runs.dataset):
         plot_scores(runs, curves, out / "fig2_scores.png")
         plot_trajectories(runs, curves, "ebola", "pure_prior", "nothing", out / "fig3_trajectories_ebola.png")
         plot_trajectories(runs, curves, "synthetic_waning", "pure_prior", "nothing",
                           out / "fig4_trajectories_synthetic_waning.png")
+        if "parameter_additive" in set(runs.model):
+            plot_trajectories(runs, curves, "covid", "parameter_additive", "infection",
+                              out / "fig7_trajectories_covid.png")
     if "influenza" in set(runs.dataset):
         plot_scores(runs, curves, out / "fig5_scores_influenza.png")
         plot_trajectories(runs, curves, "influenza", "pure_prior", "nothing",
@@ -467,9 +566,10 @@ def make_figures(runs: pd.DataFrame, curves: dict[str, np.ndarray], out: Path, a
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=["load", "compare", "figures"])
-    parser.add_argument("folder", type=Path, help="load: <results>; compare, figures: folder with runs.csv")
-    parser.add_argument("--out", type=Path, help="default: <results>/analysis for load, tables/ here for compare, figures/ here for figures")
+    parser.add_argument("step", choices=["load", "compare", "figures", "forecasts"])
+    parser.add_argument("folder", type=Path, help="load: <results>; all others: folder with runs.csv")
+    parser.add_argument("--out", type=Path, help="default: <results>/analysis for load, tables/ here for compare, figures/ here for figures, "
+                             "figures/forecasts/ here for forecasts")
     args = parser.parse_args()
 
     if args.step == "load":
@@ -494,4 +594,15 @@ if __name__ == "__main__":
         runs = pd.read_csv(args.folder / "runs.csv")
         with np.load(args.folder / "curves.npz") as f:
             curves = dict(f)
-        make_figures(runs, curves, args.out or HERE / "figures", args.folder / "trajectories")
+        if args.step == "figures":
+            make_figures(runs, curves, args.out or HERE / "figures", args.folder / "trajectories")
+        else:
+            out = args.out or HERE / "figures" / "forecasts"
+            models = runs.loc[~runs.dataset.str.startswith("synthetic"), ["dataset", "model", "corrects"]].drop_duplicates()
+            # the run of the third UDE repeats pure_prior: keep the figure of the main run
+            if "parameter_additive" not in set(runs.model):
+                models = models[models.model != "pure_prior"]
+            for dataset, model, corrects in models.itertuples(index=False):
+                name = f"{dataset}_{model}" + ("" if corrects == "nothing" else f"_{corrects}")
+                plot_forecasts(runs, curves, dataset, model, corrects, out / f"{name}.png")
+                print(out / f"{name}.png")

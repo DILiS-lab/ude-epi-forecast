@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Waning immunity experiment: launches the runs on allegro (see README.md)
+# Waning immunity experiment: launches the runs on allegro (see waning_experiment_design.md)
 #
 #   DRY_RUN=1 bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh     # only print
 #   bash experiments/early_outbreak_detect_waning_immunity/waning_immunity_run.sh               # pilot
