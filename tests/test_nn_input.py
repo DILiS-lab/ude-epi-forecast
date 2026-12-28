@@ -4,8 +4,8 @@ and for parse_nn_input_mode, which checks the nn_input_mode dict and puts it in 
 
 1. Features: the input is [t, sin..., cos...], length 1 + 2K, and each wave
    repeats after its period (given in days, with t in rescaled model time).
-2. Resolver: nn_in_size counts 1 + 2K inputs for t: fourier and refuses a
-   t: fourier config without periods.
+2. Resolver: nn_in_size counts 1 + 2K inputs for t: fourier, plus one per listed
+   compartment, and refuses a t: fourier config without periods.
 3. Built model: a config with t: fourier builds a UDE whose network accepts
    the input make_nn_input produces (resolver and input length agree).
 4. Parser: the pairs come out as t first, then in state_names order; what is not
@@ -125,6 +125,16 @@ def test_resolver_counts_t_plus_sin_and_cos_per_period():
     """Two periods: t + 2 sin + 2 cos = 5 inputs."""
     model_cfg = {"autonomous": False, "nn_input_mode": {"t": "fourier"}, "periods": list(PERIODS)}
     assert _in_size(model_cfg) == 5
+
+
+def test_resolver_counts_compartments_next_to_fourier_time():
+    """
+    Fourier time and compartments in one dict: 5 for t (as above) + 1 for S + 1 for I = 7.
+    Only listed compartments count, so latent_dim (2 in _in_size) plays no role.
+    """
+    model_cfg = {"autonomous": False, "periods": list(PERIODS),
+                 "nn_input_mode": {"t": "fourier", "S": "raw", "I": "log"}}
+    assert _in_size(model_cfg) == 7
 
 
 def test_resolver_refuses_fourier_without_periods():
