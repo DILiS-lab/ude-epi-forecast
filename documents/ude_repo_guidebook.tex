@@ -2636,7 +2636,7 @@ These are set in configuration and held fixed for a run. Defaults below are in \
 \texttt{depth}              & \texttt{nn}                & \texttt{2} \\
 \texttt{activation}         & \texttt{nn}                & \texttt{jax.nn.tanh} \\
 \texttt{use\_final\_bias}   & \texttt{nn}                & \texttt{false} \\
-\texttt{nn\_input\_mode}    & \texttt{architecture}      & \texttt{time} in the process constructions, else \texttt{full\_state} \\
+\texttt{nn\_input\_mode}    & \texttt{architecture}      & \texttt{\{t: raw\}} (one option per input) \\
 \texttt{autonomous}         & \texttt{architecture}      & \texttt{false} \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Training}} \\
