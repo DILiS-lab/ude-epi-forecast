@@ -33,6 +33,7 @@ from omegaconf import DictConfig, OmegaConf
 from src.data import load_preprocess, build_exp_data
 from src.data.data_scalings import DataScaler, IdentityScaler, MaxScaler, StandardScaler
 from src.data.data_structures import ExpData
+from src.models.model_utils.model_diagnostics import _nn_input_names
 from src.models.model_utils.nn_utils import (make_nn_input, parse_nn_input_mode,
                                              population_for_log)
 from src.models.ude import UDE
@@ -324,9 +325,20 @@ def test_model_with_mixed_options_builds_and_has_finite_gradients():
     expected = [0.5, float(z[0]), 0.193, 166_677.0 / 83_166_710.0]    # t, S, log I, R/N
     assert x.tolist() == pytest.approx(expected, rel=5e-3)
     assert x.shape == (model.nn_raw[0].in_size,)   # the resolver counted the same inputs
+    # the sensitivity plot labels them in the same order
+    assert _nn_input_names(model) == ["t", "S", "log I", "R/N"]
 
     # one solve and one backward pass through it, as in a training step
     def total(m: UDE) -> jax.Array:
+        """
+        One number to differentiate.
+
+        Returns:
+            total - sum of the predictions over the training days
+
+        Args:
+            m - the UDE
+        """
         return jnp.sum(m(model_input=exp_data.training))
     value, grads = eqx.filter_value_and_grad(total)(model)
     assert jnp.isfinite(value)
