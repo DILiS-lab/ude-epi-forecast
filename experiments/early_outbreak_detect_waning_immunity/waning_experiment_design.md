@@ -8,7 +8,7 @@ The benchmark crosses priors, UDE constructions, training cut-offs and 11 datase
 waning. Dropping it saves about 0.9 million runs (12 UDE variants × 70 cut-offs × 11 datasets × 100 starts).
 
 So we ask: does waning (R → S) improve the forecasts of the UDEs, within one wave of case counts? If it rarely helps, or it's
-a tie, we drop it. Wastewater is not included. There, SIRS either stays in, or dropping it is stated as an assumption.
+a tie, we drop it. We only did a [small test](#wastewater-a-small-test-on-fulton) on wastewater data.
 
 ## The two versions of every model
 
@@ -45,23 +45,19 @@ The neural network NN(t) only sees time. What it changes depends on the construc
 Example with NN = 1: β = 0.24 becomes 0.55, 0.65 and 0.64. For a small rate such as ω = 0.001 the three are almost the same
 (0.0026 to 0.0027).
 
-**Left out:**
-
-- `process_replacement`: with time as the only input, the replaced infection flow can't depend on waning, so both versions
-  would tie by construction.
-- `derivative_additive`: doesn't conserve N, so it could imitate waning by adding people to S.
 
 ## Datasets and training cut-offs
 
 | dataset | data | made with waning? | cut-offs (day) | forecast |
 |---|---|---|---|---|
-| COVID-19 Germany, wave 1 (day 0 = 20 Feb 2020) | real, new cases per day | unknown | 12, 25, 37, 50, 62, 74, 87 | 12 days |
+| COVID-19 Germany, wave 1 (day 0 = 20 Feb 2020) | real, new cases per day | n/a | 12, 25, 37, 50, 62, 74, 87 | 12 days |
 | Ebola | simulated, new cases per day | no (SEIR) | 56, 112, 168, 224, 280, 336, 392 | 56 days |
 | Synthetic, with waning | simulated, new cases per day | yes (SIRS) | as ebola | 56 days |
 | Synthetic, without waning | simulated, new cases per day | no (SIR) | as ebola | 56 days |
 | Influenza | simulated, inpatients, weekly | yes (SEIRS) | 35, 70, 105, 140, 175, 210, 245 | 35 days |
+| [Fulton wastewater](#wastewater-a-small-test-on-fulton), influenza A | real, virus concentration, about 3 samples per week | n/a | 19, 37, 56, 74, 93, 112, 130 | 19 days |
 
-![New cases per day with the 7 training cut-offs, without influenza](figures/fig1_training_cutoffs.png)
+![All datasets with their 7 training cut-offs](figures/fig1_training_cutoffs.png)
 
 **Cut-offs.** Each series is split into 8 equal parts, and the 7 borders are the cut-offs (rounded for COVID-19; influenza has
 one week left over). A model trains from day 0 up to its cut-off and forecasts the next part. The cut-offs don't depend on
@@ -72,10 +68,15 @@ the model as a smaller population. We used 1 million instead of 60 million, beca
 (37 of 64, against 4 of 64). For the same reason it doesn't matter whether the weekly values are totals or daily averages,
 which `data/README.md` doesn't say.
 
+**Open question for Swenja:** which ω was used to simulate the influenza data, and was it constant? `data/README.md` only says
+SEIRS. The [results](waning_results.md#influenza-waning-makes-it-worse) assume one fixed value. If the true duration of immunity
+(1/ω) is far from the 20 to 149 days fitted up to day 175, that supports the explanation given there, and the true value can go
+into the table.
+
 ## How the synthetic curves were made
 
-`make_synthetic.py` solves SIRS with simbaML, without noise. The new cases on day t are the infection flow added up from t to
-t + 1.
+`make_synthetic.py` solves SIRS with simbaML, without noise. The new cases of a day are all infections between
+its start and its end. Days are counted from 0, so day 0 is the first 24 hours.
 
 | | with waning | without waning |
 |---|---|---|
@@ -86,15 +87,18 @@ t + 1.
 | peak | 3,446 on day 144 | 3,006 on day 138 |
 | last day | 586 | 0.2 |
 
-- **Why two:** they differ only in ω. If waning wins on the first, we can detect it. If it also wins on the second, it only
-  wins because ω is one more parameter.
-- **Why N is small:** the wave then peaks earlier, and waning shows sooner. The control is meant to be easy, so it doesn't show
-  that we would detect weak waning.
+- **Why two:** they differ only in ω. On the curve with waning, the models with waning should forecast better. That shows we can
+  detect waning when it is there. On the curve without waning, they should not. If they did, it would be a false alarm, for example
+  because the extra parameter ω helps them to follow the curve.
+- **Why N is small:** in a small population the wave peaks earlier. People then recover earlier, and enough time is left for
+  their immunity to wane.
+- **What this control can't show:** it is an easy test, with immunity of only 180 days and no noise. It shows that we can detect
+  strong waning, but not that we would also notice weak waning, such as immunity that lasts for several years.
 - **From about day 345 the cases rise again,** so the forecasts from days 336 and 392 reach into a second wave. The evidence
   for one wave comes from days 224 and 280.
 - **Without waning, only cut-offs up to day 280 count,** because after that there are fewer than 10 cases a day.
 
-simbaML isn't in the uv environment. We used the local copy next to this repo (commit `dba84d0`), from the repo root:
+simbaML isn't in the uv environment. We used the local copy in Mia's laptop next to this repo (commit `dba84d0`), from the repo root:
 
 ```bash
 PYTHONPATH=../SimbaML-hydra_refactor uv run python experiments/early_outbreak_detect_waning_immunity/make_synthetic.py
@@ -134,26 +138,66 @@ window.
 
 ## Scores and decision rule
 
-**Score:** MAE of the forecast ÷ MAE of persistence, which repeats the last training value. Below 1 the model beats
-persistence. Both have the same unit, so the score has none.
+**Score:** the Mean Absolute Error (MAE) of the forecast, divided by the MAE of persistence, the forecast that repeats the last
+training value:
 
-**Good fit:** training R² of at least 0.8. Only starts where both versions fit are compared. This matters: on ebola at day 280,
-predicting 0 cases scores 0.66 and would "beat" persistence.
+$$
+\text{score} = \frac{\text{Model MAE}}{\text{Persistence MAE}}
+$$
 
-**One comparison** is one model at one cut-off: the median over the starts of the score with waning minus the score without. More
-than 0.05 better is a win for waning, more than 0.05 worse a loss, anything else a tie. With fewer than 5 starts where both fit,
-there is no result ("too few fits"). Models whose network corrects waning have no version without it, so they are compared with
-`pure_prior` without waning.
+Below 1 the model beats persistence. Both have the same unit, so the score has none.
 
-**We drop waning if:**
+**Good fit:** training R² of at least 0.8, with
 
-1. it wins at most 10 % of the valid comparisons on COVID-19 and ebola,
-2. no model wins at most of the 4 cut-offs from day 224 on, on ebola,
-3. it does win on the synthetic curve with waning from day 224 on. Otherwise we couldn't detect waning at all.
+$$
+R^2 = 1 - \frac{\sum_t (y_t - \hat{y}_t)^2}{\sum_t (y_t - \bar{y})^2}
+$$
 
-In addition, models with waning must not fit at least 10 percentage points more often, and waning shouldn't win on the curve
-without waning. With fewer than 35 valid comparisons of 70 there is no conclusion. We report no p-values, because the starts
-share the same data and neighbouring cut-offs overlap.
+The sums run over the training days, $y_t$ are the data, $\hat{y}_t$ the prediction and $\bar{y}$ the mean of the data. 1 is a
+perfect fit, and 0 is as good as always predicting the mean.
+
+Without this limit, a useless model could look good: on ebola at day 280, predicting 0 cases scores 0.66 and would "beat"
+persistence.
+
+We only compare starts where both versions of a model fit, the one with waning and the one without, e.g. UDE(SIRS) and UDE(SIR).
+
+**One comparison** is one model at one cut-off. For every start where both versions fit, we take the difference between their
+scores. Negative means that waning helps:
+
+$$
+G = \text{score}_\text{waning} - \text{score}_\text{no waning}
+  = \frac{\text{MAE}_\text{waning} - \text{MAE}_\text{no waning}}{\text{Persistence MAE}}
+$$
+
+The result is the median of G over these starts:
+
+$$
+\text{result} =
+\begin{cases}
+\text{waning wins} & \text{if } \text{median}(G) < -0.05 \\
+\text{tie} & \text{if } -0.05 \le \text{median}(G) \le 0.05 \\
+\text{waning loses} & \text{if } \text{median}(G) > 0.05
+\end{cases}
+$$
+
+With fewer than 5 starts where both versions fit, there is no result ("too few fits"). Models whose network corrects waning have no
+version without it, so they are compared with `pure_prior` without waning.
+
+**The decision rule.** Each comparison (one model at one cut-off) has one result: waning wins, tie or waning loses. We count these
+results to answer four questions:
+
+| question | what counts as yes |
+|---|---|
+| 1. Does waning often improve the forecast on COVID-19 and ebola? | the result is "waning wins" in more than 10 % of the comparisons |
+| 2. Does waning help one of the models late in the ebola wave? | for one model, the result is "waning wins" at 3 or 4 of the last 4 cut-offs |
+| 3. Would we notice waning if it mattered? | on the synthetic curve with waning, the result is "waning wins" in most comparisons at the last 4 cut-offs |
+| 4. Do models fit more often with waning? | the share of good fits is at least 10 percentage points higher |
+
+Waning stays in the models if it helps in question 1, 2 or 4. If it helps in none of them, we leave it out, as long as we would have
+noticed it (question 3).
+
+As a check, waning shouldn't win on the synthetic curve without waning. COVID-19 and ebola give 70 comparisons. If fewer than 35 of
+them have a result, we draw no conclusion.
 
 ## Wastewater: a small test on Fulton
 
@@ -206,6 +250,7 @@ N_STARTS=150 bash experiments/early_outbreak_detect_waning_immunity/waning_immun
 | Third UDE | `N_STARTS=150 UDES=parameter_perturbative` | 21,000, of which 8,400 repeat `pure_prior` | `2026-12-26_11-12-17` |
 | Influenza | `N_STARTS=150 DATASETS=influenza` | 8,400 | `2026-12-26_12-30-32` |
 | Third UDE on influenza | `N_STARTS=150 DATASETS=influenza UDES=parameter_perturbative` | 5,250, of which 2,100 repeat `pure_prior` | `2026-12-28_16-43-51` |
+| Wastewater, Fulton | `waning_fulton_run.sh` | 2,800 | `2026-12-28_19-04-38_fulton` |
 
 The results folders are in `multirun/early_outbreak_detect_waning_immunity/` on Allegro and are not in git. Runs that crashed or
 hit the time limit count as failed fits. When all jobs are done:
@@ -221,18 +266,9 @@ uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py figur
 uv run python experiments/early_outbreak_detect_waning_immunity/analyze.py forecasts $A     # figures/forecasts/
 ```
 
-For every run except the main one, add `--out <folder>` to `compare`, and for the third UDE to `figures` too. Otherwise they
-overwrite the tables and figures of the main run.
+The training runs each have their own folder, but `analyze.py` always writes to `tables/` and `figures/` here. So that one analysis
+doesn't overwrite another, add `--out <folder>`:
 
-## Files in this folder
-
-| file | what it does |
-|---|---|
-| `make_synthetic.py` | makes the two synthetic curves (`data/simbaml_synthetic/waning_exp_*.csv`) |
-| `plot_cutoffs.py` | figure 1 |
-| `waning_immunity_run.sh` | starts the runs |
-| `waning_fulton_run.sh` | starts the wastewater test (preset `waning_fulton`, priors `seirs_fulton_waning`, `seirs_fulton_no_waning`) |
-| `waning_eval.sh` | collects the finished runs |
-| `analyze.py` | scores, decision rule, tables, figures 2 to 7, and `figures/forecasts/` (one per case dataset and model) |
-| `influenza_population_check.py` | does the influenza result depend on the population? |
-| `tables/`, `figures/` | what the scripts write |
+- to `compare`, for every run except the main one, e.g. `--out experiments/early_outbreak_detect_waning_immunity/tables/influenza`,
+- to `figures`, for the third UDE (also on influenza),
+- to `forecasts`, for the second opinion (`UQ=1`), because it has the same models as the main run.
