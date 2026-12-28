@@ -1,0 +1,41 @@
+# seirs_ww_infA (Fulton, influenza A in wastewater) as an SEIR model with random starts, for this experiment only.
+# omega = 0: no waning, because SEIRS is not among the ODEs chosen in the guidebook.
+# The other rates and bounds are unchanged: beta in (0.198, 0.457) is trained, sigma and gamma are fixed.
+# New: the z0 block and the start ranges, which a multistart needs.
+defaults:
+  - seirs_ww_infA
+  - _self_
+
+# old z0 path off, the z0 block is used
+init_strategy: null
+z0_constraint: null
+
+# initial conditions (people). First sample 3310 = rho * (E + I) with rho = 300, so E + I is about 11
+z0:
+  S:
+    _target_: src.models.model_utils.initial_integration_condition.MassConservation   # N - E - I - R
+  E:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 5
+    lower: 0.1
+    upper: ${multi:${data.population},0.1}   # 10 % of N
+    trainable: true
+    random_init: false
+    start_dist: {dist_type: log_uniform, min_value: 1, max_value: 30}
+  I:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 5
+    lower: 0.1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+    random_init: false
+    start_dist: {dist_type: log_uniform, min_value: 1, max_value: 30}
+  R:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 0
+
+prior:
+  omega:
+    value: 0.0
+  beta:
+    start_dist: {dist_type: log_uniform, min_value: 0.21, max_value: 0.44}

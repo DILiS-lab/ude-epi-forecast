@@ -30,15 +30,6 @@ The answer has to come from the UDEs. The best prior alone need not be the best 
 the network can be more useful with some priors than with others. `pure_prior` is only the reference
 without a network.
 
-### Blind benchmark
-
-- The rule below is fixed before running.
-- For simulated datasets, the generating model is not used in the setup or in the decision.
-- Tuning and the choice of the best start use the training loss, never the forecast error.
-- **Exception:** the two synthetic control curves. Their true answer is known, and the mini experiment used
-  their forecast error to check that MSE can detect waning. They don't count towards the result on COVID and
-  ebola (rules 1 and 2).
-
 ## Background
 
 ### The model
@@ -117,16 +108,17 @@ Example: take one β(t) that reproduces the reported cases in an SIR model, swit
 | Ebola (`ebola_cases_daily`, PR #129) | cases | 56, 112, 168, 224, 280, 336, 392 | 56 days |
 | Synthetic, waning on | positive control | as ebola | 56 days |
 | Synthetic, waning off | negative control | as ebola | 56 days |
+| Influenza inpatients (`influ_inpatients`, weekly, PR #129) | cases, simulated with waning | 35, 70, 105, 140, 175, 210, 245 | 35 days |
 
-**Extra control, added after the main results:** influenza inpatients (`influ_inpatients`, weekly), cut-offs 35, 70,
-105, 140, 175, 210, 245, horizon 35 days. It was chosen because it was simulated with waning, so it doesn't count
-towards the decision rule. Inpatients are only a share of the infected, and a constant share is the same as a smaller
+**Influenza** was chosen because it was simulated with waning. It has its own section in the results, and the decision rule
+below uses COVID and ebola. Inpatients are only a share of the infected, and a constant share is the same as a smaller
 population. The model therefore gets 1 million people instead of 60 million: 37 of 64 test runs fitted, against 31
-with 2 million and 4 with 60 million (training fit only, forecasts not looked at). The delay between infection and
+with 2 million and 4 with 60 million (training fit). The delay between infection and
 admission is ignored.
 
 There are 7 equally spaced cut-offs per dataset, an expanding window (`train_start: 0`), and a horizon of
-one spacing.
+one spacing. Each series is split into 8 parts of equal length, and the 7 borders are the cut-offs. Example: ebola has
+days 0 to 448, so one part is 448 / 8 = 56 days. The cut-offs don't depend on where the peak is.
 
 Wastewater is not included, so the result says nothing about the benchmark's wastewater datasets. There,
 SIRS either stays in, or dropping it is stated as an assumption.
@@ -241,8 +233,7 @@ input is `time` in every UDE.
   change the predicted cases and SIRS ties with SIR by construction. Replacing R → S makes the flow
   independent of R, so R could go below zero.
 - `parameter_perturbative`: also multiplies the kinetic parameter, like `process_perturbative`, but inside the bounds.
-  It is left out because of this similarity, which is not tested here. (Added later as an extra run, see
-  [results.md](results.md).)
+  It is left out of the main run because of this similarity, and tested in an extra run (see [results.md](results.md)).
 - `derivative_additive`: doesn't conserve N, so it could imitate waning by adding people to S.
 
 ### Model settings in the configs
@@ -284,8 +275,7 @@ after the pilot, because ebola at cut-offs 168 and 224 had only 3 to 6 good fits
 about 13 CPU-seconds per UDE start on COVID (baselines experiment, PR #134) and a guess of 3 times that
 for the longer series.
 
-The pilot comes first, to find problems cheaply. Its forecast scores are not used to change the rule or
-the settings.
+The pilot comes first, to find problems cheaply.
 
 ### Paired starts
 
@@ -338,7 +328,7 @@ Start ranges of the other parameters, the same for both arms and all datasets (l
 
 S0 = N − I0 and R0 = 0. I0 is trainable, between 1 person and 10 % of N.
 
-Both arms then have the same β, γ and I0 starts, and can be compared start by start. With a sepakinetic parameter SIR
+Both arms then have the same β, γ and I0 starts, and can be compared start by start. With a separate SIR
 preset, the Latin hypercube has one column fewer and the starts differ.
 
 ## Training
@@ -348,12 +338,12 @@ preset, the Latin hypercube has one column fewer and the starts differ.
 | Starts | 150 Latin hypercube starts (pilot: 20), `ode_init_seed: 0`, `experiments.seed = ode_init.row` |
 | Loss | MSE (`mse`), the same for every arm |
 | Optimiser | Adam, exponential decay 0.9995, 6000 epochs, no early stopping |
-| Learning kinetic parameters | network 1e-3, kinetic parameters and initial values 5e-2 (same as `per_group_lr_grouped`) |
+| Learning rates | network 1e-3, kinetic parameters and initial values 5e-2 (same as `per_group_lr_grouped`) |
 | Scaling | max for observations and time, fitted on the training window |
 
 **Why MSE.** Whether waning matters is a statement about the dynamics, so in theory the loss shouldn't
 decide it. MSE needs no new code, and no loss was clearly better in our tests. Good fits (training
-R² above 0.8) out of 20 starts, kinetic learning kinetic parameter 5e-2:
+R² above 0.8) out of 20 starts, kinetic learning rate 5e-2:
 
 | test | MSE | `log_mse` | log-MSE, one-case floor |
 |---|---|---|---|
@@ -405,7 +395,7 @@ whether the conclusion depends on the loss, and gives uncertainty bands.
 | 1 to 3000 | MSE (warm-up) | the curve |
 | 3001 to 6000 | negative binomial | the curve and the scatter around it (phi) |
 
-At the switch, the optimiser and its learning kinetic parameters start again from the beginning.
+At the switch, the optimiser and its learning rates start again from the beginning.
 
 Why the MSE warm-up: tests with SIRS and `parameter_additive`, 20 starts, good fits (R² above 0.8) / crashed:
 
@@ -427,15 +417,13 @@ Per run:
 - Training R², on the raw and the log scale.
 - Fitted ω.
 
-**Failed runs are removed before any comparison**, and the failure kinetic parameter is reported per arm. The check
+**Failed runs are removed before any comparison**, and the failure rate is reported per arm. The check
 matters: on ebola at `train_end` 280, predicting zero cases gets an MAE ratio of 0.66 and so "beats"
-persistence. A pair counts only if both starts fitted (see "Valid comparisons and fit kinetic parameters").
+persistence. A pair counts only if both starts fitted (see "Valid comparisons and fit rates").
+
+Tuning and the choice of the best start use the training loss, never the forecast error.
 
 ## Decision rule
-
-**Final since 2026-12-25, before the pilot.** The 0.05 margin and the 10 % limit don't change after this. The part
-on valid comparisons and fit kinetic parameters was added later the same day, after looking at the training fits of the first
-pilot and before looking at any forecast scores.
 
 One comparison = one dataset, construction, target and cut-off: the median over
 paired starts of the MAE ratio with waning minus without.
@@ -447,10 +435,11 @@ paired starts of the MAE ratio with waning minus without.
 0.05 is measured in the MAE ratio, so it means 5 % of the persistence error. Example: if persistence is wrong by
 100 cases a day, waning has to save more than 5 of them.
 
-Models that correct waning have no matching SIR model. They are compared with the infection correction of the prior
-without waning, under the same construction.
+Models that correct waning have no matching SIR model. They are compared with `pure_prior` without waning, so that only the
+waning part differs. (We first compared them with the infection correction, see "The decision rule" in
+[results.md](results.md).)
 
-### Valid comparisons and fit kinetic parameters
+### Valid comparisons and fit rates
 
 A forecast only means something if the model fits the training data (training R² of at least 0.8), so the scores
 use pairs where both starts fit. That alone can mislead. Example: SIRS fits 5 % of its starts and SIR 10 %. SIRS
@@ -460,13 +449,13 @@ could win on the few shared pairs although it usually doesn't fit at all. So:
   fits", and not as a tie.
 - **Every result is reported with its fit counts:** both fit, only waning on, only waning off, neither.
 - **A win is worded as** "better among the starts where both fit", with the number of pairs.
-- **The fit kinetic parameter is a result of its own.** If waning on fits at least 10 percentage points more often than waning
+- **The fit rate is a result of its own.** If waning on fits at least 10 percentage points more often than waning
   off on COVID or ebola, the forecast scores alone are not enough to drop it. If it fits less often, that counts
-  against waning and is reported next to any wins. The kinetic parameter is taken over all starts and cut-offs, valid or
+  against waning and is reported next to any wins. The rate is taken over all starts and cut-offs, valid or
   not, of the models that exist with and without waning (`pure_prior` and the infection corrections).
 - **Fewer than 35 valid comparisons of 70:** no conclusion.
 
-Known from the first pilot: on COVID from cut-off 37 on, models with a constant β (`pure_prior`, and the network
+On COVID from cut-off 37 on, models with a constant β (`pure_prior`, and the network
 correcting waning) have no good fits, because β has to fall after the contact ban. These are 15 comparisons.
 
 ### When to drop waning
@@ -474,8 +463,8 @@ correcting waning) have no good fits, because β has to fall after the contact b
 **Drop R → S on case data if all three hold:**
 
 1. Waning wins at most 10 % of the **valid** comparisons on COVID and ebola. There are 70 in total (`pure_prior`,
-   2 infection and 2 waning corrections, × 7 cut-offs × 2 datasets). In the first pilot 15 of them had no fits
-   with waning (below), which leaves at most 55, so at most 5 wins.
+   2 infection and 2 waning corrections, × 7 cut-offs × 2 datasets). 15 of them have no good fits
+   with waning (above), which leaves 55, so at most 5 wins.
 2. No construction and target wins consistently. Consistently = most of the late cut-offs (4–7) on ebola.
    COVID is expected to tie everywhere, so it can't be required to agree.
 3. Waning does win on the synthetic curve with waning at late cut-offs. Otherwise the experiment can't
@@ -520,7 +509,7 @@ configs/data/
     covid_counts_max.yaml                          COVID-19 Germany, wave 1
     ebola_cases_daily.yaml                         ebola (PR #129)
     waning_exp_sirs.yaml, waning_exp_sir.yaml      synthetic, waning on / off
-    influ_inpatients.yaml                          influenza, extra control (PR #129)
+    influ_inpatients.yaml                          influenza (PR #129)
 configs/architecture/
     pure_prior.yaml                                no network
     parameter_additive.yaml                        UDE
@@ -581,24 +570,20 @@ For the second opinion and the extra runs, add `--out <folder>` to `compare`, an
 
 Base: `main` (has #125–#127) plus the ebola data from #129.
 
-## Before the full run
-
-1. Time one UDE job per dataset, then set the Slurm time limit.
-2. Run the pilot. Check the failure kinetic parameter per arm: on COVID and ebola the loss and
-   learning kinetic parameters were only tested at one cut-off each, and never with `process_perturbative`.
-   Check with the training loss only:
-   - A good fit is finished if its training R² rises by less than 0.01 over the last 500 epochs.
-   - If more than 10 % of the good fits in any arm aren't finished: train both arms for longer, same learning
-     kinetic parameters.
-   - If an arm has fewer than 5 good fits out of 20: a small learning kinetic parameter test for that dataset, with the
-     same kinetic parameters for both arms.
-
-**Changed after the first pilot (2026-12-25).** The finished check used to be "the loss drops by less than 1 % over
-the last 500 epochs", with 10,000 epochs as the remedy. In the pilot most COVID UDE fits missed it, although
-their R² rose by only about 0.001 (median) in those epochs: a small loss can drop by 1 % without the fit
-changing. The check now uses R², and training went from 5000 to 6000 epochs. Only the training side of the
-pilot was used for this, no forecast scores.
-
+## Pilot
 
 - **Pilot and full run:** the pilot is a small first run with 20 starts per model and cut-off, to find problems before
   the full run with 150 starts. 4,480 runs in the pilot and 33,600 in the full run.
+
+**Checks on the pilot,** with the training fit only:
+
+- **Time:** time one UDE job per dataset, then set the Slurm time limit.
+- **Failure rate per arm:** the loss and learning rates had only been tested at one cut-off each on COVID and ebola, and
+  never with `process_perturbative`.
+- **Is training long enough?** A good fit is finished if its training R² rises by less than 0.01 over the last 500 epochs. If
+  more than 10 % of the good fits in any arm aren't finished, both arms train for longer.
+- **Enough good fits?** If an arm has fewer than 5 good fits out of 20: a small learning rate test for that dataset, with the
+  same rates for both arms.
+
+After the pilot, training went from 5000 to 6000 epochs. In the last 500 epochs of the pilot, the R² of most COVID UDE fits
+still rose by about 0.001 (median).

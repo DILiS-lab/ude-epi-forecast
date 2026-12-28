@@ -18,7 +18,7 @@ Contents:
     compare_pairs       - win / tie / loss for waning, per dataset, model and cut-off
     apply_rule          - the three conditions of the design document
     best_by_training    - second view: the best-trained UDE with waning against the best without
-    plot_scores         - MAE / persistence MAE against cut-off, with and without waning
+    plot_scores         - the data, and MAE / persistence MAE against cut-off, with and without waning
     plot_trajectories   - rolling origin: fits and forecasts with and without waning, one panel per cut-off
 """
 import argparse
@@ -55,6 +55,19 @@ TITLES = {
 # the datasets of the decision rule; influenza is an extra control
 RULE_DATASETS = {"covid", "ebola", "synthetic_waning", "synthetic_no_waning"}
 WITH, WITHOUT = "#eb6834", "#2a78d6"
+
+
+def corrected_quantity(model: str, corrects: str) -> str:
+    """
+    What the network changes, for the figures: a rate in the parameter UDEs, a flow in the process UDEs.
+
+    Example:
+        corrected_quantity("parameter_additive", "infection") -> "β"
+        corrected_quantity("process_perturbative", "waning") -> "the R → S flow"
+    """
+    if model.startswith("parameter"):
+        return {"infection": "β", "waning": "ω (waning immunity)"}[corrects]
+    return {"infection": "the S → I flow", "waning": "the R → S flow (waning immunity)"}[corrects]
 
 
 # ---------------------------------------------------------------- load
@@ -307,19 +320,35 @@ def best_by_training(runs: pd.DataFrame) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- figures
 
-def plot_scores(runs: pd.DataFrame, save_path: Path) -> None:
+def plot_scores(runs: pd.DataFrame, curves: dict[str, np.ndarray], save_path: Path) -> None:
     """
-    Main figure: MAE / persistence MAE against cut-off, one column per dataset, with and without waning.
-    Rows: no network, and the network on infection (parameter_additive).
+    Main figure: one column per dataset. Top row: the data. Below: MAE / persistence MAE against cut-off, with and
+    without waning, for no network and for the network on beta (parameter_additive).
 
     Line = median, band = middle 50 %, over the starts that fit both with and without waning.
+
+    Args:
+        runs, curves - from load_runs
+        save_path - PNG to write
     """
-    rows = [("pure_prior", "no network"), ("parameter_additive", "network corrects infection")]
+    rows = [("pure_prior", "no network"),
+            ("parameter_additive", f"network corrects {corrected_quantity('parameter_additive', 'infection')}")]
     titles = {dataset: title for dataset, title in TITLES.items() if dataset in set(runs.dataset)}
-    fig, axes = plt.subplots(len(rows), len(titles), figsize=(1 + 3.5 * len(titles), 6.5),
-                             sharex="col", sharey=True, squeeze=False)
-    for line, (model, network) in enumerate(rows):
-        for ax, (dataset, title) in zip(axes[line], titles.items()):
+    fig, axes = plt.subplots(1 + len(rows), len(titles), figsize=(1 + 3.5 * len(titles), 8.5),
+                             sharex="col", squeeze=False)
+    for ax, (dataset, title) in zip(axes[0], titles.items()):
+        y = curves[f"{dataset}/y"]
+        ax.plot(curves.get(f"{dataset}/days", np.arange(len(y))), y, color="black", lw=1.2)
+        for cutoff in sorted(runs[runs.dataset == dataset].cutoff.unique()):
+            ax.axvline(cutoff, color="#999999", lw=0.8, ls=":")
+        ax.set_ylim(bottom=0)
+        ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.set_title(title, fontsize=10)
+    axes[0, 0].set_ylabel("data\nnew cases")
+
+    for line, (model, network) in enumerate(rows, start=1):
+        for ax, dataset in zip(axes[line], titles):
             table = runs[(runs.dataset == dataset) & (runs.model == model) & (runs.corrects != "waning")]
             both_fit = table.groupby(["cutoff", "start"]).good_fit.transform("all")
             for label, colour, style, waning in (("with waning immunity", WITH, "-", True),
@@ -331,12 +360,17 @@ def plot_scores(runs: pd.DataFrame, save_path: Path) -> None:
             ax.axhline(1, color="#666666", lw=1, ls=":", label="persistence")
             ax.set_yscale("log")
             ax.set_xticks(sorted(table.cutoff.unique()))
+            ax.tick_params(axis="x", labelsize=9)
             ax.spines[["top", "right"]].set_visible(False)
-            if line == 0:
-                ax.set_title(title, fontsize=10)
         axes[line, 0].set_ylabel(f"{network}\nMAE / persistence MAE")
-    axes[0, 0].legend(frameon=False, fontsize=9)
-    fig.supxlabel("training cut-off (day)")
+    # all scores on one scale: the widest range of all panels
+    low, high = np.array([ax.get_ylim() for ax in axes[1:].flat]).T
+    for ax in axes[1:].flat:
+        ax.set_ylim(low.min(), high.max())
+        ax.tick_params(labelleft=ax in axes[:, 0])
+    axes[1, 0].legend(frameon=False, fontsize=9, loc="upper right", handlelength=1.6, borderaxespad=0)
+    fig.supxlabel("day (dots and dotted lines: training cut-offs)")
+    fig.align_ylabels(axes[:, 0])
     fig.tight_layout()
     save_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(save_path, dpi=150)
@@ -402,8 +436,7 @@ def plot_trajectories(runs: pd.DataFrame, curves: dict[str, np.ndarray],
                 plt.Line2D([], [], color="#666666", lw=1, ls=":", label="training cut-off")]
     axes[-1].legend(handles=handles, loc="center", frameon=False,
                     title="line: median of the good fits\nband: middle 50 % of the good fits")
-    flow = "waning immunity" if corrects == "waning" else corrects
-    network = "no network" if corrects == "nothing" else f"network corrects {flow}"
+    network = "no network" if corrects == "nothing" else f"network corrects {corrected_quantity(model, corrects)}"
     fig.suptitle(f"{TITLES[dataset]}: {model}, {network}")
     fig.supxlabel("day")
     fig.supylabel("new cases")
@@ -416,12 +449,12 @@ def plot_trajectories(runs: pd.DataFrame, curves: dict[str, np.ndarray],
 def make_figures(runs: pd.DataFrame, curves: dict[str, np.ndarray], out: Path, all_out: Path) -> None:
     """The figures of README.md and results.md go to out, the trajectories of every model to all_out."""
     if RULE_DATASETS <= set(runs.dataset):
-        plot_scores(runs, out / "fig2_scores.png")
+        plot_scores(runs, curves, out / "fig2_scores.png")
         plot_trajectories(runs, curves, "ebola", "pure_prior", "nothing", out / "fig3_trajectories_ebola.png")
         plot_trajectories(runs, curves, "synthetic_waning", "pure_prior", "nothing",
                           out / "fig4_trajectories_synthetic_waning.png")
     if "influenza" in set(runs.dataset):
-        plot_scores(runs, out / "fig5_scores_influenza.png")
+        plot_scores(runs, curves, out / "fig5_scores_influenza.png")
         plot_trajectories(runs, curves, "influenza", "pure_prior", "nothing",
                           out / "fig6_trajectories_influenza.png")
 
