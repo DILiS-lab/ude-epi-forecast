@@ -3,11 +3,15 @@ This module contains a collection of custom OmegaConf config resolvers
 
 Used to be in the runner but have been moved here for a modular pipeline
 """
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from omegaconf import OmegaConf
 
 
-def nn_in_size(autonomous, nn_input_mode, latent_dim, periods=None) -> int:
+def nn_in_size(autonomous: bool,
+               nn_input_mode: Mapping[str, str],
+               latent_dim: int,
+               periods: Sequence[float] | None = None,
+               ) -> int:
     """
     Number of inputs to the correction network. Must equal the length of the
     array make_nn_input (src/models/model_utils/nn_utils.py) builds.

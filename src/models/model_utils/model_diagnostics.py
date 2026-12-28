@@ -87,6 +87,12 @@ def nn_input_sensitivity(
         input_names            : list[str] — label for each input dimension
         nn_{i}_sensitivity     : (n_inputs,) mean |Jacobian| per input
         nn_{i}_sensitivity_t   : (T, n_inputs) time-resolved sensitivity
+
+    Args:
+        model - the trained UDE; reads nn_raw, nn_inputs and periods
+        model_input - data window (scaled) whose grid the model is solved on
+        args - unused
+        zs - states on the grid, shape (T, D); None solves the model for them
     """
     del args
     ts, zs = resolve_ts_zs(model, model_input, zs)
