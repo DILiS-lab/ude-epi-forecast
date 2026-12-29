@@ -81,19 +81,23 @@ def nn_input_sensitivity(
     averages |J| over time. More reliable than first-layer norms for deep
     networks since it captures end-to-end sensitivity across all layers.
 
-    Input names follow model.nn_input_mode, see _nn_input_names.
+    Input names follow model.nn_inputs, see _nn_input_names.
 
     Returns keys:
         input_names            : list[str] — label for each input dimension
         nn_{i}_sensitivity     : (n_inputs,) mean |Jacobian| per input
         nn_{i}_sensitivity_t   : (T, n_inputs) time-resolved sensitivity
+
+    Args:
+        model - the trained UDE; reads nn_raw, nn_inputs and periods
+        model_input - data window (scaled) whose grid the model is solved on
+        args - unused
+        zs - states on the grid, shape (T, D); None solves the model for them
     """
     del args
     ts, zs = resolve_ts_zs(model, model_input, zs)
 
-    state_names = list(getattr(model.prior, "state_names",
-                               [f"z{j}" for j in range(zs.shape[-1])]))
-    input_names = _nn_input_names(model, state_names)
+    input_names = _nn_input_names(model)
 
     results = {"input_names": input_names}
 
@@ -113,27 +117,27 @@ def nn_input_sensitivity(
     return results
 
 
-def _nn_input_names(model: Any, state_names: list[str]) -> list[str]:
+def _nn_input_names(model: Any) -> list[str]:
     """
     One label per network input, in the order make_nn_input builds them.
 
     Returns:
-        input_names - e.g. ['t', 'S', 'I'] for full_state,
-            ['t', 'sin_365', 'sin_7', 'cos_365', 'cos_7'] for fourier_time
+        input_names - e.g. ['t', 'S', 'I/N', 'log I'] for raw, normalized and log inputs,
+            ['t', 'sin_365', 'sin_7', 'cos_365', 'cos_7'] for t: fourier
             with periods (365, 7)
 
     Args:
-        model - the UDE; reads autonomous, nn_input_mode and periods
-        state_names - compartment names, one per state
+        model - the UDE; reads nn_inputs and periods
     """
-    if model.autonomous:
-        return state_names
-    mode = model.nn_input_mode
-    if mode == "time":
-        return ["t"]
-    if mode in ("full_state", "normalized_state"):
-        return ["t"] + state_names
-    if mode == "fourier_time":
-        periods = [f"{p:g}" for p in model.periods]   # 365.0 -> '365'
-        return ["t"] + [f"sin_{p}" for p in periods] + [f"cos_{p}" for p in periods]
-    raise ValueError(f"Unknown nn_input_mode: {mode!r}")
+    input_names = []
+    for name, option in model.nn_inputs:
+        if option == "fourier":
+            periods = [f"{p:g}" for p in model.periods]   # 365.0 -> '365'
+            input_names += ["t"] + [f"sin_{p}" for p in periods] + [f"cos_{p}" for p in periods]
+        elif option == "normalized":
+            input_names.append(f"{name}/N")
+        elif option == "log":
+            input_names.append(f"log {name}")
+        else:
+            input_names.append(name)
+    return input_names

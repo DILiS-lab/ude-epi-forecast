@@ -16,6 +16,7 @@ import jax.numpy as jnp
 import equinox as eqx
 import diffrax as dfx
 
+from src.priors.base_compartment_model import CompartmentModelBase
 from src.priors.si import PriorSi
 from src.priors.sir import PriorSir
 from src.priors.sis import PriorSis
@@ -235,11 +236,25 @@ class _ConstantNN(eqx.Module):
         return jnp.asarray(self.value)
 
 
-def _make_solve_ready_ude(prior, z0, active_idx, construction):
+def _make_solve_ready_ude(prior: CompartmentModelBase,
+                          z0: jax.Array,
+                          active_idx: tuple[int, ...],
+                          construction: str,
+                          ) -> UDE:
     """Bypasses UDE.__init__ (needs hydra configs unrelated to solve()), setting
     only the fields solve()/vector_field() actually read. z0_free is passed straight
     through an identity constraint -- z0 construction has its own tests elsewhere,
-    this one isolates solver + vector-field finiteness."""
+    this one isolates solver + vector-field finiteness.
+
+    Returns:
+        ude - bare UDE that solve() and vector_field() run on
+
+    Args:
+        prior - compartment model the networks correct
+        z0 - initial state, shape (D,)
+        active_idx - corrected indices, one constant network each
+        construction - name of the UDE construction, e.g. "process_perturbative"
+    """
     active_alpha = tuple(0.3 for _ in active_idx)
     nn_raw = tuple(_ConstantNN(jnp.asarray(0.4)) for _ in active_idx)
     interaction_level, interaction_type = CONSTRUCTIONS[construction]
@@ -255,7 +270,8 @@ def _make_solve_ready_ude(prior, z0, active_idx, construction):
         ("interaction_level", interaction_level),
         ("interaction_type", interaction_type),
         ("links", links),
-        ("nn_input_mode", "full_state"),
+        ("nn_inputs", (("t", "raw"), *((name, "raw") for name in prior.state_names))),
+        ("N_people", None),
         ("active_idx", active_idx),
         ("active_alpha", active_alpha),
         ("autonomous", False),

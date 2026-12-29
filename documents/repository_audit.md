@@ -8,6 +8,7 @@
 > constructions module, the test list).
 > Updated 2026-11-06 for automatic multirun aggregation (#91: run status,
 > resource tracking, the aggregation callback, run and sweep summaries, comparison plots).
+> Updated 2026-12-28 for `nn_input_mode` as a dict (one option per network input, new option `log`), for the UDE and the NODE.
 
 ---
 
@@ -43,7 +44,8 @@ ude-epidemiology/
 │   │   ├── mlp.py             ← MlpNode — pure-MLP NODE baseline
 │   │   ├── model_builder.py   ← build_model(cfg, exp_data, key); used by main and load_model
 │   │   └── model_utils/
-│   │       ├── nn_utils.py            ← make_nn_input, scale_final_layer_weights
+│   │       ├── nn_utils.py            ← parse_nn_input_mode, population_for_log, make_nn_input,
+│   │       │                            scale_final_layer_weights
 │   │       ├── prediction_maps.py     ← PredictionMap subclasses
 │   │       ├── initial_conditions.py  ← z0 initialisers
 │   │       ├── z0_constraints.py      ← z0 constraint factories
@@ -203,9 +205,10 @@ main.py
 │   │   │   └── priors.*        (hydra-instantiated)
 │   │   │       └── base_compartment_model.CompartmentModelBase
 │   │   │           └── priors.kinetic_params
-│   │   └── mlp.MlpNode         (pure-MLP NODE baseline)
+│   │   └── mlp.MlpNode         (pure-MLP NODE baseline, same make_nn_input)
 │   └── model_utils/
-│       ├── nn_utils            (make_nn_input, scale_final_layer_weights)
+│       ├── nn_utils            (parse_nn_input_mode, population_for_log, make_nn_input,
+│       │                        scale_final_layer_weights)
 │       ├── z0_constraints      (factory → constraint callables)
 │       └── prediction_maps     (PredictionMap subclasses)
 │
@@ -409,12 +412,17 @@ model(model_input=...) → __call__  [@eqx.filter_jit]
   │       └── vector_field(t, z)  [called at every internal solver step]
   │               └── physical_rhs(t, z)
   │                     _nn_outputs(t, z):
-  │                       x = make_nn_input(t, z, autonomous, nn_input_mode)
-  │                         autonomous=True  → z
-  │                         "time"           → [t]
-  │                         "full_state"     → [t, z]
-  │                         "normalized_state" → [t, z/N]
-  │                         "fourier_time"   → Fourier features of t
+  │                       x = make_nn_input(t, z, nn_inputs, state_names, N, N_people, ...)
+  │                         nn_inputs: the nn_input_mode dict, checked and ordered once at build
+  │                         by parse_nn_input_mode (t first, then prior.state_names), e.g.
+  │                           {I: log, t: raw} → (("t", "raw"), ("I", "log"))
+  │                         a compartment that is not listed is not an input; options:
+  │                           t: raw           → t
+  │                           t: fourier       → t, then sin and cos of each period
+  │                           I: raw           → I (model units)
+  │                           I: normalized    → I/N
+  │                           I: log           → log(1 + I) / log(1 + N), both in people
+  │                         a NODE has no compartments: its state is z (z1, z2, ... if several), raw only
   │                       nn_outs = tuple(squeeze(nn_i(x)) for nn_i in nn_raw)
   │                     ┌── if interaction_level in ("process", "parameter"):
   │                     │     mod = modulated_processes(t, z)
@@ -509,7 +517,7 @@ The system is generally well-designed for reproducibility:
 2. `seed` flows from config through to `jax.random.PRNGKey` at the top of `run_experiment`
 3. W&B logs the complete flat config dict; MLflow logs as params
 4. `.npz` local saves include the full training history and all analysis arrays
-5. Every run always saves `model.eqx` (final weights), `checkpoint.eqx` (latest `{epoch, model, opt_state}`, written via a temporary file so a crash mid-save keeps the old one) and `run_info.json`; `load_model(run_dir)` in `src/utils/load_run.py` rebuilds the model from the saved config via `build_model`. The `local_save` and `save_model` flags no longer exist
+5. Every run always saves `model.eqx` (final weights), `checkpoint.eqx` (latest `{epoch, model, opt_state}`, written via a temporary file so a crash mid-save keeps the old one) and `run_info.json`; `load_model(run_dir)` in `src/utils/load_run.py` rebuilds the model from the saved config via `build_model`; runs saved with the old `nn_input_mode: time` are translated to `{t: raw}` first, old NODE runs to `{t: raw, z: raw}`. The `local_save` and `save_model` flags no longer exist
 
 6. A multistart writes `ode_init_<prior>.csv` (every run's kinetic start) and `.json` (method, `ode_init_seed`, `jax_version`, the u table) into the sweep folder; each run's `run_info.json` records the start its model actually used (`"start"`), and `summary.csv` has `ode_init_method`, `ode_init_seed`, `ode_init_row`
 

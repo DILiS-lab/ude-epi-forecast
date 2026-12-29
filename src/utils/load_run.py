@@ -24,6 +24,7 @@ import equinox as eqx
 from src.utils.config_resolvers import register_config_resolvers
 from src.data import load_preprocess, build_exp_data
 from src.data.data_structures import ExpData
+from src.models.mlp import latent_state_names
 from src.models.model_builder import build_model
 from src.models.model_utils.ode_init import run_key
 
@@ -53,7 +54,8 @@ def load_model(run_dir: Path)-> tuple[eqx.Module, LoadedRun, ExpData]:
     model_path = loaded_run.run_dir / "model.eqx"
     if not model_path.exists():
         raise FileNotFoundError(f"No model.eqx in {loaded_run.run_dir}")
-
+    # runs saved before nn_input_mode was a dict
+    _translate_old_nn_input_mode(loaded_run.cfg)
 
     # 3) make the data path absolute
     # the config has paths relative to the repo folder
@@ -81,6 +83,48 @@ def load_model(run_dir: Path)-> tuple[eqx.Module, LoadedRun, ExpData]:
     return trained_model, loaded_run, exp_data
 
 
+
+
+def _translate_old_nn_input_mode(cfg: DictConfig) -> None:
+    """
+    Until December 2026 nn_input_mode was one name for the whole input ('time', 'full_state', ...),
+    and saved configs still have it. The model only accepts the dict, so the name is
+    replaced here, the only place that knows the old names.
+
+    Returns:
+        None - changes cfg in place:
+            'time'                       {t: raw}
+            any name on a pure ODE       {t: raw}, not used: there is no network
+            a NODE without the key       {t: raw, z: raw}, it always saw [t, z];
+                                         {z: raw} if it was autonomous
+            a dict                       unchanged
+
+    Args:
+        cfg - the saved run's full config
+
+    Raises:
+        ValueError - another old name on a model with a network. No saved UDE run has one.
+    """
+    model_cfg = cfg.architecture.model
+    old_name = model_cfg.get("nn_input_mode")
+
+    # a NODE had no nn_input_mode, only autonomous
+    if old_name is None and str(model_cfg.get("_target_")).endswith("MlpNode"):
+        nn_input_mode = {name: "raw" for name in latent_state_names(int(model_cfg.nn_cfg.out_size))}
+        if not model_cfg.get("autonomous", False):
+            nn_input_mode["t"] = "raw"
+        model_cfg.nn_input_mode = nn_input_mode
+        model_cfg.autonomous = False
+        return
+
+    if not isinstance(old_name, str):
+        return
+
+    has_network = model_cfg.get("nn_cfg") is not None      # nn_cfg: null in the pure ODE configs
+    if has_network and old_name != "time":
+        raise ValueError(f"this run was saved with the old nn_input_mode {old_name!r}; "
+                         f"only 'time' is translated to the new dict")
+    model_cfg.nn_input_mode = {"t": "raw"}
 
 
 def _project_root_from_this_file() -> Path:

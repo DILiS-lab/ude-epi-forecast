@@ -18,9 +18,24 @@ from omegaconf import DictConfig
 from src.data.data_structures import SeriesData
 from src.data.data_scalings import DataScaler
 from src.models.base_ode import BaseODE
-from src.models.model_utils.nn_utils import make_nn_input
+from src.models.model_utils.nn_utils import make_nn_input, parse_nn_input_mode
 
 NNFn = Callable[[Float[Array, "..."]], Float[Array, "..."]]
+
+def latent_state_names(n_states: int) -> tuple[str, ...]:
+    """
+    Names of the NODE's latent states, as nn_input_mode uses them.
+
+    Returns:
+        names - ("z",) for one state, ("z1", "z2", ...) for several (z0 is the initial state)
+
+    Args:
+        n_states - number of latent states, the MLP's out_size
+    """
+    if n_states == 1:
+        return ("z",)
+    return tuple(f"z{i}" for i in range(1, n_states + 1))
+
 
 class MlpNode(BaseODE):
     """
@@ -33,6 +48,13 @@ class MlpNode(BaseODE):
     # scaling for NN dynamics
     alpha_nn: float = eqx.field(static=True)
 
+    # names of the latent states, e.g. ("z",) or ("z1", "z2")
+    latent_names: tuple[str, ...] = eqx.field(static=True)
+    # what the MLP sees: (name, option) pairs, e.g. (("t", "raw"), ("z", "raw"))
+    nn_inputs: tuple[tuple[str, str], ...] = eqx.field(static=True)
+    # periods in days for t: fourier; None otherwise
+    periods: Optional[tuple[float, ...]] = eqx.field(static=True)
+
     def __init__(self,
                 nn_cfg: DictConfig,
                 integration: DictConfig,
@@ -44,6 +66,8 @@ class MlpNode(BaseODE):
                 t_scale: float,
                 N_model: float,
                 target_scaler: DataScaler,
+                nn_input_mode: DictConfig,
+                periods: Optional[tuple] = None,
                 alpha_nn: float = 1.0,
                 autonomous: bool = False,
                 kinetic_start: dict[str, float] | None = None,
@@ -67,8 +91,10 @@ class MlpNode(BaseODE):
             t_scale       - time scale, the solver runs in tau = t / t_scale
             N_model       - population from config in model units ( acted on by target_scaler)
             target_scaler - scaler of the observations (input data y)
+            nn_input_mode - what the MLP sees, name -> option, e.g. {t: raw, z: raw}; z only takes raw
+            periods       - periods in days, only read for t: fourier
             alpha_nn      - scale of the MLP output
-            autonomous    - true: MLP sees z only; false: MLP sees (t, z)
+            autonomous    - must be False: leave t out of nn_input_mode instead
             kinetic_start - unused, build_model passes it to every model
             z0_start      - unused, build_model passes it to every model
         """
@@ -96,6 +122,18 @@ class MlpNode(BaseODE):
         )
         # dynamics scale
         self.alpha_nn = float(alpha_nn)
+
+        self.latent_names = latent_state_names(int(nn_cfg.out_size))
+
+        # what the MLP sees
+        if autonomous:
+            raise ValueError("autonomous: true is not used by a NODE, "
+                             "leave t out of nn_input_mode instead")
+        self.nn_inputs = parse_nn_input_mode(nn_input_mode, self.latent_names)
+        if any(name != "t" and option != "raw" for name, option in self.nn_inputs):
+            raise ValueError("the state of a NODE only takes raw, it is not a number of people")
+        self.periods = None if periods is None else tuple(float(p) for p in periods)
+
         self.nn = hydra.utils.instantiate(nn_cfg, key=key_nn)
 
     def vector_field(self,
@@ -115,7 +153,11 @@ class MlpNode(BaseODE):
             z    - state at time t
             args - unused, kept so every model has the same vector_field signature
         """
-        nn_in  = make_nn_input(t, z, self.autonomous)
+        nn_in = make_nn_input(t, z,
+                              nn_inputs=self.nn_inputs,
+                              state_names=self.latent_names,
+                              t_scale=self.t_scale,
+                              periods=self.periods)
         #nn_out = jnp.tanh(nn_out)
         nn_out = self.nn(nn_in)
         dzdt = self.alpha_nn * self.t_scale * nn_out

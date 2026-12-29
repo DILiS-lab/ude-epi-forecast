@@ -62,7 +62,18 @@ ZS = jnp.array([[0.7, 0.2, 0.1],
                 [0.6, 0.25, 0.15]])
 
 
-def _make_sir_ude(level, itype, nn_value=0.3):
+def _make_sir_ude(level: str, itype: str, nn_value: float = 0.3) -> UDE:
+    """
+    Bare SIR UDE with constant networks, correcting index 0 at the given level.
+
+    Returns:
+        ude - built with object.__new__, only the fields these tests read are set
+
+    Args:
+        level - where the networks correct: "process", "parameter" or "deriv"
+        itype - how they correct, e.g. "perturbative"
+        nn_value - the networks' constant output
+    """
     prior = PriorSir(
         N=1.0,
         key=jax.random.PRNGKey(0),
@@ -89,7 +100,8 @@ def _make_sir_ude(level, itype, nn_value=0.3):
         ("interaction_level", level),
         ("interaction_type", itype),
         ("links", links),
-        ("nn_input_mode", "full_state"),
+        ("nn_inputs", (("t", "raw"), ("S", "raw"), ("I", "raw"), ("R", "raw"))),
+        ("N_people", None),
         ("autonomous", False),
     ]:
         object.__setattr__(ude, name, val)

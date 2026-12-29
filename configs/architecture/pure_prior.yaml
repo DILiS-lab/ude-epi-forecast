@@ -17,7 +17,7 @@ model:
 
   alpha: ${priors.alpha_zero}
 
-  nn_input_mode: full_state
+  nn_input_mode: {t: raw}   # not used: there is no network
   autonomous: false
   N_model: ${data.population}
   integration: ${solvers}

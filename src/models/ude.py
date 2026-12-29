@@ -61,7 +61,8 @@ from src.data.data_structures import SeriesData
 from src.data.data_scalings import DataScaler
 from src.models.base_ode import BaseODE
 from src.priors.base_compartment_model import CompartmentModelBase
-from src.models.model_utils.nn_utils import make_nn_input, scale_final_layer_weights
+from src.models.model_utils.nn_utils import (make_nn_input, parse_nn_input_mode,
+                                             population_for_log, scale_final_layer_weights)
 from src.models.model_utils.ude_consistency import LINKS, construction_factory, parameter_links
 from src.models.model_utils.ude_consistency import check_kinetic_params_not_corrected_and_trainable
 from src.models.model_utils.initial_integration_condition import check_z0_mass_conservation
@@ -87,8 +88,11 @@ class UDE(BaseODE):
     links: tuple[tuple[Callable, Optional[Callable]], ...] = eqx.field(static=True)
 
     # what does the NN see
-    nn_input_mode: str = eqx.field(static=True) # time v full_states
-    # periods in days for nn_input_mode="fourier_time"; None otherwise
+    # (name, option) pairs, e.g. (("t", "raw"), ("I", "normalized")); from the nn_input_mode config
+    nn_inputs: tuple[tuple[str, str], ...] = eqx.field(static=True)
+    # N in people, for the option log; None if no compartment uses it
+    N_people: Optional[float] = eqx.field(static=True)
+    # periods in days for t: fourier; None otherwise
     periods: Optional[tuple[float, ...]] = eqx.field(static=True)
 
     # where does the NN correct
@@ -113,7 +117,7 @@ class UDE(BaseODE):
         # ude parameters
         alpha: tuple,
         construction: str,
-        nn_input_mode: str = "full_state",
+        nn_input_mode: DictConfig,
         periods: Optional[tuple] = None,
         autonomous: bool = False,
         # ODE start (build_ode_init): kinetic parameter name -> start value, for the prior;
@@ -124,7 +128,37 @@ class UDE(BaseODE):
         z0_start: dict[str, float] | None = None,      # None for the old path
         z0_cfg: Optional[DictConfig] = None,
         # observation model p(y | prediction), built by build_model from cfg.noise; None without one
-        noise: Optional[eqx.Module] = None,):
+        noise: Optional[eqx.Module] = None,) -> None:
+        """
+        Build a UDE: the compartment prior, the base class (solver, z0, predictor), then one
+        correction network per active index
+
+        Returns:
+            None - sets prior, nn_raw, the fields saying where, how and on what inputs the
+                networks act, and the BaseODE fields
+
+        Args:
+            nn_cfg        - config block of the correction network (one is built per active index)
+            prior_cfg     - config block of the compartment prior
+            prediction    - config block of the prediction map P: z -> y
+            integration   - config block; solver, stepsize_controller, dt0, max_steps
+            init_strategy - config block of the z0 builder (old z0 path)
+            z0_constraint - name of the z0 constraint (old z0 path)
+            model_input   - data window (scaled)
+            key           - JAX random key, split for the networks, the prior, z0 and the predictor
+            target_scaler - scaler of the observations
+            t_scale       - time scale, the solver runs in tau = t / t_scale
+            N_model       - population in model units (scaled by target_scaler)
+            alpha         - 0/1 mask of the active corrections, one entry per correctable index
+            construction  - name of the UDE construction, e.g. "process_perturbative"
+            nn_input_mode - what the networks see, name -> option, e.g. {t: raw, I: log}
+            periods       - periods in days, only read for t: fourier
+            autonomous    - must be False: a UDE leaves t out of nn_input_mode instead
+            kinetic_start - kinetic parameter name -> start value; None keeps the yaml values
+            z0_start      - compartment name -> start value (people); None keeps the yaml values
+            z0_cfg        - config block of the z0 entries (new z0 path); None for the old path
+            noise         - observation model p(y | prediction); None without one
+        """
         key_model, key_z0, key_pred = jax.random.split(key, 3)
         key_nn, key_prior = jax.random.split(key_model, 2)
 
@@ -169,7 +203,14 @@ class UDE(BaseODE):
         #--------------------------------------------#
         #  NN coupling
         #--------------------------------------------#
-        self.nn_input_mode = str(nn_input_mode)
+        # the dict decides whether the network sees t, so autonomous would be a second switch
+        if autonomous:
+            raise ValueError("autonomous: true is not used by a UDE, "
+                             "leave t out of nn_input_mode instead")
+        self.nn_inputs = parse_nn_input_mode(nn_input_mode, self.prior.state_names)
+        # only computed for log, so runs without it keep working with every scaler
+        uses_log = any(option == "log" for _, option in self.nn_inputs)
+        self.N_people = population_for_log(self.target_scaler, self.N) if uses_log else None
         # config gives a list; a tuple of floats keeps the static field hashable
         self.periods = None if periods is None else tuple(float(p) for p in periods)
         # in config :  alpha = [1.0 , 0.0 , ... ]
@@ -379,19 +420,21 @@ class UDE(BaseODE):
         the input is built, shared by _nn_outputs and nn_input_sensitivity.
 
         Returns:
-            nn_input - see make_nn_input for its length in each nn_input_mode
+            nn_input - see make_nn_input for its length
 
         Args:
             t - current model time (rescaled)
             z - current state vector, shape (D,)
         """
-        # t_scale and periods are only read in fourier_time mode
+        # t_scale and periods are only read for t: fourier
         fourier = {}
-        if self.nn_input_mode == "fourier_time":
+        if ("t", "fourier") in self.nn_inputs:
             fourier = {"t_scale": self.t_scale, "periods": self.periods}
-        return make_nn_input(t, z, self.autonomous,
-                             nn_input_mode=self.nn_input_mode,
+        return make_nn_input(t, z,
+                             nn_inputs=self.nn_inputs,
+                             state_names=self.prior.state_names,
                              N=self.N,
+                             N_people=self.N_people,
                              **fourier)
 
 

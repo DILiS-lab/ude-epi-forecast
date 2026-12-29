@@ -8,6 +8,7 @@ These construct a minimal UDE directly (bypassing __init__, which needs
 SeriesData/DataScaler/prediction configs unrelated to physical_rhs/
 modulated_processes) so the tests stay fast and focused on the interaction logic.
 """
+from collections.abc import Sequence
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -51,10 +52,21 @@ class ConstantNN(eqx.Module):
         return jnp.asarray(self.value)
 
 
-def _make_sir_ude(alpha, interaction_type, nn_values):
+def _make_sir_ude(alpha: Sequence[float],
+                  interaction_type: str,
+                  nn_values: Sequence[float],
+                  ) -> UDE:
     """
     kinetic_parameter_names for SIR is ("beta", "gamma"), so alpha[0]/nn_values[0]
     target beta, alpha[1]/nn_values[1] target gamma.
+
+    Returns:
+        ude - bare SIR UDE correcting its kinetic parameters
+
+    Args:
+        alpha - 0/1 mask of the corrected parameters, (beta, gamma)
+        interaction_type - how they are corrected: "perturbative" or "additive"
+        nn_values - constant network output per parameter, (beta, gamma)
     """
     prior = PriorSir(
         N=1.0,
@@ -79,7 +91,8 @@ def _make_sir_ude(alpha, interaction_type, nn_values):
         ("interaction_level", "parameter"),
         ("interaction_type", interaction_type),
         ("links", links),
-        ("nn_input_mode", "full_state"),
+        ("nn_inputs", (("t", "raw"), ("S", "raw"), ("I", "raw"), ("R", "raw"))),
+        ("N_people", None),
         ("autonomous", False),
     ]:
         object.__setattr__(ude, name, val)

@@ -48,7 +48,7 @@ model:
 
 
 
-  nn_input_mode: full_state
+  nn_input_mode: {t: raw}   # what the network sees; compartments: raw, log or normalized, e.g. {t: raw, S: raw, I: normalized}
   autonomous: false
   N_model: ${data.population}
   integration: ${solvers}

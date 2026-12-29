@@ -54,7 +54,7 @@ model:
 
 
 
-  nn_input_mode: fourier_time
+  nn_input_mode: {t: fourier}
   # periods in raw data time units (days for daily data); one sin and one cos input each.
   # 354 and 206 days = the paper's omega = 7 and 12 at their t_scale of 394 days.
   periods: [354.0, 206.0]
