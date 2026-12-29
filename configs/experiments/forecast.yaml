@@ -43,4 +43,3 @@ print_to_terminal: true   # false = a run's output goes only to its run.log (e.g
 plotting:
   master_panel: true   # combined multi-panel summary figure
   show: true            # calls plt.show() — must be false for headless/cluster runs
-  save_individual: false # also save each sub-plot separately
