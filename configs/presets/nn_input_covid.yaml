@@ -1,0 +1,59 @@
+# @package _global_
+# What should the correction network see? UDE on the first COVID-19 wave, 7 training cut-offs, 100 starts each.
+# The input is swept on the command line. Hydra adds each {...} to the default {t: raw}:
+#   main.py presets=nn_input_covid '++architecture.model.nn_input_mode={t:raw},{S:raw,E:raw,I:raw,R:raw},{S:log,E:log,I:log,R:log}'
+preset_name: nn_input_covid
+
+defaults:
+  - /presets/basic_run
+  - override /architecture: process_perturbative
+  - override /priors: seir_literature_z0
+  - override /data: covid_counts_max
+  - override /experiments: forecast
+  - override /ode_init: multistart_latin_hyper_cube
+  - override /launchers: slurm         # laptop: launchers=local
+  - _self_
+
+experiments:
+  horizon: 12          # days
+  seed: ${ode_init.row}  # each start has its own network weights
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+priors:
+  z0:                  # E and I come from the table of starts, so the prior must not draw them itself
+    E: {random_init: false}
+    I: {random_init: false}
+
+ode_init:
+  n_starts: 100
+  rows_per_job: ${ode_init.n_starts}  # one job = all starts of one input at one cut-off
+  ode_init_seed: 0     # same table of starts for every input
+
+training:
+  loss: mse
+  param_groups:
+    kinetic:
+      learning_rate:
+        init_value: 5e-2
+    initial_values:
+      learning_rate:
+        init_value: 5e-2
+  num_epochs: 6000
+  patience: 6000       # no early stopping: every start gets the same budget
+  optimizer:
+    learning_rate:
+      init_value: 1e-3 # network
+
+hydra:
+  sweeper:
+    params:
+      experiments.train_end: 12,25,37,50,62,74,87
