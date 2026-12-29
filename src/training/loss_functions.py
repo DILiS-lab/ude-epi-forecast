@@ -445,6 +445,16 @@ class CombinedLoss:
         parts = [f"{w}×{fn.__name__}" for w, fn in self._terms]
         return f"CombinedLoss({' + '.join(parts)})"
 
+    # The jitted training step takes the loss as a static argument, so it must compare by
+    # value: every run instantiates its own CombinedLoss, and with identity comparison each
+    # start of a multistart would trace and compile its training again. The terms are
+    # (float weight, module-level registry function), so the tuple compares by value.
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, CombinedLoss) and tuple(self._terms) == tuple(other._terms)
+
+    def __hash__(self) -> int:
+        return hash(tuple(self._terms))
+
 
 def uses_obs_nll(loss_cfg: Any) -> bool:
     """

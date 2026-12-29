@@ -4,7 +4,7 @@
 name: curriculum   # label only; the `curriculum` block below is what activates the mode
 
 num_epochs: 6000   # TOTAL gradient steps, split evenly across stages
-print_every: 1000
+print_every: 1000   # run_report.txt: a training-table row every 1000 epochs
 
 loss: mse
 

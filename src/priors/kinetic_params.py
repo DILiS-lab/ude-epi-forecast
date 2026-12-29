@@ -61,8 +61,10 @@ class KineticParameter(eqx.Module):
     # this is for trainable values for the kinetic parameters
     raw: Optional[Float[Array, ""]]
 
-    # this is for user specificed values but also for fixed initialisation of trainable
-    fixed_value: float = eqx.field(static=True)
+    # the value of a parameter that is not trainable (user value or random draw); None when
+    # trainable, whose start lives in raw. Static fields must not differ between the starts of
+    # a multistart: a per-start value here would give every start its own compiled program.
+    fixed_value: Optional[float] = eqx.field(static=True)
 
     # probability distribution for random initialisation of
     # kinetic parameters
@@ -110,8 +112,9 @@ class KineticParameter(eqx.Module):
 
 
         Returns:
-            None - sets trainable, lower, upper, start_dist, random_init, fixed_value
-            (the start: value, or the draw from start_dist) and raw (None if not trainable)
+            None - sets trainable, lower, upper, start_dist, random_init, raw (the start, for
+            a trainable parameter; None otherwise) and fixed_value (the start, for a parameter
+            that is not trainable; None otherwise)
 
         Args:
             key         - JAX random key, from prior's seed; used
@@ -190,6 +193,8 @@ class KineticParameter(eqx.Module):
         # logit is inverse sigmoid
         # raw is setup so that the value property will return u exactly, jax array
         self.raw = jax.scipy.special.logit(jnp.asarray(u, dtype=jnp.float32))
+        # the start now lives in raw; keep the static part free of per-start values
+        self.fixed_value = None
 
 
 

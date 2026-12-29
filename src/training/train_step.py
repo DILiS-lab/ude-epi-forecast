@@ -4,11 +4,12 @@ Training step update
 Responsibilities:
 - Run a single JIT-compatible update step
 - Return loss and updated model/opt_state
-- train_step_with_metrics: the same step plus the epoch's metrics, in one compiled call
+- train_epochs: many steps in one lax.scan, with each epoch's metrics
 """
 from __future__ import annotations
 from typing import Optional, Any
 from jaxtyping import Float, Array
+import jax
 import optax
 import equinox as eqx
 from src.data.data_structures import SeriesData
@@ -46,27 +47,43 @@ def train_step(model: eqx.Module,
     return model, opt_state, loss
 
 
+
 @eqx.filter_jit
-def train_step_with_metrics(model: eqx.Module,
-                            opt_state: optax.OptState,
-                            optimizer: optax.GradientTransformation,
-                            loss_fn: LossFn,
-                            *,
-                            model_input: SeriesData,
-                            args: Optional[Any] = None,
-                            ) -> tuple[eqx.Module, optax.OptState, dict[str, Array]]:
+def train_epochs(model: eqx.Module,
+                 opt_state: optax.OptState,
+                 optimizer: optax.GradientTransformation,
+                 loss_fn: LossFn,
+                 n_epochs: int,
+                 *,
+                 model_input: SeriesData,
+                 args: Optional[Any] = None,
+                 ) -> tuple[eqx.Module, optax.OptState, dict[str, Array]]:
     """
-    train_step followed by run_logging.metric_arrays, in the same compiled call: the epoch's
-    metrics come back as arrays, and run_logging.metric_columns moves them to the host at once.
+    n_epochs of train_step in one jax.lax.scan: one compiled program for a whole stage, with
+    no return to the host between epochs. Each epoch also computes its metrics
+    (run_logging.metric_arrays), so the history keeps one row per epoch.
 
     Returns:
-        model     - the model after the update
-        opt_state - the optimiser state after the update
-        metrics   - run_logging.metric_arrays of the updated model and this epoch's loss
+        model     - the model after n_epochs updates
+        opt_state - the optimiser state after n_epochs updates
+        metrics   - run_logging.metric_arrays of every epoch, stacked (leading axis = epoch);
+                    run_logging.metric_columns turns them into history columns
 
     Args:
-        as train_step
+        model, opt_state, optimizer, loss_fn, model_input, args - as for train_step
+        n_epochs - number of updates; a Python int, so static (a new value compiles again)
     """
-    model, opt_state, loss = train_step(model, opt_state, optimizer, loss_fn,
-                                        model_input=model_input, args=args)
-    return model, opt_state, run_logging.metric_arrays(model, loss)
+    # the scan carries only the arrays; the rest of the model (solver, flags, ...) is fixed
+    params, static = eqx.partition(model, eqx.is_array)
+
+    def epoch(carry, _):
+        params, opt_state = carry
+        model = eqx.combine(params, static)
+        model, opt_state, loss = train_step(model, opt_state, optimizer, loss_fn,
+                                            model_input=model_input, args=args)
+        metrics = run_logging.metric_arrays(model, loss)
+        return (eqx.filter(model, eqx.is_array), opt_state), metrics
+
+    (params, opt_state), metrics = jax.lax.scan(epoch, (params, opt_state), None,
+                                                length=n_epochs)
+    return eqx.combine(params, static), opt_state, metrics

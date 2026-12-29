@@ -23,7 +23,7 @@ Each param_groups entry is merged over training.optimizer, so it only lists what
 own _target_ replaces the optimizer for that group.
 
 Usage:
-    optimizer = build_optimizer(cfg.training)
+    optimizer = build_optimizer(cfg.training)   # cached: the same config gives the same object
     opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
 """
 from __future__ import annotations
@@ -68,7 +68,37 @@ def param_group_labels(params: Any) -> Any:
         lambda path, _: FIELD_GROUPS.get(_field_name(path), DEFAULT_GROUP), params)
 
 
+# one optimizer object per configuration and process: the jitted training step takes the
+# optimizer as a static argument, compared by identity (optax transformations hold closures), so
+# a new but equal optimizer per run would trace and compile the training again for every start
+# a process trains
+_OPTIMIZER_CACHE: dict[str, optax.GradientTransformation] = {}
+
+
 def build_optimizer(train_cfg: DictConfig) -> optax.GradientTransformation:
+    """
+    build_optimizer_uncached, cached per configuration: the same training.optimizer and
+    training.param_groups (after resolving interpolations) give the same optax object.
+
+    Returns:
+        optimizer - as build_optimizer_uncached
+
+    Args:
+        train_cfg - cfg.training
+    """
+    if not isinstance(train_cfg, DictConfig):
+        train_cfg = OmegaConf.create(train_cfg)
+    groups = OmegaConf.select(train_cfg, "param_groups", default=None)
+    key = OmegaConf.to_yaml(OmegaConf.create({
+        "optimizer": OmegaConf.to_container(train_cfg.optimizer, resolve=True),
+        "param_groups": OmegaConf.to_container(groups, resolve=True) if groups else {},
+    }))
+    if key not in _OPTIMIZER_CACHE:
+        _OPTIMIZER_CACHE[key] = build_optimizer_uncached(train_cfg)
+    return _OPTIMIZER_CACHE[key]
+
+
+def build_optimizer_uncached(train_cfg: DictConfig) -> optax.GradientTransformation:
     """
     The training optimizer: one optimizer from train_cfg.optimizer, or, with a
     train_cfg.param_groups block, one optimizer per group (optax.multi_transform).

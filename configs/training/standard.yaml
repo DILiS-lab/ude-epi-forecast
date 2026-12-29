@@ -3,7 +3,7 @@
 name: standard
 
 num_epochs : 4000
-print_every: 1000
+print_every: 1000   # run_report.txt: a training-table row every 1000 epochs
 
 loss: mse
 

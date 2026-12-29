@@ -3,7 +3,7 @@
 name: minimal_debug
 
 num_epochs : 100
-print_every: 200
+print_every: 200   # run_report.txt: a training-table row every 200 epochs
 
 loss: mse
 
