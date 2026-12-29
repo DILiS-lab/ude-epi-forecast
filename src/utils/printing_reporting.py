@@ -18,7 +18,6 @@ from hydra.core.override_parser.types import ValueType
 # local
 from src.data.data_structures import SeriesData
 from src.data.data_structures import ExpData
-from src.models.base_ode import BaseODE
 
 
 def printing_multirun_header(cfg: DictConfig, out_dir: Path) -> None:
@@ -185,7 +184,7 @@ def print_multirun_end(result: Any, t_start: float | None = None) -> None:
     print()
 
 
-def get_kinetic_parameter_names(model: BaseODE)->list[str]:
+def get_kinetic_parameter_names(model: Any)->list[str]:
     """
     pulls names from prior
     property in mechanical base class
@@ -194,7 +193,7 @@ def get_kinetic_parameter_names(model: BaseODE)->list[str]:
         return list(model.prior.kinetic_parameter_names)
     return []
 
-def get_kinetic_parameters(model: BaseODE) -> dict[str, Any]:
+def get_kinetic_parameters(model: Any) -> dict[str, Any]:
     """
     pull kinetric parameters from prior
     """
