@@ -60,6 +60,7 @@ horizon_aggregator (rolling-origin sweeps),
 23) summary_table - sweep_summary.csv: the completed runs' run_summary.csv stacked
 23a) write_run_summary - a run's own run_summary.csv (called by main.py after save_run)
 24) _read_overrides - a run's overrides.yaml as a list
+24a) _override_values - that list as {key: value}
 25) status_table - sweep_status.csv, all runs
 26) status_counts - fin/fail
 27) copy_plots - per-run plots copied into aggregate/plots/runs/<plot>/ (called by hand, not by the aggregation)
@@ -837,10 +838,8 @@ def extract_scalar_row(
     # (e.g. training.optimizer.learning_rate.init_value), so any swept setting is a column,
     # not only the ones named above. Existing columns keep their names; Hydra's own settings
     # (hydra.*) are left out.
-    for override in overrides:
-        key, _, value = override.lstrip("+~").partition("=")
-        if key and key not in row and not key.startswith("hydra."):
-            row[key] = _number_or_text(value)
+    for key, value in _override_values(overrides).items():
+        row.setdefault(key, value)
 
     return row
 
@@ -941,27 +940,57 @@ def _read_overrides(run_dir: Path) -> list[str]:
     return []
 
 
+def _override_values(overrides: list[str]) -> dict[str, Any]:
+    """
+    Returns:
+        values - {key: value} of a run's overrides, numbers as floats; Hydra's own settings
+            (hydra.*) are left out. A key given twice keeps its last value, as in Hydra.
+
+    Args:
+        overrides - from _read_overrides
+
+    Example:
+        ["data=covid", "+ode_init.row=1"] -> {"data": "covid", "ode_init.row": 1.0}
+    """
+    values = {}
+    for override in overrides:
+        key, _, value = override.lstrip("+~").partition("=")
+        if key and not key.startswith("hydra."):
+            values[key] = _number_or_text(value)
+    return values
+
+
 def status_table(records: list[RunRecord]) -> pd.DataFrame:
     """
     sweep_status.csv: one row per **launched** run, failed ones included. No files are written.
     This is the denominator for any success rate ("fits in k of K").
 
     Returns:
-        status_df - columns run_num, status, error, overrides; in run_num order
+        status_df - columns run_num, status, error, one per swept setting (an override whose
+            value differs between runs, e.g. experiments.train_end; empty for a run without
+            it), overrides; in run_num order
 
     Args:
         records - from load_sweep
     """
+    overrides = [_read_overrides(rec.run_dir) for rec in records]
+    settings = [_override_values(run_overrides) for run_overrides in overrides]
+    keys = list(dict.fromkeys(key for values in settings for key in values))
+    # "if values": a run without an overrides file says nothing about what was swept
+    swept = [key for key in keys
+             if len({values.get(key) for values in settings if values}) > 1]
+
     rows = [
         {
             "run_num": rec.run_num,
             "status": rec.status,
             "error": rec.error,
-            "overrides": " ".join(_read_overrides(rec.run_dir)),
+            **{key: values.get(key) for key in swept},
+            "overrides": " ".join(run_overrides),
         }
-        for rec in records
+        for rec, run_overrides, values in zip(records, overrides, settings)
     ]
-    return pd.DataFrame(rows, columns=["run_num", "status", "error", "overrides"])
+    return pd.DataFrame(rows, columns=["run_num", "status", "error", *swept, "overrides"])
 
 
 def status_counts(status_df: pd.DataFrame) -> str:

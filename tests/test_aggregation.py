@@ -57,6 +57,8 @@ i)  test_multistart_preset_registers_both_callbacks - lhs_sir_synthetic composes
     name under plots/runs/, only completed runs, runs keep theirs, twice works
 14) test_copy_plots_refuses_to_guess_between_aggregate_folders - two aggregate_* folders and no
     out_dir: stops and names them
+15) test_status_table_has_a_column_per_swept_setting - swept settings are columns, also for a
+    failed run; a setting all runs share is not
 """
 import json
 import pytest
@@ -497,3 +499,22 @@ def test_copy_plots_refuses_to_guess_between_aggregate_folders(tmp_path):
     (tmp_path / "aggregate_b").mkdir()
     with pytest.raises(ValueError, match="aggregate_a, aggregate_b"):
         copy_plots(tmp_path)
+
+
+def test_status_table_has_a_column_per_swept_setting(tmp_path):
+    """
+    2 cut-offs x 2 starts, the last run failed: sweep_status.csv has a column for each of the two
+    swept settings, filled for the failed run too, and none for data, which all runs share.
+    """
+    for num, (train_end, row) in enumerate([(25, 0), (25, 1), (37, 0), (37, 1)]):
+        run_dir = _fake_run(tmp_path, num, "failed" if num == 3 else "completed", error="boom")
+        OmegaConf.save(OmegaConf.create(["data=covid", f"experiments.train_end={train_end}",
+                                         f"ode_init.row={row}"]),
+                       run_dir / "hydra_config" / "overrides.yaml")
+
+    status = aggregate_multirun(tmp_path).status
+
+    assert list(status.columns) == ["run_num", "status", "error", "experiments.train_end",
+                                    "ode_init.row", "overrides"]
+    assert status["experiments.train_end"].tolist() == [25, 25, 37, 37]
+    assert status["ode_init.row"].tolist() == [0, 1, 0, 1]
