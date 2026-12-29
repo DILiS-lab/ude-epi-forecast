@@ -23,7 +23,7 @@ def nn_in_size(autonomous: bool,
                              t: fourier (t, sin..., cos...)  1 + 2 * len(periods)
 
     Args:
-        autonomous - if True the network sees z only (a UDE refuses it: leave t out instead)
+        autonomous - if True the network sees z only (the UDE and the NODE refuse it: leave t out instead)
         nn_input_mode - which inputs the network sees, e.g. {t: raw, I: normalized};
             names and options are checked in parse_nn_input_mode
         latent_dim - number of states in z

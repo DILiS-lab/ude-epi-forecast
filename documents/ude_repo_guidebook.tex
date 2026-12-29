@@ -2636,8 +2636,7 @@ These are set in configuration and held fixed for a run. Defaults below are in \
 \texttt{depth}              & \texttt{nn}                & \texttt{2} \\
 \texttt{activation}         & \texttt{nn}                & \texttt{jax.nn.tanh} \\
 \texttt{use\_final\_bias}   & \texttt{nn}                & \texttt{false} \\
-\texttt{nn\_input\_mode}    & \texttt{architecture}      & \texttt{\{t: raw\}} (one option per input) \\
-\texttt{autonomous}         & \texttt{architecture}      & \texttt{false} \\
+\texttt{nn\_input\_mode}    & \texttt{architecture}      & \texttt{\{t: raw\}} for a UDE, \texttt{\{t: raw, z: raw\}} for the NODE \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Training}} \\
 \texttt{num\_epochs}        & \texttt{training}          & \texttt{4000} \\
@@ -2679,6 +2678,30 @@ top-level solver keys: they belong to the \texttt{stepsize\_controller}, a
 \texttt{solvers.stepsize\_controller.rtol}. Only \texttt{dt0} and \texttt{max\_steps} sit at
 the top level of \texttt{tsit5.yaml}. Likewise \texttt{y\_scaler} and
 \texttt{observation\_space} live under \texttt{data.modelling\_space}.
+
+\paragraph{Network inputs.}
+\texttt{nn\_input\_mode} lists what the network sees, with one option per input. Anything that is not
+listed is not an input:
+\begin{lstlisting}
+nn_input_mode: {t: raw, S: normalized, I: log}   # the network does not see R
+\end{lstlisting}
+\begin{itemize}
+	\item \texttt{raw}: the value in model units (time or a compartment)
+	\item \texttt{normalized}: the compartment divided by the population, e.g.\ $S/N$
+	\item \texttt{log}: $\log(1 + I) / \log(1 + N)$, with $I$ and $N$ in people. No infected people give 0,
+	      the whole population gives 1. It needs data in people and an identity or max scaler.
+	\item \texttt{fourier}: only for $t$. Time, and a sine and a cosine for each entry of \texttt{periods} (in days)
+\end{itemize}
+The state of the NODE is called \texttt{z} and only takes \texttt{raw}. Raw compartments can be very large in
+model units (with max scaling, $S$ is about 15\,000 for COVID-19 in Germany). They can then saturate the
+\texttt{tanh} units, so that the network output stays constant over time.
+
+In order to make an ODE autonomous, leave \texttt{t} out of \texttt{nn\_input\_mode}. Hydra merges the dict with
+the default, so on the command line \texttt{t} has to be removed explicitly:
+\begin{lstlisting}
+'~architecture.model.nn_input_mode.t' '++architecture.model.nn_input_mode={S: raw, I: log}'
+\end{lstlisting}
+The key \texttt{autonomous} is still in the configs, but it always stays \texttt{false}: \texttt{true} raises an error.
 
 \noindent
 \paragraph{Experiment-specific overrides.}

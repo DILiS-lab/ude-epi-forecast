@@ -14,6 +14,7 @@ and for parse_nn_input_mode, which checks the nn_input_mode dict and puts it in 
    finite gradient at 0 people and below, and refuses data that are not in people.
 6. Built model with log: the config's dict reaches the network, with N in people taken
    from the data.
+7. NODE: the same dict decides what its MLP sees; its state z only takes raw.
 
 NOTE: @pytest.mark.parametrize(...) means run the following test once for each entry of (...)
 """
@@ -36,6 +37,7 @@ from src.data.data_structures import ExpData
 from src.models.model_utils.model_diagnostics import _nn_input_names
 from src.models.model_utils.nn_utils import (make_nn_input, parse_nn_input_mode,
                                              population_for_log)
+from src.models.mlp import MlpNode
 from src.models.ude import UDE
 from src.utils.config_resolvers import register_config_resolvers
 
@@ -343,3 +345,55 @@ def test_model_with_mixed_options_builds_and_has_finite_gradients():
     value, grads = eqx.filter_value_and_grad(total)(model)
     assert jnp.isfinite(value)
     assert all(jnp.all(jnp.isfinite(g)) for g in jax.tree.leaves(grads))
+
+
+# --- 7. NODE ---------------------------------------------------------------------
+
+def _build_node(*overrides: str) -> MlpNode:
+    """
+    Build a NODE from the real mlp config, as main.py does.
+
+    Returns:
+        model - the untrained NODE
+
+    Args:
+        overrides - Hydra overrides on top of architecture=mlp
+    """
+    register_config_resolvers()
+    with initialize_config_dir(config_dir=CONFIG_DIR, version_base=None):
+        cfg = compose(config_name="config", overrides=[
+            "architecture=mlp", "data=early_covid_no_scaling", *overrides])
+    exp_data = build_exp_data(cfg, load_preprocess(cfg.data))
+    return instantiate(cfg.architecture.model, _partial_=True)(
+        key=KEY,
+        model_input=exp_data.training,
+        t_scale=float(exp_data.t_scale),
+        target_scaler=exp_data.target_scaler,
+        N_model=float(exp_data.N_scaled),
+    )
+
+
+@pytest.mark.parametrize("overrides, sees", [
+    ([],                                         [0.5, 2.0]),   # the default: [t, z]
+    (["~architecture.model.nn_input_mode.t"],    [2.0]),        # z only
+    (["~architecture.model.nn_input_mode.z"],    [0.5]),        # t only
+])
+def test_node_sees_what_the_dict_lists(overrides: list[str], sees: list[float]):
+    """
+    dz/dt must be the MLP applied to exactly the listed inputs, here at t = 0.5 and z = 2.
+    in_size comes from the resolver, so a wrong count would fail on the matrix shapes.
+    """
+    model = _build_node(*overrides)
+    dzdt = model.vector_field(jnp.asarray(0.5), jnp.array([2.0]))
+    expected = model.alpha_nn * model.t_scale * model.nn(jnp.array(sees))
+    assert dzdt.tolist() == pytest.approx(expected.tolist())
+
+
+@pytest.mark.parametrize("override, message", [
+    ("architecture.model.nn_input_mode.z=log", "only takes raw"),            # z can be negative
+    ("architecture.model.autonomous=true",     "leave t out of nn_input_mode"),
+])
+def test_node_refuses_log_and_autonomous(override: str, message: str):
+    """z is not a number of people, and the dict is the only switch for t."""
+    with pytest.raises(Exception, match=message):   # Hydra wraps the ValueError
+        _build_node(override)

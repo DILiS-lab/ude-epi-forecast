@@ -24,6 +24,7 @@ import equinox as eqx
 from src.utils.config_resolvers import register_config_resolvers
 from src.data import load_preprocess, build_exp_data
 from src.data.data_structures import ExpData
+from src.models.mlp import latent_state_names
 from src.models.model_builder import build_model
 from src.models.model_utils.ode_init import run_key
 
@@ -94,7 +95,9 @@ def _translate_old_nn_input_mode(cfg: DictConfig) -> None:
         None - changes cfg in place:
             'time'                       {t: raw}
             any name on a pure ODE       {t: raw}, not used: there is no network
-            a dict, or no such key       unchanged
+            a NODE without the key       {t: raw, z: raw}, it always saw [t, z];
+                                         {z: raw} if it was autonomous
+            a dict                       unchanged
 
     Args:
         cfg - the saved run's full config
@@ -104,6 +107,16 @@ def _translate_old_nn_input_mode(cfg: DictConfig) -> None:
     """
     model_cfg = cfg.architecture.model
     old_name = model_cfg.get("nn_input_mode")
+
+    # a NODE had no nn_input_mode, only autonomous
+    if old_name is None and str(model_cfg.get("_target_")).endswith("MlpNode"):
+        nn_input_mode = {name: "raw" for name in latent_state_names(int(model_cfg.nn_cfg.out_size))}
+        if not model_cfg.get("autonomous", False):
+            nn_input_mode["t"] = "raw"
+        model_cfg.nn_input_mode = nn_input_mode
+        model_cfg.autonomous = False
+        return
+
     if not isinstance(old_name, str):
         return
 

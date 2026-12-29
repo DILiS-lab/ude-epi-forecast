@@ -58,7 +58,8 @@ class BaseODE(eqx.Module):
     # z0 constraint factory (old z0 path), None on the new path
     constraints_fn: Optional[Callable] = eqx.field(static=True)
 
-    # Bool for whether vector field is autonomous (f(z)) or non-autonomous (f(t,z))
+    # Always False. In order to make an ODE autonomous (f(z) instead of f(t,z)), leave t out of
+    # nn_input_mode, e.g. {S: raw, I: log}; the UDE and the NODE raise an error for True
     autonomous: bool = eqx.field(static=True)
 
     # args
@@ -110,7 +111,7 @@ class BaseODE(eqx.Module):
             t_scale       - time scale, the solver runs in tau = t / t_scale
             N_model       - population from config in model units ( acted on by target_scaler)
             target_scaler - scaler of the observations (input data y)
-            autonomous    - true: MLP sees z only; false: MLP sees (t, z)
+            autonomous    - must be False: leave t out of nn_input_mode to make the ODE autonomous
             key_z0        - JAX random key for z0
             key_pred      - JAX random key for the predictor, None if it has no parameters
             z0_cfg        - per-compartment z0 config block (new z0 path), None for the old path
