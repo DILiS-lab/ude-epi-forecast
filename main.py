@@ -171,7 +171,7 @@ def run_experiment(cfg:DictConfig, run_dir: Path)->tuple[dict,dict]:
     #--------------------------------------------------#
 
     if cfg.experiments.plotting.master_panel:
-        from src.utils.plotting import plot_master_panel  # lazy: matplotlib
+        from src.utils.plotting import plot_master_panel, save_latent_states  # lazy: matplotlib
         plot_master_panel(
                         cfg=cfg,
                         model=model,
@@ -181,9 +181,7 @@ def run_experiment(cfg:DictConfig, run_dir: Path)->tuple[dict,dict]:
                         plots_dir=plots_dir,
                         show=cfg.experiments.plotting.show,
                         )
-    # always saved (also in sweeps without a master panel); skipped for a NODE
-    from src.utils.plotting import save_latent_states  # lazy: matplotlib
-    save_latent_states(cfg=cfg, model=model, analysis=analysis, plots_dir=plots_dir)
+        save_latent_states(cfg=cfg, model=model, analysis=analysis, plots_dir=plots_dir)
 
 
     #--------------------------------------------------#

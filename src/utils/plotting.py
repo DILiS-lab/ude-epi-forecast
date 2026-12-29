@@ -459,13 +459,15 @@ def save_latent_states(*,
                        plots_dir: Path,
                        ) -> Path | None:
     """
-    Every run with compartments saves plots/latent_states.png: one panel per latent state in
-    observation units (plot_latent_states). Never shown, independent of the master panel.
+    Saves plots/latent_states.png: one panel per latent state in observation units
+    (plot_latent_states). Never shown. main.py calls it only with plotting.master_panel on;
+    without it, the plot can be redrawn from the run's results npz.
     The renormalised master-panel plot shows shapes only, so a compartment that collapses to ~0
     (e.g. E and I in the predict-zero trap) looks the same as a healthy one there.
 
     Returns:
-        save_path - the png written, or None for a NODE (family "node": no compartments)
+        save_path - the png written, or None for a model without named compartments: a NODE
+                    (family "node") or one without an ODE (no compartments_raw, e.g. a baseline)
 
     Args:
         cfg       - the run's config (architecture.family, data units and time column)
@@ -473,7 +475,8 @@ def save_latent_states(*,
         analysis  - post-run analysis (grid_ts_raw, compartments_raw, time/split_time)
         plots_dir - the run's plots folder
     """
-    if str(cfg.architecture.family).lower() == "node":
+    is_node = str(cfg.architecture.family).lower() == "node"
+    if is_node or "compartments_raw" not in analysis:
         return None
 
     counts = str(cfg.data.modelling_space.observation_space).lower() == "counts"
