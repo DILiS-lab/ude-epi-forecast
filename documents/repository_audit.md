@@ -25,7 +25,7 @@ ude-epidemiology/
 │   ├── config.yaml            ← Root: defaults nn, ode_init, preset
 │   ├── nn/                    ← correction-network size (small, standard, large)
 │   ├── presets/               ← 27 end-to-end preset files (lhs_sir_synthetic, lhs_seir_covid: multistarts)
-│   ├── architecture/          ← Model architectures (11 variants)
+│   ├── architecture/          ← Model architectures (12 variants)
 │   ├── priors/                ← Compartment model configs (20 priors)
 │   ├── ode_init/              ← ODE start: fixed_initial_value (default), multistart_random,
 │   │                            multistart_latin_hyper_cube (one job per row; registers the callback)
@@ -38,9 +38,13 @@ ude-epidemiology/
 │
 ├── src/
 │   ├── models/                ← Neural DE classes
-│   │   ├── base_ode.py        ← BaseODE(eqx.Module) — shared ODE infrastructure
+│   │   ├── abstract_model.py  ← AbstractModel(eqx.Module) — train / forecast / __call__, for every model
+│   │   ├── base_ode.py        ← BaseODE(AbstractModel) — shared ODE infrastructure
 │   │   ├── ude.py             ← UDE — flow/deriv UDE with prior + NN correction
 │   │   ├── mlp.py             ← MlpNode — pure-MLP NODE baseline
+│   │   ├── baselines/         ← models without an ODE (family: baseline)
+│   │   │   ├── persistence.py ← Persistence — the last training value, flat
+│   │   │   └── linear.py      ← Linear — persistence + ridge-fitted correction from the last n_lags values
 │   │   ├── model_builder.py   ← build_model(cfg, exp_data, key); used by main and load_model
 │   │   └── model_utils/
 │   │       ├── nn_utils.py            ← make_nn_input, scale_final_layer_weights
@@ -99,6 +103,8 @@ ude-epidemiology/
 │   ├── test_full_pipeline.py       ← Integration smoke tests (subprocess)
 │   ├── test_load_model.py          ← Integration: train, save, load_model, same predictions
 │   ├── test_prediction_map_units.py ← Unit: prediction maps with t_scale > 1
+│   ├── test_persistence.py        ← Unit + integration: Persistence baseline
+│   ├── test_linear.py             ← Unit + integration: Linear baseline (fit, rollout, no peeking at forecast days)
 │   ├── test_z0_initialisation.py   ← Unit: z0 initialisation strategies
 │   ├── test_ude_consistency.py     ← Unit: identifiability guard
 │   ├── test_kinetic_params.py      ← Unit: kinetic parameter classes
@@ -204,6 +210,7 @@ main.py
 │   │   │       └── base_compartment_model.CompartmentModelBase
 │   │   │           └── priors.kinetic_params
 │   │   └── mlp.MlpNode         (pure-MLP NODE baseline)
+│   ├── baselines/              (persistence.Persistence, linear.Linear; no ODE)
 │   └── model_utils/
 │       ├── nn_utils            (make_nn_input, scale_final_layer_weights)
 │       ├── z0_constraints      (factory → constraint callables)
@@ -221,32 +228,36 @@ main.py
 
 ```
 eqx.Module
-└── BaseODE             Shared ODE infrastructure: solver, step_control, dt0, max_steps,
-    │                   predictor, t_scale, N, target_scaler, constraints_fn, autonomous.
-    │                   z0_free (trainable leaf), concrete z0 property (constraints),
-    │                   concrete solve() via ODETerm(vector_field) on the window's grid_ts,
-    │                   concrete prediction(), predict_obs() (map on the grid, read
-    │                   off at obs_end). vector_field is abstract.
-    │
-    ├── UDE             Prior ODE + NN correction, configured by a named construction
-    │                   (ude_consistency.CONSTRUCTIONS); u = raw NN output, no final activation:
-    │                     process_perturbative    f·(1+α·expm1(u))
-    │                     process_replacement     softplus(u)
-    │                     parameter_perturbative  L(L⁻¹(p)+α·u), logit link onto (lower, upper)
-    │                     parameter_additive      L(L⁻¹(p)+α·u), two-sided softplus onto (lower, upper)
-    │                     derivative_additive     dz/dt + α·u
-    │                   ode_start (build_ode_init): start values passed into the prior's
-    │                     instantiation as overrides; the config is not changed
-    │                   interaction_level: "process" — corrects prior processes before assembly
-    │                                     "deriv" — corrects assembled dz/dt directly
-    │                                     "parameter" — corrects a kinetic rate (e.g. beta)
-    │                                       before it feeds the flow equations
-    │                   All three levels share one `interaction()` method (obj cast to a
-    │                   jax array, corrected via .at[idx] functional updates) — the only
-    │                   per-level difference is what obj represents and how the corrected
-    │                   result gets used afterward.
-    │
-    └── MlpNode         Pure-MLP NODE baseline (accepts ode_start and ignores it: no ODE prior).
+└── AbstractModel           Interface main.py uses: train(), forecast(), __call__()
+    ├── Persistence         Last training value on every forecast day; nothing is fitted
+    ├── Linear              Persistence + a linear correction from the last n_lags values, fitted by
+    │                       ridge regression (no epochs); rolls out on its own predictions
+    └── BaseODE             Shared ODE infrastructure: solver, step_control, dt0, max_steps,
+        │                   predictor, t_scale, N, target_scaler, constraints_fn, autonomous.
+        │                   z0_free (trainable leaf), concrete z0 property (constraints),
+        │                   concrete solve() via ODETerm(vector_field) on the window's grid_ts,
+        │                   concrete prediction(), predict_obs() (map on the grid, read
+        │                   off at obs_end). vector_field is abstract.
+        │
+        ├── UDE             Prior ODE + NN correction, configured by a named construction
+        │                   (ude_consistency.CONSTRUCTIONS); u = raw NN output, no final activation:
+        │                     process_perturbative    f·(1+α·expm1(u))
+        │                     process_replacement     softplus(u)
+        │                     parameter_perturbative  L(L⁻¹(p)+α·u), logit link onto (lower, upper)
+        │                     parameter_additive      L(L⁻¹(p)+α·u), two-sided softplus onto (lower, upper)
+        │                     derivative_additive     dz/dt + α·u
+        │                   ode_start (build_ode_init): start values passed into the prior's
+        │                     instantiation as overrides; the config is not changed
+        │                   interaction_level: "process" — corrects prior processes before assembly
+        │                                     "deriv" — corrects assembled dz/dt directly
+        │                                     "parameter" — corrects a kinetic rate (e.g. beta)
+        │                                       before it feeds the flow equations
+        │                   All three levels share one `interaction()` method (obj cast to a
+        │                   jax array, corrected via .at[idx] functional updates) — the only
+        │                   per-level difference is what obj represents and how the corrected
+        │                   result gets used afterward.
+        │
+        └── MlpNode         Pure-MLP NODE baseline (accepts ode_start and ignores it: no ODE prior).
 ```
 
 ---
