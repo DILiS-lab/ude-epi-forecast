@@ -233,8 +233,8 @@ def test_log_callback_gets_every_epoch_after_training():
     )
     assert [step for step, _ in rows] == list(range(8))
     assert [row["train/stage"] for _, row in rows] == [0, 0, 1, 1, 2, 2, 3, 3]
-    for key in ("train/epoch", "train/stage", "train/stage_cap", "train/n_train"):
+    for key in ("train/epoch", "train/stage", "train/stage_cap"):
         assert all(type(row[key]) is int for _, row in rows), key
     assert set(rows[0][1]) == {"train/loss", "train/epoch",
-                               "train/n_train", "train/stage", "train/stage_cap"}
+                               "train/stage", "train/stage_cap"}
     assert [row["train/loss"] for _, row in rows] == history["train/loss"]

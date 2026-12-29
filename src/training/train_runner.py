@@ -198,7 +198,6 @@ def training_runner(
 
         # the stage, on every epoch of it
         if n_stage_cap is not None:  # curriculum
-            columns["train/n_train"]   = [float(n_stage_cap)] * stage_num_epochs
             columns["train/stage"]     = [float(stage_id)] * stage_num_epochs
             columns["train/stage_cap"] = [float(n_stage_cap)] * stage_num_epochs
 
@@ -224,4 +223,4 @@ def training_runner(
 
 
 # counters among the history columns; history stores them as floats, the loggers get ints
-_INT_COLUMNS = ("train/epoch", "train/n_train", "train/stage", "train/stage_cap")
+_INT_COLUMNS = ("train/epoch", "train/stage", "train/stage_cap")
