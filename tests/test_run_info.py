@@ -78,7 +78,7 @@ def test_uncommitted_diff_can_be_applied_to_rebuild_the_run(repo):
     # did not contain the edit, step 3 could not restore it, so this test also
     # checks that edits to tracked files are recorded.
     #
-    # 1. Edit the file and save the diff, as run_forecast.py does at the start of a run.
+    # 1. Edit the file and save the diff, as main.py does at the start of a run.
     (repo / "prior.yaml").write_text("beta: 1.0\n")
     (repo / "uncommitted.diff").write_text(get_uncommitted_diff())
 

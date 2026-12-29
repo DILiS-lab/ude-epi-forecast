@@ -12,11 +12,11 @@ uv run python scripts/gen_synth_from_prior.py
 # 2. Three-way comparison (all additive corrections on a plain SIR prior):
 #    parameter- / flow- / derivative-correcting. MULTIRUN -> multirun/nconservation/{0,1,2,3}/
 #    (fixed dir, set via hydra.sweep.dir in configs/presets/nconservation.yaml)
-uv run python run_forecast.py -m presets=nconservation
+uv run python main.py -m presets=nconservation
 
 # 3. Repair arm: derivative-correcting UDE + soft mass-conservation penalty.
 #    Fixed dir -> outputs/nconservation_repair/ (hydra.run.dir in the preset).
-uv run python run_forecast.py presets=nconservation_repair
+uv run python main.py presets=nconservation_repair
 
 # 4. Collect all runs and build the figures in experiments/n_conservation/figures/
 uv run python experiments/n_conservation/collect_and_plot.py \

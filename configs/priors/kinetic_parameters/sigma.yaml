@@ -1,0 +1,12 @@
+# sigma: bounds and start range from kinetic_parameter_ranges.yaml (literature, broad range).
+# value and trainable are set by the prior yaml that uses this file, e.g. seir_literature.yaml:
+#   defaults:
+#     - kinetic_parameters@kinetic_parameter_ranges: kinetic_parameter_ranges
+#     - kinetic_parameters@prior.<name in the prior>: sigma
+_target_: src.priors.kinetic_params.KineticParameter
+lower: ${priors.kinetic_parameter_ranges.sigma.hard_min}
+upper: ${priors.kinetic_parameter_ranges.sigma.hard_max}
+start_dist:
+  dist_type: ${priors.kinetic_parameter_ranges.sigma.dist_type}
+  min_value: ${priors.kinetic_parameter_ranges.sigma.broad_min}
+  max_value: ${priors.kinetic_parameter_ranges.sigma.broad_max}

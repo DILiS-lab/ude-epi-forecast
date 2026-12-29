@@ -14,8 +14,7 @@ in the training config:
       `start_fraction` and `step_fraction` of the training window rounded
       to whole points, so one config transfers across dataset lengths
     - the optimiser state is reset at each stage boundary
-    - a stage ends early once the loss has not improved for `patience` epochs,
-      or spends its whole share when `patience: null`
+    - every stage spends its whole share of num_epochs
 
 Stage
     outer curriculum loop
@@ -25,6 +24,8 @@ Stage
 Epoch
     inner optimisation loop
     each epoch = one gradient update
+    all epochs of a stage run as one jax.lax.scan (train_step.train_epochs), so
+    the stage is one compiled call and the history arrives at the end of the stage
 
 
 - num_epochs        := total number of gradient steps, in both modes.
@@ -40,7 +41,6 @@ Epoch
 # import libraries
 from __future__ import annotations
 from typing import Any, Callable, Optional
-import time
 import optax
 import equinox as eqx
 from jaxtyping import Array, Float
@@ -48,9 +48,7 @@ from omegaconf import DictConfig, OmegaConf
 
 # import local files
 from src.data.data_structures import SeriesData, slice_window
-from src.training.train_step import train_step
-from src.training import training_utils as tu
-import src.utils.printing_reporting as pr
+from src.training.train_step import train_epochs
 from src.utils import run_logging
 
 
@@ -62,25 +60,28 @@ def training_runner(
         optimizer: optax.GradientTransformation,
         loss_fn: Callable[..., Float[Array, ""]],
         log_callback=None,
-        checkpoint_callback = None,
         args:Optional[Any]= None,
+        num_epochs: Optional[int] = None,
+        epoch_offset: int = 0,
+        loss_name: Optional[str] = None,
 ) -> tuple[eqx.Module, dict[str, list[float]]]:
     """
     Runner script that has the possibility for;
     1) standard
     2) curriculum with optimizer reset
+
+    num_epochs, epoch_offset and loss_name are for a run split into phases (training.warmup,
+    src/training/train_orchestrator.py): this call's epochs (default training.num_epochs), the
+    number of epochs before it (so epochs count on across the phases), and this phase's loss name.
+    The runner no longer prints a table, so loss_name is not used here: the run report
+    (printing_reporting.write_run_report) reads each phase's loss from the config.
     """
     train_cfg = cfg.training
-    start_train_time = time.time()
     history: dict[str, list[float]] = {}
 
     # global parameters
-    # patience counts non-improving epochs WITHIN a stage; `patience: null` disables
-    # early stopping, so every stage spends its whole share of num_epochs
-    patience_cfg = getattr(train_cfg, "patience", 5000)
-    patience   = float("inf") if patience_cfg is None else int(patience_cfg)
-    stage_tol  = float(getattr(train_cfg, "early_stop_tol", 1e-9))
-    num_epochs = int(train_cfg.num_epochs)
+    num_epochs = int(train_cfg.num_epochs if num_epochs is None else num_epochs)
+    del loss_name  # see docstring
 
     train_total = int(model_input.ts.shape[0])
 
@@ -158,126 +159,69 @@ def training_runner(
     # The optimiser is reset at every stage boundary,
     # so if the amount of epochs is too few per stage, won't train well
 
-    global_epoch = 0
-
-    # print only if any epoch rows will ever print
-    print_enabled = bool(OmegaConf.select(cfg, "experiments.print.enabled", default=True))
-    should_print = (
-        print_enabled
-        and bool(train_cfg.print_every)
-        and int(train_cfg.print_every) < num_epochs
-    )
-    if should_print:
-        pr.print_header(model, loss_name=str(train_cfg.loss))
-
-
+    global_epoch = int(epoch_offset)
 
     #--------------------------------------#
     #  Stage Loop
     #--------------------------------------#
+    # every stage's epochs run as one scan (train_epochs): the model stays on the device for
+    # the whole stage, so nothing is printed per epoch. The table that used to be printed every
+    # print_every epochs is written from the history after the run (run_report.txt, main.py)
     for stage_id, (n_stage_cap, stage_num_epochs) in enumerate(zip(stage_indices, stage_epochs)):
 
         # NOTE reset optimizer state at each curriculum stage
         if is_curriculum:
             opt_state = optimizer.init(eqx.filter(model, eqx.is_array))
 
-        # the visible window is fixed for the whole stage, so slice once here
-        # rather than re-slicing identical arrays every epoch
+        # the visible window is fixed for the whole stage
         if n_stage_cap is None:
             stage_input = model_input          # full training data -> not curriculum
         else:
             stage_input = slice_window(model_input, slice(0, n_stage_cap))
 
+        #-----#
+        #  jitting boundary: all of this stage's epochs, with each epoch's metrics
+        model, opt_state, stage_metrics = train_epochs(
+            model,
+            opt_state,
+            optimizer,
+            loss_fn,
+            stage_num_epochs,
+            model_input=stage_input,
+            args=args # needed since we call model
+        )
+        #----#
 
-        #-------------------------------#
-        # initialise early stopping
-        #-------------------------------#
-        # early stopping within a stage
-        stage_best_loss   = float("inf")
-        stage_no_improve  = 0
+        # one device-to-host transfer for the whole stage, one row per epoch
+        columns: dict[str, list[float]] = run_logging.metric_columns(
+            stage_metrics, first_epoch=global_epoch)
 
+        # the stage, on every epoch of it
+        if n_stage_cap is not None:  # curriculum
+            columns["train/n_train"]   = [float(n_stage_cap)] * stage_num_epochs
+            columns["train/stage"]     = [float(stage_id)] * stage_num_epochs
+            columns["train/stage_cap"] = [float(n_stage_cap)] * stage_num_epochs
 
-        #--------------------------------------#
-        #  Epoch Loop
-        #--------------------------------------#
-        for _ in range(stage_num_epochs):
+        for key, values in columns.items():
+            history.setdefault(key, []).extend(values)
 
-            #----------------------------------------------#
-            # One Gradient step
-            #----------------------------------------------#
-            # compute one step of standard gradient update
+        # total number of completed epochs
+        global_epoch += stage_num_epochs
 
-            #-----#
-            #  jitting boundary
-            model, opt_state, train_loss = train_step(
-                model,
-                opt_state,
-                optimizer,
-                loss_fn,
-                model_input=stage_input,
-                args=args # needed since we call model
-            )
-            #----#
-
-            # calculate metrics every epoch
-            epoch_metrics = run_logging.compute_metrics(
-                epoch=global_epoch,
-                train_loss=train_loss,
-                model=model,
-            )
-
-            # log the stage
-            if n_stage_cap is not None:  # curriculum
-                epoch_metrics["train/stage"]     = int(stage_id)
-                epoch_metrics["train/stage_cap"] = int(n_stage_cap)
-
-            # early stopping / loss plateau tracking
-            train_loss_epoch = float(epoch_metrics["train/loss"])
-
-
-            #-------------------------------------#
-            # Early stopping & advancement counters
-            #-------------------------------------#
-            # stage advancement
-            if train_loss_epoch  < stage_best_loss - stage_tol:
-                stage_best_loss  = train_loss_epoch
-                stage_no_improve = 0
-            else:
-                stage_no_improve +=1
-
-            # Append left to the right
-            tu.append_to_store(epoch_metrics, history)
-
-            # printing in terminal
-            if should_print and global_epoch % int(train_cfg.print_every) == 0:
-                elapsed = time.time() - start_train_time
-                pr.print_update(model, epoch_metrics, elapsed, loss_name=str(train_cfg.loss))
-
-
-
-
-            # log training progress for wandb & ml_flow
-            # streamed during running
-            if log_callback:
-                log_callback(epoch_metrics, step=global_epoch)
-
-            # total number of completed epochs
-            global_epoch += 1
-
-            #--------------------------------------#
-            # Checkpointing
-            # save a checkpoint, only the latest is kept
-            #--------------------------------------#
-            if checkpoint_callback and global_epoch % int(train_cfg.checkpoint_every) == 0:
-                checkpoint_callback(global_epoch, model, opt_state)
-
-
-
-            #--------------------------------------#
-            # Early stopping condition
-            #--------------------------------------#
-            if stage_no_improve >= patience:
-                break
+    # log training progress for wandb & ml_flow: one row per epoch, as before, but after
+    # training instead of during it (the epochs of a stage are only on the host at its end)
+    if log_callback:
+        first = int(epoch_offset)
+        for i in range(global_epoch - first):
+            row: dict[str, Any] = {k: v[i] for k, v in history.items()}
+            for key in _INT_COLUMNS:
+                if key in row:
+                    row[key] = int(row[key])
+            log_callback(row, step=first + i)
 
     history["train/final_epoch"] = global_epoch - 1
     return model, history
+
+
+# counters among the history columns; history stores them as floats, the loggers get ints
+_INT_COLUMNS = ("train/epoch", "train/n_train", "train/stage", "train/stage_cap")

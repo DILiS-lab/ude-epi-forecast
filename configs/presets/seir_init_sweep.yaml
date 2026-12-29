@@ -9,7 +9,7 @@
 #   seed:     0, 1, 2
 #
 # 18 runs. Run with:
-#   uv run python run_sweep.py presets=seir_init_sweep
+#   uv run python main.py presets=seir_init_sweep
 preset_name: seir_init_sweep
 
 defaults:

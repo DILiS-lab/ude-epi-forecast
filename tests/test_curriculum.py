@@ -17,16 +17,12 @@ import optax
 import pytest
 from omegaconf import OmegaConf
 
-from src.data.data_structures import SeriesData
+from src.data.data_structures import make_series_data
 from src.training.train_runner import training_runner
+from src.training.train_step import train_step
 
 
 N_POINTS = 50
-
-# Staging tests want exact epoch counts, so they disable early stopping the
-# same way a config does: patience null.
-NO_EARLY_STOP = {"patience": None}
-
 
 class LineStub(eqx.Module):
     """One trainable scalar, so train_step has a gradient to apply."""
@@ -42,15 +38,15 @@ def stub_loss(model, *, model_input, args=None):
 
 
 def make_input(n=N_POINTS):
-    ts = jnp.linspace(0.0, 1.0, n)
-    return SeriesData(ts=ts, y=2.0 * ts)
+    # days 0..n-1 scaled to [0, 1], as time_scaling: max does
+    ts_raw = jnp.arange(n, dtype=jnp.float32)
+    return make_series_data(ts_raw=ts_raw, y=2.0 * ts_raw / (n - 1),
+                            t0_raw=0.0, grid_step=1.0, t_scale=float(n - 1))
 
 
 def make_cfg(*, num_epochs, curriculum=None, **overrides):
     training = {
         "num_epochs": num_epochs,
-        "patience": 1,
-        "early_stop_tol": 1e-12,
         "loss": "mse",
         "print_every": 0,        # keeps the test quiet
         "diag_every": 0,         # skips diagnostics, so the stub needs no .solve
@@ -91,16 +87,14 @@ def stage_caps_in_order(history):
 
 def test_curriculum_builds_even_stages():
     cfg = make_cfg(num_epochs=8,
-                   curriculum={"start_fraction": 0.4, "step_fraction": 0.2},
-                   **NO_EARLY_STOP)
+                   curriculum={"start_fraction": 0.4, "step_fraction": 0.2})
     assert stage_caps_in_order(run(cfg)) == [20, 30, 40, 50]
 
 
 def test_curriculum_last_stage_reaches_full_dataset():
     """A step that does not divide the remainder still ends on train_total."""
     cfg = make_cfg(num_epochs=8,
-                   curriculum={"start_fraction": 0.4, "step_fraction": 0.24},
-                   **NO_EARLY_STOP)
+                   curriculum={"start_fraction": 0.4, "step_fraction": 0.24})
     caps = stage_caps_in_order(run(cfg))
     assert caps == [20, 32, 44, 50]
     assert caps[-1] == N_POINTS
@@ -108,8 +102,7 @@ def test_curriculum_last_stage_reaches_full_dataset():
 
 def test_curriculum_step_defaults_to_one():
     cfg = make_cfg(num_epochs=6,
-                   curriculum={"start_fraction": 0.96, "step_fraction": 0.02},
-                   **NO_EARLY_STOP)
+                   curriculum={"start_fraction": 0.96, "step_fraction": 0.02})
     assert stage_caps_in_order(run(cfg)) == [48, 49, 50]
 
 
@@ -120,8 +113,7 @@ def test_curriculum_step_defaults_to_one():
 def test_num_epochs_is_the_total_not_per_stage():
     """8 epochs over 4 stages is 2 each, not 8 each."""
     cfg = make_cfg(num_epochs=8,
-                   curriculum={"start_fraction": 0.4, "step_fraction": 0.2},
-                   **NO_EARLY_STOP)
+                   curriculum={"start_fraction": 0.4, "step_fraction": 0.2})
     history = run(cfg)
     assert history["train/stage"] == [0, 0, 1, 1, 2, 2, 3, 3]
     assert history["train/stage_cap"] == [20, 20, 30, 30, 40, 40, 50, 50]
@@ -131,8 +123,7 @@ def test_num_epochs_is_the_total_not_per_stage():
 def test_remainder_goes_to_the_final_stage():
     """10 epochs over 4 stages is 2/2/2/4, and still totals 10."""
     cfg = make_cfg(num_epochs=10,
-                   curriculum={"start_fraction": 0.4, "step_fraction": 0.2},
-                   **NO_EARLY_STOP)
+                   curriculum={"start_fraction": 0.4, "step_fraction": 0.2})
     history = run(cfg)
     assert history["train/stage"] == [0, 0, 1, 1, 2, 2, 3, 3, 3, 3]
     assert len(history["train/loss"]) == 10
@@ -140,7 +131,7 @@ def test_remainder_goes_to_the_final_stage():
 
 
 def test_standard_training_spends_the_whole_budget_on_one_stage():
-    history = run(make_cfg(num_epochs=3, **NO_EARLY_STOP))
+    history = run(make_cfg(num_epochs=3))
     assert "train/stage_cap" not in history
     assert "train/stage" not in history
     assert len(history["train/loss"]) == 3
@@ -193,34 +184,57 @@ def test_fine_grained_curriculum_on_a_debug_budget_raises():
 
 
 # --------------------------------------------------------------------------
-# early stopping
+# a stage runs as one scan
 # --------------------------------------------------------------------------
 
-def test_null_patience_spends_every_stage_in_full():
+def test_scan_matches_per_step_loop():
     """
-    `patience: null` is how curriculum.yaml declares "no early stopping", so
-    every stage must spend its whole share however flat the loss goes.
+    The runner scans train_step over a stage (train_epochs); that must give the same
+    parameters and losses as calling train_step once per epoch.
     """
-    cfg = make_cfg(num_epochs=8,
-                   curriculum={"start_fraction": 0.4, "step_fraction": 0.2},
-                   patience=None)
-    history = run(cfg)
-    assert history["train/stage"] == [0, 0, 1, 1, 2, 2, 3, 3]
-    assert history["train/final_epoch"] == 7
+    n_epochs = 25
+    model_input = make_input()
+    optimizer = optax.adam(1e-2)
+    model0 = LineStub(w=jnp.asarray(0.0))
+
+    model, opt_state, losses = model0, optimizer.init(eqx.filter(model0, eqx.is_array)), []
+    for _ in range(n_epochs):
+        model, opt_state, loss = train_step(model, opt_state, optimizer, stub_loss,
+                                            model_input=model_input)
+        losses.append(float(loss))
+
+    trained, history = training_runner(
+        model=model0,
+        model_input=model_input,
+        cfg=make_cfg(num_epochs=n_epochs),
+        opt_state=optimizer.init(eqx.filter(model0, eqx.is_array)),
+        optimizer=optimizer,
+        loss_fn=stub_loss,
+    )
+    assert history["train/loss"] == losses
+    assert float(trained.w) == float(model.w)
+    assert history["train/epoch"] == [float(e) for e in range(n_epochs)]
 
 
-def test_reachable_patience_cuts_stages_short():
-    """
-    The counterpart: a reachable patience leaves budget unspent. early_stop_tol
-    above any achievable improvement makes every epoch count as flat, so each
-    stage stops as soon as the counter can reach patience. The first epoch of a
-    stage always improves on the initial inf, so patience=1 breaks on the second.
-    """
-    cfg = make_cfg(num_epochs=20,                      # 4 stages, share of 5 each
-                   curriculum={"start_fraction": 0.4, "step_fraction": 0.2},
-                   patience=1, early_stop_tol=1e9)
-    history = run(cfg)
-    # 2 of each stage's 5 epochs, so 8 of the 20 budgeted
-    assert history["train/stage"] == [0, 0, 1, 1, 2, 2, 3, 3]
-    assert len(history["train/loss"]) == 8
-    assert history["train/final_epoch"] == 7
+def test_log_callback_gets_every_epoch_after_training():
+    """W&B / MLflow get one row per epoch, as before, with the counters as ints."""
+    rows = []
+    model = LineStub(w=jnp.asarray(0.0))
+    optimizer = optax.adam(1e-3)
+    _, history = training_runner(
+        model=model,
+        model_input=make_input(),
+        cfg=make_cfg(num_epochs=8,
+                     curriculum={"start_fraction": 0.4, "step_fraction": 0.2}),
+        opt_state=optimizer.init(eqx.filter(model, eqx.is_array)),
+        optimizer=optimizer,
+        loss_fn=stub_loss,
+        log_callback=lambda row, step=None: rows.append((step, row)),
+    )
+    assert [step for step, _ in rows] == list(range(8))
+    assert [row["train/stage"] for _, row in rows] == [0, 0, 1, 1, 2, 2, 3, 3]
+    for key in ("train/epoch", "train/stage", "train/stage_cap", "train/n_train"):
+        assert all(type(row[key]) is int for _, row in rows), key
+    assert set(rows[0][1]) == {"train/loss", "train/epoch",
+                               "train/n_train", "train/stage", "train/stage_cap"}
+    assert [row["train/loss"] for _, row in rows] == history["train/loss"]

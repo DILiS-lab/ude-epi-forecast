@@ -2,8 +2,8 @@
 # basic_run as is, over a few seeds. Aggregates and plots every seed's trajectory on one plot.
 #
 # Run with:
-#   uv run python run_sweep.py presets=seed_sweep --trajectory seed
-# Plot: multirun/<date>/<time>/multirun/plots/trajectory_by_seed.png
+#   uv run python main.py presets=seed_sweep
+# Plot: <aggregate dir>/plots/trajectory_comparison_seed.png
 #
 # Any other override works as usual, e.g. random starts: add priors=seir_random_init
 preset_name: seed_sweep

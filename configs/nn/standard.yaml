@@ -6,7 +6,7 @@
 #
 # Only capacity lives here. The wiring stays in the architecture config because
 # it depends on things this file cannot see:
-#   in_size   — resolved by the nn_in_size resolver (run_forecast.py) from
+#   in_size   — resolved by the nn_in_size resolver (main.py) from
 #               autonomous, nn_input_mode and priors.latent_dim
 #   out_size  — 1 per active correction index for a UDE, latent_dim for a NODE
 #
@@ -18,6 +18,3 @@ use_final_bias: false
 activation:
   _target_: hydra.utils.get_method
   path: jax.nn.tanh
-
-
-  

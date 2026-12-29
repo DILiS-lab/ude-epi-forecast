@@ -28,7 +28,7 @@ from src.priors.seir import PriorSeir
 from src.priors.sepiar import PriorSepiar
 from src.models.ude import UDE
 from src.models.model_utils.ude_consistency import CONSTRUCTIONS, LINKS, parameter_links
-from src.data.data_structures import SeriesData
+from src.data.data_structures import make_series_data
 from src.data.data_scalings import IdentityScaler
 
 # key is split but never consumed here: instantiate_kinetic only uses it when
@@ -262,7 +262,6 @@ def _make_solve_ready_ude(prior, z0, active_idx, construction):
         ("N", 1.0),
         ("t_scale", 1.0),
         ("target_scaler", IdentityScaler()),
-        ("transform", None),
         ("default_args", None),
         ("dt0", 0.1),
         ("max_steps", 100_000),
@@ -271,6 +270,8 @@ def _make_solve_ready_ude(prior, z0, active_idx, construction):
         ("constraints_fn", lambda free, N, scaler: free),
         ("z0_free", jnp.asarray(z0, dtype=jnp.float32)),
         ("z0_params", None),
+        ("noise", None),
+        ("periods", None),
     ]:
         object.__setattr__(ude, name, val)
     return ude
@@ -311,8 +312,9 @@ def test_full_solve_produces_finite_trajectory(name, make_ude):
     saved state is finite -- catches blow-ups a single-timestep derivs() call
     can't, without paying eqx.error_if's per-step host-callback cost."""
     ude = make_ude()
-    ts = jnp.linspace(0.0, 50.0, 26)
-    model_input = SeriesData(ts=ts, y=jnp.zeros_like(ts))
+    ts = jnp.linspace(0.0, 50.0, 26)    # days 0, 2, ..., 50
+    model_input = make_series_data(ts_raw=ts, y=jnp.zeros_like(ts),
+                                   t0_raw=0.0, grid_step=2.0, t_scale=1.0)
 
     sol = ude.solve(model_input=model_input)
 

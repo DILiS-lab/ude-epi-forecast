@@ -6,9 +6,9 @@
 #   priors: si, sis, sir, sirs, seis, seir, seir_z0_covid_de_wave1, seirs, siar, seiar, sepiar   (sir_quad left out)
 #
 # 11 runs. Run with:
-#   uv run python run_sweep.py presets=prior_scan_covid --trajectory prior
-#   in parallel: add launchers=local_parallel before --trajectory
-# Plot: <aggregate dir>/plots/trajectory_by_prior.png
+#   uv run python main.py presets=prior_scan_covid
+#   in parallel: add launchers=local_parallel
+# Plot: <aggregate dir>/plots/trajectory_comparison_prior.png
 #
 # NOTE: uses whatever link ude_consistency.py has for process_perturbative (identity for these results)
 preset_name: prior_scan_covid

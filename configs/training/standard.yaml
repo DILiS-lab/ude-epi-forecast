@@ -3,10 +3,7 @@
 name: standard
 
 num_epochs : 4000
-print_every: 1000
-patience : 1000
-early_stop_tol : 1e-7
-checkpoint_every: 500
+print_every: 1000   # run_report.txt: a training-table row every 1000 epochs
 
 loss: mse
 

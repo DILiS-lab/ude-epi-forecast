@@ -11,7 +11,7 @@
 # I state (pure_prior_state, priors.pred_state_index).
 #
 # 4 runs. Run with:
-#   uv run python run_sweep.py presets=prior_sweep_sir_synthetic_other --trajectory prior
+#   uv run python main.py presets=prior_sweep_sir_synthetic_other
 preset_name: prior_sweep_sir_synthetic_other
 
 defaults:

@@ -1,0 +1,40 @@
+# @package _global_
+
+# ww_infA with a log-normal observation model and a warm-up (training.warmup,
+# src/training/train_orchestrator.py):
+#   phase 1: fit the mean only with log_mse   (warmup.epochs of num_epochs)
+#   switch : set the noise parameter (s) from the residuals of that fit, reset the optimizer
+#   phase 2: train everything with obs_nll    (the remaining epochs)
+# log_mse fits on the log scale like the log-normal, so the two phases fit the same shape.
+#
+# Run with:
+# uv run python run_forecast.py presets=warmup_ww_infA
+
+preset_name: warmup_ww_infA
+
+defaults:
+  - /architecture: process_perturb_ww
+  - /priors: seirs_ww_infA
+  - /data: ww_infA
+  - /experiments: frac_holdout
+  - /solvers: tsit5
+  - /training: standard
+  - /launchers: local
+  - override /noise: log_normal   # concentrations: multiplicative noise; must stay last in this list
+
+experiments:
+  wandb:
+    enabled: false
+  plotting:
+    master_panel: true
+    show: true
+
+training:
+  loss: obs_nll
+  optimizer:
+    learning_rate:
+      init_value: 5e-3      # as presets/ww_infA
+  warmup:
+    epochs: 2000            # of training.num_epochs (4000)
+    loss: log_mse
+    noise_init: residuals   # or config: keep s_init from configs/noise/

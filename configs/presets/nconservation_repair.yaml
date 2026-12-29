@@ -7,7 +7,7 @@
 # drift can be pulled back toward the true N without changing the construction type.
 #
 # Run with:
-#   uv run python run_forecast.py presets=nconservation_repair
+#   uv run python main.py presets=nconservation_repair
 
 preset_name: nconservation_repair
 

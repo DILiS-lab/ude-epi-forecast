@@ -3,7 +3,7 @@
 # Uses minimal training (100 epochs) — goal is to catch crashes, not fit well.
 #
 # Run with:
-#   uv run python run_forecast.py presets=smoke_ude_interactions
+#   uv run python main.py presets=smoke_ude_interactions
 
 preset_name: smoke_ude_interactions
 

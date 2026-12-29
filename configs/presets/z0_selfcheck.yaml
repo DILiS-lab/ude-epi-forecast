@@ -9,7 +9,7 @@
 # same physical z0 and the same fit. A difference between them is the z0 scaling bug.
 #
 # 2 runs. Run with:
-#   uv run python run_sweep.py presets=z0_selfcheck --trajectory y_scaler
+#   uv run python main.py presets=z0_selfcheck
 preset_name: z0_selfcheck
 
 defaults:

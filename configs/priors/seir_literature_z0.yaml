@@ -1,0 +1,41 @@
+# SEIR prior: literature kinetic ranges (seir_literature.yaml) + the new z0 path
+# (z0 block as in seir_z0_covid_de_wave1.yaml).
+#
+#   uv run python run_forecast.py priors=seir_literature_z0
+#
+# Kinetics: beta, gamma, sigma bounds = literature hard bounds, start_dist = broad range
+#   (configs/priors/kinetic_parameters/). value / trainable as in seir.yaml.
+# z0, in people: S = N - E - I - R, E and I trainable in (1, 10% of N), R = 0.
+#   E and I start from a draw (random_init) from 1/2 to 2 x the first observation of the
+#   COVID data (33 on early_covid / covid_counts_max -> [16.5, 66]); the draw uses the run's
+#   seed (experiments.seed). Change min_value / max_value for other data.
+defaults:
+  - seir_literature
+  - _self_
+
+# old z0 path off
+init_strategy: null
+z0_constraint: null
+
+z0:
+  S:
+    _target_: src.models.model_utils.initial_integration_condition.MassConservation
+  E:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 33                                   # used if random_init: false
+    lower: 1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+    random_init: true
+    start_dist: {dist_type: log_uniform, min_value: 16.5, max_value: 66}
+  I:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 33                                   # used if random_init: false
+    lower: 1
+    upper: ${multi:${data.population},0.1}
+    trainable: true
+    random_init: true
+    start_dist: {dist_type: log_uniform, min_value: 16.5, max_value: 66}
+  R:
+    _target_: src.models.model_utils.initial_integration_condition.IntegrationInitialCondition
+    value: 0

@@ -5,7 +5,11 @@ family: ude
 
 mlp:
   _target_: equinox.nn.MLP
-  in_size: ${nn_in_size:${architecture.model.autonomous},${architecture.model.nn_input_mode},${priors.latent_dim}}
+  # oc.select(value, default fallback)
+  in_size: ${nn_in_size:${architecture.model.autonomous},
+                        ${architecture.model.nn_input_mode},
+                        ${priors.latent_dim},
+                        ${oc.select:architecture.model.periods,null}}
   out_size: 1
 
   # capacity comes from the `nn` config group (configs/nn/), so it is identical

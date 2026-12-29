@@ -3,16 +3,187 @@ Utility functions for printing and reporting to terminal
 """
 from typing import Any, cast
 from collections.abc import Mapping
+from datetime import datetime
+from pathlib import Path
 import math
+import time
 import traceback
 import numpy as np
 import jax
 from jaxtyping import Array
 import equinox as eqx
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
+from hydra.core.override_parser.overrides_parser import OverridesParser
+from hydra.core.override_parser.types import ValueType
+# local
 from src.data.data_structures import SeriesData
 from src.data.data_structures import ExpData
 from src.models.base_ode import BaseODE
+
+
+def printing_multirun_header(cfg: DictConfig, out_dir: Path) -> None:
+    """
+    Prints basic info
+    - number of runs
+    - what's being swept over
+    - make a box of what configs aren't in the sweep
+    ------- Fixed ---------
+    Data
+
+    Called once from the aggregation callback's on_multirun_start, before any job runs.
+
+    Returns:
+        None - prints to the terminal only
+
+    Args:
+        cfg - the multirun config the callback receives (with its hydra section)
+        out_dir - the aggregate folder the callback made, printed so it can be found
+            when quiet mode keeps each job's output out of the terminal
+    """
+    #----------------------------------------------------#
+    # Header for chosen run
+    #----------------------------------------------------#
+
+    sweep_dict = sweep_values(cfg)   # if in sweep_dict -> swept
+    # Optuna runs n_trials, whatever it searches; the basic sweeper runs every combination
+    n_trials = cfg.hydra.sweeper.get("n_trials")
+    num_runs = int(n_trials) if n_trials else math.prod(len(v) for v in sweep_dict.values())
+    choices = cfg.hydra.runtime.choices # all choices
+
+    preset = str(cfg.preset_name)
+
+    # (label shown, sweep key that would change this row, value in the base config)
+    # if its a config group you need choices[]
+    candidates = [
+        ("model",    "architecture",     str(cfg.architecture.name)),
+        # .get: some presets have no prior (e.g. testing, a pure MLP)
+        ("prior",    "priors",           choices.get("priors") or "none"),
+        ("data",     "data",             str(cfg.data.name)),
+        ("training", "training",         str(cfg.training.name)),
+        ("ode_init", "ode_init",         choices.get("ode_init") or "none"),
+        ("seed",     "experiments.seed", str(cfg.experiments.seed)),
+        ("launcher", "launchers",        choices["launchers"]),
+    ]
+    # a row is fixed when its sweep key is not swept
+    List_fixed = [(label, value) for label, sweep_key, value in candidates
+                  if sweep_key not in sweep_dict]
+    List_fixed.append(("preset", preset))
+
+    # Experiment tracking
+    wandb_on  = bool(getattr(getattr(cfg.experiments, "wandb",  None), "enabled", False))
+    mlflow_on = bool(getattr(getattr(cfg.experiments, "mlflow", None), "enabled", False))
+
+    # every swept value on one line, with the count; a long sweep wraps in the terminal
+    swept_rows = [(key, ", ".join(values) + ("  (range, Optuna picks)" if n_trials
+                                             else f"  ({len(values)} values)"))
+                  for key, values in sweep_dict.items()]
+
+    # box width from the fixed rows, so a long sweep doesn't stretch the dividers;
+    # labels from both sections so the colons line up
+    label_w = max(len(k) for k, _ in swept_rows + List_fixed)
+    col_w   = max(len(v) for _, v in List_fixed)
+    sep = "-" * (label_w + col_w + 5)
+
+    print()
+    print()
+    print(f"Multirun  ·  {num_runs} runs")
+    print(f"Sweep started at {datetime.now().strftime('%H.%M on %d.%m.%Y')}")
+    print(sep)
+    print(" Swept")
+    for key, val in swept_rows:
+        print(f"  {key:<{label_w}} : {val}")
+    print(sep)
+    print(" Fixed")
+    for key, val in List_fixed:
+        print(f"  {key:<{label_w}} : {val}")
+    print(sep)
+    print(" Experiment tracking")
+    print(f"  {'✓' if wandb_on  else '✗'} Weights & Biases logging")
+    print(f"  {'✓' if mlflow_on else '✗'} MLflow logging")
+    print(sep)
+    print(f"  folder : {out_dir}")
+    print()
+
+
+# known errors -> the short reason shown in the end box;
+# the full traceback stays in the run's fail_traceback.log
+SHORT_ERRORS = {
+    "maximum number of solver steps": "max_steps reached",
+}
+
+
+def short_error(error: str) -> str:
+    """
+    One-line reason for a failed run, for the end box of a multirun.
+
+    Returns:
+        reason - the short name from SHORT_ERRORS if the error contains one of its
+            patterns, else the error's first line ("" for no error)
+
+    Args:
+        error - the error message saved in the run's run_info.json
+
+    Example:
+        short_error("...EquinoxRuntimeError: The maximum number of solver steps was reached...")
+            -> "max_steps reached"
+        short_error("ValueError: boom")  -> "ValueError: boom"
+    """
+    for pattern, short in SHORT_ERRORS.items():
+        if pattern in error:
+            return short
+    return error.splitlines()[0] if error else ""
+
+
+def print_multirun_end(result: Any, t_start: float | None = None) -> None:
+    """
+    Closing box of a multirun, matching printing_multirun_header: when it finished, how many
+    runs completed, which did not (with their error), where the results are.
+    Each fact once; the aggregation itself prints nothing.
+
+    Returns:
+        None - prints only
+
+    Args:
+        result - the AggregateResult from aggregate_multirun / horizon_aggregator
+            (uses result.status and result.out_dir)
+        t_start - time.time() when the sweep started (the callback's self.t_start);
+            None when aggregating by hand later, then the title says "Aggregated at"
+    """
+    now = datetime.now().strftime("%H.%M on %d.%m.%Y")
+    if t_start is None:
+        title = f" Aggregated at {now}"
+    else:
+        title = f" Sweep finished at {now} (took {(time.time() - t_start) / 60:.1f} min)"
+
+    status = result.status
+    counts = status["status"].value_counts()
+    counts_text = ", ".join(f"{n} {name}" for name, n in counts.items())
+
+    rows = [("runs", f"{len(status)}  ({counts_text})")]
+
+    # every run that did not complete, by number, with a one-line reason: never silently dropped
+    not_completed = status[status["status"] != "completed"]
+    for i, (_, row) in enumerate(not_completed.iterrows()):
+        error = row["error"] if isinstance(row["error"], str) else ""
+        reason = short_error(error)
+        label = "not done" if i == 0 else ""
+        line = f"run {row['run_num']} {row['status']}"
+        rows.append((label, f"{line}: {reason}" if reason else line))
+
+    rows.append(("results", str(result.out_dir)))
+
+    # box as wide as the title; long values (errors, paths) just wrap in the terminal
+    label_w = max(len(label) for label, _ in rows)
+    sep = "-" * (len(title) + 2)
+    print()
+    print(sep)
+    print(title)
+    print(sep)
+    for label, value in rows:
+        print(f"  {label:<{label_w}} : {value}" if label else f"  {'':<{label_w}}   {value}")
+    print(sep)
+    print()
+
 
 def get_kinetic_parameter_names(model: BaseODE)->list[str]:
     """
@@ -32,79 +203,172 @@ def get_kinetic_parameters(model: BaseODE) -> dict[str, Any]:
     return {}
 
 
-def print_header(model: Any, loss_name: str = "loss") -> None:
+def loss_label(loss_cfg: Any, short: bool = False) -> str:
     """
-    prints header for node simulations in terminal
+    Readable name of the training loss from its config entry.
+
+    Returns:
+        label - the registry key for a plain loss (e.g. "mse");
+                for a CombinedLoss "fn×weight + fn×weight", or "combined" if short;
+                otherwise the class name from _target_
+
+    Args:
+        loss_cfg - cfg.training.loss: a string, or a config with _target_ (and terms)
+        short    - True gives a label that fits a printout column
     """
-    loss_col = loss_name.upper()
-    # train/rmse is sqrt(train_loss), so it is only a real RMSE when the loss is mse.
-    # used to show for mae/rel_rmse/log_mse too, where sqrt(loss) means nothing
-    show_rmse = loss_name.lower() == "mse"
+    if isinstance(loss_cfg, str):
+        return loss_cfg
+    if hasattr(loss_cfg, "terms"):
+        if short:
+            return "combined"
+        return " + ".join(f"{t['fn']}×{t['weight']}" for t in loss_cfg.terms)
+    target = str(getattr(loss_cfg, "_target_", "custom"))
+    return target.rsplit(".", maxsplit=1)[-1]
 
-    columns = ["Epoch", loss_col]
-    widths   = [6, 13]
-    if show_rmse:
-        columns.append("RMSE")
-        widths.append(13)
-    columns.append("Elapsed")
-    widths.append(10)
 
-    if hasattr(model, "prior"):
-        # only trainable params vary epoch to epoch -- a fixed one would just
-        # repeat the same number down every row.
-        param_names = [n for n in get_kinetic_parameter_names(model)
-                       if getattr(model.prior, n).trainable]
-        for name in param_names:
-            columns.append(name)
-            widths.append(10)
+def _trainable_kinetic_names(model: Any) -> list[str]:
+    """
+    Names of the trainable kinetic parameters: only these vary from epoch to epoch (a fixed
+    one would repeat the same number down every row), and only these are in the history.
+    """
+    if not hasattr(model, "prior"):
+        return []
+    return [n for n in get_kinetic_parameter_names(model) if getattr(model.prior, n).trainable]
 
+
+def _table_header(model: Any, loss_name: str) -> list[str]:
+    """
+    Header and separator of the training table: epoch, loss, the trainable kinetic
+    parameters, z0 per compartment in data units
+
+    Returns:
+        lines - [header, separator]
+
+    Args:
+        model     - the trained model (for the parameter and compartment names)
+        loss_name - this phase's loss, e.g. "mse", "obs_nll"
+    """
+    columns = ["Epoch", loss_name.upper()]
+    widths = [6, 13]
+    for name in _trainable_kinetic_names(model):
+        columns.append(name)
+        widths.append(10)
     # initial condition per compartment, data units (people): z0 is trainable too
     for name in _z0_column_names(model):
         columns.append(name)
         widths.append(11)
-
     header = " | ".join(f"{name:>{w}}" for name, w in zip(columns, widths))
     separator = "-|-".join("-" * w for w in widths)
-    print(header)
-    print(separator)
+    return [header, separator]
 
 
-
-
-def print_update(model: Any,
-                 metrics: dict[str, float],
-                 elapsed: float,
-                 loss_name: str = "loss") -> None:
+def _table_row(model: Any,
+               history: Mapping[str, Any],
+               i: int,
+               loss_name: str,
+               z0_data: np.ndarray | None) -> str:
     """
-    print live results to terminal
+    One row of the training table, from row i of the history; columns as _table_header
+
+    Args:
+        model     - the trained model (for the parameter names)
+        history   - training history, one entry per epoch
+        i         - index of the epoch in the history
+        loss_name - this phase's loss
+        z0_data   - z0 in data units at this epoch (None: no z0 columns)
     """
-    loss  = float(metrics.get("train/loss", float("nan")))
-    epoch = int(metrics.get("train/epoch", -1))
-
-    values = [
-        f"{epoch:6d}",
-        f"{loss:13.3e}",
-    ]
-    if loss_name.lower() == "mse":   # see print_header
-        rmse = float(metrics.get("train/rmse", float("nan")))
-        values.append(f"{'—':>13}" if math.isnan(rmse) else f"{rmse:13.3e}")
-    values.append(f"{elapsed:10.2f}")
-
-    # check for kinetic parameters -- must match print_header's column filter exactly
-    if hasattr(model, "prior"):
-        param_names = [n for n in get_kinetic_parameter_names(model)
-                       if getattr(model.prior, n).trainable]
-        for name in param_names:
-            key = f"model/{name}"
-            if key in metrics:
-                values.append(f"{float(metrics[key]):10.5f}")
-
-    # must match print_header's z0 columns
-    z0_data = get_initial_cond_data_units(model)
-    if z0_data is not None and _z0_column_names(model):
-        for value in np.atleast_1d(z0_data):
+    loss = float(history["train/loss"][i])
+    values = [f"{int(history['train/epoch'][i]):6d}", f"{loss:13.3e}"]
+    for name in _trainable_kinetic_names(model):
+        values.append(f"{float(history[f'model/{name}'][i]):10.5f}")
+    if z0_data is not None:
+        for value in z0_data:
             values.append(f"{float(value):11.4g}")
-    print(" | ".join(values))
+    return " | ".join(values)
+
+
+def _z0_data_units(model: Any, history: Mapping[str, Any], i: int) -> np.ndarray | None:
+    """
+    z0 at row i of the history, in data units (e.g. people)
+
+    The history stores model.z0 in model units. This undoes the scaling, as
+    get_initial_cond_data_units does for the live model.
+
+    Returns:
+        z0_data - shape (D,), or None if the model has no z0 columns
+    """
+    if not _z0_column_names(model):
+        return None
+    if "model/z0" in history:
+        z0 = np.asarray([history["model/z0"][i]])
+    else:
+        n = len(model.prior.state_names)
+        z0 = np.asarray([history[f"model/z0_{k}"][i] for k in range(n)])
+    return np.atleast_1d(np.asarray(model.target_scaler.inverse_transform(z0)))
+
+
+def write_run_report(path: Path,
+                     *,
+                     cfg: DictConfig,
+                     model: Any,
+                     history: Mapping[str, Any],
+                     train_seconds: float) -> bool:
+    """
+    The training table, written after training from the history (training runs every
+    stage as one scan, so there is no table to print while it runs).
+
+    One row every training.print_every epochs, with the columns the live table had: epoch,
+    loss, trainable kinetic parameters, z0 per compartment in data units.
+    A run with a warm-up (training.warmup) gets one table per phase, each under its own loss.
+    The elapsed time is given once, for the whole training, instead of per row.
+
+    Returns:
+        written - False when training.print_every is off or not below num_epochs (the live
+                  table didn't print then either), so no file is written
+
+    Args:
+        path          - where to write, e.g. run_dir / "run_report.txt"
+        cfg           - the run's config (training.print_every, num_epochs, loss, warmup)
+        model         - the trained model (parameter and compartment names, scaler)
+        history       - the training history (one entry per epoch)
+        train_seconds - wall time of the training, compile included
+    """
+    train_cfg = cfg.training
+    print_every = int(train_cfg.print_every or 0)
+    num_epochs = int(train_cfg.num_epochs)
+    if not 0 < print_every < num_epochs:
+        return False
+
+    # (first epoch, end epoch, loss, label) of each phase
+    warmup = OmegaConf.select(cfg, "training.warmup", default=None)
+    loss = loss_label(train_cfg.loss, short=True)
+    if warmup is None:
+        phases = [(0, num_epochs, loss, "")]
+    else:
+        n_warm = int(warmup.epochs)
+        phases = [(0, n_warm, str(warmup.loss), "Phase 1 of 2, warm-up"),
+                  (n_warm, num_epochs, loss, "Phase 2 of 2")]
+
+    epochs = [int(e) for e in history["train/epoch"]]
+    lines = [
+        f"Training report  ·  {cfg.get('preset_name', '')}  ·  {cfg.architecture.name}",
+        f"Training took {train_seconds:.2f} s (compile included)",
+        f"Loss: {loss_label(train_cfg.loss)}  |  prediction map: {type(model.predictor).__name__}",
+        f"One row every {print_every} epochs (training.print_every); z0 in data units",
+        "",
+    ]
+    for first, end, loss_name, label in phases:
+        if label:
+            lines.append(f"{label}: {loss_name}, epochs {first} to {end - 1}")
+        lines += _table_header(model, loss_name)
+        for i, epoch in enumerate(epochs):
+            if first <= epoch < end and epoch % print_every == 0:
+                lines.append(_table_row(model, history, i, loss_name,
+                                        _z0_data_units(model, history, i)))
+        lines.append("")
+
+    Path(path).write_text("\n".join(lines), encoding="utf-8")
+    return True
 
 
 def _z0_column_names(model: Any) -> list[str]:
@@ -115,7 +379,7 @@ def _z0_column_names(model: Any) -> list[str]:
         names - e.g. ["S0", "E0", "I0", "R0"] from prior.state_names,
                 [] if the model has no prior (MlpNode) or no z0
     """
-    if hasattr(model, "prior") and hasattr(model, "z0_phys"):
+    if hasattr(model, "prior") and hasattr(model, "z0"):
         return [f"{name}0" for name in model.prior.state_names]
     return []
 
@@ -134,13 +398,13 @@ def get_initial_latent_state(model: Any) -> np.ndarray | None:
 
 def get_initial_cond_data_units(model: Any) -> np.ndarray | None:
     """
-    z0 mapped back to data units (e.g. people), before any latent transform.
+    z0 mapped back to data units (e.g. people).
     model.z0 is in model units, which under y_scaler=max are divided by max_val.
     """
-    if not hasattr(model, "z0_phys"):
+    if not hasattr(model, "z0"):
         return None
-    # z0_phys works for both z0 paths (old z0_free + constraint, new z0 config block)
-    return np.asarray(model.target_scaler.inverse_transform(model.z0_phys))
+    # z0 works for both z0 paths (old z0_free + constraint, new z0 config block)
+    return np.asarray(model.target_scaler.inverse_transform(model.z0))
 
 
 def print_initial_condition(model: Any, title: str) -> None:
@@ -208,15 +472,24 @@ def print_initial_diags(cfg: DictConfig,
         _hcfg      = HydraConfig.get()
         prior_name   = _hcfg.runtime.choices.get("priors", "")
         launcher_name = _hcfg.runtime.choices.get("launchers", "local")
+        nn_name       = _hcfg.runtime.choices.get("nn", "")
     except Exception:  # pylint: disable=broad-except
         prior_name    = ""
         launcher_name = "local"
+        nn_name       = ""
+    # observation model (configs/noise/): the built object knows its family, also without Hydra
+    noise = getattr(model, "noise", None)
+    noise_name = noise.family if noise is not None else "none (point prediction)"
     wandb_on  = bool(getattr(getattr(cfg.experiments, "wandb",  None), "enabled", False))
     mlflow_on = bool(getattr(getattr(cfg.experiments, "mlflow", None), "enabled", False))
     from datetime import date
     rows = [
         ("model",    model_name),
-        ("prior",    prior_name),
+        ("nn",       nn_name),
+        ("noise",    noise_name),
+        # only models with a mechanistic prior (UDE, pure prior); a preset still selects a
+        # prior group for the pure NN models (mlp), which never use it
+        *([("prior", prior_name)] if getattr(model, "prior", None) is not None else []),
         ("data",     data_name),
         ("training", training_name),
         ("launcher", launcher_name),
@@ -466,20 +739,9 @@ def print_final_diags(model: Any,
     print()
 
 
-    #----------------------------------------------------#
-    # Infection peak — training vs forecast side by side
-    #----------------------------------------------------#
+
     label = analysis["col"].replace("_", " ")
 
-    def _peak_lines(prefix: str) -> tuple[str, str, str]:
-        diff_mag = float(analysis.get(f"{prefix}/diff_mag", float("nan")))
-        rel_diff = float(analysis.get(f"{prefix}/rel_diff", float("nan")))
-        diff_idx = int(analysis.get(f"{prefix}/diff_idx", 0))
-        timing   = "late" if diff_idx > 0 else "early" if diff_idx < 0 else "on-time"
-        line1 = f"Peak diff      = {diff_mag:.1f} [{label}]"
-        line2 = f"Relative error = {rel_diff * 100:.1f} %"
-        line3 = f"Timing         = {abs(diff_idx)} [idx] {timing}"
-        return line1, line2, line3
 
     def _scalar_lines(prefix: str) -> list[str]:
         metric_order = ["mse", "mae", "rmse", "rel_rmse"]
@@ -507,18 +769,6 @@ def print_final_diags(model: Any,
         print(sep)
         print()
 
-    tr_peak = list(_peak_lines("train_peak"))
-    fc_peak = list(_peak_lines("forecast_peak"))
-    tr_obs_mag = float(analysis.get("train_peak/obs_mag",    float("nan")))
-    fc_obs_mag = float(analysis.get("forecast_peak/obs_mag", float("nan")))
-    if np.isnan(tr_obs_mag) or np.isnan(fc_obs_mag):
-        peak_loc = ""
-    elif tr_obs_mag >= fc_obs_mag:
-        peak_loc = "  (peak in training)"
-    else:
-        peak_loc = "  (peak in forecast)"
-    _two_col_block(f"Infection peak analysis of data and predictions{peak_loc}",
-                   tr_peak, fc_peak)
 
     #----------------------------------------------------#
     #  Scalar error metrics — training vs forecast
@@ -550,3 +800,44 @@ def count_params_per_obj(model: eqx.Module, attr:str) -> int:
     if not hasattr(model, attr):
         return 0
     return count_parameters(sub)
+
+
+def sweep_values(cfg: DictConfig) -> dict[str, list[str]]:
+    """
+    What this multirun sweeps over, read the same way Hydra's basic sweeper reads it.
+    made a checking script for it - scripts/check_sweep_vals.py
+
+    uv run python scripts/check_sweep_vals.py prior_sweep_incidence
+
+    prior_sweep_incidence
+    priors (6): ['sis', 'sir', 'sirs', 'seis', 'seir', 'seirs']
+    data.time.time_scaling (2): ['max', 'none']
+    runs: 12
+
+
+    Returns:
+        swept - {key: [values]} for every swept key, e.g. {"priors": ["si", "sis", "sir"]}.
+            The number of runs is the product of the list lengths. A sweep with no fixed list
+            of values (Optuna's interval(a, b)) gives its range as the one entry, e.g.
+            {"training.l2_weight": ["tag(log, interval(1e-5, 1e-1))"]}; Optuna picks the values.
+
+    Args:
+        cfg - the multirun config the callback receives (with its hydra section)
+    """
+    # sweeps written in the preset, under hydra.sweeper.params, e.g. priors: si,sis,sir
+    params = [f"{key}={value}" for key, value in (cfg.hydra.sweeper.params or {}).items()]
+    # overrides typed on the command line, e.g. training.seed=1,2
+    task = list(cfg.hydra.overrides.task)
+
+    swept = {}
+    for override in OverridesParser.create().parse_overrides(params + task):
+        if override.value_type == ValueType.INTERVAL_SWEEP:
+            # a range, not a list: can't be enumerated (Hydra raises), keep its text
+            swept[override.key_or_group] = [override.input_line.split("=", 1)[1]]
+        elif override.is_sweep_override():
+            swept[override.key_or_group] = list(override.sweep_string_iterator())
+        else:
+            # a single value given later replaces an earlier sweep of the same key, as in
+            # Hydra's basic sweeper (e.g. a preset sweeps priors, the command line says priors=sir)
+            swept.pop(override.key_or_group, None)
+    return swept

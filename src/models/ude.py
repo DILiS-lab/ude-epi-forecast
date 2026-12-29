@@ -39,7 +39,7 @@ entries
 
 
 Requires BaseODE class which gives
--  z0, initial condition ( constraint + transform)
+-  z0, initial condition ( constraint )
 -  integration ( stepsize, dt0 )
 - solve
 - vector field
@@ -88,6 +88,8 @@ class UDE(BaseODE):
 
     # what does the NN see
     nn_input_mode: str = eqx.field(static=True) # time v full_states
+    # periods in days for nn_input_mode="fourier_time"; None otherwise
+    periods: Optional[tuple[float, ...]] = eqx.field(static=True)
 
     # where does the NN correct
     active_idx:   tuple[int, ...]   = eqx.field(static=True)
@@ -112,12 +114,17 @@ class UDE(BaseODE):
         alpha: tuple,
         construction: str,
         nn_input_mode: str = "full_state",
+        periods: Optional[tuple] = None,
         autonomous: bool = False,
-        transform_cfg: Optional[DictConfig] = None,
-        # ODE start: kinetic parameter name -> start value (build_ode_init); None keeps the yaml values
-        ode_start: Optional[dict[str, float]] = None,
-        # per-compartment z0 config block (new z0 path), None for the old path
-        z0_cfg: Optional[DictConfig] = None,):
+        # ODE start (build_ode_init): kinetic parameter name -> start value, for the prior;
+        # None keeps the yaml values
+        kinetic_start: dict[str, float] | None = None,
+        # compartment name -> start value (people), e.g. {"E": 21.3}, for the z0 entries (BaseODE);
+        # None keeps the yaml values
+        z0_start: dict[str, float] | None = None,      # None for the old path
+        z0_cfg: Optional[DictConfig] = None,
+        # observation model p(y | prediction), built by build_model from cfg.noise; None without one
+        noise: Optional[eqx.Module] = None,):
         key_model, key_z0, key_pred = jax.random.split(key, 3)
         key_nn, key_prior = jax.random.split(key_model, 2)
 
@@ -127,7 +134,7 @@ class UDE(BaseODE):
         # built before BaseODE, which needs prior.state_names for the z0 config block
         # each start overrides that parameter's value, e.g. beta={"value": 0.598};
         # instantiate merges these into its own copy, so prior_cfg (the run's config) is unchanged
-        start_overrides = {name: {"value": value} for name, value in (ode_start or {}).items()}
+        start_overrides = {name: {"value": value} for name, value in (kinetic_start or {}).items()}
         prior = hydra.utils.instantiate(prior_cfg,
                                         N=float(N_model),   # scaled
                                         key=key_prior,
@@ -138,7 +145,6 @@ class UDE(BaseODE):
             integration=integration,
             prediction=prediction,
             autonomous=autonomous,
-            transform_cfg=transform_cfg,
             t_scale=t_scale,
             target_scaler=target_scaler,
             N_model=N_model,
@@ -148,20 +154,24 @@ class UDE(BaseODE):
             init_strategy=init_strategy,
             z0_constraint=z0_constraint,
             z0_cfg=z0_cfg,
+            z0_start=z0_start,
             state_names=prior.state_names,
+            noise=noise,
         )
         self.prior = prior
 
         self.construction = str(construction).lower()
         self.interaction_level, self.interaction_type = construction_factory(self.construction)
         # either z0 path: unless the NN corrects the derivatives, the run keeps sum(z) = N
-        check_z0_mass_conservation(self.z0_phys, self.N, self.interaction_level)
+        check_z0_mass_conservation(self.z0, self.N, self.interaction_level)
 
 
         #--------------------------------------------#
         #  NN coupling
         #--------------------------------------------#
         self.nn_input_mode = str(nn_input_mode)
+        # config gives a list; a tuple of floats keeps the static field hashable
+        self.periods = None if periods is None else tuple(float(p) for p in periods)
         # in config :  alpha = [1.0 , 0.0 , ... ]
         # 1.0 => modulate the object
         # 0.0 => do not correct the object
@@ -356,17 +366,33 @@ class UDE(BaseODE):
         """
         assembles the vector field
         """
-        if self.transform is None:
-            z_phys = z
-        else:
-            z_phys = self.transform.decode(z)
+        dzdt = self.physical_rhs(t, z, args)
+        return self.t_scale * dzdt
 
-        dzdt = self.physical_rhs(t, z_phys, args)
-        dzdt = self.t_scale * dzdt
 
-        if self.transform is None:
-            return dzdt
-        return self.transform.pushforward(z_phys, dzdt)
+    def nn_input(self,
+                 t: Float[Array, ""],
+                 z: Float[Array, "D"],
+                 ) -> Float[Array, "..."]:
+        """
+        The input vector the correction networks see at (t, z). The one place
+        the input is built, shared by _nn_outputs and nn_input_sensitivity.
+
+        Returns:
+            nn_input - see make_nn_input for its length in each nn_input_mode
+
+        Args:
+            t - current model time (rescaled)
+            z - current state vector, shape (D,)
+        """
+        # t_scale and periods are only read in fourier_time mode
+        fourier = {}
+        if self.nn_input_mode == "fourier_time":
+            fourier = {"t_scale": self.t_scale, "periods": self.periods}
+        return make_nn_input(t, z, self.autonomous,
+                             nn_input_mode=self.nn_input_mode,
+                             N=self.N,
+                             **fourier)
 
 
     def _nn_outputs(self,
@@ -376,7 +402,7 @@ class UDE(BaseODE):
         """
         evaluation used by every interaction level.
         """
-        x = make_nn_input(t, z, self.autonomous, self.nn_input_mode, N=self.N)
+        x = self.nn_input(t, z)
         return tuple(jnp.squeeze(nn(x)) for nn in self.nn_raw)
 
 

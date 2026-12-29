@@ -6,7 +6,7 @@
 # 5 constructions = 5 runs.
 #
 # Run with:
-#   uv run python run_forecast.py --multirun presets=type_scan
+#   uv run python main.py --multirun presets=type_scan
 #
 # Note: with a trainable prior (seir) the mechanistic rates can absorb the
 # correction. To force the NN to do the work instead, freeze them explicitly --

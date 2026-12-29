@@ -7,13 +7,19 @@ ode_init:
   method: multistart_latin_hyper_cube
   n_starts: 4         # number of starts = number of runs (jobs) = bins per parameter
   ode_init_seed: 0      # which table; change it for another hypercube
-  row: 0              # set per job by the sweep below
+  row: 0              # set per job by the sweep below (the job's first row)
+  rows_per_job: 1     # starts per job; >1 runs rows row .. row + rows_per_job - 1 in one process
+  workers: 1          # threads per job for those rows (needs W&B, MLflow and master_panel off)
 
 hydra:
   mode: MULTIRUN
   sweeper:
     params:
-      ode_init.row: range(0, ${ode_init.n_starts})
+      ode_init.row: range(0, ${ode_init.n_starts}, ${ode_init.rows_per_job})
+  # one folder per job as before (0/, 1/, ...); with rows_per_job > 1 the job's folder is
+  # chunk_<job>/ and each row still gets its own <sweep>/<row>/ (main.py)
+  sweep:
+    subdir: ${multistart_subdir:${ode_init.rows_per_job},${hydra.job.num}}
 
   # writes ode_init_<prior>.csv/.json into the sweep folder once, before the jobs
   # (src/utils/hydra_callbacks.py); registered here so it only runs for multistarts

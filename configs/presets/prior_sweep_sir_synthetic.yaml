@@ -16,7 +16,7 @@
 # omega) keep that prior's settings.
 #
 # 6 runs. Run with:
-#   uv run python run_sweep.py presets=prior_sweep_sir_synthetic --trajectory prior
+#   uv run python main.py presets=prior_sweep_sir_synthetic
 preset_name: prior_sweep_sir_synthetic
 
 defaults:

@@ -15,7 +15,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from src.data.data_structures import SeriesData
+from src.data.data_structures import make_series_data
 from src.data.data_scalings import MaxScaler
 from src.models.model_utils import initial_conditions as ic
 from src.models.model_utils.z0_constraints import (
@@ -36,7 +36,8 @@ def physical_z0(constructor, constraint, scale: float) -> np.ndarray:
     scaler = MaxScaler(max_val=scale)
     y_scaled = scaler.transform(Y_RAW)
     N_scaled = float(scaler.transform(jnp.asarray(N_RAW)))
-    model_input = SeriesData(ts=jnp.arange(Y_RAW.shape[0], dtype=jnp.float32), y=y_scaled)
+    model_input = make_series_data(ts_raw=np.arange(Y_RAW.shape[0]), y=y_scaled,
+                                   t0_raw=0.0, grid_step=1.0, t_scale=1.0)
 
     z0_free = constructor(model_input, KEY, N_model=N_scaled)
     z0_scaled = constraint(z0_free, N_scaled, scaler)
@@ -152,8 +153,8 @@ def relative_step(scale: float, step: float) -> float:
     """I0 after a step in z0_free, divided by I0 before, for sir_data at the given scale."""
     scaler = MaxScaler(max_val=scale)
     N_scaled = float(scaler.transform(jnp.asarray(N_RAW)))
-    model_input = SeriesData(ts=jnp.arange(Y_RAW.shape[0], dtype=jnp.float32),
-                             y=scaler.transform(Y_RAW))
+    model_input = make_series_data(ts_raw=np.arange(Y_RAW.shape[0]), y=scaler.transform(Y_RAW),
+                                   t0_raw=0.0, grid_step=1.0, t_scale=1.0)
     z0_free = ic.sir_data(model_input, KEY, N_model=N_scaled)
     I0_before = compartment_flow_early(z0_free, N_scaled, scaler)[1]
     I0_after = compartment_flow_early(z0_free + step, N_scaled, scaler)[1]

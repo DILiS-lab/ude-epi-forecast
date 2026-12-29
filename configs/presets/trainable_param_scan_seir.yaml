@@ -7,7 +7,7 @@
 # known.
 #
 # Run with (aggregates automatically):
-#   uv run python run_sweep.py presets=trainable_param_scan_seir
+#   uv run python main.py presets=trainable_param_scan_seir
 preset_name: trainable_param_scan_seir
 
 defaults:

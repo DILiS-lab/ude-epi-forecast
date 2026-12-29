@@ -1,0 +1,5 @@
+# Log-normal observation model with mean = prediction: log y ~ N(log prediction - s^2/2, s^2),
+# one learned s (multiplicative noise; max scaling only shifts log y).
+# src/models/model_utils/observation_models.py. Needs training.loss: obs_nll.
+_target_: src.models.model_utils.observation_models.LogNormalNoise
+s_init: 0.3       # about +-30 %

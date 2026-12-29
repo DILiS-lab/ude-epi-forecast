@@ -2,9 +2,9 @@
 We have the following  methods for initialising kinetic parameters in compartment models
     1. user chosen fixed constant from config
     2. random drawn from a specificed probability distribution
-Then with either initialisation the kinetic parameter can be trainable/not so;
+Fixed initialisation can be trainable or not; random initialisation is trainable only:
 (fixed,  trainable), (fixed,  non-trainable)
-(random, trainable), (random, non-trainable)
+(random, trainable)
 
 
 
@@ -61,8 +61,10 @@ class KineticParameter(eqx.Module):
     # this is for trainable values for the kinetic parameters
     raw: Optional[Float[Array, ""]]
 
-    # this is for user specificed values but also for fixed initialisation of trainable
-    fixed_value: float = eqx.field(static=True)
+    # the value of a parameter that is not trainable (user value or random draw); None when
+    # trainable, whose start lives in raw. Static fields must not differ between the starts of
+    # a multistart: a per-start value here would give every start its own compiled program.
+    fixed_value: Optional[float] = eqx.field(static=True)
 
     # probability distribution for random initialisation of
     # kinetic parameters
@@ -95,9 +97,10 @@ class KineticParameter(eqx.Module):
         kinetic para choices=(initalisation, trainable)
 
         1) (random_init, trainable)
-        2) (random_init, non-trainable),
-        3) (deterministic, trainable),
-        4) (deterministic, non-trainable),
+        2) (deterministic, trainable),
+        3) (deterministic, non-trainable),
+        (random_init, non-trainable) raises: a fixed value that differs per start
+        is a static field, so every start would recompile
 
 
 
@@ -109,8 +112,9 @@ class KineticParameter(eqx.Module):
 
 
         Returns:
-            None - sets trainable, lower, upper, start_dist, random_init, fixed_value
-            (the start: value, or the draw from start_dist) and raw (None if not trainable)
+            None - sets trainable, lower, upper, start_dist, random_init, raw (the start, for
+            a trainable parameter; None otherwise) and fixed_value (the start, for a parameter
+            that is not trainable; None otherwise)
 
         Args:
             key         - JAX random key, from prior's seed; used
@@ -120,13 +124,16 @@ class KineticParameter(eqx.Module):
             upper       - upper bound; trainable always stays below
             trainable   - whether the optimiser updates the parameter
             random_init - start from start_dist instead of value; stored, so the run
-                          printout can say how the start was set
+                          printout can say how the start was set; needs trainable
             start_dist  - config block {dist_type, min_value, max_value}, or None;
                           must lie strictly inside (lower, upper)
         """
 
         if not random_init and value is None:
             raise ValueError("deterministic init needs value")
+
+        if random_init and not trainable:
+            raise ValueError("random_init=True needs trainable=True")
 
         if trainable and lower >= upper:
             raise ValueError(
@@ -186,6 +193,8 @@ class KineticParameter(eqx.Module):
         # logit is inverse sigmoid
         # raw is setup so that the value property will return u exactly, jax array
         self.raw = jax.scipy.special.logit(jnp.asarray(u, dtype=jnp.float32))
+        # the start now lives in raw; keep the static part free of per-start values
+        self.fixed_value = None
 
 
 

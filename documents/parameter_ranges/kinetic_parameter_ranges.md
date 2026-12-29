@@ -46,12 +46,13 @@ any single outbreak fit.
 | Tier       | Parameters                                               | Where the value comes from                                                                     |
 | ---------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Biological | `sigma`, `kappa`, `gamma`, `omega`, `prob_sym` | Hardcoded from this table. Properties of pathogen and host; stable across outbreaks.           |
-| Contextual | `beta`, `beta_I`, `beta_A`, `beta_P`             | **Derived per-dataset** from observed early growth rate `r`; see §4.7. Not hardcoded. |
+| Contextual | `beta`, `beta_I`, `beta_A`, `beta_P`             | Hardcoded from this table as R₀ × `gamma` (§4.7); `beta_A`, `beta_P` as ratios to `beta_I` (§4.8). Wide, because they vary between deployments. |
 
 `beta` is contact rate × transmissibility × intervention regime. It is the one parameter that
-genuinely differs between the deployments this framework targets, so it is estimated from the
-incoming data rather than fixed. The R₀ entries below exist only as a fallback range for when the
-growth-rate regression is ill-conditioned.
+genuinely differs between the deployments this framework targets, so its init range is
+deliberately wide: plausible R₀ × plausible `gamma`, from the R₀ entries below. The optimiser then
+fits it to the incoming data. Deriving a per-dataset start from the observed early growth rate `r`
+is a possible later refinement (§4.7), not the current design.
 
 ---
 
@@ -76,8 +77,9 @@ Three standing hazards:
    convention.** Four of the R₀ sources are reviews of a dimensionless quantity, and the two
    primary-modelling papers (`zhuang2020ijid`, `marziano2023eid`) have no compartmental incidence
    term at all — they are branching-process and renewal-equation estimators. So the literature
-   cannot resolve frequency- vs density-dependence for us. This *reinforces* the §4.7 decision to
-   derive `beta` from data rather than transfer it.
+   cannot resolve frequency- vs density-dependence for us. This is why §4.7 never transfers a
+   published `beta`: it builds the range as R₀ × `gamma` from the dimensionless R₀, which gives a
+   `beta` in our frequency-dependent convention regardless of the source papers' convention.
 3. **Basic vs effective R is the real comparability hazard.** `biggerstaff2014bmcid` explicitly
    pools R₀ and Rₑ into all five of its medians (its own stated limitation); `boelle2011influenza`
    argues none of its estimates is truly basic; `alimohamadi2020jpmph` by contrast *excluded* Rₑ
@@ -936,7 +938,7 @@ in much better shape — the BA.2 pair independently reproduces the BA.1 value t
 
 ---
 
-### 3.6 R₀ and transmission rate — fallback only
+### 3.6 R₀ and transmission rate
 
 #### Biggerstaff et al. 2014, BMC Infect Dis — influenza across a century
 
@@ -1074,7 +1076,7 @@ note: >
   Lancet paywall. The only entry in this file that cannot be verified by any available route.
   The 12-18 figure is a value the authors CITE FROM OTHERS AND THEN ARGUE AGAINST, not their
   estimate. The actual spread is recorded below secondhand.
-  Authors recommend locally-derived R0 over literature transfer - supporting the 4.7 design.
+  Authors recommend locally-derived R0 over literature transfer - the reason 4.7's range is wide.
 locator: Abstract only; stratified medians unavailable
 params:
   - {name: R0, value_range_commonly_cited: [12, 18], unit: dimensionless, source: assumed, caveat: "the figure the authors argue against (abstract: 'R0 estimates vary more than the often cited range of 12-18'); 'derived from a single study taking early data in England and New York' is dynamice2025pgph's wording, not Guerra's"}
@@ -1106,7 +1108,7 @@ note: >
   Only 12.8% of median estimates fall in the commonly cited 12-18 band; 75.0% fall BELOW 12 and
   12.2% above 18. Children-only surveys give a median of 13.2 vs 5.19 when adults are included,
   so the classic 12-18 figure is partly a sampling artefact.
-  This entry is why 4.7's broad fallback ceiling was raised: measles R0 reaches 147, not 18.
+  This entry is why 4.7's broad ceiling was raised: measles R0 reaches 147, not 18.
 locator: Results "Posterior R0 estimates" + Fig 1; period strata Results "Factors associated with R0"; priors Table 1
 params:
   - {name: R0, statistic: range, value_range: [0.93, 147], ci_low: [0.70, 1.00], ci_high: [76.5, 208], ci_type: credible, unit: dimensionless, source: fitted}
@@ -1635,23 +1637,25 @@ design_note: >
 sources: [buitragogarcia2020plosmed, buitragogarcia2022plosmed, ma2021jamanetworkopen, he2021jmedvirol, shang2022vaccines, yaneslane2020plosone]
 ```
 
-### 4.7 `beta`, `beta_I` — derived, not hardcoded
+### 4.7 `beta`, `beta_I` — R₀ × `gamma`
 
 ```yaml
 parameter: beta
 appears_in: all
 meaning: transmission rate
 unit: 1/day
-init_dist: derived-from-data
-method: early-exponential-growth
-formula:
-  sir_sis:  beta = r + gamma
-  seir:     beta = (r + sigma) * (r + gamma) / sigma
-where: r = early exponential growth rate, from regressing log(incidence) on t over the first points
-fallback_dist: loguniform
-fallback_range_covid_like: [0.15, 1.5]
-fallback_range_broad: [0.03, 15.0]
+init_dist: loguniform
+range_covid_like: [0.15, 1.5]
+range_broad: [0.03, 15.0]
 hard_bounds: [0.005, 50.0]
+construction: "beta = R0 * gamma (SIR: R0 = beta / gamma), plausible R0 x plausible gamma"
+possible_refinement:
+  # not implemented: a per-dataset start from the observed early growth rate r
+  method: early-exponential-growth
+  formula:
+    sir_sis:  beta = r + gamma
+    seir:     beta = (r + sigma) * (r + gamma) / sigma
+  where: r = early exponential growth rate, from regressing log(incidence) on t over the first points
 rationale: >
   beta is contact rate x transmissibility x intervention regime, not a disease constant, and it is
   the parameter that genuinely differs across the deployments this framework targets. Four of the
@@ -1664,13 +1668,14 @@ rationale: >
     growth-start date.
   - boelle2011influenza shows the assumed generation time alone moving R0 from 3.1 to 2.2,
     3.4 to 1.9, and 2.0 to 1.4.
-  Deriving beta from observed growth is automatic, adapts per dataset, and starts the optimiser on
-  the manifold already consistent with the data.
+  So no single literature beta is transferred. Instead the init range is plausible R0 x plausible
+  gamma, made wide enough to cover the whole deployment envelope, and the optimiser fits beta to
+  the data from a start inside it. Per §1, a too-wide range costs restarts; a too-narrow one costs
+  the basin.
   NOTE: no source in this file states its incidence convention, so the literature cannot even
-  resolve frequency- vs density-dependence for us. That is a further argument for deriving beta.
-fallback_rationale: >
-  Used only when the growth regression is ill-conditioned (declining or flat early data, too few
-  points, near-zero counts). Range = plausible R0 x plausible gamma.
+  resolve frequency- vs density-dependence for us. Building beta from the dimensionless R0 avoids
+  the problem: R0 x gamma is a beta in our frequency-dependent convention (beta*S*I/N).
+range_rationale: >
   Lower end: zoonotic/novel influenza R0 median 0.34 (biggerstaff2014bmcid) and seasonal 1.28,
   times gamma 0.10 -> ~0.03.
   Upper end raised substantially: dynamice2025pgph fits measles R0 up to 147 (95% CrI 76.5-208)
@@ -1678,10 +1683,11 @@ fallback_rationale: >
   At gamma ~0.10 that implies beta up to ~15.
   For COVID-like deployments, R0 1.82 (dhungel2022ijerph bias-corrected) to ~6.5
   (alimohamadi2020jpmph upper study range) times gamma 0.10-0.25 -> roughly 0.15-1.5.
-  ALWAYS log which branch fired.
 correction_history: >
-  An earlier version set fallback_range_broad to [0.10, 3.0] on the reasoning that it "extends to
-  measles-like R0", treating that as ~18. dynamice2025pgph puts the measles ceiling at 147, so the
+  An earlier version treated these ranges as a fallback for a per-dataset derivation from the
+  early growth rate r; they are now the init ranges, and the derivation is a possible refinement.
+  An earlier version set range_broad (then fallback_range_broad) to [0.10, 3.0] on the reasoning
+  that it "extends to measles-like R0", treating that as ~18. dynamice2025pgph puts the measles ceiling at 147, so the
   upper bound was nearly an order of magnitude too low.
 sources: [dhungel2022ijerph, alimohamadi2020jpmph, biggerstaff2014bmcid, guerra2017lancetid, dynamice2025pgph, boelle2011influenza, zhuang2020ijid, marziano2023eid]
 ```
@@ -1767,12 +1773,12 @@ statements of belief, and should never bind during a normal fit.
 | `kappa`    | log-uniform        | 0.25 – 1.0     | 0.20 – 5.0   | 0.05 – 10.0  | presymptomatic ≈ 2 d mean                   |
 | `omega`    | log-uniform        | 3e-4 – 4e-3    | 1e-5 – 1e-2  | 1e-6 – 5e-2  | protection at 4/40/80 weeks                  |
 | `prob_sym` | uniform            | 0.65 – 0.92    | 0.30 – 0.98  | 0.05 – 0.99  | stated 80% (75–83%)                         |
-| `beta`     | **derived**  | `r + gamma`   | `r + gamma` | 0.005 – 50.0 | early growth rate                            |
+| `beta`     | log-uniform        | 0.15 – 1.5     | 0.03 – 15.0  | 0.005 – 50.0 | R₀ × `gamma` (§4.7)                          |
 | `beta_A`   | ratio ×`beta_I` | 0.11 – 0.95    | 0.11 – 0.95  | 0.001 – 10.0 | relative SAR 0.32,**PI**               |
 | `beta_P`   | ratio ×`beta_I` | 0.5 – 2.0      | 0.5 – 2.0    | 0.001 – 10.0 | relative SAR 1.00                            |
 
 Coverage check: `sigma` broad spans 1.5 decades, `gamma` 1.1, `kappa` 1.4, `omega` 3.0,
-`beta` fallback 2.7. `omega` is the widest and therefore the binding constraint: with 10
+`beta` 2.7. `omega` is the widest and therefore the binding constraint: with 10
 log-uniform restarts, consecutive draws sit ~0.3 decades apart. If that resolution proves too
 coarse, **add restarts rather than narrowing the range** — the ranges are wide because the
 evidence is genuinely ambiguous, not because they are unconsidered.
@@ -1790,7 +1796,7 @@ evidence is genuinely ambiguous, not because they are unconsidered.
 | Flacco 2022 (`10.3389/fmed.2022.1023507`)          | Vaccine-conferred reinfection protection as odds ratios; not convertible to a natural-immunity waning rate.                                                                                                                                                                                                                                                                                                                            |
 | Nka 2022 (`10.1371/journal.pone.0272839`)          | Protocol only, no results.                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Shi 2024 (`10.1111/irv.13348`)                     | Omicron household asymptomatic proportion — only 3 eligible studies, authors declined to pool.                                                                                                                                                                                                                                                                                                                                        |
-| Direct fitted`beta` values                         | Deliberately not collected;`beta` is derived per-dataset (§4.7).                                                                                                                                                                                                                                                                                                                                                                    |
+| Direct fitted`beta` values                         | Deliberately not collected;`beta` is built as R₀ × `gamma` (§4.7).                                                                                                                                                                                                                                                                                                                                                                    |
 | Pertussis, mumps R₀                                 | Searched, no high-quality systematic review retrieved. Outside the respiratory-viral envelope anyway.                                                                                                                                                                                                                                                                                                                                  |
 | Casey-Bryars 2021 (`10.1136/bmjopen-2020-041240`)  | Removed after human verification. Its reported quantity (mean transmission time relative to onset, the centre of mass of the generation-time distribution) maps to no kinetic parameter here, it never estimates a latent period, and its across-estimate summaries could not be matched to the paper. Its only remaining use, corroborating the presymptomatic share of transmission, is covered by`byrne2020bmjopen` via He et al. |
 | Influenza infectious period from a systematic review | None retrieved, but no longer needed —`chan2024medrxiv` estimates it directly.                                                                                                                                                                                                                                                                                                                                                      |

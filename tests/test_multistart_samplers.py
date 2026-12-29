@@ -13,6 +13,9 @@ Tests:
     test_picks_start_dist_in_yaml_order    - every parameter with a start_dist, in yaml order
     test_random_init_raises                - the single-start flag can't mix with ode_init
     test_start_dist_outside_bounds_raises  - a start range reaching the bounds stops the run
+    test_z0_columns_after_kinetic          - z0 entries with a start_dist: columns z0.E, after kinetic
+                                             (SEIR, SEPIAR, SEIS z0 blocks)
+    test_z0_start_dist_outside_bounds_raises - z0 entries get the same bounds check
 """
 import numpy as np
 import pytest
@@ -24,6 +27,7 @@ from src.models.model_utils.initialisation_samplers import (
     latin_hyper_cube_init,
     sampled_parameters,
     KINETIC_PARAMETER_TARGET,
+    INITIAL_CONDITION_TARGET,
 )
 from src.models.model_utils.probability_distributions import LogUniform, Uniform
 
@@ -114,27 +118,30 @@ def test_same_key_same_table(sampler, seed):
 
 def _prior():
     """
-    A small prior block, one kinetic parameter of each kind, in this yaml order:
+    The kinetic block (cfg.priors.prior) of an SEIRS prior: its four parameters, one of each
+    kind. sampled_parameters only reads the blocks, never builds the prior, and the kinetic
+    and z0 loops are separate, so the z0 blocks below don't have to be SEIRS too.
+    In this yaml order:
         beta  - trainable, start_dist         -> sampled
-        rho   - trainable, no start_dist      -> starts at value
         gamma - trainable, start_dist         -> sampled
         sigma - not trainable, has start_dist -> sampled
+        omega - trainable, no start_dist      -> starts at value (waning, R -> S)
     A new one per call, since some tests change it.
     """
     return OmegaConf.create({
-        "_target_": "src.priors.seir.PriorSeir",
+        "_target_": "src.priors.seirs.PriorSeirs",
         "_recursive_": False,
         "beta": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.05, "upper": 2.0,
                  "value": 0.3, "trainable": True,
                  "start_dist": {"dist_type": "log_uniform", "min_value": 0.15, "max_value": 1.5}},
-        "rho": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.01, "upper": 1.0,
-                "value": 0.5, "trainable": True},
         "gamma": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.05, "upper": 0.8,
                   "value": 0.14, "trainable": True,
                   "start_dist": {"dist_type": "uniform", "min_value": 0.1, "max_value": 0.25}},
         "sigma": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.02, "upper": 1.0,
                   "value": 0.2, "trainable": False,
                   "start_dist": {"dist_type": "log_uniform", "min_value": 0.17, "max_value": 0.45}},
+        "omega": {"_target_": KINETIC_PARAMETER_TARGET, "lower": 0.001, "upper": 0.5,
+                  "value": 0.01, "trainable": True},
     })
 
 
@@ -142,7 +149,7 @@ def test_picks_start_dist_in_yaml_order():
     """
     Every parameter with a start_dist is a column, trainable or not, in yaml order (column d
     is names[d]), each with the distribution its start_dist describes. sigma doesn't train but
-    is still drawn; rho (no start_dist) starts at its value.
+    is still drawn; omega (no start_dist) starts at its value.
     """
     names, dists = sampled_parameters(_prior())
     assert names == ["beta", "gamma", "sigma"]
@@ -176,3 +183,100 @@ def test_start_dist_outside_bounds_raises(min_value, max_value):
     prior.beta.start_dist.max_value = max_value
     with pytest.raises(ValueError, match="inside its bounds"):
         sampled_parameters(prior)
+
+
+# z0 blocks (cfg.priors.z0) for three compartment models. sampled_parameters only reads the
+# block, never the model, so these differ in what matters to it: how many entries, which are
+# sampled, and where the gaps are.
+MASS_CONSERVATION_TARGET = "src.models.model_utils.initial_integration_condition.MassConservation"
+
+
+def _sampled_entry(value, min_value, max_value):
+    """One IntegrationInitialCondition with a start_dist (bounds (1, 1e5)) -> a z0 column."""
+    return {"_target_": INITIAL_CONDITION_TARGET, "lower": 1, "upper": 1e5, "value": value,
+            "trainable": True,
+            "start_dist": {"dist_type": "log_uniform", "min_value": min_value, "max_value": max_value}}
+
+
+def _z0_seir():
+    """
+    SEIR, in this yaml order:
+        S - MassConservation (N - sum of the others) -> no column
+        E - start_dist                               -> sampled, column z0.E
+        I - trainable, no start_dist                 -> starts at value
+        R - fixed at 0                               -> starts at value
+    A new one per call, since some tests change it.
+    """
+    return OmegaConf.create({
+        "S": {"_target_": MASS_CONSERVATION_TARGET},
+        "E": _sampled_entry(50, 10, 1000),
+        "I": {"_target_": INITIAL_CONDITION_TARGET, "lower": 1, "upper": 1e5, "value": 30,
+              "trainable": True},
+        "R": {"_target_": INITIAL_CONDITION_TARGET, "value": 0},
+    })
+
+
+def _z0_sepiar():
+    """
+    SEPIAR, in this yaml order (several z0 columns, with gaps between them):
+        S - MassConservation -> no column
+        E - start_dist       -> sampled, column z0.E
+        P - start_dist       -> sampled, column z0.P
+        I - no start_dist    -> starts at value
+        A - start_dist       -> sampled, column z0.A
+        R - fixed at 0       -> starts at value
+    """
+    return OmegaConf.create({
+        "S": {"_target_": MASS_CONSERVATION_TARGET},
+        "E": _sampled_entry(50, 10, 1000),
+        "P": _sampled_entry(20, 5, 500),
+        "I": {"_target_": INITIAL_CONDITION_TARGET, "lower": 1, "upper": 1e5, "value": 30,
+              "trainable": True},
+        "A": _sampled_entry(10, 2, 200),
+        "R": {"_target_": INITIAL_CONDITION_TARGET, "value": 0},
+    })
+
+
+def _z0_seis():
+    """
+    SEIS, in this yaml order (no R: infected go back to S):
+        S - MassConservation -> no column
+        E - start_dist       -> sampled, column z0.E
+        I - start_dist       -> sampled, column z0.I
+    """
+    return OmegaConf.create({
+        "S": {"_target_": MASS_CONSERVATION_TARGET},
+        "E": _sampled_entry(50, 10, 1000),
+        "I": _sampled_entry(30, 5, 500),
+    })
+
+
+@pytest.mark.parametrize("z0_block, z0_columns", [
+    (_z0_seir(), ["z0.E"]),
+    (_z0_sepiar(), ["z0.E", "z0.P", "z0.A"]),
+    (_z0_seis(), ["z0.E", "z0.I"]),
+], ids=["seir", "sepiar", "seis"])
+def test_z0_columns_after_kinetic(z0_block, z0_columns):
+    """
+    z0 entries with a start_dist are columns too, named z0.<name>, in yaml order, after all the
+    kinetic columns. S (MassConservation) is never a column; entries without a start_dist start
+    at their value. Each z0 column gets the distribution its start_dist describes.
+    """
+    names, dists = sampled_parameters(_prior(), z0_block)
+    assert names == ["beta", "gamma", "sigma"] + z0_columns
+
+    # the z0 columns' distributions, in the same order
+    for column, dist in zip(names[3:], dists[3:]):
+        start_dist = z0_block[column.removeprefix("z0.")].start_dist
+        assert dist == LogUniform(min_value=start_dist.min_value, max_value=start_dist.max_value)
+
+
+def test_z0_start_dist_outside_bounds_raises():
+    """
+    The z0 entries get the same checks as the kinetic ones: E's start range reaching above
+    its upper bound stops the multistart, and the error names the column, z0.E.
+    """
+    z0 = _z0_seir()
+    z0.E.start_dist.max_value = 2e5      # E's bounds are (1, 1e5)
+    with pytest.raises(ValueError, match="z0.E"):
+        sampled_parameters(_prior(), z0)
