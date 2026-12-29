@@ -349,10 +349,13 @@ def write_run_report(path: Path,
                   (n_warm, num_epochs, loss, "Phase 2 of 2")]
 
     epochs = [int(e) for e in history["train/epoch"]]
+    # a model without an ODE (a baseline) has no prediction map
+    predictor = getattr(model, "predictor", None)
+    predictor_name = "none" if predictor is None else type(predictor).__name__
     lines = [
         f"Training report  ·  {cfg.get('preset_name', '')}  ·  {cfg.architecture.name}",
         f"Training took {train_seconds:.2f} s (compile included)",
-        f"Loss: {loss_label(train_cfg.loss)}  |  prediction map: {type(model.predictor).__name__}",
+        f"Loss: {loss_label(train_cfg.loss)}  |  prediction map: {predictor_name}",
         f"One row every {print_every} epochs (training.print_every); z0 in data units",
         "",
     ]
