@@ -56,7 +56,6 @@ def test_ww_prediction_is_rho_times_shedding_compartments():
     """In the built ww_infA model, the prediction from the solved trajectory equals
     rho * sum of the shedding compartments, and is finite and positive."""
     model, exp_data = build_ww_model()
-    assert model.transform is None   # sol.ys is then the physical state
 
     sol = model.solve(model_input=exp_data.training)
     predicted = model.prediction(sol.ts, sol.ys)
@@ -92,7 +91,6 @@ def test_ww_pipeline_runs_and_saves_master_panel(tmp_path):
         "hydra.mode=RUN",
         f"hydra.run.dir={run_dir}",
         "training.num_epochs=5",
-        "training.patience=100",
         "training.print_every=999999",
         "experiments.wandb.enabled=false",
         "experiments.mlflow.enabled=false",

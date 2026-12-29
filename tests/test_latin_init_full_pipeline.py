@@ -67,7 +67,6 @@ def test_lhs_jobs_start_from_their_table_rows(tmp_path, method):
 
         # tiny training
         "training.num_epochs=1",
-        "training.patience=100",
         "training.print_every=999999",
 
         # silent
@@ -119,7 +118,6 @@ def test_z0_multistart_jobs_start_from_their_table_rows(tmp_path):
 
         # tiny training
         "training.num_epochs=1",
-        "training.patience=100",
         "training.print_every=999999",
 
         # silent
@@ -181,7 +179,6 @@ def test_multistart_jobs_get_own_network(tmp_path):
 
         # tiny training
         "training.num_epochs=1",
-        "training.patience=100",
         "training.print_every=999999",
 
         # silent

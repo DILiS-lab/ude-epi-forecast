@@ -3,7 +3,6 @@ This module generates a neural ode;
     dy/dt = f_v    where the vector field on the rhs is given by f_v() =  MLP().
 
 NN choices (width, depth, archoitecture, ...) in configs/architecture/mlp.yaml
-Can also use a probablistic prediction map (mlp_uq)
 
 NOTE this module is designed to work MLPs not CNNs
 """
@@ -47,9 +46,9 @@ class MlpNode(BaseODE):
                 target_scaler: DataScaler,
                 alpha_nn: float = 1.0,
                 autonomous: bool = False,
-                transform_cfg: Optional[DictConfig]= None,
                 kinetic_start: dict[str, float] | None = None,
                 z0_start: dict[str, float] | None = None,
+                noise: Optional[eqx.Module] = None,
     ):
         """
         Build a Neural ODE: the base class (solver, z0, predictor), then the MLP
@@ -70,7 +69,6 @@ class MlpNode(BaseODE):
             target_scaler - scaler of the observations (input data y)
             alpha_nn      - scale of the MLP output
             autonomous    - true: MLP sees z only; false: MLP sees (t, z)
-            transform_cfg - optional latent-space transform (not data transformation)
             kinetic_start - unused, build_model passes it to every model
             z0_start      - unused, build_model passes it to every model
         """
@@ -86,7 +84,6 @@ class MlpNode(BaseODE):
             integration=integration,
             prediction=prediction,
             autonomous=autonomous,
-            transform_cfg=transform_cfg,
             t_scale=t_scale,
             target_scaler=target_scaler,
             N_model=N_model,
@@ -95,6 +92,7 @@ class MlpNode(BaseODE):
             model_input=model_input,
             init_strategy=init_strategy,
             z0_constraint=z0_constraint,
+            noise=noise,
         )
         # dynamics scale
         self.alpha_nn = float(alpha_nn)

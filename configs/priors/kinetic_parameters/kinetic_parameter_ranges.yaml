@@ -1,0 +1,57 @@
+# Literature ranges for the kinetic parameters, per day (1/day; prob_sym is a fraction).
+#
+# Source of truth: documents/parameter_ranges/kinetic_parameter_ranges.md, Part 2 (section 4).
+# Only the broad init range and the hard bounds are used here; tests/test_kinetic_parameter_ranges.py
+# checks every number against the doc's section 4 blocks (range_broad, hard_bounds, init_dist).
+#
+#   dist_type          - start_dist distribution: log_uniform | uniform
+#   broad_min/max      - start_dist range: where a random start is drawn from
+#   hard_min/max       - lower/upper: training bounds, numerical guardrails only
+#
+# Loaded by a prior yaml into priors.kinetic_parameter_ranges and read by the per-parameter
+# yamls next to this file (sigma.yaml, ...).
+#
+# Not here (yet): the ratio parameters gamma_A, beta_A, beta_P (doc sections 4.3, 4.8) and
+# sir_quad's quadratic-incidence sigma (doc section 6: no literature value).
+
+sigma:      # latent progression E -> I (or E -> P), section 4.1
+  dist_type: log_uniform
+  broad_min: 0.08
+  broad_max: 2.5
+  hard_min: 0.02
+  hard_max: 5.0
+
+gamma:      # recovery I -> R, section 4.2
+  dist_type: log_uniform
+  broad_min: 0.07
+  broad_max: 0.85
+  hard_min: 0.02
+  hard_max: 2.0
+
+kappa:      # presymptomatic progression P -> I/A, section 4.4
+  dist_type: log_uniform
+  broad_min: 0.20
+  broad_max: 5.0
+  hard_min: 0.05
+  hard_max: 10.0
+
+omega:      # waning immunity R -> S, section 4.5
+  dist_type: log_uniform
+  broad_min: 1.0e-5
+  broad_max: 1.0e-2
+  hard_min: 1.0e-6
+  hard_max: 5.0e-2
+
+prob_sym:   # symptomatic fraction (prob_symptom in the prior yamls), section 4.6
+  dist_type: uniform
+  broad_min: 0.30
+  broad_max: 0.98
+  hard_min: 0.05
+  hard_max: 0.99
+
+beta:       # transmission rate, R0 x gamma, section 4.7
+  dist_type: log_uniform
+  broad_min: 0.03
+  broad_max: 15.0
+  hard_min: 0.005
+  hard_max: 50.0

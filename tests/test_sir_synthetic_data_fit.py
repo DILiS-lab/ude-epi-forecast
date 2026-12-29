@@ -94,8 +94,8 @@ def test_exact_prior_starts_on_the_data(tmp_path, architecture, prediction_overr
     assert len(result_files) == 1, f"{architecture}: expected one results file, found {len(result_files)}"
 
     with np.load(result_files[0]) as npz:
-        train_rmse = float(npz["train/rmse"])
-        forecast_rmse = float(npz["forecast/rmse"])
+        train_rmse = float(np.sqrt(npz["train/mse"]))
+        forecast_rmse = float(np.sqrt(npz["forecast/mse"]))
 
     assert train_rmse < 0.5, f"{architecture}: train RMSE {train_rmse:.3f} people"
     assert forecast_rmse < 0.5, f"{architecture}: forecast RMSE {forecast_rmse:.3f} people"

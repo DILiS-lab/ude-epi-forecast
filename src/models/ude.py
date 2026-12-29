@@ -39,7 +39,7 @@ entries
 
 
 Requires BaseODE class which gives
--  z0, initial condition ( constraint + transform)
+-  z0, initial condition ( constraint )
 -  integration ( stepsize, dt0 )
 - solve
 - vector field
@@ -116,14 +116,15 @@ class UDE(BaseODE):
         nn_input_mode: str = "full_state",
         periods: Optional[tuple] = None,
         autonomous: bool = False,
-        transform_cfg: Optional[DictConfig] = None,
         # ODE start (build_ode_init): kinetic parameter name -> start value, for the prior;
         # None keeps the yaml values
         kinetic_start: dict[str, float] | None = None,
         # compartment name -> start value (people), e.g. {"E": 21.3}, for the z0 entries (BaseODE);
         # None keeps the yaml values
         z0_start: dict[str, float] | None = None,      # None for the old path
-        z0_cfg: Optional[DictConfig] = None,):
+        z0_cfg: Optional[DictConfig] = None,
+        # observation model p(y | prediction), built by build_model from cfg.noise; None without one
+        noise: Optional[eqx.Module] = None,):
         key_model, key_z0, key_pred = jax.random.split(key, 3)
         key_nn, key_prior = jax.random.split(key_model, 2)
 
@@ -144,7 +145,6 @@ class UDE(BaseODE):
             integration=integration,
             prediction=prediction,
             autonomous=autonomous,
-            transform_cfg=transform_cfg,
             t_scale=t_scale,
             target_scaler=target_scaler,
             N_model=N_model,
@@ -156,13 +156,14 @@ class UDE(BaseODE):
             z0_cfg=z0_cfg,
             z0_start=z0_start,
             state_names=prior.state_names,
+            noise=noise,
         )
         self.prior = prior
 
         self.construction = str(construction).lower()
         self.interaction_level, self.interaction_type = construction_factory(self.construction)
         # either z0 path: unless the NN corrects the derivatives, the run keeps sum(z) = N
-        check_z0_mass_conservation(self.z0_phys, self.N, self.interaction_level)
+        check_z0_mass_conservation(self.z0, self.N, self.interaction_level)
 
 
         #--------------------------------------------#
@@ -365,17 +366,8 @@ class UDE(BaseODE):
         """
         assembles the vector field
         """
-        if self.transform is None:
-            z_phys = z
-        else:
-            z_phys = self.transform.decode(z)
-
-        dzdt = self.physical_rhs(t, z_phys, args)
-        dzdt = self.t_scale * dzdt
-
-        if self.transform is None:
-            return dzdt
-        return self.transform.pushforward(z_phys, dzdt)
+        dzdt = self.physical_rhs(t, z, args)
+        return self.t_scale * dzdt
 
 
     def nn_input(self,

@@ -23,7 +23,6 @@ experiments:
 
 ### model options;
 # derivative_additive, process_perturbative,  parameter_additive, mlp,  pure_prior
-# mlp_uq, ude_uq,  (( require UQ training for loss function ))
 
 
 
@@ -38,7 +37,7 @@ experiments:
 
 ### training options
 #  curriculum,
-#   standard , standard_uncertainty
+#   standard
 
 
 ### launchers options;

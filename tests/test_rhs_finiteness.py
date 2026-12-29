@@ -262,7 +262,6 @@ def _make_solve_ready_ude(prior, z0, active_idx, construction):
         ("N", 1.0),
         ("t_scale", 1.0),
         ("target_scaler", IdentityScaler()),
-        ("transform", None),
         ("default_args", None),
         ("dt0", 0.1),
         ("max_steps", 100_000),
@@ -271,6 +270,7 @@ def _make_solve_ready_ude(prior, z0, active_idx, construction):
         ("constraints_fn", lambda free, N, scaler: free),
         ("z0_free", jnp.asarray(z0, dtype=jnp.float32)),
         ("z0_params", None),
+        ("noise", None),
         ("periods", None),
     ]:
         object.__setattr__(ude, name, val)

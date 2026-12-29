@@ -365,7 +365,7 @@ def test_fixed_start_in_people_comes_back_in_people():
     """
     model, exp_data = build(["priors=sir_z0_new", *SIR_SYNTHETIC,
                              "priors.z0.I.random_init=false", "priors.z0.I.value=10"])
-    z0_people = np.asarray(exp_data.target_scaler.inverse_transform(model.z0_phys))
+    z0_people = np.asarray(exp_data.target_scaler.inverse_transform(model.z0))
     np.testing.assert_allclose(z0_people, [1000.0, 10.0, 0.0], rtol=1e-5)
 
 

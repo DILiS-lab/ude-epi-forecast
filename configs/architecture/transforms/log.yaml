@@ -1,5 +1,0 @@
-# @package _global_
-architecture:
-  model:
-    transform_cfg:
-      _target_: src.models.model_utils.model_transform.LogTransform

@@ -1,0 +1,55 @@
+# @package _global_
+# Per-group learning rates experiment (experiments/per_group_learning_rates/README.md), arm "single":
+# one learning rate (1e-3) for everything: network weights, kinetic parameters, initial values.
+# The other arm (per_group_lr_grouped.yaml) is this preset plus training.param_groups.
+#
+# Setup = the first multistart_usefulness run (2026-11-09): parameter-correcting UDE (beta corrected)
+# on COVID Germany wave 1, train days 0-30, forecast 31-99, 1000 Latin hypercube starts. Each start
+# differs in beta/gamma/sigma (table row), E0/I0 and the network's initial weights (seed = row).
+#
+# On allegro:  bash experiments/per_group_learning_rates/run.sh
+# Locally, a few starts:  uv run python main.py presets=per_group_lr_single ode_init.n_starts=4
+preset_name: per_group_lr_single
+
+defaults:
+  - /presets/basic_run
+  - override /architecture: parameter_additive          # corrects beta (priors.alpha_parameter [1, 0, 0])
+  - override /priors: seir_literature_z0                 # literature ranges + z0 block (E0/I0 drawn)
+  - override /data: covid_counts_max                     # max scaling, fitted on the training window
+  - override /experiments: forecast
+  - override /ode_init: multistart_latin_hyper_cube
+  - _self_
+
+experiments:
+  train_end: 30        # train on days 0-30 (peak is day 25)
+  horizon: ${sub:99,${experiments.train_end}}  # forecast up to day 99
+  seed: ${ode_init.row}  # each start its own seed: E0/I0 draw and network weights differ per start
+  wandb:
+    enabled: false
+  mlflow:
+    enabled: false
+  plotting:
+    master_panel: false
+    show: false
+    save_individual: false
+  print:
+    enabled: false
+
+architecture:
+  model:
+    nn_input_mode: time  # the network sees t only: beta(t) is a function of time
+
+ode_init:
+  n_starts: 1000
+  ode_init_seed: 0     # same starts table in both arms
+
+training:
+  num_epochs: 5000
+  patience: 5000       # no early stopping: every start gets the same budget
+  optimizer:
+    learning_rate:
+      init_value: 1e-3 # every parameter group (no param_groups block)
+
+hydra:
+  sweep:
+    dir: multirun/per_group_learning_rates/single/${now:%Y-%m-%d_%H-%M-%S}

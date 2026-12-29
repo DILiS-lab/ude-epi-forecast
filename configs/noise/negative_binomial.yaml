@@ -1,0 +1,7 @@
+# Negative binomial (NB2) observation model on counts: mean = prediction,
+# variance = mean + mean^2 / phi, one learned dispersion phi (phi -> infinity: Poisson).
+# Evaluated on counts (the target scaler is inverted first), so it works with identity and max
+# scaling; needs data.modelling_space.observation_space: counts.
+# src/models/model_utils/observation_models.py. Needs training.loss: obs_nll.
+_target_: src.models.model_utils.observation_models.NegativeBinomialNoise
+phi_init: 10.0    # coefficient of variation ~ 1/sqrt(phi) ~ 0.3 at high counts

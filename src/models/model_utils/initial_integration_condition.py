@@ -105,8 +105,10 @@ class IntegrationInitialCondition(eqx.Module):
     # trainable value, None if not trainable
     raw: Optional[Float[Array, ""]]
 
-    # the start: either it is "value" from the z0 config block or the random draw
-    fixed_value: float = eqx.field(static=True)
+    # the value when not trainable: "value" from the z0 config block or the random draw; None
+    # when trainable, whose start lives in raw. Static, so it must not differ between the
+    # starts of a multistart (a per-start value would give every start its own compiled program)
+    fixed_value: Optional[float] = eqx.field(static=True)
 
     # probability distribution for random initialisation
     start_dist: ProbabilityDistribution | None = eqx.field(static=True)
@@ -163,6 +165,8 @@ class IntegrationInitialCondition(eqx.Module):
             # raw so that value gives back the start; logit is inverse sigmoid
             u = (self.fixed_value - self.lower) / (self.upper - self.lower)
             self.raw = jax.scipy.special.logit(jnp.asarray(u, dtype=jnp.float32))
+            # the start now lives in raw; keep the static part free of per-start values
+            self.fixed_value = None
         else:
             self.raw = None
 
@@ -342,7 +346,7 @@ def check_z0_mass_conservation(z0: Float[Array, "D"],
         None - raises ValueError if sum(z0) is not N within rtol
 
     Args:
-        z0                - initial state before any latent transform, model units
+        z0                - initial state, model units
         N                 - population, model units
         interaction_level - "process", "parameter" or "deriv" (construction_factory)
         rtol              - relative tolerance on sum(z0) = N

@@ -1,0 +1,6 @@
+# Poisson observation model on counts: mean = prediction, variance = mean, no learned parameter
+# (the negative binomial with phi -> infinity).
+# Evaluated on counts (the target scaler is inverted first), so it works with identity and max
+# scaling; needs data.modelling_space.observation_space: counts.
+# src/models/model_utils/observation_models.py. Needs training.loss: obs_nll.
+_target_: src.models.model_utils.observation_models.PoissonNoise

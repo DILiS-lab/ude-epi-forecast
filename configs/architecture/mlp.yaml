@@ -9,14 +9,17 @@ mlp:
   in_size: 2
   out_size: 1
 
-  width_size: 64
-  depth: 3
-  activation:  ### both work
-    _target_: jax.nn.tanh
-    _partial_: true
+  # width_size: 64
+  # depth: 3  # reminder for what worked!
+
   # activation:
   #   _target_: hydra.utils.get_method
   #   path: jax.nn.tanh
+
+  use_final_bias: ${nn.use_final_bias}
+  width_size: ${nn.width_size}
+  depth: ${nn.depth}
+  activation: ${nn.activation}
 
 
 
@@ -39,10 +42,11 @@ model:
   integration: ${solvers}
 
   init_strategy:
-    _target_: src.models.model_utils.initial_conditions.mlp_rand
+    _target_: src.models.model_utils.initial_conditions.mlp_data
     _partial_: true
 
   z0_constraint : positive
+  # nn_input_mode: full_state
 
   prediction:
     # _target_: src.models.model_utils.prediction_maps.PredictState
