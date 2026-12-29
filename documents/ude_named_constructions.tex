@@ -228,7 +228,33 @@ The epidemiological properties we believe that are necessary to preserve
 	\item \label{req:recovery} ODE recovery, there must be a simple limit from the UDE to the ODE
 	\item \label{req:process} the process from one compartment to the next must be non-negative
 	\item \label{req:rate} the kinetic parameters must be strictly positive
+	\item \label{req:positivity} the compartments must stay non-negative
 \end{enumerate}
+
+\ref{req:process} does not imply \ref{req:positivity}, because a non-negative process can still remove people from an empty compartment.
+For example, in SIR $\dot{S} = -\tilde{f}_{S \to I}$, so if $\tilde{f}_{S \to I} > 0$ at $S = 0$, then $S$ becomes negative.
+The following condition is enough.
+
+\begin{claim}[Positivity of the compartments]
+\label{claim:positivity}
+Let $\dot{z} = B \tilde{f}(t, z)$, where the process $\tilde{f}_{k}$ leaves the compartment $s_{k}$.
+Let $\tilde{f}$ be continuous in $t$, locally Lipschitz in $z$, and non-negative for $z \geq 0$.
+If every process vanishes when the compartment it leaves is empty,
+\begin{equation*}
+	z_{s_{k}} = 0 \implies \tilde{f}_{k}(t, z) = 0 \qquad \text{for all } k \, ,
+\end{equation*}
+then $z(0) \geq 0$ implies $z(t) \geq 0$ for as long as the solution exists.
+\end{claim}
+\begin{proof}
+Let $z^{+}_{i} = \max(z_{i}, 0)$, and let $y$ be the solution of $\dot{y} = B \tilde{f}(t, y^{+})$ with $y(0) = z(0)$.
+Suppose $y_{i}(t_{1}) < 0$ for some compartment $i$ and some time $t_{1}$, and let $t_{0} < t_{1}$ be the last time before $t_{1}$ with $y_{i}(t_{0}) = 0$.
+On $(t_{0}, t_{1}]$ we have $y_{i} < 0$, so $y^{+}_{i} = 0$ and every process leaving $i$ vanishes.
+Only the processes entering $i$ remain, and these are non-negative, so $\dot{y}_{i} \geq 0$.
+Hence $y_{i}(t_{1}) \geq y_{i}(t_{0}) = 0$, which is a contradiction.
+Therefore $y \geq 0$, so $y^{+} = y$ and $y$ also solves $\dot{y} = B \tilde{f}(t, y)$. By uniqueness $z = y \geq 0$.
+\end{proof}
+The condition holds in particular if $\tilde{f}_{k} = z_{s_{k}} G_{k}(t, z)$ with a rate $G_{k} \geq 0$, which is the form used in \cite{alsammani2026structurepreservinguniversaldifferentialequations}.
+Similarly, \cite{philipps2024non} multiply the network by a factor that vanishes with the state.
 
 
 
@@ -758,7 +784,7 @@ So, given this information what are the good design structures we want?
 	\item \textbf{ODE recovery.} \\
 	we must have an ``easy'' to arrive at limit to pure ODE: $u_{\theta}= 0 \implies \tilde{F}=F$,
 	\item \textbf{Physical constraints.} \\
-	 must preserve the physical constraints; $\lambda >0$ , $f \geq 0$, $\dot{z} \in \mathbb{R}$, $N$ constant,
+	 must preserve the physical constraints; $\lambda >0$ , $f \geq 0$, $\dot{z} \in \mathbb{R}$, $N$ constant, $z \geq 0$,
 	% \item
 	\item \textbf{Graph compatibility.} \\
 for derivative corrections we must have $\tilde{\dot{z}} \in \text{Im}(B)$
@@ -801,7 +827,7 @@ Our table of named constructions
 \end{tabular}
 \end{center}
 Our analysis in Section~\ref{sec:MassCons}, shows that if a derivative correction is to be considered at all, it must be additive.
-Note (*): for parameter corrections the clipping is unnecessary, since each kinetic parameter has a lower and upper bound $(\eta_{\min}, \eta_{\max})$ and the link can map onto that open interval. For (process, additive) a link would need $\mathcal{L}^{-1}(f)$, which diverges as $f \to 0$, so we reject that construction. Replacement at the process level only needs a non-negative output.
+Note (*): for parameter corrections the clipping is unnecessary, since each kinetic parameter has a lower and upper bound $(\eta_{\min}, \eta_{\max})$ and the link can map onto that open interval. For (process, additive) a link would need $\mathcal{L}^{-1}(f)$, which diverges as $f \to 0$, so we reject that construction. Replacement at the process level needs a non-negative output for \ref{req:process}, and one more condition for \ref{req:positivity}, see below.
 
 \begin{claim}[No additive process correction]
 \label{claim:no_proc_add}
@@ -839,6 +865,21 @@ At the process level $\mathcal{L}^{-1}(f(z))$ is a function of the state, and a 
 \end{proof}
 The two interactions differ in one respect: the additive interaction recovers the ODE at $u_{\theta} = 0$, the replacement does not. We therefore keep the additive one.
 
+\paragraph{Positivity of the compartments.}
+In our compartment models every process is proportional to the compartment it leaves, for example $f = \beta S I / N$ for $S \to I$, so the ODE satisfies the condition of Proposition~\ref{claim:positivity}.
+For the corrections we find:
+\begin{itemize}
+	\item (parameter) only $\eta$ changes, to a value $\tilde{\eta} \in (\eta_{\min}, \eta_{\max})$, so the process still vanishes with the compartment it leaves and \ref{req:positivity} holds;
+	\item (process, perturbative) $\tilde{f} = f\, e^{u_{\theta}}$ is zero whenever $f$ is zero, so \ref{req:positivity} holds;
+	\item (process, replacement) $\tilde{f} = \mathcal{L}(u_{\theta})$ with a softplus link is strictly positive, also when the compartment it leaves is empty, so \ref{req:positivity} can fail;
+	\item (derivative, additive) at $z_{i} = 0$ nothing prevents $\dot{z}_{i} + u_{\theta} < 0$, so \ref{req:positivity} can fail.
+\end{itemize}
+The process replacement can be repaired with one factor,
+\begin{equation*}
+	\tilde{f} = \frac{z_{s}}{N} \, \mathcal{L}(u_{\theta}) \, ,
+\end{equation*}
+where $z_{s}$ is the compartment the process leaves. For $S \to I$ this is $\tilde{f} = \frac{S}{N} \mathcal{L}(u_{\theta})$, so the network still has to learn how infection depends on $I$.
+
 This leaves us with;
 \begin{center}
 \begin{tabular}{|c|c|c|c|c|}
@@ -848,8 +889,8 @@ This leaves us with;
 	parameter & perturbative & logit on $(\eta_{\min}, \eta_{\max})$ & rate & stays in bounds \\
 	parameter & additive & two-sided softplus & rate & stays in bounds \\
 	process & perturbative & $expm1$ & rate & \\
-	process & replacement & softplus & rate & non-negative \\
-	deriv & additive & identity & ``rate'' & non-conservative \\
+	process & replacement & softplus & rate & non-negative, \ref{req:positivity} needs $z_{s}/N$ \\
+	deriv & additive & identity & ``rate'' & non-conservative, \ref{req:positivity} can fail \\
 	\hline
 \end{tabular}
 \end{center}
