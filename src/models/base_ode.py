@@ -34,6 +34,7 @@ from src.models.model_utils.initial_integration_condition import (check_z0_confi
                                                                     MassConservation)
 from src.models.model_utils.observation_models import ObservationModel
 from src.models.abstract_model import AbstractModel, Forecast
+from src.training.train_orchestrator import train_orchestrator
 
 PredictorFn = Callable[..., Float[Array, "T"]]
 
@@ -371,8 +372,6 @@ class BaseODE(AbstractModel):
             model   - trained model
             history - per-epoch columns (train/loss, train/rmse, model/..., ...)
         """
-        # imported here: src.training imports src.utils, which imports this module
-        from src.training.train_orchestrator import train_orchestrator  # pylint: disable=import-outside-toplevel
         return train_orchestrator(cfg=cfg,
                                   model_input=exp_data.training,
                                   model=self,

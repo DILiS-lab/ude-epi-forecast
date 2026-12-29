@@ -54,11 +54,6 @@ from src.models.model_builder import build_model
 from src.models.model_utils.ude_consistency import link_name
 from src.models.model_utils.ode_init import build_ode_init, model_ode_start, run_key
 from src.training.training_utils import save_model
-# models train themselves (model.train), but the training code is imported here, before any run
-# redirects stdout / stderr: optax imports absl.logging, whose handler keeps the sys.stderr of the
-# moment it is first imported. Imported inside a chunk's row, that is the chunk's log, closed
-# once the chunk ends, and the next job's log messages fail with "I/O operation on closed file".
-import src.training.train_orchestrator  # noqa: F401  pylint: disable=unused-import
 from src.utils.run_logging import Tee
 from src.utils.config_resolvers import register_config_resolvers
 logging.getLogger("jax._src.xla_bridge").setLevel(logging.ERROR)

@@ -33,11 +33,11 @@ class Forecast(NamedTuple):
     A model's prediction over the full window (exp_data.full_window: train + forecast),
     in scaled model space; post_run_analysis turns it into observation units.
 
-    obs     - prediction at every observation day of the full window, shape (T,);
-              (mean, log_var) for the heteroscedastic (UQ) predictor
+    obs     - predicted mean at every observation day of the full window, shape (T,);
+              the spread comes from model.noise
     grid_ts - the prediction grid in model time, shape (G,); the solver grid for an ODE,
               the observation days for a model without one
-    grid    - prediction at every grid point, shape (G,) (or the UQ pair)
+    grid    - prediction at every grid point, shape (G,)
     """
     obs: Any
     grid_ts: Float[Array, "G"]
@@ -47,6 +47,12 @@ class Forecast(NamedTuple):
 class AbstractModel(eqx.Module):
     """
     Interface shared by all models: train, forecast and the training-time prediction __call__.
+
+    The training code also reads two attributes from the model:
+    noise         - observation model (configs/noise/): the spread around the prediction,
+                    None = no spread (trained with mse, ...)
+    target_scaler - scaler of the observations; obs_nll uses it to turn scaled predictions
+                    back into case counts
     """
 
     @abstractmethod
@@ -66,7 +72,8 @@ class AbstractModel(eqx.Module):
 
         Returns:
             model   - the trained model (equinox modules are immutable: a new one)
-            history - per-epoch columns, at least "train/loss" (saved in the results npz)
+            history - per-epoch columns, at least "train/loss" and "train/epoch"
+                      (saved in the results npz)
         """
 
     @abstractmethod
