@@ -205,9 +205,10 @@ def model_ode_start(model: eqx.Module) -> dict[str, float]:
     # (model.z0_params is None on the old path, which the MlpNode always uses);
     # MassConservation (S) has no value of its own and no column
     initial_condition_start = {}
-    if model.z0_params is not None:
+    z0_params = getattr(model, "z0_params", None)     # None for a model without an ODE (baselines)
+    if z0_params is not None:
         initial_condition_start = {f"z0.{name}": float(int_cond.value)
-                                   for name, int_cond in model.z0_params.items()
+                                   for name, int_cond in z0_params.items()
                                    if isinstance(int_cond, IntegrationInitialCondition)}
 
     model_start = {**kinetic_start, **initial_condition_start}

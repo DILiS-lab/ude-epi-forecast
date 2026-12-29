@@ -1,0 +1,14 @@
+# Linear baseline (src/models/baselines/linear.py): the next change is a weighted sum of the last
+# n_lags values, each minus the most recent one. Fitted directly by ridge regression on the
+# training window (no epochs, no learning rate); the forecast rolls out on its own predictions.
+# train/loss is one entry, training.loss on the one-step-ahead predictions.
+# No observation model (noise must stay null): point forecasts only.
+
+name: linear
+family: baseline
+
+model:
+  _target_: src.models.baselines.linear.Linear
+  _recursive_: false
+  n_lags: 3       # past observations used, >= 2
+  ridge: 0.1      # penalty on the weights, >= 0; large = persistence, 0 = plain least squares
